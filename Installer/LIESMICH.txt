@@ -1,0 +1,28 @@
+Septimotus - Wochenplaner fuer Arbeitsteams
+============================================
+
+Installieren
+  1. Diesen Ordner (Septimotus) irgendwo hin entpacken, z. B. in "Downloads".
+  2. Septimotus_installieren.bat doppelklicken.
+     Das Programm kommt nach %LOCALAPPDATA%\Programs\Septimotus,
+     dazu Verknuepfungen auf dem Desktop und im Startmenue.
+     Administratorrechte sind nicht noetig.
+  3. Beim ersten Start fragt ein Fenster nach der Datenbank. Zum Ausprobieren
+     "Beispieldatenbank zum Ausprobieren ..." waehlen.
+
+Aktualisieren
+  Neue Zip entpacken und Septimotus_installieren.bat noch einmal starten.
+  Datenbank und Einstellungen bleiben erhalten.
+
+Entfernen
+  %LOCALAPPDATA%\Programs\Septimotus\Septimotus_entfernen.bat starten.
+
+Warnung von Windows ("Der Computer wurde durch Windows geschuetzt")
+  Die Programmdateien sind nicht digital signiert. Windows SmartScreen warnt
+  deshalb bei Programmen aus dem Internet. Wer dem Download vertraut:
+  "Weitere Informationen" > "Trotzdem ausfuehren". Alternativ vor dem
+  Entpacken: Zip rechts anklicken > Eigenschaften > Haken bei "Zulassen".
+  Den Quellcode gibt es auf https://github.com/Kabtor/Septimotus, man kann
+  das Programm auch selbst bauen (siehe README).
+
+Lizenz: MIT (Datei LICENSE)

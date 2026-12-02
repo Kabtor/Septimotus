@@ -27,7 +27,35 @@ Desktop-Programm für Windows (WPF, .NET 9), Oberfläche auf Deutsch.
 - **Datenbank**: SQLite (eine Datei, auch auf einem Netzlaufwerk) oder
   Microsoft SQL Server.
 
-## Starten
+## Installieren
+
+Fertige Pakete für Windows 10/11 (64 Bit) gibt es unter
+[Releases](https://github.com/Kabtor/Septimotus/releases):
+
+| Datei | Für wen |
+|---|---|
+| `Septimotus-<Version>-win-x64.zip` | .NET ist eingebaut, auf dem Rechner muss nichts installiert sein (größer) |
+| `Septimotus-<Version>-win-x64-klein.zip` | braucht die [.NET Desktop Runtime 9](https://dotnet.microsoft.com/download/dotnet/9.0) (kleiner) |
+
+1. Zip entpacken.
+2. Im Ordner `Septimotus` die Datei `Septimotus_installieren.bat` doppelklicken.
+   Das Programm kommt nach `%LOCALAPPDATA%\Programs\Septimotus`, dazu
+   Verknüpfungen auf dem Desktop und im Startmenü. Administratorrechte sind
+   nicht nötig.
+3. Aktualisieren: neue Zip entpacken, die `.bat` noch einmal starten.
+   Datenbank und Einstellungen bleiben erhalten.
+   Entfernen: `Septimotus_entfernen.bat` im Programmordner.
+
+**Warnung „Der Computer wurde durch Windows geschützt“:** Die Programmdateien
+sind nicht digital signiert (ein Zertifikat dafür kostet Geld). Windows
+SmartScreen warnt deshalb bei Programmen aus dem Internet, die es noch nicht
+kennt. Wer dem Download vertraut, klickt auf „Weitere Informationen“ und
+„Trotzdem ausführen“, oder vor dem Entpacken: Zip rechts anklicken ›
+Eigenschaften › Haken bei „Zulassen“. Die Pakete baut GitHub Actions direkt
+aus diesem Quellcode (`.github/workflows/release.yml`); wer sichergehen will,
+baut selbst (siehe unten).
+
+## Aus dem Quellcode starten
 
 Voraussetzung: Windows und das [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0).
 
@@ -91,3 +119,10 @@ Nur zwei Pakete, beide von Microsoft unter MIT-Lizenz:
 ## Lizenz
 
 MIT, siehe [LICENSE](LICENSE).
+
+## Neue Version veröffentlichen
+
+Ein Tag wie `v1.273` hochladen (oder unter Actions › „Release bauen“ von Hand
+starten). GitHub Actions führt die Tests aus, baut beide Pakete und legt das
+Release „Septimotus 1.273“ an. Die Versionsnummer im Programm kommt dabei aus
+dem Tag.
