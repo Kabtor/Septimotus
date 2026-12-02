@@ -1,0 +1,614 @@
+// =====================================================================
+//  PlanSpalte.cs – eine Textspalte, die Fett, Farbe und Links kann
+// =====================================================================
+//  Eine normale DataGridTextColumn zeigt nur Text. Im Wochenplan soll
+//  eine Zelle aber auch
+//    * fett, kursiv oder rot sein können (Hervorhebung von Hand),
+//    * einen Link öffnen (Ort -> Google Maps, Auftrag -> Auftragsordner),
+//    * beim Darüberfahren mit der Maus etwas erklären (Tooltip).
+//
+//  In XAML schreibt man dafür nur:
+//      <o:PlanSpalte Header="Hinweis" Feld="Hinweis" Umbruch="True"/>
+//  und die Spalte sucht sich selbst die passenden Werte der PlanZeile:
+//      Hinweis        = der Text
+//      HinweisFormat  = die Hervorhebung (fett, kursiv, Farbe)
+//  Für Links gibt man zusätzlich LinkFeld="OrtLink" an.
+//
+//  VBA-Vergleich: wie eine eigene Prozedur "ZelleFormatieren(Zelle, Wert,
+//  Fett, Farbe, Link)", die man für jede Spalte aufruft, statt jede Zelle
+//  von Hand zu formatieren.
+//
+//  Bearbeiten: Beim Tippen, F2 oder Klick in eine markierte Zelle baut die
+//  Spalte ein Eingabefeld (GenerateEditingElement):
+//    * normale Spalten: ein Textfeld (Alt + Enter = neue Zeile wie in Excel)
+//    * Spalten mit Auswahl="Org" usw.: eine aufklappbare Liste, in die man
+//      auch tippen kann (wie eine Datenüberprüfung mit Liste in Excel)
+//  Gespeichert wird NICHT hier, sondern im Hauptfenster (Plan_CellEditEnding).
+// =====================================================================
+
+using System.Diagnostics;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Media;
+using Wochenplaner.Daten;
+using Wochenplaner.Plan;
+
+namespace Wochenplaner.Oberflaeche;
+
+public class PlanSpalte : DataGridTextColumn
+{
+    /// <summary>Name der Eigenschaft in PlanZeile, z. B. "Hinweis".</summary>
+    public string Feld
+    {
+        get => _feld;
+        set
+        {
+            _feld = value;
+            // Für Strg + C: Was soll beim Kopieren aus dieser Spalte in die Zwischenablage?
+            ClipboardContentBinding = new Binding(value) { Mode = BindingMode.OneWay };
+        }
+    }
+    private string _feld = "";
+
+    /// <summary>Langer Text bricht in die nächste Zeile um.</summary>
+    public bool Umbruch { get; set; }
+
+    /// <summary>Optional: Eigenschaft mit der Grund-Schriftfarbe, z. B. "OrgSchrift".</summary>
+    public string? SchriftFeld { get; set; }
+
+    /// <summary>Optional: Eigenschaft "fett ja/nein", z. B. "OrgFett".</summary>
+    public string? FettFeld { get; set; }
+
+    /// <summary>Optional: Eigenschaft "kursiv ja/nein", z. B. "NameKursiv".</summary>
+    public string? KursivFeld { get; set; }
+
+    /// <summary>Optional: Eigenschaft mit einem Link, z. B. "OrtLink". Ein Klick auf den Text öffnet ihn.</summary>
+    public string? LinkFeld { get; set; }
+
+    /// <summary>Optional: Eigenschaft mit einem Erklärtext für die Maus, z. B. "GruppeName".</summary>
+    public string? TippFeld { get; set; }
+
+    /// <summary>Optional: feste Schriftfarbe der Spalte, z. B. "#FFFFFF" (gilt, wenn sonst keine Farbe da ist).</summary>
+    public string? Schriftfarbe { get; set; }
+
+    /// <summary>Text der Spalte immer fett.</summary>
+    public bool ImmerFett { get; set; }
+
+    /// <summary>
+    /// Kontrast (HauptFenster.Kontrast.cs): 0 = normale Schrift, 1 = kräftiger (Stufe 3),
+    /// 2 = deutlich kräftiger (Stufe 4). Fetter Text wird dann noch fetter.
+    /// </summary>
+    public int Schriftstaerke { get; set; }
+
+    /// <summary>Text in der Mitte der Zelle (z. B. für "B" und "ID").</summary>
+    public bool Mittig { get; set; }
+
+    /// <summary>1.89: Text rechtsbündig (z. B. ID wie im alten Excel, Design "Old Robert").</summary>
+    public bool Rechts { get; set; }
+
+    /// <summary>1.188: eigene Schriftgröße dieser Spalte (Old Robert: "Eingetragen von" 9 pt wie im Excel). null = wie der Plan.</summary>
+    public double? Schriftgroesse { get; set; }
+
+    private TextAlignment GrundAusrichtung => Rechts ? TextAlignment.Right : Mittig ? TextAlignment.Center : TextAlignment.Left;
+
+    /// <summary>Name einer bool-Eigenschaft der PlanZeile: wenn true, Text rechtsbündig
+    /// (Name im Gruppenmodus: die Zugeteilten rechts, der AV links).</summary>
+    public string? RechtsFeld { get; set; }
+    private System.Reflection.PropertyInfo? _pRechts;
+
+    /// <summary>Name einer bool-Eigenschaft der PlanZeile: wenn true, Text mittig (Team-Gruppe im Gruppenmodus).</summary>
+    public string? MitteFeld { get; set; }
+    private System.Reflection.PropertyInfo? _pMitte;
+
+    /// <summary>
+    /// Name einer bool-Eigenschaft der PlanZeile: wenn true, wird die zweite Zeile kursiv
+    /// (bei "Eingetragen von": Datum und Uhrzeit, nur bei Serienterminen).
+    /// </summary>
+    public string? ZweiteZeileKursivFeld { get; set; }
+    private System.Reflection.PropertyInfo? _pZweiteKursiv;
+
+    /// <summary>
+    /// Optional: Name einer Auswahlliste ("Org", "Gruppe", "Fahrzeug", "Erledigt").
+    /// Dann gibt es beim Bearbeiten eine Liste statt eines freien Textfelds.
+    /// </summary>
+    public string? Auswahl { get; set; }
+
+    /// <summary>
+    /// Liefert die Einträge einer Auswahlliste für eine Zeile. Setzt das Hauptfenster,
+    /// weil nur es die Datenbank kennt. Die Zeile wird mitgegeben, weil z. B. die
+    /// Liste "Gruppe" nur die AV dieses Tages enthält.
+    /// Nicht "static": Bei mehreren Fenstern fragt jede Spalte ihr eigenes Fenster.
+    /// </summary>
+    public Func<string, PlanZeile, IList<Auswahlwert>>? AuswahlLiefern { get; set; }
+
+    /// <summary>Wird aufgerufen, wenn eine offene Liste durch einen Klick daneben zuklappt.</summary>
+    public Action? KlickDaneben { get; set; }
+
+    /// <summary>
+    /// Rechtsklick auf einen Eintrag der aufgeklappten Fahrzeugliste (1.76): Grunddaten mit diesem
+    /// Fahrzeug öffnen. null = geht nicht (kein Recht 'stammdaten').
+    /// </summary>
+    public Action<int>? FahrzeugRechtsklick { get; set; }
+
+    /// <summary>Einträge der aufgeklappten Liste: größere Schrift, etwas Luft (besser lesbar und klickbar).</summary>
+    internal static readonly Style ListenEintragStil = BaueListenEintragStil();
+    private static Style BaueListenEintragStil()
+    {
+        var stil = new Style(typeof(ComboBoxItem));
+        stil.Setters.Add(new Setter(Control.FontSizeProperty, 14.0));
+        stil.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(6, 3, 6, 3)));
+        // Hintergrund aus Auswahlwert.Farbe (z. B. Fahrzeuge in der Farbe ihres Standorts)
+        stil.Setters.Add(new Setter(Control.BackgroundProperty,
+                                    new Binding(nameof(Auswahlwert.Farbe)) { Converter = new Farbumwandler() }));
+        return stil;
+    }
+
+    /// <summary>
+    /// Vorlage für die Fahrzeugliste: vorne ein dicker senkrechter Strich, wenn das Fahrzeug
+    /// an diesem Tag schon verplant ist. Fahrzeuge ohne Strich bekommen denselben Platz frei
+    /// (unsichtbarer Strich), damit alle Namen in einer Linie stehen.
+    /// VBA-Vergleich: wie ein Rahmen links an der Zelle, je nach Bedingung sichtbar.
+    /// </summary>
+    internal static readonly DataTemplate FahrzeugVorlage = BaueFahrzeugVorlage();
+    private static DataTemplate BaueFahrzeugVorlage()
+    {
+        var reihe = new FrameworkElementFactory(typeof(DockPanel));
+        // Maus etwas länger darüber (0,8 s): Daten des Fahrzeugs und bei wem es schon eingetragen ist
+        reihe.SetValue(FrameworkElement.ToolTipProperty, new Binding(nameof(Auswahlwert.Tipp)));
+        reihe.SetValue(ToolTipService.InitialShowDelayProperty, 800);
+        reihe.SetValue(ToolTipService.ShowDurationProperty, 30000);
+        // Damit der Hinweis überall in der Zeile kommt, nicht nur über dem Text
+        reihe.SetValue(Panel.BackgroundProperty, Brushes.Transparent);
+
+        var strich = new FrameworkElementFactory(typeof(Border));
+        strich.SetValue(FrameworkElement.WidthProperty, 5.0);
+        strich.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 6, 0));
+        strich.SetValue(Border.CornerRadiusProperty, new CornerRadius(1));
+        strich.SetValue(DockPanel.DockProperty, Dock.Left);
+        // Farbe wie die dunkle Leiste oben mit den Knöpfen (LeisteHintergrund, Wunsch 28.11.2026).
+        // Nicht verplant: durchsichtig, der Platz bleibt aber frei.
+        var strichStil = new Style(typeof(Border));
+        strichStil.Setters.Add(new Setter(Border.BackgroundProperty, Brushes.Transparent));
+        var wennVerplant = new DataTrigger { Binding = new Binding(nameof(Auswahlwert.Verplant)), Value = true };
+        wennVerplant.Setters.Add(new Setter(Border.BackgroundProperty, new DynamicResourceExtension("LeisteHintergrund")));
+        strichStil.Triggers.Add(wennVerplant);
+        strich.SetValue(FrameworkElement.StyleProperty, strichStil);
+        reihe.AppendChild(strich);
+
+        var text = new FrameworkElementFactory(typeof(TextBlock));
+        text.SetValue(TextBlock.TextProperty, new Binding(nameof(Auswahlwert.Anzeige)));
+        text.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        // An diesem Tag nicht verfügbar (Werkstatt ...): dunkelroter Text (Wunsch 29.11.2026, 1.76)
+        var textStil = new Style(typeof(TextBlock));
+        var wennWeg = new DataTrigger { Binding = new Binding(nameof(Auswahlwert.NichtVerfuegbar)), Value = true };
+        wennWeg.Setters.Add(new Setter(TextBlock.ForegroundProperty, new SolidColorBrush(Color.FromRgb(0xA0, 0x00, 0x00))));
+        textStil.Triggers.Add(wennWeg);
+        text.SetValue(FrameworkElement.StyleProperty, textStil);
+        reihe.AppendChild(text);
+
+        return new DataTemplate(typeof(Auswahlwert)) { VisualTree = reihe };
+    }
+
+    /// <summary>
+    /// Freie Textspalte mit Hervorhebung (Tätigkeit, Ort, Hinweis ...): hier gehen
+    /// einzelne Wörter fett/farbig. Nicht bei Listen (Org, Fahrzeug ...) und Spalten ohne Format.
+    /// </summary>
+    private bool IstFormatText =>
+        Auswahl == null && typeof(PlanZeile).GetProperty(Feld + "Format") != null
+        && PlanerDatenbank.Spalten.TryGetValue(Feld, out var spalte) && !spalte.EndsWith("_id");
+
+    // Farbe von Links wie in Excel
+    private static readonly Brush LinkFarbe = Farbumwandler.Pinsel("#0563C1")!;
+
+
+    // -----------------------------------------------------------------
+    //  GenerateElement baut den Inhalt EINER Zelle. WPF ruft das nur für
+    //  Zellen auf, die gerade sichtbar sind, und benutzt sie beim
+    //  Scrollen wieder (Virtualisierung).
+    // -----------------------------------------------------------------
+    protected override FrameworkElement GenerateElement(DataGridCell cell, object dataItem)
+    {
+        var text = new TextBlock
+        {
+            Padding = new Thickness(3, 1, 3, 1),
+            VerticalAlignment = VerticalAlignment.Center,
+            TextWrapping = Umbruch ? TextWrapping.Wrap : TextWrapping.NoWrap,
+            TextAlignment = GrundAusrichtung
+        };
+        // Klick auf einen Link öffnet ihn: das macht das Hauptfenster (Plan_MausGedrueckt),
+        // damit es auch in einer schon markierten Zelle klappt.
+
+        // Schneller als Bindings: Die Zelle wird direkt im Code gefüllt, und zwar jedes Mal,
+        // wenn sie eine andere Zeile zeigt (DataContextChanged). Das passiert beim Blättern,
+        // beim Scrollen (WPF benutzt Zellen wieder) und nach dem Speichern (die PlanZeile wird
+        // dann durch eine neue ersetzt; sie selbst ändert sich nie, deshalb reicht das).
+        // Früher hatte jede Zelle rund 15 Bindings; bei ~600 sichtbaren Zellen kostete das
+        // beim Wochenwechsel spürbar Zeit.
+        // VBA-Vergleich: statt Formeln in jeder Zelle ein Makro, das die Werte einmal hineinschreibt.
+        text.DataContextChanged += (_, e) => { Fuellen(text, e.NewValue as PlanZeile); Fuellfarbe(cell, e.NewValue as PlanZeile); };
+        Fuellen(text, dataItem as PlanZeile);
+        Fuellfarbe(cell, dataItem as PlanZeile);
+        return text;
+    }
+
+    /// <summary>
+    /// 1.191: Füllfarbe aus der Hervorhebung (Menüband › Füllfarbe) als Hintergrund der ganzen Zelle.
+    /// Ohne Füllfarbe gilt wieder der Stil (Zeilenfarbe, Markierung).
+    /// VBA-Vergleich: Range.Interior.Color.
+    /// </summary>
+    private void Fuellfarbe(DataGridCell? cell, PlanZeile? z)
+    {
+        if (cell == null || z == null || _pFormat == null) return;
+        if (_pFormat.GetValue(z) is Hervorhebung { Hintergrund: { Length: > 0 } hex } && Farbumwandler.Pinsel(hex) is { } pinsel)
+            cell.Background = pinsel;
+        else if (cell.ReadLocalValue(Control.BackgroundProperty) != DependencyProperty.UnsetValue)
+            cell.ClearValue(Control.BackgroundProperty);
+    }
+
+    /// <summary>
+    /// Tooltip immer linksbündig. Ein einfacher Text würde die Ausrichtung der Zelle
+    /// erben (bei mittigen Spalten wie Gruppe also mittig).
+    /// Eine Zeile, die mit "**" beginnt, wird fett (z. B. der AV über seiner Gruppe).
+    /// </summary>
+    private static object? Tipp(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return null;
+        var block = new TextBlock { TextAlignment = TextAlignment.Left };
+        var zeilen = text.Split('\n');
+        for (int i = 0; i < zeilen.Length; i++)
+        {
+            if (i > 0) block.Inlines.Add(new System.Windows.Documents.LineBreak());
+            string zeile = zeilen[i];
+            if (zeile.StartsWith("**"))
+                block.Inlines.Add(new System.Windows.Documents.Run(zeile[2..]) { FontWeight = FontWeights.Bold });
+            else
+                block.Inlines.Add(new System.Windows.Documents.Run(zeile));
+        }
+        return block;
+    }
+
+    // Die Eigenschaften der PlanZeile, die diese Spalte braucht (einmal gesucht, dann gemerkt)
+    private System.Reflection.PropertyInfo? _pText, _pFormat, _pLink, _pSchrift, _pFett, _pKursiv, _pTipp;
+    private bool _gesucht, _formatText;
+
+    private static System.Reflection.PropertyInfo? Eigenschaft(string? name) =>
+        name == null ? null : typeof(PlanZeile).GetProperty(name);
+
+    /// <summary>Schreibt Text und Aussehen einer Zeile in die Zelle (Ersatz für die früheren Bindings).</summary>
+    private void Fuellen(TextBlock text, PlanZeile? z)
+    {
+        if (z == null) return;   // z. B. Platzhalter von WPF beim Wiederverwenden
+        if (!_gesucht)
+        {
+            _pText = Eigenschaft(Feld); _pFormat = Eigenschaft(Feld + "Format"); _pLink = Eigenschaft(LinkFeld);
+            _pSchrift = Eigenschaft(SchriftFeld); _pFett = Eigenschaft(FettFeld); _pKursiv = Eigenschaft(KursivFeld);
+            _pTipp = Eigenschaft(TippFeld); _pZweiteKursiv = Eigenschaft(ZweiteZeileKursivFeld);
+            _pRechts = Eigenschaft(RechtsFeld);
+            _pMitte = Eigenschaft(MitteFeld);
+            _formatText = IstFormatText;
+            _gesucht = true;
+        }
+        // Rechtsbündig? Jedes Mal setzen, die Zelle wird beim Scrollen für andere Zeilen wiederverwendet
+        // (seit 1.89 immer setzen: das Design kann die Ausrichtung der Spalte ändern)
+        text.TextAlignment = _pRechts?.GetValue(z) is true ? TextAlignment.Right
+                           : _pMitte?.GetValue(z) is true ? TextAlignment.Center : GrundAusrichtung;
+
+        string wert = _pText?.GetValue(z)?.ToString() ?? "";
+        var h = _pFormat?.GetValue(z) as Hervorhebung;
+        string? link = _pLink?.GetValue(z) as string;
+        bool hatLink = !string.IsNullOrEmpty(link);
+
+        // Text (bei Textspalten auch einzelne formatierte Wörter)
+        if (_formatText) RichAnzeige.Setzen(text, wert, h?.Html);
+        else if (_pZweiteKursiv?.GetValue(z) is true && wert.IndexOf('\n') is int umbruch and > 0)
+        {
+            text.Inlines.Clear();
+            // TrimEnd('\r'): Der Zeilenumbruch kann "\r\n" sein; ein übrig gebliebenes "\r"
+            // würde sonst als zusätzliche Leerzeile erscheinen
+            text.Inlines.Add(new System.Windows.Documents.Run(wert[..umbruch].TrimEnd('\r')));
+            text.Inlines.Add(new System.Windows.Documents.LineBreak());
+            text.Inlines.Add(new System.Windows.Documents.Run(wert[(umbruch + 1)..]) { FontStyle = FontStyles.Italic });
+        }
+        else text.Text = wert;
+
+        // Größe und Unterstrichen (Hervorhebung oder Link)
+        // 1.187: ohne eigene Größe gilt die Schrift des Plans (Design, z. B. Old Robert 14 wie im Excel),
+        // nicht mehr fest 12. Vorher waren Org, Fahrzeug, Tätigkeit, Ort, Hinweis kleiner als die Namen.
+        if (h?.Groesse is int g) text.FontSize = g;
+        else if (Schriftgroesse is double s) text.FontSize = s;   // 1.188: Spaltengröße aus dem Design
+        else text.ClearValue(TextBlock.FontSizeProperty);
+        text.TextDecorations = h?.Unterstrichen == true || hatLink ? TextDecorations.Underline : null;
+
+        // Schriftfarbe: Hervorhebung > Link-Blau > Grundfarbe > Schwarz
+        text.Foreground = Farbumwandler.Pinsel(h?.Schrift)
+                          ?? (hatLink ? LinkFarbe : null)
+                          ?? Farbumwandler.Pinsel(_pSchrift != null ? _pSchrift.GetValue(z) as string : Schriftfarbe)
+                          ?? Brushes.Black;
+
+        // Fett / kursiv, wenn die Hervorhebung ODER das Grundfeld es sagt
+        bool fett = h?.Fett == true || (_pFett != null ? _pFett.GetValue(z) is true : ImmerFett);
+        text.FontWeight = Schriftstaerke switch
+        {
+            // Segoe UI kennt nur Normal, Halbfett, Fett und Schwarz (Black).
+            // Damit Fettes in Stufe 4 noch auffällt (Wunsch, 1.65): normal höchstens
+            // Halbfett, fett immer gleich Schwarz – so bleibt ein deutlicher Abstand.
+            1 => fett ? FontWeights.Black : FontWeights.Medium,
+            2 => fett ? FontWeights.Black : FontWeights.SemiBold,
+            _ => fett ? FontWeights.Bold : FontWeights.Normal
+        };
+        bool kursiv = h?.Kursiv == true || _pKursiv?.GetValue(z) is true;
+        text.FontStyle = kursiv ? FontStyles.Italic : FontStyles.Normal;
+
+        // 1.193 (Old Robert): Infozeilen wie im Excel in Arial Narrow, dunkles Blaugrau
+        // (Name 10 pt fett, ID "x45" 10,5 pt normal). Nur die Spalten Name und ID.
+        if (Feld is "Name" or "IdNummer")
+        {
+            if (z.InfoSchriftart is { } art)
+            {
+                // 1.194: WPF ordnet "Arial Narrow" der Familie "Arial" mit schmaler Laufweite zu. Mit dem
+                // Namen "Arial Narrow" fand es nur den normalen Schnitt, fett ging verloren. Darum
+                // "Arial" + Condensed: so gibt es Arial Narrow normal UND fett (wie im Excel).
+                bool schmal = art.EndsWith(" Narrow", StringComparison.OrdinalIgnoreCase);
+                text.FontFamily = new FontFamily((schmal ? art[..^7] : art) + ", Calibri");
+                text.FontStretch = schmal ? FontStretches.Condensed : FontStretches.Normal;
+                text.FontSize = Feld == "Name" ? z.InfoNameGroesse ?? text.FontSize : z.InfoIdGroesse ?? text.FontSize;
+                if (Farbumwandler.Pinsel(z.InfoFarbe) is { } infoFarbe) text.Foreground = infoFarbe;
+            }
+            else if (text.ReadLocalValue(TextBlock.FontFamilyProperty) != DependencyProperty.UnsetValue)
+            {
+                text.ClearValue(TextBlock.FontFamilyProperty);
+                text.ClearValue(TextBlock.FontStretchProperty);
+            }
+        }
+
+        // Link: Adresse merken (für den Klick), Hand als Mauszeiger
+        if (LinkFeld != null)
+        {
+            text.Tag = link;
+            text.Cursor = hatLink ? Cursors.Hand : null;
+        }
+
+        // Tooltip: Erklärtext oder der Link selbst
+        if (_pTipp != null) text.ToolTip = Tipp(_pTipp.GetValue(z) as string);
+        else if (LinkFeld != null) text.ToolTip = hatLink ? Tipp("Klicken öffnet:\n" + link) : null;
+    }
+
+    // -----------------------------------------------------------------
+    //  Eingabefeld zum Bearbeiten einer Zelle
+    // -----------------------------------------------------------------
+    protected override FrameworkElement GenerateEditingElement(DataGridCell cell, object dataItem)
+    {
+        if (Auswahl != null && dataItem is PlanZeile zeile)
+        {
+            // Aufklappbare Liste. IsEditable = man darf tippen; die Liste springt
+            // zum passenden Eintrag (TextSearch über die Eigenschaft "Text").
+            var liste = new ComboBox
+            {
+                IsEditable = true,
+                IsTextSearchEnabled = true,
+                StaysOpenOnEdit = true,
+                ItemsSource = AuswahlLiefern?.Invoke(Auswahl, zeile) ?? new List<Auswahlwert>(),
+                Padding = new Thickness(2, 0, 2, 0),
+                MinWidth = 60,
+                MaxDropDownHeight = 480,
+                ItemContainerStyle = ListenEintragStil,
+                // Fahrzeuge: Strich vorne, wenn schon verplant (alle Namen in einer Linie)
+                ItemTemplate = Auswahl == "Fahrzeug" ? FahrzeugVorlage : null
+            };
+            TextSearch.SetTextPath(liste, nameof(Auswahlwert.Text));
+            // Vorauswahl: der Eintrag, der gerade in der Zelle steht (bei Fahrzeug die erste Zeile)
+            string? jetzt = typeof(PlanZeile).GetProperty(Feld)?.GetValue(zeile) as string;
+            jetzt = jetzt?.Split('\n')[0].Trim();
+            liste.SelectedItem = ((IList<Auswahlwert>)liste.ItemsSource)
+                                 .FirstOrDefault(w => string.Equals(w.Text, jetzt, StringComparison.OrdinalIgnoreCase));
+            if (liste.SelectedItem == null) liste.Text = jetzt ?? "";
+
+            // Die Liste klappt zu:
+            //  * Eintrag mit der Maus angeklickt -> gleich übernehmen (sonst müsste man noch Enter drücken)
+            //  * daneben geklickt (Maustaste noch gedrückt) -> Bearbeiten beenden und den Klick
+            //    an die Zelle darunter weiterreichen (sonst wären drei Klicks nötig)
+            //  * Esc -> Bearbeiten abbrechen, die Zelle sieht wieder normal aus
+            object? vorher = liste.SelectedItem;
+            liste.DropDownClosed += (_, _) =>
+            {
+                var tabelle = DataGridOwner;
+                if (tabelle == null) return;
+                if (Mouse.LeftButton == MouseButtonState.Pressed)
+                {
+                    liste.Dispatcher.BeginInvoke(() => tabelle.CommitEdit(DataGridEditingUnit.Row, true));
+                    liste.Dispatcher.BeginInvoke(() => KlickDaneben?.Invoke(),
+                                                 System.Windows.Threading.DispatcherPriority.Background);
+                }
+                else if (liste.SelectedItem != null && !Equals(liste.SelectedItem, vorher))
+                    liste.Dispatcher.BeginInvoke(() => tabelle.CommitEdit(DataGridEditingUnit.Row, true));
+                else if (Keyboard.IsKeyDown(Key.Escape))
+                    liste.Dispatcher.BeginInvoke(() => tabelle.CancelEdit(DataGridEditingUnit.Row));
+            };
+
+            // Rechtsklick auf ein Fahrzeug in der offenen Liste: Liste zu, Bearbeiten abbrechen
+            // (nichts wird eingetragen), dann die Grunddaten dieses Fahrzeugs öffnen (Wunsch 29.11.2026).
+            // Klicks in der aufgeklappten Liste kommen auch bei der ComboBox an (die Liste ist ihr "Kind").
+            if (Auswahl == "Fahrzeug")
+                liste.PreviewMouseRightButtonUp += (_, e) =>
+                {
+                    if (FahrzeugRechtsklick is not { } oeffnen || e.OriginalSource is not DependencyObject quelle) return;
+                    if (ItemsControl.ContainerFromElement(liste, quelle) is not ComboBoxItem { DataContext: Auswahlwert f }) return;
+                    e.Handled = true;
+                    liste.IsDropDownOpen = false;
+                    DataGridOwner?.CancelEdit(DataGridEditingUnit.Row);
+                    liste.Dispatcher.BeginInvoke(() => oeffnen(f.Id), System.Windows.Threading.DispatcherPriority.Background);
+                };
+
+            // Zelle leer machen (Entf oder Rücktaste):
+            // Eine offene Liste merkt sich den markierten Eintrag und würde ihn bei Enter
+            // wieder übernehmen (dann stünde der alte Eintrag wieder drin). Darum: sobald
+            // die Zelle leer ist, Auswahl wegnehmen und die Liste schließen.
+            // VBA-Vergleich: im Change-Ereignis "If Me.Text = "" Then ListIndex = -1: DropDown schließen".
+            void LeerUndZu()
+            {
+                if (liste.Text.Trim().Length > 0) return;
+                liste.SelectedItem = null;
+                liste.IsDropDownOpen = false;   // schließen ohne den markierten Eintrag zu übernehmen
+                liste.Text = "";
+            }
+            liste.PreviewKeyDown += (_, e) =>
+            {
+                if (e.Key is Key.Delete or Key.Back)
+                {
+                    // Erst die Taste wirken lassen (Text löschen), dann nachsehen, ob die Zelle leer ist
+                    liste.Dispatcher.BeginInvoke(LeerUndZu, System.Windows.Threading.DispatcherPriority.Input);
+                }
+                else if (e.Key == Key.Enter && liste.Text.Trim().Length == 0)
+                {
+                    // Leere Zelle + Enter: selbst speichern und eine Zeile tiefer gehen,
+                    // damit die Liste nichts mehr dazwischen zurückholen kann.
+                    e.Handled = true;
+                    LeerUndZu();
+                    var tabelle = DataGridOwner;
+                    if (tabelle == null) return;
+                    var zeileJetzt = tabelle.CurrentCell.Item;
+                    var spalteJetzt = tabelle.CurrentCell.Column;
+                    tabelle.CommitEdit(DataGridEditingUnit.Cell, true);
+                    tabelle.CommitEdit(DataGridEditingUnit.Row, true);
+                    int nr = tabelle.Items.IndexOf(zeileJetzt);
+                    if (nr >= 0 && nr + 1 < tabelle.Items.Count && spalteJetzt != null)
+                        tabelle.Dispatcher.BeginInvoke(() =>
+                        {
+                            // Nach dem Speichern wurde die Zeile evtl. ausgetauscht: per Nummer weiter
+                            if (nr + 1 >= tabelle.Items.Count) return;
+                            tabelle.CurrentCell = new DataGridCellInfo(tabelle.Items[nr + 1], spalteJetzt);
+                            tabelle.SelectedCells.Clear();
+                            tabelle.SelectedCells.Add(tabelle.CurrentCell);
+                        }, System.Windows.Threading.DispatcherPriority.Background);
+                }
+                else if (e.Key == Key.Tab && liste.Text.Trim().Length == 0)
+                    LeerUndZu();   // Tab läuft danach normal weiter
+            };
+            return liste;
+        }
+
+        // Textspalten mit Hervorhebung: Eingabefeld, das einzelne Wörter formatieren kann
+        if (IstFormatText)
+        {
+            var editor = new RichEditor();
+            RichText.Fuellen(editor,
+                typeof(PlanZeile).GetProperty(Feld)?.GetValue(dataItem) as string,
+                (typeof(PlanZeile).GetProperty(Feld + "Format")?.GetValue(dataItem) as Hervorhebung)?.Html);
+            return editor;
+        }
+
+        // Freies Textfeld. Der Text kommt aus dem Feld der PlanZeile (nur lesen: OneWay),
+        // zurückgeschrieben wird über die Datenbank.
+        var feld = new TextBox
+        {
+            Padding = new Thickness(1, 0, 1, 0),
+            BorderThickness = new Thickness(0),
+            VerticalContentAlignment = VerticalAlignment.Center,
+            TextWrapping = Umbruch ? TextWrapping.Wrap : TextWrapping.NoWrap,
+            TextAlignment = GrundAusrichtung,
+            AcceptsReturn = false,
+            AcceptsTab = false
+        };
+        // Der jetzige Text der Zelle. Bewusst ohne Binding: Zurückgeschrieben wird nicht
+        // in die PlanZeile, sondern über die Datenbank (Hauptfenster, Plan_CellEditEnding).
+        feld.Text = typeof(PlanZeile).GetProperty(Feld)?.GetValue(dataItem) as string ?? "";
+        feld.PreviewKeyDown += AltEnterNeueZeile;
+        return feld;
+    }
+
+    /// <summary>Alt + Enter: neue Zeile in der Zelle, wie in Excel. Enter allein speichert.</summary>
+    private static void AltEnterNeueZeile(object sender, KeyEventArgs e)
+    {
+        if (sender is TextBox feld && e.Key == Key.System && e.SystemKey == Key.Enter)
+        {
+            int pos = feld.CaretIndex;
+            feld.Text = feld.Text.Insert(pos, Environment.NewLine);
+            feld.CaretIndex = pos + Environment.NewLine.Length;
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>
+    /// Wird aufgerufen, wenn das Bearbeiten beginnt. Hat man einfach losgetippt,
+    /// soll der getippte Buchstabe im Feld stehen (wie in Excel: Tippen ersetzt den Inhalt).
+    /// Für Textfelder macht das die eingebaute Textspalte schon richtig (base).
+    /// </summary>
+    protected override object PrepareCellForEdit(FrameworkElement editingElement, RoutedEventArgs editingEventArgs)
+    {
+        if (editingElement is RichEditor editor)
+        {
+            editor.Focus();
+            if (editingEventArgs is TextCompositionEventArgs zeichen && !string.IsNullOrEmpty(zeichen.Text))
+            {
+                // Losgetippt: der Buchstabe ersetzt den Inhalt (wie in Excel)
+                RichText.Fuellen(editor, zeichen.Text, null);
+                editor.CaretPosition = editor.Document.ContentEnd;
+            }
+            else if (editingEventArgs is MouseButtonEventArgs maus)
+            {
+                // Zweiter Klick in die Zelle: Cursor dorthin, wo geklickt wurde
+                editor.Dispatcher.BeginInvoke(() =>
+                {
+                    editor.CaretPosition = editor.GetPositionFromPoint(maus.GetPosition(editor), true)
+                                           ?? editor.Document.ContentEnd;
+                }, System.Windows.Threading.DispatcherPriority.Loaded);
+            }
+            else
+            {
+                editor.CaretPosition = editor.Document.ContentEnd;   // F2: Cursor ans Ende
+            }
+            return "";
+        }
+        if (editingElement is not ComboBox liste)
+            return base.PrepareCellForEdit(editingElement, editingEventArgs);
+
+        liste.Focus();
+        liste.IsDropDownOpen = true;
+        if (editingEventArgs is TextCompositionEventArgs getippt && !string.IsNullOrEmpty(getippt.Text))
+        {
+            // Erst nach dem Aufbau des Textfelds in der Liste setzen, sonst geht der Buchstabe verloren
+            liste.Dispatcher.BeginInvoke(() =>
+            {
+                liste.Text = getippt.Text;
+                if (liste.Template.FindName("PART_EditableTextBox", liste) is TextBox innen)
+                    innen.CaretIndex = innen.Text.Length;
+            }, System.Windows.Threading.DispatcherPriority.Input);
+        }
+        return liste.Text;
+    }
+
+
+    // -----------------------------------------------------------------
+    //  Klick auf einen Link: im Browser öffnen.
+    //  Nur Web-Adressen (http/https), damit kein Klick ein Programm startet.
+    //  VBA-Vergleich: ThisWorkbook.FollowHyperlink Adresse
+    // -----------------------------------------------------------------
+    internal static void LinkOeffnen(string? adresse)
+    {
+        if (string.IsNullOrWhiteSpace(adresse)) return;
+
+        // Nur Webseiten, Telefon (tel:) und E-Mail (mailto:) – nie Dateien oder Programme
+        if (!Textformat.LinkErlaubt(adresse) || !Uri.TryCreate(adresse.Trim(), UriKind.Absolute, out var uri))
+        {
+            Meldung.Show("Dieser Link ist keine Web-, Telefon- oder E-Mail-Adresse und wird deshalb nicht geöffnet:\n\n" + adresse,
+                            "Wochenplaner", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        try
+        {
+            // UseShellExecute = "mit dem Standardprogramm öffnen": Browser, Outlook (mailto),
+            // Teams oder Telefon-App (tel)
+            string ziel = uri.Scheme is "http" or "https" ? uri.AbsoluteUri : adresse.Trim();
+            Process.Start(new ProcessStartInfo(ziel) { UseShellExecute = true });
+        }
+        catch (Exception fehler)
+        {
+            Meldung.Show("Der Link konnte nicht geöffnet werden:\n\n" + fehler.Message,
+                            "Wochenplaner", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+}

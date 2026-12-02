@@ -1,0 +1,52 @@
+// =====================================================================
+//  Erweiterungen/ReportErweiterung.cs – eigener Abschnitt im Report
+// =====================================================================
+//  Der Report (Zahnrad › Report …) zeigt je Team-Org (Haken "Team" bei
+//  der Org, z. B. Team) die gearbeiteten Tage. Ein Plugin kann darunter
+//  einen eigenen Abschnitt anhängen, z. B. "welche Arbeiten an wie vielen
+//  Tagen" aus einer Auftragsliste. Es bekommt die gezählten Einträge und
+//  liefert ein fertiges Stück Oberfläche (WPF) und den Text für
+//  "Kopieren (für Excel)".
+//  VBA-Vergleich: ein Add-In, das in ein Auswertungsblatt einen eigenen
+//  Bereich schreibt.
+// =====================================================================
+
+namespace Wochenplaner.Erweiterungen;
+
+/// <summary>Ein gezählter Eintrag einer Team-Org: Tag, Mitarbeiter, Tätigkeit + Zeilenumbruch + Hinweis.</summary>
+public sealed record ReportEintrag(DateOnly Datum, string Name, string Text);
+
+/// <summary>Was der Report einem Plugin gibt.</summary>
+/// <param name="Org">Kürzel der Team-Org, z. B. "Team"</param>
+/// <param name="NeuAuswerten">Report neu rechnen (z. B. nachdem das Plugin eine Zuordnung gespeichert hat)</param>
+/// <param name="ZumTag">im Planer zu diesem Tag springen</param>
+public sealed record ReportAnfrage(string Org, DateOnly Von, DateOnly Bis, IReadOnlyList<ReportEintrag> Eintraege,
+                                   Action NeuAuswerten, Action<DateOnly> ZumTag);
+
+/// <summary>Was das Plugin liefert. Inhalt = ein WPF-Element (FrameworkElement).</summary>
+public sealed record ReportAbschnitt(object Inhalt, string KopierText);
+
+public static class ReportErweiterung
+{
+    private static readonly List<(string Von, Func<ReportAnfrage, ReportAbschnitt?> Bauen)> Abschnitte = new();
+
+    public static void Hinzufuegen(string von, Func<ReportAnfrage, ReportAbschnitt?> bauen) => Abschnitte.Add((von, bauen));
+
+    /// <summary>Alle Abschnitte für diese Org. Ein Fehler im Plugin kommt als Text zurück, statt den Report zu stören.</summary>
+    public static List<(string Von, ReportAbschnitt? Abschnitt, string? Fehler)> Bauen(ReportAnfrage anfrage)
+    {
+        var liste = new List<(string, ReportAbschnitt?, string?)>();
+        foreach (var (von, bauen) in Abschnitte)
+        {
+            try { if (bauen(anfrage) is { } a) liste.Add((von, a, null)); }
+            catch (Exception f)
+            {
+                Daten.Fehlerprotokoll.Schreiben("Report-Abschnitt von " + von, f);
+                liste.Add((von, null, f.Message));
+            }
+        }
+        return liste;
+    }
+
+    public static void Zuruecksetzen() => Abschnitte.Clear();
+}

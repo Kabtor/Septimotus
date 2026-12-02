@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Test-Plugin für den Planer: prüft nur, ob der Planer eine Plugin-DLL laden kann.
+    Bauen:   dotnet build -c Release
+    Ergebnis: bin\Release\net9.0-windows\TestPlugin.dll  ->  in den Ordner "Plugins" kopieren
+    VBA-Vergleich: ein kleines Add-In (.xlam) mit einem einzigen Makro.
+  -->
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Version>1.0</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Der Planer selbst, nur zum Bauen ("Private=false": Wochenplaner.dll wird nicht mitkopiert) -->
+    <ProjectReference Include="..\..\WochenplanerApp\WochenplanerApp.csproj" Private="false" />
+  </ItemGroup>
+</Project>

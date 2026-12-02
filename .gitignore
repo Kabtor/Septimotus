@@ -1,0 +1,12 @@
+bin/
+obj/
+TestResults/
+*_wpftmp.csproj
+*.user
+.vs/
+# Datenbanken und persönliche Einstellungen nie hochladen
+*.db
+*.db-wal
+*.db-shm
+planer.ansicht.json
+Programm*/

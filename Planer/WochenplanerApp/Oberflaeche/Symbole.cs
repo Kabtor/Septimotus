@@ -1,0 +1,468 @@
+// =====================================================================
+//  Symbole.cs – Symbole auf Knöpfen und in Menüs
+// =====================================================================
+//  Rahmenstile mit "Icons" zeigen auf Knöpfen und in Menüs Symbole.
+//  Eingebaut sind einfache Linien-Symbole (Oberflaeche/Piktogramme.xaml).
+//  Ein Designpaket kann eigene Formen mitbringen (Abschnitt "Formen",
+//  gleicher Name wie "search", "bin" ...); die gelten dann statt der
+//  eingebauten. Eine Form hat keine eigene Farbe: sie nimmt die
+//  Schriftfarbe des Knopfs bzw. Menüpunkts, passt also zu jedem Stil.
+//
+//  So geht's, ohne jeden Knopf einzeln anzufassen:
+//    * Jeder Knopf meldet sich beim Laden (Loaded). Steht darauf ein
+//      bekannter Text ("Speichern", "Löschen", "◀  Woche zurück" ...)
+//      oder hat er einen bekannten Namen (KnopfSuchen ...), bekommt er
+//      sein Icon. Der ursprüngliche Text wird gemerkt.
+//    * Jedes Menü bekommt beim Öffnen die Icons (Löschen, Link, Skill Tree ...).
+//    * Wechselt man den Rahmenstil, werden alle offenen Knöpfe neu gesetzt;
+//      ohne Icons steht wieder genau der alte Text da.
+//  VBA-Vergleich: wie ein Klassenmodul, das alle CommandButtons eines
+//  Formulars beim Initialize durchgeht und ihnen ein Bild gibt.
+// =====================================================================
+
+using System.Runtime.CompilerServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Media;
+using System.Windows.Shapes;
+
+namespace Wochenplaner.Oberflaeche;
+
+public static class Symbole
+{
+    /// <summary>Gerade Icons zeigen? (hängt am Rahmenstil)</summary>
+    public static bool An => Rahmenfarben.Aktuell.Icons;
+
+    private static ResourceDictionary? _piktos;   // 1.120 eigene Piktogramme
+    private static bool _angemeldet;
+
+    /// <summary>Was vorher auf dem Knopf stand (der Knopf vergisst es von selbst, wenn er weg ist).</summary>
+    private static readonly ConditionalWeakTable<ContentControl, object> Vorher = new();
+
+    /// <summary>Knöpfe, denen wir eine eigene Farbe gegeben haben (Rahmenstil mit KnopfFarben, 1.97).</summary>
+    private static readonly ConditionalWeakTable<Button, object> Gefaerbt = new();
+
+    /// <summary>Knöpfe der Leiste: Name → Icon. Nur Symbol ohne Text, wenn vorher nur ein Zeichen dastand.</summary>
+    private static readonly Dictionary<string, string> NachName = new()
+    {
+        ["KnopfKalender"] = "calender",
+        ["KnopfSuchen"] = "search",
+        ["KnopfEinstellungen"] = "Zahnrad",
+        ["KnopfNeuesFenster"] = "open_tab",
+        // 1.120: eigene Piktogramme (Text bleibt daneben stehen)
+        ["KnopfSerie"] = "Pikto_Serie",
+        ["KnopfUrlaub"] = "Pikto_Urlaub",
+    };
+
+    /// <summary>Knöpfe überall: Text (ohne Zeichen davor/danach) → Icon.</summary>
+    private static readonly Dictionary<string, string> NachText = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Speichern"] = "check", ["Übernehmen"] = "check", ["OK"] = "check", ["Termine eintragen"] = "check",
+        ["Abbrechen"] = "close", ["Schließen"] = "close", ["✕"] = "close",
+        ["Löschen"] = "bin", ["Entfernen"] = "bin", ["Link entfernen"] = "bin",
+        ["Suchen"] = "search", ["Bearbeiten"] = "Stift",
+        ["Anmelden"] = "send", ["Senden"] = "send",
+        ["Sperre eintragen"] = "lock",
+        ["Abwesenheitsplaner"] = "calender",
+        ["Text kopieren"] = "download",
+    };
+
+    /// <summary>Menüpunkte: Anfang des Textes → Icon.</summary>
+    private static readonly (string Anfang, string Icon)[] NachMenue =
+    {
+        ("Eintrag löschen", "bin"), ("Löschen", "bin"), ("Entfernen", "bin"), ("Link entfernen", "bin"), ("Serie entfernen", "bin"),
+        ("Link einfügen", "open_tab"), ("Link bearbeiten", "Stift"), ("Serie ändern", "Stift"), ("Anhänger und Geräte pflegen", "Stift"),
+        // 1.120: eigene Piktogramme für Planer-Begriffe
+        ("Serientermin eintragen", "Pikto_Serie"), ("Bereitschaft eintragen", "Pikto_Bereitschaft"), ("Dienst eintragen", "Pikto_Bereitschaft"),
+        ("Skill Tree", "Pikto_Monteur"), ("Fahrzeug", "Pikto_Fahrzeug"), ("Anhänger", "Pikto_Anhaenger"),
+        ("Kalenderwoche", "Pikto_Kalenderwoche"), ("KW-Übersicht", "Pikto_Kalenderwoche"), ("Groß anzeigen", "search"), ("Ganzes Bild zeigen", "visible"),
+        ("Blindfischmodus", "invisible"), ("Eigene Einstellungen", "Stift"), ("Designs", "Zahnrad"),
+        ("Rahmen und Menüs", "menu"), ("Komplett-Designs", "Zahnrad"), ("Fehler", "error"),
+        ("Grunddaten", "Zahnrad"), ("Urlaub", "Pikto_Urlaub"), ("Abwesenheit", "Pikto_Urlaub"), ("Suchen", "search"), ("Sperr", "lock"),
+    };
+
+    /// <summary>Einmal beim Start: Knöpfe und Menüs melden sich, sobald sie erscheinen.</summary>
+    public static void Anmelden()
+    {
+        if (_angemeldet) return;
+        _angemeldet = true;
+        EventManager.RegisterClassHandler(typeof(Button), FrameworkElement.LoadedEvent,
+                                          new RoutedEventHandler((s, _) => Pruefen((Button)s)));
+        EventManager.RegisterClassHandler(typeof(ContextMenu), ContextMenu.OpenedEvent,
+                                          new RoutedEventHandler((s, _) => MenueSetzen(((ContextMenu)s).Items)));
+    }
+
+    /// <summary>
+    /// Form eines Icons (z. B. "search"), null wenn unbekannt. Linie = true: Linien-Symbol
+    /// (Kontur zeichnen), false: Fläche aus einem Designpaket (füllen).
+    /// </summary>
+    public static (Geometry? Form, bool Linie) Form(string name)
+    {
+        if (!name.StartsWith("Pikto_") && DesignPakete.Form(name) is { } ausPaket) return (ausPaket, false);
+        try
+        {
+            _piktos ??= new ResourceDictionary { Source = new Uri("pack://application:,,,/Oberflaeche/Piktogramme.xaml") };
+            return (_piktos[name.StartsWith("Pikto_") ? name : "Pikto_" + name] as Geometry, true);
+        }
+        catch { return (null, true); }
+    }
+
+    /// <summary>Ein Icon als Bild, in der Schriftfarbe des Knopfs/Menüpunkts darum herum.</summary>
+    public static FrameworkElement? Bild(string name, double groesse = 15)
+    {
+        if (name == "Farbig_Win311") return Win311Bild(groesse);
+        if (name == "Farbig_Palme311") return Pixelbild(Palme311, groesse);   // 1.229
+        if (name == "Farbig_Serie311") return Pixelbild(Serie311, groesse);
+        var (form, linie) = Form(name);
+        if (form == null) return null;
+        var p = new Path { Data = form, Stretch = Stretch.Uniform, Width = groesse, Height = groesse,
+                           VerticalAlignment = VerticalAlignment.Center, SnapsToDevicePixels = true };
+        var farbe = new Binding("Foreground")
+        {
+            RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(Control), 1)
+        };
+        if (linie)
+        {
+            // Linien-Piktogramm: Kontur statt Füllung, 2 px auf 24 px gerechnet, runde Enden
+            p.SetBinding(Shape.StrokeProperty, farbe);
+            p.StrokeThickness = Math.Max(1.2, 2.0 * groesse / 24);
+            p.StrokeLineJoin = PenLineJoin.Round;
+            p.StrokeStartLineCap = PenLineCap.Round;
+            p.StrokeEndLineCap = PenLineCap.Round;
+        }
+        else p.SetBinding(Shape.FillProperty, farbe);
+        return p;
+    }
+
+    /// <summary>
+    /// 1.127: Systemsteuerung im Stil der frühen 90er (selbst gezeichnet, 16 x 16 Kästchen):
+    /// graues Fenster mit dunkelblauem Titel, darin ein kleiner Bildschirm und zwei Schieberegler.
+    /// </summary>
+    private static FrameworkElement Win311Bild(double groesse)
+    {
+        var g = new DrawingGroup();
+        void K(double x, double y, double b, double h, string farbe) =>
+            g.Children.Add(new GeometryDrawing(Farbumwandler.Pinsel(farbe), null, new RectangleGeometry(new Rect(x, y, b, h))));
+        K(0, 1, 16, 14, "#000000");          // Umriss
+        K(1, 2, 14, 12, "#C0C0C0");          // Fenster grau
+        K(1, 2, 14, 3, "#000080");           // Titelleiste
+        K(2, 3, 2, 1, "#C0C0C0");            // Systemmenü-Strich
+        K(2, 6, 7, 5, "#000000");            // Bildschirm
+        K(3, 7, 5, 3, "#008080");            // Bildfläche türkis
+        K(4, 11, 3, 1, "#808080");           // Fuß
+        K(3, 12, 5, 1, "#404040");
+        K(11, 6, 1, 7, "#000000");           // Regler 1
+        K(10, 8, 3, 2, "#FF0000");
+        K(13, 6, 1, 7, "#000000");           // Regler 2
+        K(12.5, 10, 2, 2, "#FFFF00");
+        return new Image { Source = new DrawingImage(g), Width = groesse, Height = groesse, Stretch = Stretch.Uniform,
+                           VerticalAlignment = VerticalAlignment.Center, SnapsToDevicePixels = true };
+    }
+
+    // 1.229 (Wunsch): Win 3.11 bekommt eigene Pixel-Symbole für Urlaub und Serie (16 x 16, Farben der
+    // 16-Farben-Palette), nicht die Linien-Piktogramme. Ein Zeichen = ein Kästchen, "." = leer.
+    private static readonly string[] Palme311 =
+    {
+        "................",
+        "...GG.....GG....",
+        "..GGGG...GGGG...",
+        ".GG..GG.GG..GG..",
+        "G.....GGG.....G.",
+        ".....GGGGG......",
+        "....G..B..G.....",
+        ".......B........",
+        ".......B........",
+        "......BB........",
+        "......B.........",
+        "......B.........",
+        ".....BB.........",
+        "..YYYYYYYYYYY...",
+        ".YYYYYYYYYYYYY..",
+        "................",
+    };
+    private static readonly string[] Serie311 =
+    {
+        "................",
+        ".....NNNNNN.....",
+        "...NN......NNN..",
+        "..N.........NN..",
+        "..N........NNN..",
+        ".N..............",
+        ".N..............",
+        ".N..............",
+        "..............N.",
+        "..............N.",
+        "..............N.",
+        "..NNN........N..",
+        "..NN.........N..",
+        "..NNN......NN...",
+        ".....NNNNNN.....",
+        "................",
+    };
+
+    private static FrameworkElement Pixelbild(string[] bild, double groesse)
+    {
+        var farben = new Dictionary<char, string>
+        {
+            ['G'] = "#008000", ['B'] = "#804000", ['Y'] = "#FFFF00", ['N'] = "#000080", ['K'] = "#000000"
+        };
+        var g = new DrawingGroup();
+        // unsichtbarer Rahmen, damit das Bild immer 16 x 16 groß ist
+        g.Children.Add(new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(new Rect(0, 0, 16, 16))));
+        for (int y = 0; y < bild.Length; y++)
+            for (int x = 0; x < bild[y].Length; x++)
+                if (farben.TryGetValue(bild[y][x], out var f))
+                    g.Children.Add(new GeometryDrawing(Farbumwandler.Pinsel(f), null, new RectangleGeometry(new Rect(x, y, 1, 1))));
+        return new Image { Source = new DrawingImage(g), Width = groesse, Height = groesse, Stretch = Stretch.Uniform,
+                           VerticalAlignment = VerticalAlignment.Center, SnapsToDevicePixels = true };
+    }
+
+    /// <summary>Win 3.11: statt Linien-Piktogramm das eigene Pixel-Symbol.</summary>
+    private static string? Win311Ersatz(string? icon) => icon switch
+    {
+        "Pikto_Urlaub" => "Farbig_Palme311", "Pikto_Serie" => "Farbig_Serie311", _ => icon
+    };
+
+    /// <summary>Der eigentliche Text eines Knopfs (auch wenn gerade ein Icon daraufsteht).</summary>
+    public static string? Text(ContentControl k) =>
+        k.Content is FrameworkElement { Tag: "Symbol" } && Vorher.TryGetValue(k, out var alt) ? alt as string : k.Content as string;
+
+    /// <summary>Alle offenen Fenster neu (nach einem Wechsel des Rahmenstils).</summary>
+    public static void AlleNeu()
+    {
+        if (Application.Current == null) return;
+        foreach (Window w in Application.Current.Windows) Baum(w);
+    }
+
+    /// <summary>1.106: nur die Knöpfe eines Fensters neu (nach dessen Rahmenwechsel).</summary>
+    public static void FensterNeu(Window w) => Baum(w);
+
+    private static void Baum(DependencyObject d)
+    {
+        if (d is Button b) Pruefen(b);
+        int n = VisualTreeHelper.GetChildrenCount(d);
+        for (int i = 0; i < n; i++) Baum(VisualTreeHelper.GetChild(d, i));
+    }
+
+    /// <summary>Icon auf einen Knopf setzen oder wieder wegnehmen.</summary>
+    public static void Pruefen(Button k)
+    {
+        // Was soll dastehen? Neuer Text vom Programm = neues Original
+        string? text;
+        if (k.Content is FrameworkElement { Tag: "Symbol" })
+        {
+            text = Vorher.TryGetValue(k, out var alt) ? alt as string : null;
+        }
+        else
+        {
+            text = k.Content as string;
+            if (text == null) return;           // Bild, Farbfeld ...: nicht anfassen
+            Vorher.AddOrUpdate(k, text);
+        }
+        if (text == null) return;
+
+        var (icon, rest, hinten) = Zuordnen(k.Name, text);
+        var stil = Rahmenfarben.Von(k);   // 1.106: Stil des Fensters, in dem der Knopf steht
+        // 1.126 (Wunsch): Palme/Drehpfeil nur bei Stilen mit Piktogrammen; manche Stile haben eigene Wörter
+        string anzeige = text;
+        if (stil.KnopfWorte != null && stil.KnopfWorte.TryGetValue(k.Name, out var wort)) { anzeige = wort; icon = null; }
+        bool pikto = icon != null && icon.StartsWith("Pikto_");
+        if (pikto && !((stil.Icons && !stil.OhnePiktos) || stil.Piktos)) { icon = null; pikto = false; }
+        if (pikto && stil.Piktos && !stil.Icons) icon = Win311Ersatz(icon);   // 1.229
+        // 1.127: eigenes Einstellungs-Symbol je Design
+        bool eigenesZahnrad = k.Name == "KnopfEinstellungen" && stil.Zahnrad != null && anzeige == text;
+        if (eigenesZahnrad) icon = stil.Zahnrad;
+        Faerben(k, text, stil);
+        EckenSetzen(k, text, stil);
+        // Stile mit schmaler Schrift: die Leistenknöpfe mit nur einem Zeichen (Lupe, Kalender ...) bekommen ihr Icon,
+        // weil die Schrift die Zeichen nicht hat (1.100)
+        // 1.123: auch bei eigener Knopfschrift (Win 3.11, Klötzchenwelt ...), sonst fehlen Lupe und Zahnrad
+        // 1.226 (Wunsch): Symbole (Zahnrad, Lupe, Kalender ...) nur bei Stilen mit "Icons"
+        // (stil.Icons). Alle anderen behalten ihr eigenes Zahnrad oder die Windows-Zeichen.
+        // 1.227: Win 3.11 (Piktos) behält Palme und Serienpfeile, das sind eigene Planer-Piktogramme
+        bool iconHier = !stil.OhneSymbole && (stil.Icons || eigenesZahnrad || (pikto && stil.Piktos));
+        // 1.104: Knöpfe nur mit Icon (Zahnrad, Lupe, Kalender) mittig, auch wenn der Text sonst rechts unten steht
+        bool nurIcon = iconHier && icon != null && rest.Length == 0 && stil.KnopfTextH != HorizontalAlignment.Center;
+        if (nurIcon)
+        {
+            k.Resources["KnopfTextH"] = HorizontalAlignment.Center;
+            k.Resources["KnopfTextV"] = VerticalAlignment.Center;
+            k.Resources["KnopfPolster"] = new Thickness(8, 3, 8, 3);
+        }
+        else
+        {
+            k.Resources.Remove("KnopfTextH");
+            k.Resources.Remove("KnopfTextV");
+            k.Resources.Remove("KnopfPolster");
+            PolsterSpiegeln(k, stil);
+        }
+        if (!iconHier || icon == null)
+        {
+            // 1.97: GROSSBUCHSTABEN oder eigene Knopfschrift
+            if (stil.Gross || stil.KnopfSchriftart != null)
+            {
+                var t = new TextBlock { Text = stil.Gross ? anzeige.ToUpperInvariant() : anzeige, Tag = "Symbol" };
+                // 1.126: Zeichen aus der Windows-Symbolschrift (Lupe, Zahnrad) behalten ihre Schrift
+                bool zeichen = anzeige.Length == 1 && anzeige[0] >= '\uE000' && anzeige[0] <= '\uF8FF';
+                if (zeichen) t.FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
+                else if (stil.KnopfSchriftart != null) t.FontFamily = new FontFamily(stil.KnopfSchriftart + ", Segoe UI");
+                if (anzeige != text) t.FontSize = 12;
+                // 1.127: feste Zeilenhöhe, sonst machen Zeichen aus einer Ersatzschrift (◀ ▶) die Zeile höher
+                // und der Text sitzt je nach Stil mal unten, mal in der Mitte
+                t.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+                t.LineHeight = (anzeige != text ? 12 : k.FontSize) * 1.2;
+                k.Content = t;
+            }
+            else if (k.Content is FrameworkElement { Tag: "Symbol" }) k.Content = text;
+            return;
+        }
+        var bild = Bild(icon);
+        if (bild == null) return;
+        var reihe = new StackPanel { Orientation = Orientation.Horizontal, Tag = "Symbol" };
+        var schrift = new TextBlock { Text = rest, VerticalAlignment = VerticalAlignment.Center };
+        if (rest.Length > 0) schrift.FontFamily = new FontFamily("Segoe UI");   // nicht die Symbolschrift des Knopfs
+        if (hinten)
+        {
+            if (rest.Length > 0) { reihe.Children.Add(schrift); bild.Margin = new Thickness(6, 0, 0, 0); }
+            reihe.Children.Add(bild);
+        }
+        else
+        {
+            reihe.Children.Add(bild);
+            if (rest.Length > 0) { bild.Margin = new Thickness(0, 0, 6, 0); reihe.Children.Add(schrift); }
+        }
+        k.Content = reihe;
+    }
+
+    /// <summary>KnopfFarben: jeder Knopf eine eigene Pastellfarbe (immer dieselbe für denselben Text).
+    /// Knöpfe mit einer Farbe vom Programm (z. B. KW-Knöpfe) bleiben, wie sie sind.</summary>
+    private static void Faerben(Button k, string text, Rahmenstil stil)
+    {
+        var bunt = stil.Bunt;
+        bool vonUns = Gefaerbt.TryGetValue(k, out _);
+        if (bunt is { Length: > 0 } && k.Style == Application.Current?.TryFindResource("DunklerKnopf")
+            && (vonUns || k.ReadLocalValue(Control.BackgroundProperty) == DependencyProperty.UnsetValue))
+        {
+            int summe = 0;
+            foreach (char c in text) summe += c;
+            k.Background = Farbumwandler.Pinsel(bunt[summe % bunt.Length]);
+            Gefaerbt.AddOrUpdate(k, true);
+        }
+        else if (vonUns)
+        {
+            k.ClearValue(Control.BackgroundProperty);
+            Gefaerbt.Remove(k);
+        }
+    }
+
+    /// <summary>
+    /// Wunsch 29.11.2026: Knöpfe, die zusammen eine Reihe bilden, wie im Original geformt:
+    /// links Anfang rund, Mitte eckig, rechts Ende rund. Steht in den Ressourcen des Knopfs selbst
+    /// (geht vor der allgemeinen Rundung des Rahmenstils). Andere Rahmenstile: nichts Eigenes.
+    /// </summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Button, object> ReiheAngemeldet = new();
+
+    private static void EckenSetzen(Button k, string text, Rahmenstil stil)
+    {
+        if (stil.Ecken is not { } e)
+        {
+            k.Resources.Remove("KnopfRundung");
+            return;
+        }
+        // L = wie der Rahmenstil (links rund), R = gedreht (rechts rund), 0 = eckig
+        string? form = k.Name switch
+        {
+            "KnopfWiederholen" or "KnopfVor" or "KnopfKalender" or "KnopfSuchen" => "R",
+            "KnopfHeute" or "KnopfSerie" or "KnopfUrlaub" or "KnopfModus" => "0",
+            _ => null
+        };
+        // KW-Leiste unten: erste wie sie ist, dazwischen eckig, die letzte gedreht
+        if (form == null && LogicalTreeHelper.GetParent(k) is Panel { Name: "KwLeiste" } reihe)
+        {
+            int i = reihe.Children.IndexOf(k);
+            form = i <= 0 ? null : i == reihe.Children.Count - 1 ? "R" : "0";
+        }
+        // Designs-Fenster: "Speichern unter …" eckig, "Löschen" gedreht
+        if (form == null && Window.GetWindow(k) is EigenesDesignFenster)
+            form = text switch { "Speichern unter …" => "0", "Löschen" => "R", _ => null };
+
+        // 1.108: alle anderen Knopfreihen außerhalb des Planers (Grunddaten, Dialoge ...):
+        // erster wie er ist, die mittleren eckig, der letzte rechts rund
+        if (form == null && Window.GetWindow(k) is not HauptFenster
+            && LogicalTreeHelper.GetParent(k) is Panel p
+            && p is WrapPanel or StackPanel { Orientation: Orientation.Horizontal })
+        {
+            // Wird ein Knopf der Reihe ein- oder ausgeblendet (z. B. "Endgültig löschen"),
+            // die ganze Reihe neu formen (nur einmal je Knopf anmelden)
+            foreach (var b in p.Children.OfType<Button>())
+                if (ReiheAngemeldet.TryAdd(b, true))
+                    b.IsVisibleChanged += (_, _) =>
+                    {
+                        if (LogicalTreeHelper.GetParent(b) is Panel q)
+                            foreach (var x in q.Children.OfType<Button>()) EckenSetzen(x, "", Rahmenfarben.Von(x));
+                    };
+            var knoepfe = p.Children.OfType<Button>()
+                         .Where(b => b.Visibility != Visibility.Collapsed && b.Style == k.Style).ToList();
+            int i = knoepfe.IndexOf(k);
+            if (knoepfe.Count >= 2 && i >= 0) form = i == 0 ? null : i == knoepfe.Count - 1 ? "R" : "0";
+        }
+
+        if (form == null) k.Resources.Remove("KnopfRundung");
+        else k.Resources["KnopfRundung"] = form == "R" ? new CornerRadius(0, e.TopLeft, e.BottomLeft, 0) : new CornerRadius(0);
+        if (!k.Resources.Contains("KnopfTextH")) PolsterSpiegeln(k, stil);
+    }
+
+    /// <summary>
+    /// 1.127: Knöpfe, die rechts rund sind ("Woche vor"), bekommen das Polster gespiegelt,
+    /// damit Text und Pfeil nicht in die Rundung laufen.
+    /// </summary>
+    private static void PolsterSpiegeln(Button k, Rahmenstil stil)
+    {
+        if (stil.KnopfPolster is { } p && k.Resources["KnopfRundung"] is CornerRadius c && c.TopLeft == 0 && c.TopRight > 0)
+            k.Resources["KnopfPolster"] = new Thickness(p.Right, p.Top, p.Left, p.Bottom);
+        else if (!k.Resources.Contains("KnopfTextH")) k.Resources.Remove("KnopfPolster");
+    }
+
+    /// <summary>Icon, übriger Text und ob das Icon hinter den Text gehört.</summary>
+    private static (string? Icon, string Uebrig, bool Hinten) Zuordnen(string name, string text)
+    {
+        string t = text.Trim();
+        // Pfeile der Leiste
+        if (t.StartsWith('◀')) return ("chevron_left", t.TrimStart('◀').Trim(), false);
+        if (t.EndsWith('▶')) return ("chevron_right", t.TrimEnd('▶').Trim(), true);
+        if (t.EndsWith('▾')) return ("chevron_down", t.TrimEnd('▾').Trim(), true);
+        if (NachName.TryGetValue(name, out var n))
+        {
+            // Ein einzelnes Zeichen (📅, Lupe, Zahnrad, ＋) wird ganz durch das Icon ersetzt
+            string rest = t.TrimStart('＋', '+').Trim();
+            if (rest.Length <= 2 && !rest.Any(char.IsLetter)) rest = "";
+            return (n, rest, false);
+        }
+        string ohne = t.TrimEnd('…', '.', ' ');
+        return NachText.TryGetValue(ohne, out var i) ? (i, t, false) : (null, t, false);
+    }
+
+    /// <summary>Menüpunkte (auch Untermenüs) mit Icons versehen oder sie wegnehmen.</summary>
+    private static void MenueSetzen(ItemCollection punkte)
+    {
+        foreach (var o in punkte)
+        {
+            if (o is not MenuItem m) continue;
+            if (m.Header is string h)
+            {
+                string? icon = null;
+                bool nurPiktos = !An && Rahmenfarben.Aktuell.Piktos;   // 1.126: Win 3.11 nur die Planer-Piktogramme
+                if (An || nurPiktos)
+                    foreach (var (anfang, ic) in NachMenue)
+                        if (h.StartsWith(anfang, StringComparison.OrdinalIgnoreCase)) { icon = ic; break; }
+                if (nurPiktos && icon != null && !icon.StartsWith("Pikto_")) icon = null;
+                if (nurPiktos) icon = Win311Ersatz(icon);   // 1.229
+                if (icon != null && icon.StartsWith("Pikto_") && Rahmenfarben.Aktuell.OhnePiktos) icon = null;   // 1.227 Robert
+                if (icon != null) m.Icon = Bild(icon, 14);
+                else if (m.Icon is Path) m.Icon = null;
+            }
+            if (m.Items.Count > 0) MenueSetzen(m.Items);
+        }
+    }
+}

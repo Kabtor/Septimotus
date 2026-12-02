@@ -1,0 +1,320 @@
+// =====================================================================
+//  BenutzerWechsel.cs – NUR ZUM TESTEN: mit Strg + X als jemand anderes
+//  angemeldet sein (Wunsch 28.11.2026: "diese Funktion machen wir am
+//  Ende wieder tot").
+// =====================================================================
+//  Strg + X im Plan öffnet eine Namensliste. Wer gewählt wird, gilt bis
+//  zum Schließen des Programms als angemeldet: Rechte (Steuerer,
+//  Hilfssteuerer, Monteur ...), Me-Modus, roter Strich, "Eingetragen von",
+//  Urlaub beantragen. In der Datenbank ändert sich dadurch nichts.
+//
+//  Darunter (Wunsch 28.11.2026): wohin die Mails nach einer Urlaubs-
+//  entscheidung gehen (aus / richtiger Empfänger / nur Text zeigen /
+//  Testadresse), siehe UrlaubMail.cs. Gilt auch, wenn man nur "Schließen" drückt.
+//
+//  1.175 (Wunsch 30.11.2026): ganz unten umschalten zwischen der lokalen
+//  Datenbank und der gemeinsamen Testdatenbank (z. B. auf einem Netzlaufwerk),
+//  damit mehrere Leute von verschiedenen Standorten gleichzeitig testen können.
+//  Steht danach in planer.einstellungen.json ("Testdatenbank", "TestSqliteDatei").
+//
+//  ABSCHALTEN vor der Verteilung: in HauptFenster.xaml.cs die Zeile mit
+//  "BenutzerWechselEingebaut" auf false setzen (oder Datei + Aufruf löschen).
+//
+//  VBA-Vergleich: wie ein verstecktes Test-Makro, das Application.UserName
+//  umstellt, damit man sieht, was ein anderer Benutzer sieht.
+// =====================================================================
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using Wochenplaner.Daten;
+
+namespace Wochenplaner.Oberflaeche;
+
+public class BenutzerWechsel : Window
+{
+    private readonly TextBox _filter;
+    private readonly ListBox _liste;
+    private readonly List<MitarbeiterDaten> _alle;
+
+    /// <summary>Der gewählte Mitarbeiter (gilt nur, wenn ShowDialog() true liefert).</summary>
+    public MitarbeiterDaten? Gewaehlt { get; private set; }
+
+    /// <summary>Gewählte Mail-Einstellung (gilt immer, auch beim Schließen).</summary>
+    public string MailModus { get; private set; }
+    public string TestAdresse => _testAdresse.Text.Trim();
+    private readonly TextBox _testAdresse;
+
+    /// <summary>1.240: Knopf "Stresstest …" gedrückt; das Hauptfenster öffnet ihn nach dem Schließen.</summary>
+    public bool StresstestGewuenscht { get; private set; }
+
+    /// <summary>1.175: true = Datenbank wurde umgestellt, der Planer muss neu starten.</summary>
+    public bool DatenbankGewechselt { get; private set; }
+
+    public BenutzerWechsel(List<MitarbeiterDaten> mitarbeiter, int? jetzt, string mailModus, string testAdresse)
+    {
+        MailModus = mailModus;
+        Title = "Benutzer wechseln (nur zum Testen)";
+        Width = 420;
+        SizeToContent = SizeToContent.Height;
+        ResizeMode = ResizeMode.NoResize;
+        ShowInTaskbar = false;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Background = (Brush)Application.Current.FindResource("LeisteHintergrund");
+        var schrift = (Brush)Application.Current.FindResource("LeisteSchrift");
+        var leise = Application.Current.TryFindResource("LeisteSchriftLeise") as Brush ?? schrift;
+        var knopfStil = (Style)Application.Current.FindResource("DunklerKnopf");
+
+        // Nur wer heute noch da ist, nach Namen sortiert
+        var heute = DateOnly.FromDateTime(DateTime.Today);
+        _alle = mitarbeiter.Where(m => m.Austritt == null || m.Austritt >= heute)
+                           .OrderBy(m => m.Anzeigename, StringComparer.CurrentCultureIgnoreCase).ToList();
+
+        var inhalt = new StackPanel { Margin = new Thickness(14) };
+        inhalt.Children.Add(new TextBlock
+        {
+            Text = "Als wer möchtest du angemeldet sein? Gilt bis zum Schließen des Programms. " +
+                   "Rechte, Me-Modus und „Eingetragen von“ richten sich dann nach dieser Person.",
+            Foreground = leise, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8)
+        });
+        _liste = new ListBox { Height = 360, FontSize = 14 };
+        _filter = new TextBox { FontSize = 14, Padding = new Thickness(4, 2, 4, 2), Margin = new Thickness(0, 0, 0, 6),
+                                ToolTip = "Tippen zum Eingrenzen (Name oder Rolle)" };
+        _filter.TextChanged += (_, _) => Fuellen();
+        // Pfeil runter springt in die Liste, Enter meldet den ersten Treffer an
+        _filter.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Down && _liste.Items.Count > 0) { _liste.SelectedIndex = 0; FokusAufAuswahl(); e.Handled = true; }
+            else if (e.Key == Key.Enter) { if (_liste.SelectedItem == null && _liste.Items.Count > 0) _liste.SelectedIndex = 0; Uebernehmen(); e.Handled = true; }
+        };
+        inhalt.Children.Add(_filter);
+
+        _liste.MouseDoubleClick += (_, _) => Uebernehmen();
+        _liste.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter) { Uebernehmen(); e.Handled = true; } };
+        inhalt.Children.Add(_liste);
+
+        // ---- Mails nach Urlaubsentscheidung (nur zum Testen) ------------
+        inhalt.Children.Add(new TextBlock
+        {
+            Text = "Mail an den Antragsteller nach Genehmigen/Ablehnen", Foreground = schrift,
+            FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 4)
+        });
+        _testAdresse = new TextBox { Text = testAdresse, FontSize = 13, Padding = new Thickness(4, 2, 4, 2),
+                                     Margin = new Thickness(20, 2, 0, 0), ToolTip = "An diese Adresse gehen die Testmails" };
+        foreach (var (modus, text) in new[]
+                 {
+                     (UrlaubMail.Aus, "Aus (keine Mail)"),
+                     (UrlaubMail.Echt, "An den richtigen Empfänger (E-Mail aus den Grunddaten)"),
+                     (UrlaubMail.Anzeigen, "Nur den Text zeigen, nichts verschicken"),
+                     (UrlaubMail.Test, "An die Testadresse:"),
+                 })
+        {
+            var knopf = new RadioButton { Content = text, Foreground = schrift, GroupName = "Mail",
+                                          IsChecked = modus == mailModus, Margin = new Thickness(0, 2, 0, 0) };
+            knopf.Checked += (_, _) => { MailModus = modus; _testAdresse.IsEnabled = modus == UrlaubMail.Test; };
+            inhalt.Children.Add(knopf);
+        }
+        _testAdresse.IsEnabled = mailModus == UrlaubMail.Test;
+        inhalt.Children.Add(_testAdresse);
+
+        // ---- 1.175: Datenbank Lokal / Testdatenbank ----------------------
+        DatenbankBereich(inhalt, schrift, leise, knopfStil);
+        // ---- 1.210: Messprotokoll (warum hängt der Rechner?) ---------------
+        MessprotokollBereich(inhalt, schrift, leise, knopfStil);
+
+        var knoepfe = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
+                                       Margin = new Thickness(0, 10, 0, 0) };
+        var ok = new Button { Content = "Anmelden", Style = knopfStil, IsDefault = true, MinWidth = 90 };
+        ok.Click += (_, _) => Uebernehmen();
+        var abbrechen = new Button { Content = "Schließen", Style = knopfStil, IsCancel = true, MinWidth = 90,
+                                     ToolTip = "Ohne Benutzerwechsel schließen (die Mail-Einstellung gilt trotzdem)",
+                                     Margin = new Thickness(8, 0, 0, 0) };
+        knoepfe.Children.Add(ok);
+        knoepfe.Children.Add(abbrechen);
+        inhalt.Children.Add(knoepfe);
+        Content = inhalt;
+
+        Fuellen();
+        // Der jetzige Benutzer ist vorgewählt
+        _liste.SelectedItem = _liste.Items.OfType<ListBoxItem>().FirstOrDefault(i => (i.Tag as MitarbeiterDaten)?.Id == jetzt);
+        if (_liste.SelectedItem != null) _liste.ScrollIntoView(_liste.SelectedItem);
+        Loaded += (_, _) => _filter.Focus();
+    }
+
+    /// <summary>Liste nach dem Suchtext füllen. Anzeige: "Name   (Rollen)".</summary>
+    private void Fuellen()
+    {
+        string f = _filter.Text.Trim();
+        _liste.Items.Clear();
+        foreach (var m in _alle)
+        {
+            string text = string.IsNullOrWhiteSpace(m.Rollen) ? m.Anzeigename : $"{m.Anzeigename}   ({m.Rollen})";
+            if (f.Length > 0 && text.IndexOf(f, StringComparison.CurrentCultureIgnoreCase) < 0) continue;
+            _liste.Items.Add(new ListBoxItem { Content = text, Tag = m });
+        }
+    }
+
+    /// <summary>
+    /// 1.210: Messprotokoll ein/aus, Protokoll und Ordner öffnen. Wirkt sofort und wird in
+    /// planer.einstellungen.json ("Leistungsprotokoll") gemerkt, gilt also auch beim nächsten Start.
+    /// </summary>
+    private void MessprotokollBereich(StackPanel inhalt, Brush schrift, Brush leise, Style knopfStil)
+    {
+        inhalt.Children.Add(new TextBlock
+        {
+            Text = "Messprotokoll", Foreground = schrift, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 4)
+        });
+        var schalter = new CheckBox
+        {
+            Content = "Messprotokoll schreiben (Fenster, Speicher, Prozessor, Hänger, Ladezeiten)",
+            Foreground = schrift, IsChecked = Leistungsprotokoll.An,
+            ToolTip = "Schreibt alle 30 Sekunden einen Stand und jedes Hängen der Oberfläche in\n" + Leistungsprotokoll.Datei
+        };
+        schalter.Click += (_, _) =>
+        {
+            bool an = schalter.IsChecked == true;
+            Leistungsprotokoll.Schalten(an);
+            try { Einstellungen.Laden().WertSpeichern("Leistungsprotokoll", an ? "true" : "false"); }
+            catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
+        };
+        inhalt.Children.Add(schalter);
+
+        var zeile = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(20, 4, 0, 0) };
+        var oeffnen = new Button { Content = "Protokoll öffnen", Style = knopfStil, MinWidth = 90 };
+        oeffnen.Click += (_, _) => Oeffnen(Leistungsprotokoll.Datei);
+        var ordner = new Button { Content = "Ordner öffnen", Style = knopfStil, MinWidth = 90, Margin = new Thickness(6, 0, 0, 0),
+                                  ToolTip = "Dort liegen leistung.log und fehler.log" };
+        ordner.Click += (_, _) => Oeffnen(Fehlerprotokoll.Ordner);
+        zeile.Children.Add(oeffnen);
+        zeile.Children.Add(ordner);
+        // 1.240: Stresstest in eigenem Fenster (Oberflaeche/Stresstest.cs)
+        var stress = new Button { Content = "Stresstest …", Style = knopfStil, MinWidth = 90, Margin = new Thickness(6, 0, 0, 0),
+                                  ToolTip = "Schreibt zufällig Testeinträge in einen Monat in 6 Monaten und misst die Zeiten.\n" +
+                                            "Beim Stoppen wird alles zurückgenommen." };
+        stress.Click += (_, _) => { StresstestGewuenscht = true; Close(); };
+        zeile.Children.Add(stress);
+        inhalt.Children.Add(zeile);
+    }
+
+    /// <summary>Datei oder Ordner mit Windows öffnen (wie ein Doppelklick im Explorer).</summary>
+    private void Oeffnen(string pfad)
+    {
+        if (!System.IO.File.Exists(pfad) && !System.IO.Directory.Exists(pfad))
+        {
+            MessageBox.Show(this, "Noch nicht vorhanden:\n" + pfad + "\n\nErst das Messprotokoll einschalten.", "Messprotokoll");
+            return;
+        }
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(pfad) { UseShellExecute = true }); }
+        catch (Exception fehler) { MessageBox.Show(this, fehler.Message, "Messprotokoll"); }
+    }
+
+    /// <summary>
+    /// 1.175: Umschalter Lokal / Testdatenbank. Die Wahl wird in planer.einstellungen.json
+    /// gespeichert; danach beendet sich der Planer (beim nächsten Start gilt die neue Datenbank).
+    /// </summary>
+    private void DatenbankBereich(StackPanel inhalt, Brush schrift, Brush leise, Style knopfStil)
+    {
+        Einstellungen e;
+        try { e = Einstellungen.Laden(); }
+        catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); return; }
+        if (!e.Datenbanktyp.Equals("SQLite", StringComparison.OrdinalIgnoreCase)) return;
+
+        inhalt.Children.Add(new TextBlock
+        {
+            Text = "Datenbank", Foreground = schrift, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 4)
+        });
+        var lokal = new RadioButton { Content = "Lokal (eigene Arbeitskopie, nur für mich)", Foreground = schrift,
+                                      GroupName = "Datenbank", IsChecked = !e.MitTestdatenbank };
+        var test = new RadioButton { Content = "Gemeinsame Testdatenbank (Datei auf dem Netzlaufwerk):", Foreground = schrift,
+                                     GroupName = "Datenbank", IsChecked = e.MitTestdatenbank, Margin = new Thickness(0, 2, 0, 0) };
+        inhalt.Children.Add(lokal);
+        inhalt.Children.Add(test);
+
+        var zeile = new DockPanel { Margin = new Thickness(20, 2, 0, 0) };
+        var pfad = new TextBox { Text = e.TestSqliteDatei, FontSize = 13, Padding = new Thickness(4, 2, 4, 2),
+                                 ToolTip = "Pfad zur gemeinsamen .db-Datei, z. B. \\\\server\\freigabe\\Wochenplaner\\wochenplaner_mehrnutzer.db\n" +
+                                           "Ein Netzlaufwerk, das alle Tester öffnen und beschreiben dürfen. KEIN OneDrive-/SharePoint-Sync-Ordner." };
+        var suchen = new Button { Content = "…", Style = knopfStil, MinWidth = 32, Margin = new Thickness(6, 0, 0, 0),
+                                  ToolTip = "Datei auswählen" };
+        suchen.Click += (_, _) =>
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "Gemeinsame Testdatenbank auswählen",
+                Filter = "Datenbank (*.db)|*.db|Alle Dateien (*.*)|*.*"
+            };
+            if (dialog.ShowDialog(this) == true) { pfad.Text = dialog.FileName; test.IsChecked = true; }
+        };
+        // 1.177: Wer eine Adresse/Datei eintippt, will die Testdatenbank (beim Test wurde nur getippt,
+        // "Lokal" blieb an, und umgeschaltet wurde auf lokal)
+        pfad.TextChanged += (_, _) => { if (pfad.Text.Trim() != "") test.IsChecked = true; };
+        DockPanel.SetDock(suchen, Dock.Right);
+        zeile.Children.Add(suchen);
+        zeile.Children.Add(pfad);
+        inhalt.Children.Add(zeile);
+        inhalt.Children.Add(new TextBlock
+        {
+            Text = "Jetzt: " + e.SqliteDateiImBetrieb(), Foreground = leise, TextWrapping = TextWrapping.Wrap,
+            FontSize = 11, Margin = new Thickness(0, 4, 0, 0)
+        });
+
+        var umschalten = new Button { Content = "Datenbank umschalten", Style = knopfStil, MinWidth = 90,
+                                      HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0),
+                                      ToolTip = "Speichert die Wahl. Der Planer beendet sich, danach einfach neu starten." };
+        umschalten.Click += (_, _) =>
+        {
+            bool willTest = test.IsChecked == true;
+            // 1.177: nichts geändert -> nicht schließen
+            if (willTest == e.MitTestdatenbank && pfad.Text.Trim() == e.TestSqliteDatei)
+            {
+                Meldung.Show(willTest ? "Die Testdatenbank ist schon eingestellt." : "Es ist schon die lokale Datenbank eingestellt. " +
+                             "Für die Testdatenbank oben „Gemeinsame Testdatenbank“ anklicken.", "Datenbank umschalten",
+                             MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            string datei = pfad.Text.Trim().Trim('"');
+            if (willTest)
+            {
+                if (datei == "")
+                {
+                    Meldung.Show("Bitte zuerst den Pfad zur gemeinsamen Testdatenbank eintragen.", "Datenbank umschalten",
+                                 MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
+                if (!System.IO.File.Exists(datei))
+                {
+                    Meldung.Show($"Die Datei gibt es nicht oder das Netzlaufwerk ist nicht erreichbar:\n\n{datei}",
+                                 "Datenbank umschalten", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+            }
+            try
+            {
+                if (datei != e.TestSqliteDatei) e.WertSpeichern("TestSqliteDatei", System.Text.Json.JsonSerializer.Serialize(datei));
+                e.WertSpeichern("Testdatenbank", willTest ? "true" : "false");
+            }
+            catch (Exception f)
+            {
+                Meldung.Show("Die Einstellung konnte nicht gespeichert werden:\n\n" + f.Message, "Datenbank umschalten",
+                             MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            DatenbankGewechselt = true;
+            DialogResult = false;
+        };
+        inhalt.Children.Add(umschalten);
+    }
+
+    private void FokusAufAuswahl()
+    {
+        if (_liste.ItemContainerGenerator.ContainerFromIndex(_liste.SelectedIndex) is ListBoxItem i) i.Focus();
+        else _liste.Focus();
+    }
+
+    private void Uebernehmen()
+    {
+        if ((_liste.SelectedItem as ListBoxItem)?.Tag is not MitarbeiterDaten m) return;
+        Gewaehlt = m;
+        DialogResult = true;
+    }
+}

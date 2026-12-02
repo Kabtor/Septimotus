@@ -1,0 +1,381 @@
+<!--
+  App.xaml – der Startpunkt des Programms.
+  Startup="Start": App.xaml.cs öffnet das Hauptfenster und danach die
+  Zusatzfenster, die beim letzten Beenden offen waren.
+  ShutdownMode="OnMainWindowClose": Schließt man das Hauptfenster, endet das Programm.
+  VBA-Vergleich: wie Workbook_Open, das ein UserForm anzeigt.
+-->
+<Application x:Class="Wochenplaner.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Startup="Start"
+             ShutdownMode="OnMainWindowClose"
+             DispatcherUnhandledException="UnerwarteterFehler">
+    <Application.Resources>
+        <!-- Farben und Stile für alle Fenster. Die dunklen Leisten sind eine
+             Vorführung; später sollen die Farben in den Einstellungen änderbar sein. -->
+        <SolidColorBrush x:Key="LeisteHintergrund" Color="#2D2D30"/>
+        <SolidColorBrush x:Key="LeisteRand"        Color="#1E1E1E"/>
+        <SolidColorBrush x:Key="StatusHintergrund" Color="#1E1E1E"/>
+        <SolidColorBrush x:Key="StatusSchrift"     Color="#B0B0B0"/>
+        <!-- Ersatz für Fenster ohne eigenes Design (Spaltenköpfe, Strich in der Fahrzeugliste) -->
+        <SolidColorBrush x:Key="KopfHintergrund"   Color="#3E3E42"/>
+        <SolidColorBrush x:Key="LeisteSchrift"     Color="#F0F0F0"/>
+        <SolidColorBrush x:Key="LeisteSchriftLeise" Color="#B0B0B0"/>
+        <!-- Seit 1.83 umschaltbar (Zahnrad › Designs › Rahmen und Menüs, Oberflaeche/Rahmenfarben.cs).
+             Darum überall DynamicResource: dann färbt sich alles Offene sofort um. -->
+        <SolidColorBrush x:Key="KnopfHintergrund"  Color="#3E3E42"/>
+        <SolidColorBrush x:Key="KnopfRand"         Color="#55555A"/>
+        <SolidColorBrush x:Key="KnopfRandHover"    Color="#9A9AA0"/>
+        <SolidColorBrush x:Key="Akzent"            Color="#4FA3E0"/>
+        <SolidColorBrush x:Key="MenueRand"         Color="#4A4A50"/>
+        <SolidColorBrush x:Key="MenueHover"        Color="#3E4A5A"/>
+        <SolidColorBrush x:Key="SchriftGesperrt"   Color="#7A7A7A"/>
+        <SolidColorBrush x:Key="GriffFarbe"        Color="#686870"/>
+        <SolidColorBrush x:Key="GriffHover"        Color="#8A8A92"/>
+        <SolidColorBrush x:Key="GriffZiehen"       Color="#A8A8B0"/>
+        <SolidColorBrush x:Key="FeldHintergrund"   Color="#252526"/>
+        <SolidColorBrush x:Key="AktivFarbe"        Color="#F4B084"/>
+        <!-- 1.84: eigene Werte für Menüs, Knopfschrift, zweite Fläche und Rundung
+             (z. B. weiße Menüs, Pillen-Knöpfe). Ohne eigenen Wert wie die Leiste. -->
+        <SolidColorBrush x:Key="MenueHintergrund"  Color="#2D2D30"/>
+        <SolidColorBrush x:Key="MenueSchrift"      Color="#F0F0F0"/>
+        <SolidColorBrush x:Key="MenueSchriftLeise" Color="#B0B0B0"/>
+        <SolidColorBrush x:Key="MenueAkzent"       Color="#4FA3E0"/>
+        <SolidColorBrush x:Key="KnopfSchrift"      Color="#F0F0F0"/>
+        <SolidColorBrush x:Key="FlaecheHintergrund" Color="#3E3E42"/>
+        <CornerRadius x:Key="KnopfRundung">3</CornerRadius>
+        <!-- 1.97: Knopfformen je Rahmenstil (Rahmenfarben.Anwenden) -->
+        <Thickness x:Key="KnopfRandDicke">1</Thickness>
+        <Thickness x:Key="KnopfPolster">10,4</Thickness>
+        <HorizontalAlignment x:Key="KnopfTextH">Center</HorizontalAlignment>
+        <VerticalAlignment x:Key="KnopfTextV">Center</VerticalAlignment>
+        <!-- Farbe des Logos aus einem Designpaket (setzt der Rahmenstil) -->
+        <SolidColorBrush x:Key="LogoFarbe" Color="#FFFFFF"/>
+        <SolidColorBrush x:Key="KwAktivFarbe" Color="#305496"/>
+        <SolidColorBrush x:Key="KwHeuteFarbe" Color="#ED7D31"/>
+
+        <!-- Knopf in einer dunklen Leiste: flach, abgerundet, heller beim Darüberfahren.
+             Ein eigenes "Template" ist nötig, weil Windows sonst beim Darüberfahren
+             immer sein hellblaues Standard-Aussehen zeigt.
+             VBA-Vergleich: es gibt keins; am ehesten ein selbst gezeichneter Knopf. -->
+        <Style x:Key="DunklerKnopf" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource KnopfHintergrund}"/>
+            <Setter Property="Foreground" Value="{DynamicResource KnopfSchrift}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource KnopfRand}"/>
+            <Setter Property="BorderThickness" Value="{DynamicResource KnopfRandDicke}"/>
+            <Setter Property="Padding" Value="{DynamicResource KnopfPolster}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Rahmen" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{DynamicResource KnopfRundung}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{DynamicResource KnopfTextH}" VerticalAlignment="{DynamicResource KnopfTextV}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Rahmen" Property="Opacity" Value="0.85"/>
+                                <Setter TargetName="Rahmen" Property="BorderBrush" Value="{DynamicResource KnopfRandHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Rahmen" Property="Opacity" Value="0.7"/>
+                            </Trigger>
+                            <!-- Gesperrt (z. B. nichts zum Zurücknehmen): blass -->
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Rahmen" Property="Opacity" Value="0.35"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- ============================================================
+             Dunkle Bildlaufleisten für alle Fenster (Stil ohne x:Key gilt
+             automatisch für jede ScrollBar). Ohne Pfeile, nur ein runder
+             Griff, der beim Darüberfahren heller wird.
+             Track = die Schiene; die zwei unsichtbaren RepeatButtons links
+             und rechts vom Griff blättern eine Seite weiter, wenn man
+             daneben klickt.
+             ============================================================ -->
+        <Style x:Key="BildlaufFlaeche" TargetType="RepeatButton">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="IsTabStop" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RepeatButton">
+                        <Border Background="Transparent"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="BildlaufGriff" TargetType="Thumb">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Thumb">
+                        <Border x:Name="Griff" Background="{DynamicResource GriffFarbe}" CornerRadius="4" Margin="2"/>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Griff" Property="Background" Value="{DynamicResource GriffHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsDragging" Value="True">
+                                <Setter TargetName="Griff" Property="Background" Value="{DynamicResource GriffZiehen}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="ScrollBar">
+            <Setter Property="Background" Value="{DynamicResource LeisteHintergrund}"/>
+            <Setter Property="Width" Value="12"/>
+            <Setter Property="MinWidth" Value="12"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <!-- senkrecht -->
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Border Background="{TemplateBinding Background}">
+                            <Track x:Name="PART_Track" IsDirectionReversed="True">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Style="{StaticResource BildlaufFlaeche}" Command="ScrollBar.PageUpCommand"/>
+                                </Track.DecreaseRepeatButton>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Style="{StaticResource BildlaufFlaeche}" Command="ScrollBar.PageDownCommand"/>
+                                </Track.IncreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb Style="{StaticResource BildlaufGriff}"/>
+                                </Track.Thumb>
+                            </Track>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <!-- waagrecht: gleiche Idee, um 90 Grad gedreht -->
+                <Trigger Property="Orientation" Value="Horizontal">
+                    <Setter Property="Width" Value="Auto"/>
+                    <Setter Property="MinWidth" Value="0"/>
+                    <Setter Property="Height" Value="12"/>
+                    <Setter Property="MinHeight" Value="12"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ScrollBar">
+                                <Border Background="{TemplateBinding Background}">
+                                    <Track x:Name="PART_Track" IsDirectionReversed="False">
+                                        <Track.DecreaseRepeatButton>
+                                            <RepeatButton Style="{StaticResource BildlaufFlaeche}" Command="ScrollBar.PageLeftCommand"/>
+                                        </Track.DecreaseRepeatButton>
+                                        <Track.IncreaseRepeatButton>
+                                            <RepeatButton Style="{StaticResource BildlaufFlaeche}" Command="ScrollBar.PageRightCommand"/>
+                                        </Track.IncreaseRepeatButton>
+                                        <Track.Thumb>
+                                            <Thumb Style="{StaticResource BildlaufGriff}"/>
+                                        </Track.Thumb>
+                                    </Track>
+                                </Border>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- 1.88: Kästchen zum Abhaken (z. B. Gruppen unten in der Leiste) im Rahmenstil statt im
+             Windows-Standard (Wunsch: "die Haken unten auch im Firmendesign").
+             Ohne x:Key = gilt für jede CheckBox im Programm. -->
+        <Style TargetType="CheckBox">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <StackPanel Orientation="Horizontal" Background="Transparent">
+                            <Border x:Name="Kasten" Width="15" Height="15" CornerRadius="2" BorderThickness="1"
+                                    Background="{DynamicResource FeldHintergrund}" BorderBrush="{DynamicResource KnopfRand}"
+                                    VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
+                                <Grid>
+                                    <Path x:Name="Haken" Data="M 2.5,7 L 5.5,10 L 11.5,3.5" Stroke="{DynamicResource Akzent}"
+                                          StrokeThickness="2" StrokeEndLineCap="Round" StrokeStartLineCap="Round"
+                                          StrokeLineJoin="Round" Visibility="Collapsed"/>
+                                    <Rectangle x:Name="Halb" Width="7" Height="7" Fill="{DynamicResource Akzent}" Visibility="Collapsed"/>
+                                </Grid>
+                            </Border>
+                            <ContentPresenter Margin="6,0,0,0" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                              RecognizesAccessKey="True"/>
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Haken" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="Kasten" Property="BorderBrush" Value="{DynamicResource Akzent}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="{x:Null}">
+                                <Setter TargetName="Halb" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Kasten" Property="BorderBrush" Value="{DynamicResource KnopfRandHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Ein Tag im Monatskalender: flach, nur beim Darüberfahren hinterlegt -->
+        <Style x:Key="KalenderTag" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Width" Value="32"/>
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Rahmen" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Rahmen" Property="Background" Value="#CCE8FF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- Reiter (Karteikarten) im Fenster "Stammdaten": dunkel wie die Leisten,
+             der gewählte Reiter hell unterstrichen. VBA-Vergleich: MultiPage im UserForm. -->
+        <Style x:Key="DunklerReiter" TargetType="TabItem">
+            <Setter Property="Foreground" Value="{DynamicResource LeisteSchriftLeise}"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="Rahmen" Padding="16,8" Margin="0,0,2,0" Background="Transparent"
+                                BorderBrush="Transparent" BorderThickness="0,0,0,3">
+                            <ContentPresenter ContentSource="Header" HorizontalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <!-- 1.108: Hintergrund und Schrift immer als Paar, damit es lesbar bleibt
+                                 (vorher: orange Schrift auf Lila) -->
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Rahmen" Property="Background" Value="{DynamicResource MenueHover}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource ReiterHoverSchrift}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Rahmen" Property="Background" Value="{DynamicResource Akzent}"/>
+                                <Setter TargetName="Rahmen" Property="BorderBrush" Value="{DynamicResource Akzent}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource ReiterAktivSchrift}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- Dunkle Menüs (Rechtsklick, Zahnrad, Modus ...), passend zu den Leisten.
+             Ohne Schlüssel (x:Key) = gilt für ALLE Menüs im Programm. Eigene Vorlagen,
+             weil Windows die Menüs sonst immer hellgrau zeichnet (Wunsch 28.11.2026).
+             VBA-Vergleich: wie ein eigenes Farbschema für alle Kontextmenüs. -->
+        <Style TargetType="ContextMenu">
+            <!-- Schrift fest setzen: sonst erbt das Menü die Schrift des Knopfs, an dem es hängt
+                 (beim Zahnrad die Symbolschrift, dann stehen nur Kästchen da) -->
+            <Setter Property="FontFamily" Value="Segoe UI"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="Normal"/>
+            <Setter Property="FontStyle" Value="Normal"/>
+            <Setter Property="Background" Value="{DynamicResource MenueHintergrund}"/>
+            <Setter Property="Foreground" Value="{DynamicResource MenueSchrift}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource MenueRand}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="OverridesDefaultStyle" Value="True"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContextMenu">
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" Padding="3">
+                            <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Trennstrich im Menü -->
+        <Style x:Key="{x:Static MenuItem.SeparatorStyleKey}" TargetType="Separator">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Separator">
+                        <Border Height="1" Margin="6,4" Background="{DynamicResource MenueRand}"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Ein Menüpunkt: Haken | Text | Tastenkürzel | Pfeil (wenn ein Untermenü daran hängt) -->
+        <Style TargetType="MenuItem">
+            <Setter Property="Foreground" Value="{DynamicResource MenueSchrift}"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="OverridesDefaultStyle" Value="True"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="MenuItem">
+                        <Border x:Name="Rand" Background="{TemplateBinding Background}" CornerRadius="3" Padding="4,5,8,5">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="22"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="14"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="Haken" Text="✓" FontWeight="Bold" HorizontalAlignment="Center"
+                                           VerticalAlignment="Center" Foreground="{DynamicResource MenueAkzent}" Visibility="Hidden"/>
+                                <!-- 1.84: Symbol (nur bei Stilen mit Symbolen, Symbole.cs), an der Stelle des Hakens -->
+                                <ContentPresenter x:Name="Bild" ContentSource="Icon" Width="16" Height="16"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                <ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True"
+                                                  VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="2" Text="{TemplateBinding InputGestureText}" Margin="24,0,0,0"
+                                           Foreground="{DynamicResource MenueSchriftLeise}" VerticalAlignment="Center"/>
+                                <Path x:Name="Pfeil" Grid.Column="3" Data="M0,0 L4,4 L0,8 Z" Fill="{DynamicResource MenueSchrift}"
+                                      HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed"/>
+                                <!-- Untermenü (z. B. Designs, Blindfisch, Name der Infozeile) -->
+                                <Popup x:Name="PART_Popup" Placement="Right" HorizontalOffset="6" VerticalOffset="-4"
+                                       IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}"
+                                       AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
+                                    <Border Background="{DynamicResource MenueHintergrund}" BorderBrush="{DynamicResource MenueRand}" BorderThickness="1" Padding="3">
+                                        <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                                    </Border>
+                                </Popup>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Haken" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="Bild" Property="Visibility" Value="Collapsed"/>
+                            </Trigger>
+                            <Trigger Property="Role" Value="SubmenuHeader">
+                                <Setter TargetName="Pfeil" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Rand" Property="Background" Value="{DynamicResource MenueHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Foreground" Value="{DynamicResource SchriftGesperrt}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Application.Resources>
+</Application>

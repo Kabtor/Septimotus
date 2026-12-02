@@ -1,0 +1,409 @@
+// =====================================================================
+//  Einstellungen.cs – liest die Datei "planer.einstellungen.json"
+// =====================================================================
+//  In der Datei steht, WELCHE Datenbank das Programm benutzt. So kann man
+//  später von SQLite auf SQL Server umschalten, ohne den Code zu ändern.
+//
+//  VBA-Vergleich: wie eine kleine Konfigurationstabelle in einem
+//  versteckten Blatt, die man mit Range("...").Value ausliest. Nur liegt
+//  sie hier als Textdatei neben dem Programm.
+//
+//  JSON ist ein einfaches Textformat:  "Name": Wert
+//  Gelesen wird es mit System.Text.Json; das gehört zu .NET, ist also
+//  kein zusätzliches Paket.
+// =====================================================================
+
+using System.IO;          // Dateien und Ordner (bei WPF-Projekten nicht automatisch dabei)
+using System.Text.Json;
+
+namespace Wochenplaner.Daten;
+
+/// <summary>
+/// Alle Werte aus planer.einstellungen.json.
+/// Jede "Eigenschaft" (get; set;) entspricht einer Zeile in der Datei.
+/// Die Werte hinter "=" gelten, wenn die Zeile in der Datei fehlt.
+/// </summary>
+public class Einstellungen
+{
+    /// <summary>"SQLite" oder (später) "SqlServer".</summary>
+    public string Datenbanktyp { get; set; } = "SQLite";
+
+    /// <summary>Pfad zur SQLite-Datei. Ein relativer Pfad gilt ab dem Ordner der Einstellungsdatei.</summary>
+    public string SqliteDatei { get; set; } = "wochenplaner.db";
+
+    /// <summary>Verbindungstext für SQL Server (wird erst später benutzt).</summary>
+    public string SqlServerVerbindung { get; set; } = "";
+
+    /// <summary>
+    /// 1.175 (Wunsch 30.11.2026, Mehrnutzer-Test): gemeinsame Testdatenbank, z. B. auf einem
+    /// Netzlaufwerk "\\\\server\\freigabe\\Wochenplaner\\wochenplaner_mehrnutzer.db".
+    /// Umschalten im Strg + X-Fenster. Für die Testdatenbank gibt es nie eine Arbeitskopie,
+    /// sonst würde jeder in seine eigene Kopie schreiben.
+    /// </summary>
+    public string TestSqliteDatei { get; set; } = "";
+
+    /// <summary>
+    /// 1.270: Vorschläge für die gemeinsame Datenbank auf einem Netzlaufwerk, mit ; getrennt,
+    /// z. B. "S:\Team\Wochenplaner\gemeinsam.db;\\server\freigabe\Wochenplaner\gemeinsam.db".
+    /// Steht nur in planer.einstellungen.json (früher fest im Programm). Beim ersten Start gilt
+    /// der erste Pfad, dessen Ordner es gibt, sonst der letzte. Leer = keine Vorgabe, lokal.
+    /// </summary>
+    public string NetzlaufwerkVorschlaege { get; set; } = "";
+
+    /// <summary>Die Vorschläge als Liste (leere Teile weggelassen).</summary>
+    private List<string> Vorschlaege() =>
+        NetzlaufwerkVorschlaege.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+
+    /// <summary>
+    /// 1.235: Den ersten Vorschlag nehmen, dessen Ordner es gibt (z. B. Laufwerk S:), sonst den
+    /// letzten (falls ein Kollege das Laufwerk nicht verbunden hat). Ohne Vorschläge: "".
+    /// VBA-Vergleich: For Each pfad In Split(liste, ";") : If Dir(ordner, vbDirectory) <> "" Then ...
+    /// </summary>
+    public string BesterNetzpfad()
+    {
+        var liste = Vorschlaege();
+        foreach (var pfad in liste)
+        {
+            try { if (Directory.Exists(Path.GetDirectoryName(pfad))) return pfad; }
+            catch { /* Laufwerk gibt es nicht */ }
+        }
+        return liste.Count > 0 ? liste[^1] : "";
+    }
+
+    /// <summary>
+    /// 1.183: Vorgabe für die Testadresse der Urlaubsmails (Modus "Test" im Strg + X-Fenster).
+    /// Stand früher fest im Programmcode. Leer = im Testmodus wird die Mail nur angezeigt.
+    /// </summary>
+    public string TestMailAdresse { get; set; } = "";
+
+    /// <summary>
+    /// 1.256: Ausgeschaltete Plugins (Dateinamen, mit ; getrennt), nur für diesen Rechner.
+    /// Umschalten in Grunddaten › Erweiterungen (Erweiterungen/PluginLader.cs).
+    /// </summary>
+    public string PluginsAus { get; set; } = "";
+
+    /// <summary>1.175: true = mit TestSqliteDatei arbeiten statt mit SqliteDatei.</summary>
+    public bool Testdatenbank { get; set; } = false;
+
+    /// <summary>Wird gerade die gemeinsame Testdatenbank benutzt?</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool MitTestdatenbank => Testdatenbank && !TestdatenbankAusgesetzt && !string.IsNullOrWhiteSpace(TestSqliteDatei)
+                                    && Datenbanktyp.Equals("SQLite", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// 1.232: Netzlaufwerk beim Start nicht erreichbar und "lokal weiterarbeiten" gewählt.
+    /// Gilt nur bis zum Schließen, in der Einstellungsdatei ändert sich nichts.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool TestdatenbankAusgesetzt { get; set; }
+
+    /// <summary>Welche Abteilung angezeigt wird. Heute gibt es nur Abteilung 1.</summary>
+    public int AbteilungId { get; set; } = 1;
+
+    /// <summary>true = Datenbank nur lesend öffnen. Schützt die Daten, solange das Programm noch nichts ändern soll.</summary>
+    public bool NurLesen { get; set; } = true;
+
+    /// <summary>
+    /// true = nicht in "SqliteDatei" selbst schreiben, sondern in eine Kopie daneben
+    /// ("..._arbeitskopie.db"). Sie wird beim ersten Start angelegt. Die Testdatenbank
+    /// bleibt so unverändert, und eine neue Zip-Lieferung überschreibt deine Einträge nicht.
+    /// Zurücksetzen: Programm schließen, die Arbeitskopie löschen, neu starten.
+    /// </summary>
+    public bool Arbeitskopie { get; set; } = true;
+
+    /// <summary>
+    /// Leer = der angemeldete Windows-Benutzer (Spalte mitarbeiter.windows_user, z. B. "MUSTERE").
+    /// Zum Testen kann hier ein Anzeigename stehen, z. B. "Erika".
+    /// </summary>
+    public string Benutzer { get; set; } = "";
+
+    /// <summary>
+    /// Wie sich die Plantabelle gegenüber Bedienungshilfen verhält:
+    /// "automatisch" (Standard, schnell; bei laufendem Bildschirmleser alle Zellen),
+    /// "voll" (immer alle Zellen, langsamer) oder "schlank" (nie). Siehe PlanTabelle.cs.
+    /// </summary>
+    public string Bedienungshilfen { get; set; } = "automatisch";
+
+    /// <summary>
+    /// 1.210: true = Messprotokoll schreiben (%LOCALAPPDATA%\Wochenplaner\leistung.log):
+    /// Fenster, Speicher, Prozessor, Hänger der Oberfläche, lange Ladezeiten.
+    /// Schalter im Strg + X-Fenster. Siehe Oberflaeche/Leistungsprotokoll.cs.
+    /// </summary>
+    public bool Leistungsprotokoll { get; set; } = false;
+
+    /// <summary>In welchem Ordner die Einstellungsdatei gefunden wurde (wird nicht in der Datei gespeichert).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string Ordner { get; set; } = "";
+
+    /// <summary>Name der Datei, nach der gesucht wird.</summary>
+    public const string Dateiname = "planer.einstellungen.json";
+
+    /// <summary>
+    /// Sucht die Einstellungsdatei und liest sie ein.
+    /// Gesucht wird zuerst im aktuellen Ordner (dort, wo "dotnet run"
+    /// gestartet wurde), dann im Programmordner und dessen übergeordneten
+    /// Ordnern (bin\Debug\net9.0-windows liegt drei Ebenen unter dem Projekt).
+    /// </summary>
+    public static Einstellungen Laden()
+    {
+        // Liste der Ordner, in denen wir nachsehen (wie ein Array in VBA)
+        var kandidaten = new List<string> { Environment.CurrentDirectory };
+
+        // AppContext.BaseDirectory = Ordner, in dem das fertige Programm liegt
+        var ordner = new DirectoryInfo(AppContext.BaseDirectory);
+        for (int i = 0; i < 5 && ordner != null; i++)
+        {
+            kandidaten.Add(ordner.FullName);
+            ordner = ordner.Parent;   // eine Ebene höher (wie "..")
+        }
+        // 1.265: zuletzt der persönliche Ordner (%LOCALAPPDATA%\Wochenplaner). Dorthin schreibt
+        // das Startfenster die Datei, wenn es noch keine gibt (dort darf man immer schreiben).
+        kandidaten.Add(Fehlerprotokoll.Ordner);
+
+        foreach (var kandidat in kandidaten)
+        {
+            string pfad = Path.Combine(kandidat, Dateiname);
+            if (File.Exists(pfad))
+            {
+                string text = File.ReadAllText(pfad);
+
+                // JSON-Text in ein Einstellungen-Objekt verwandeln.
+                // ReadCommentHandling erlaubt // Kommentare in der Datei.
+                var optionen = new JsonSerializerOptions
+                {
+                    ReadCommentHandling = JsonCommentHandling.Skip,
+                    AllowTrailingCommas = true
+                };
+                var einstellungen = JsonSerializer.Deserialize<Einstellungen>(text, optionen)
+                                    ?? new Einstellungen();
+                einstellungen.Ordner = kandidat;
+                einstellungen.NetzlaufwerkVorgeben();
+                return einstellungen;
+            }
+        }
+
+        // Nicht gefunden: verständliche Fehlermeldung statt Absturz ohne Hinweis
+        throw new FileNotFoundException(
+            $"Die Datei '{Dateiname}' wurde nicht gefunden. " +
+            $"Sie muss im Projektordner liegen (gesucht in: {string.Join("; ", kandidaten)}).");
+    }
+
+    /// <summary>
+    /// Der vollständige Pfad zur SQLite-Datei.
+    /// Path.GetFullPath macht aus "..\..\x.db" einen echten Pfad wie "C:\...\x.db".
+    /// </summary>
+    public string SqliteDateiVollstaendig()
+    {
+        // Schrägstriche vereinheitlichen, damit der Pfad unter Windows und Linux gilt
+        string pfad = (MitTestdatenbank ? TestSqliteDatei.Trim() : SqliteDatei).Replace('\\', Path.DirectorySeparatorChar)
+                                 .Replace('/', Path.DirectorySeparatorChar);
+        return Path.GetFullPath(Path.Combine(Ordner, pfad));
+    }
+
+    /// <summary>
+    /// 1.233: Merker, ob die Netzlaufwerk-Vorgabe schon einmal gesetzt wurde. Die Installation
+    /// überschreibt planer.einstellungen.json bei Updates nicht, deshalb stellt das Programm
+    /// beim ersten Start mit 1.233 einmal selbst auf die gemeinsame Testdatenbank um.
+    /// Wer danach im Strg + X-Fenster "Lokal" wählt, bleibt auf lokal (Merker steht dann auf 1).
+    /// </summary>
+    public int NetzlaufwerkVorgabe { get; set; } = 0;
+
+    /// <summary>
+    /// 1.233: Einmalig auf die gemeinsame Testdatenbank umstellen und das in die Datei schreiben.
+    /// VBA-Vergleich: If Range("Merker") = 0 Then ... : Range("Merker") = 1
+    /// </summary>
+    public void NetzlaufwerkVorgeben()
+    {
+        if (NetzlaufwerkVorgabe >= 2 || !Datenbanktyp.Equals("SQLite", StringComparison.OrdinalIgnoreCase)) return;
+        // 1.270: ohne Vorschläge in der json-Datei gibt es nichts vorzugeben
+        if (Vorschlaege().Count == 0) return;
+        bool erstesMal = NetzlaufwerkVorgabe < 1;
+        // 1.235: Wer schon einen der Vorschläge hat, bekommt den besten (z. B. S: statt langem Pfad).
+        // "Lokal" oder ein eigener Pfad bleiben unangetastet.
+        bool pfadNeu = erstesMal || string.IsNullOrWhiteSpace(TestSqliteDatei)
+                       || Vorschlaege().Any(v => v.Equals(TestSqliteDatei.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (erstesMal) Testdatenbank = true;
+        if (pfadNeu) TestSqliteDatei = BesterNetzpfad();
+        NetzlaufwerkVorgabe = 2;
+        try
+        {
+            if (pfadNeu) WertSpeichern("TestSqliteDatei", System.Text.Json.JsonSerializer.Serialize(TestSqliteDatei));
+            if (erstesMal) WertSpeichern("Testdatenbank", "true");
+            WertSpeichern("NetzlaufwerkVorgabe", "2");
+        }
+        catch (Exception fehler)
+        {
+            // Datei schreibgeschützt o. Ä.: gilt dann nur für diesen Start, beim nächsten wieder
+            Fehlerprotokoll.Schreiben("Netzlaufwerk vorgeben", fehler);
+        }
+    }
+
+    /// <summary>1.232: Die lokale Datenbank (SqliteDatei), egal ob gerade die Testdatenbank eingestellt ist.</summary>
+    public string LokaleSqliteDatei()
+    {
+        string pfad = SqliteDatei.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar);
+        return Path.GetFullPath(Path.Combine(Ordner, pfad));
+    }
+
+    /// <summary>1.234: Welche lokale Datei ins Netzlaufwerk kopiert wird (null = keine gefunden).</summary>
+    public string? KopierQuelle()
+    {
+        string lokal = LokaleSqliteDatei();
+        string kopie = Path.Combine(Path.GetDirectoryName(lokal) ?? "",
+                                    Path.GetFileNameWithoutExtension(lokal) + "_arbeitskopie" + Path.GetExtension(lokal));
+        string imProjekt = Path.GetFullPath(Path.Combine(Ordner, "..", "..", "Datenbankmodell", "SQLite", "wochenplaner_test.db"));
+        foreach (var datei in new[] { lokal, imProjekt, kopie })
+            if (File.Exists(datei)) return datei;
+        return null;
+    }
+
+    /// <summary>
+    /// 1.232: Gemeinsame Testdatenbank auf dem Netzlaufwerk beim ersten Start anlegen.
+    /// Fehlt die Datei dort, wird die lokale Testdatenbank (SqliteDatei) hineinkopiert.
+    /// Rückgabe true = gerade angelegt (für eine Meldung). Ist das Laufwerk nicht erreichbar,
+    /// kommt eine Ausnahme (IOException, UnauthorizedAccessException).
+    /// VBA-Vergleich: If Dir(ziel) = "" Then MkDir ordner: FileCopy quelle, ziel
+    /// </summary>
+    public bool TestdatenbankAnlegen(string? quelle = null)
+    {
+        if (!MitTestdatenbank) return false;
+        string ziel = SqliteDateiVollstaendig();
+        if (File.Exists(ziel)) return false;
+
+        // 1.234: Quelle der Reihe nach suchen: von Hand gewählt, SqliteDatei, Arbeitskopie daneben
+        quelle ??= KopierQuelle();
+        if (quelle == null || !File.Exists(quelle))
+            throw new FileNotFoundException("Die lokale Testdatenbank zum Kopieren wurde nicht gefunden:\n" + LokaleSqliteDatei());
+
+        // Ordner anlegen. Ist das Netzlaufwerk nicht da, gibt es hier den Fehler.
+        string ordner = Path.GetDirectoryName(ziel) ?? throw new IOException("Ungültiger Pfad: " + ziel);
+        Directory.CreateDirectory(ordner);
+
+        // Erst unter einem Zwischennamen kopieren, dann umbenennen. Starten zwei Kollegen
+        // gleichzeitig, gewinnt einer, der andere nimmt einfach dessen Datei.
+        string zwischen = ziel + "." + Guid.NewGuid().ToString("N") + ".kopie";
+        try
+        {
+            File.Copy(quelle, zwischen);
+            try { File.Move(zwischen, ziel); }
+            catch (IOException) when (File.Exists(ziel)) { return false; }
+            return true;
+        }
+        finally
+        {
+            try { if (File.Exists(zwischen)) File.Delete(zwischen); } catch { /* nur Aufräumen */ }
+        }
+    }
+
+    /// <summary>Wird in eine Arbeitskopie geschrieben? (nur bei SQLite und wenn nicht "nur lesen")</summary>
+    public bool MitArbeitskopie => Arbeitskopie && !NurLesen && !MitTestdatenbank
+                                   && Datenbanktyp.Equals("SQLite", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Die Datei, mit der das Programm wirklich arbeitet: die Arbeitskopie
+    /// (z. B. wochenplaner_test_arbeitskopie.db) oder SqliteDatei selbst.
+    /// </summary>
+    public string SqliteDateiImBetrieb()
+    {
+        string original = SqliteDateiVollstaendig();
+        if (!MitArbeitskopie) return original;
+        string ordner = Path.GetDirectoryName(original) ?? "";
+        return Path.Combine(ordner, Path.GetFileNameWithoutExtension(original) + "_arbeitskopie" + Path.GetExtension(original));
+    }
+
+    /// <summary>
+    /// 1.265: Auf eine SQLite-Datei umstellen (Startfenster). Gibt es noch keine
+    /// planer.einstellungen.json, wird eine neue im persönlichen Ordner angelegt,
+    /// sonst werden in der vorhandenen nur diese Zeilen geändert.
+    /// Direkt in der Datei arbeiten (keine Arbeitskopie), keine Testdatenbank.
+    /// VBA-Vergleich: wie ein Makro, das in "Einstellungen.ini" den Pfad einträgt.
+    /// </summary>
+    public static void AufSqliteDateiUmstellen(string datei)
+    {
+        string pfad = Path.GetFullPath(datei);
+        Einstellungen? vorhanden = null;
+        try { vorhanden = Laden(); }
+        catch (FileNotFoundException) { }
+
+        if (vorhanden == null)
+        {
+            Directory.CreateDirectory(Fehlerprotokoll.Ordner);
+            var neu = new Einstellungen
+            {
+                SqliteDatei = pfad, NurLesen = false, Arbeitskopie = false,
+                Testdatenbank = false, TestSqliteDatei = "", NetzlaufwerkVorgabe = 2
+            };
+            var optionen = new JsonSerializerOptions { WriteIndented = true };
+            File.WriteAllText(Path.Combine(Fehlerprotokoll.Ordner, Dateiname), JsonSerializer.Serialize(new
+            {
+                neu.Datenbanktyp, neu.SqliteDatei, neu.SqlServerVerbindung, neu.AbteilungId, neu.NurLesen,
+                neu.Arbeitskopie, neu.Testdatenbank, neu.NetzlaufwerkVorgabe, neu.Benutzer, neu.Bedienungshilfen
+            }, optionen));
+            return;
+        }
+        vorhanden.WertSpeichern("Datenbanktyp", "\"SQLite\"");
+        vorhanden.WertSpeichern("SqliteDatei", JsonSerializer.Serialize(pfad));
+        vorhanden.WertSpeichern("NurLesen", "false");
+        vorhanden.WertSpeichern("Arbeitskopie", "false");
+        vorhanden.WertSpeichern("Testdatenbank", "false");
+        vorhanden.WertSpeichern("NetzlaufwerkVorgabe", "2");
+    }
+
+    /// <summary>
+    /// 1.266: Auf einen SQL Server umstellen (Startfenster). Wie AufSqliteDateiUmstellen:
+    /// fehlt planer.einstellungen.json, kommt eine neue in den persönlichen Ordner.
+    /// </summary>
+    public static void AufSqlServerUmstellen(string verbindungstext)
+    {
+        Einstellungen? vorhanden = null;
+        try { vorhanden = Laden(); }
+        catch (FileNotFoundException) { }
+        if (vorhanden == null)
+        {
+            Directory.CreateDirectory(Fehlerprotokoll.Ordner);
+            File.WriteAllText(Path.Combine(Fehlerprotokoll.Ordner, Dateiname), JsonSerializer.Serialize(new
+            {
+                Datenbanktyp = "SqlServer", SqliteDatei = "", SqlServerVerbindung = verbindungstext, AbteilungId = 1,
+                NurLesen = false, Arbeitskopie = false, Testdatenbank = false, NetzlaufwerkVorgabe = 2,
+                Benutzer = "", Bedienungshilfen = "automatisch"
+            }, new JsonSerializerOptions { WriteIndented = true }));
+            return;
+        }
+        vorhanden.WertSpeichern("Datenbanktyp", "\"SqlServer\"");
+        vorhanden.WertSpeichern("SqlServerVerbindung", JsonSerializer.Serialize(verbindungstext));
+        vorhanden.WertSpeichern("NurLesen", "false");
+        vorhanden.WertSpeichern("Testdatenbank", "false");
+        vorhanden.WertSpeichern("NetzlaufwerkVorgabe", "2");
+    }
+
+    /// <summary>
+    /// 1.265: Fehlt die Datenbank, mit der das Programm arbeiten soll? (Dann zeigt App.xaml.cs
+    /// das Startfenster.) Nur bei SQLite ohne gemeinsame Testdatenbank, die legt der Planer selbst an.
+    /// </summary>
+    public bool DatenbankFehlt() =>
+        Datenbanktyp.Equals("SQLite", StringComparison.OrdinalIgnoreCase) && !MitTestdatenbank
+        && !File.Exists(SqliteDateiVollstaendig()) && !File.Exists(SqliteDateiImBetrieb());
+
+    /// <summary>
+    /// 1.175: Einen Wert in planer.einstellungen.json ändern, ohne den Rest der Datei
+    /// (Kommentare, Reihenfolge) anzufassen. Fehlt die Zeile, kommt sie oben dazu.
+    /// jsonWert ist schon fertig geschrieben, z. B. true oder "\\\\server\\x.db".
+    /// VBA-Vergleich: wie Replace() auf eine Zeile einer Textdatei.
+    /// </summary>
+    public void WertSpeichern(string name, string jsonWert)
+    {
+        string pfad = Path.Combine(Ordner, Dateiname);
+        string text = File.ReadAllText(pfad);
+        var muster = new System.Text.RegularExpressions.Regex(
+            "\"" + System.Text.RegularExpressions.Regex.Escape(name) + "\"\\s*:\\s*(\"(?:[^\"\\\\]|\\\\.)*\"|true|false|-?\\d+)");
+        if (muster.IsMatch(text))
+            text = muster.Replace(text, _ => $"\"{name}\": {jsonWert}", 1);
+        else
+        {
+            int auf = text.IndexOf('{');
+            if (auf < 0) throw new InvalidDataException($"{Dateiname} ist keine gültige Einstellungsdatei.");
+            text = text.Insert(auf + 1, $"\n  \"{name}\": {jsonWert},");
+        }
+        File.WriteAllText(pfad, text);
+    }
+}

@@ -1,0 +1,71 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Projektdatei des Planerprogramms.
+    Hier steht, WAS gebaut wird und WELCHE Bibliotheken gebraucht werden.
+    VBA-Vergleich: entspricht "Extras > Verweise" im VBA-Editor.
+  -->
+  <PropertyGroup>
+    <!-- WinExe = Programm mit Fenster (kein schwarzes Konsolenfenster) -->
+    <OutputType>WinExe</OutputType>
+    <!-- .NET 9 für Windows; "-windows" ist nötig, weil WPF nur unter Windows läuft -->
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <!-- WPF einschalten: gehört zum .NET SDK, ist also KEIN zusätzliches Paket -->
+    <UseWPF>true</UseWPF>
+    <!-- Häufige "using"-Zeilen automatisch ergänzen -->
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Warnt, wenn ein Wert leer (null) sein könnte und wir das nicht beachten -->
+    <Nullable>enable</Nullable>
+    <RootNamespace>Wochenplaner</RootNamespace>
+    <AssemblyName>Wochenplaner</AssemblyName>
+    <!--
+      Versionsnummer des Planers. Steht unten rechts in der Statusleiste,
+      damit man sieht, welchen Stand ein Kollege hat. Bei jedem neuen
+      Stand (jeder Update-Zip) die zweite Zahl um 1 erhöhen und das Datum
+      unten bei "Stand" anpassen. 1.18 = Runde 18 der Entwicklung.
+    -->
+    <Version>1.271</Version>
+    <!--
+      Keine Wochenplaner.exe erzeugen. Auf den Firmenrechnern sind .exe-Dateien
+      gesperrt; "dotnet run" startet das Programm dann über dotnet selbst
+      (dotnet Wochenplaner.dll). Für uns ändert sich nichts.
+    -->
+    <UseAppHost>false</UseAppHost>
+    <!-- Symbol der Wochenplaner.exe (nur wichtig, wenn mit exe_erstellen.bat eine .exe gebaut wird) -->
+    <ApplicationIcon>Bilder\wochenplaner.ico</ApplicationIcon>
+    <!-- Der Ordner "Programm" ist die fertige .exe (exe_erstellen.bat), kein Quellcode: nicht mitbauen -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);Programm\**</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!--
+      Einziges externes Paket: offizielle Microsoft-Bibliothek für SQLite
+      (Herausgeber Microsoft, Lizenz MIT, Teil von Entity Framework Core und
+      laufend gepflegt). Dieselbe Version wie im Import-Programm, die bei dir
+      schon funktioniert hat.
+      1.266: Für SQL Server Microsoft.Data.SqlClient (ebenfalls Microsoft,
+      MIT, der offizielle Treiber für SQL Server). Zieht nur weitere
+      Microsoft-Pakete nach.
+    -->
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="9.0.20" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Eigenes Programmsymbol (Kalenderblatt in den Wochentagsfarben) statt des .NET-Logos.
+         "Resource" = wird in die Wochenplaner.dll eingebaut, liegt also nicht lose herum. -->
+    <Resource Include="Bilder\wochenplaner.ico" />
+    <!-- Bilder für eingebaute Designs -->
+    <Resource Include="Oberflaeche\Bilder\*.png" />
+  </ItemGroup>
+
+  <!-- Bauplan einer neuen, leeren Datenbank (Daten/NeueDatenbank.cs liest ihn) -->
+  <ItemGroup>
+    <EmbeddedResource Include="Daten\Schema\*.sql" />
+  </ItemGroup>
+
+  <!-- Datum des Stands, steht neben der Versionsnummer (Daten/Programmversion.cs liest es) -->
+  <ItemGroup>
+    <AssemblyMetadata Include="Stand" Value="02.12.2026" />
+  </ItemGroup>
+</Project>

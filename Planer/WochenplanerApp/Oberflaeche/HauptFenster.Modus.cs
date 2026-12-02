@@ -1,0 +1,326 @@
+// =====================================================================
+//  HauptFenster.Modus.cs – Knopf "Modus" unten links, Blindfischmodus
+//                           und die untere Leiste bei schmalem Fenster
+// =====================================================================
+//  Der Knopf "Modus" (links vor den KW-Knöpfen) klappt ein kleines Menü auf:
+//    * Me-Modus         nur ich, mein AV und die anderen seiner Gruppe
+//    * Listenmodus      der normale Plan
+//    * Gruppenmodus     Zugeteilte stehen direkt unter ihrem AV
+//    * ABC              alle nach Namen A–Z, nochmal anklicken: Z–A
+//    * Blindfisch       Aus, Stufe 1, 2, 3: vergrößert alles, was beim
+//                       Zoomen mit dem Mausrad NICHT mitwächst (Leisten
+//                       oben und unten, Statuszeile, Menüs, Bildlaufleisten)
+//  Gerechnet wird in Plan/Anordnung.cs. Jedes Fenster merkt sich seine
+//  Einstellung in planer.ansicht.json.
+//
+//  Schmales Fenster: Passen unten weniger als 9 KW-Knöpfe hin, werden die
+//  Haken (WES, NOR ...) zum Knopf "Anzeigen ▾" mit kleinem Menü. Reicht es
+//  dann immer noch nicht, steht auf den KW-Knöpfen nur noch die Zahl.
+//  VBA-Vergleich: wie UserForm_Resize, das Steuerelemente umstellt.
+// =====================================================================
+
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using Wochenplaner.Plan;
+
+namespace Wochenplaner.Oberflaeche;
+
+public partial class HauptFenster
+{
+    private Sortierung _sortierung = Sortierung.Liste;
+    private bool _abcAbwaerts;     // ABC: false = A–Z, true = Z–A
+    private bool _meModus;
+    private bool _meMarkierung = true;   // roter Strich unter mir und meinem AV (Rechtsklick › Me-Markierung)
+    private int _blindStufe;       // 0 = aus, 1 bis 3
+    private bool _kwNurZahl;       // KW-Knöpfe zeigen nur "48" statt "KW 48"
+    private bool _hakenImMenue;    // Haken stecken im Menü "Anzeigen ▾"
+    private TextBlock? _anzeigenText;   // das Wort "Anzeigen:" vor den Haken (HauptFenster.Ansicht.cs)
+
+    /// <summary>Wie stark der Blindfischmodus vergrößert (Stufe 0 bis 3).</summary>
+    private static readonly double[] BlindFaktoren = { 1.0, 1.2, 1.4, 1.65 };
+    private double BlindFaktor => BlindFaktoren[Math.Clamp(_blindStufe, 0, 3)];
+
+    /// <summary>Beim Start: was sich dieses Fenster gemerkt hat.</summary>
+    private void ModusEinrichten(FensterDaten gemerkt)
+    {
+        _sortierung = Enum.TryParse<Sortierung>(gemerkt.Sortierung, out var s) ? s : Sortierung.Liste;
+        _abcAbwaerts = gemerkt.AbcAbwaerts;
+        _meModus = gemerkt.MeModus;
+        _sicht = gemerkt.Sicht;   // 1.146
+        _meMarkierung = gemerkt.MeMarkierung;
+        MenueMeMarkierung.IsChecked = _meMarkierung;
+        _outlookTermine = gemerkt.OutlookTermine;   // 1.161
+        MenueOutlook.IsChecked = _outlookTermine;
+        _blindStufe = Math.Clamp(gemerkt.Blindfisch, 0, 3);
+        _design = KomplettDesigns.Finde(gemerkt.Design)?.Name ?? gemerkt.Design;   // 1.141: alte Namen (z. B. "Robert Reload") umstellen
+        _eigen = gemerkt.Eigen;   // Eigene Einstellungen (HauptFenster.EigenesDesign.cs)
+        RahmenSetzen(gemerkt.Rahmen ?? _ansicht?.Rahmen, speichern: false);   // 1.106: Rahmen je Fenster
+        _kontrast = Math.Clamp(gemerkt.Kontrast, 0, 3);
+        DesignAnwenden(_design);   // HauptFenster.Design.cs
+        KontrastSetzen(_kontrast); // HauptFenster.Kontrast.cs
+        if (_blindStufe > 0) Loaded += (_, _) => BlindfischSetzen(_blindStufe);
+        BlindKnoepfeMarkieren();
+        Loaded += (_, _) => UntereLeisteAnpassen();
+        ModusKnopfBeschriften();
+    }
+
+    /// <summary>Die Zeilen, die die Tabelle zeigt: ohne abgehakte Gruppen, im gewählten Modus.</summary>
+    private List<PlanZeile> Anzeigezeilen(List<PlanZeile> alle) =>
+        GruppenAbstaende(Anordnung.Anwenden(Sichtbar(alle), _sortierung, _abcAbwaerts, _meModus && _benutzer != null, _benutzer?.Id,
+                                            _meMarkierung));
+
+    /// <summary>
+    /// 1.190 (Wunsch, Old Robert): Im Excel war zwischen den Orten, den Steuerern usw. immer eine
+    /// schmale Leerzeile. Hier bekommt die letzte Zeile jeder Plangruppe unten einen kleinen Abstand
+    /// (Zellvorlage in HauptFenster.xaml, Höhe GruppenAbstand). Nur im Listenmodus, denn nur dort
+    /// stehen die Gruppen am Stück. Es entsteht keine echte Zeile, Cursor und Bearbeiten bleiben gleich.
+    /// </summary>
+    private List<PlanZeile> GruppenAbstaende(List<PlanZeile> zeilen)
+    {
+        if (Wirksam?.GruppenAbstand is not > 0 || _sortierung != Sortierung.Liste || _sicht != null) return zeilen;
+        var ergebnis = new List<PlanZeile>(zeilen.Count);
+        for (int i = 0; i < zeilen.Count; i++)
+        {
+            var z = zeilen[i];
+            var n = i + 1 < zeilen.Count ? zeilen[i + 1] : null;
+            bool abstand = z.Art != Zeilenart.Tageskopf && n != null && n.Art != Zeilenart.Tageskopf && n.Plangruppe != z.Plangruppe;
+            ergebnis.Add(abstand == z.AbstandUnten ? z : z with { AbstandUnten = abstand });
+        }
+        return ergebnis;
+    }
+
+    /// <summary>Rechtsklick › "Me-Markierung": roten Strich unter mir und meinem AV ein-/ausschalten.</summary>
+    private void Menue_MeMarkierung(object sender, RoutedEventArgs e)
+    {
+        _meMarkierung = MenueMeMarkierung.IsChecked;   // IsCheckable: der Klick hat den Haken schon umgestellt
+        ModusGeaendert();
+    }
+
+    /// <summary>Einer der vier A-Knöpfe im Rechtsklickmenü: Tag = Blindfischstufe 0 bis 3.</summary>
+    private void BlindKnopf_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: string t } || !int.TryParse(t, out int stufe)) return;
+        BlindfischSetzen(stufe);
+        AnsichtSpeichern();
+    }
+
+    /// <summary>Der A-Knopf der aktuellen Stufe ist fett und orange (wie "ausgewählt").</summary>
+    private void BlindKnoepfeMarkieren()
+    {
+        foreach (var k in BlindKnoepfe.Children.OfType<Button>())
+        {
+            bool aktiv = k.Tag is string t && t == _blindStufe.ToString();
+            k.FontWeight = aktiv ? FontWeights.Bold : FontWeights.Normal;
+            if (aktiv) k.Foreground = AktivSchrift;
+            else k.ClearValue(ForegroundProperty);   // zurück zur Farbe aus dem Stil
+        }
+    }
+    private static Brush AktivSchrift => Rahmenfarben.Pinsel("AktivFarbe");   // 1.83: aus dem Rahmenstil
+
+    // -----------------------------------------------------------------
+    //  Das Menü am Knopf "Modus"
+    // -----------------------------------------------------------------
+    private void KnopfModus_Click(object sender, RoutedEventArgs e)
+    {
+        var menue = new ContextMenu { PlacementTarget = KnopfModus, Placement = PlacementMode.Top };
+        MenueGroesse(menue);
+
+        MenuItem Punkt(string text, bool an, Action aktion, string? tipp = null, bool erlaubt = true)
+        {
+            var punkt = new MenuItem { Header = text, IsCheckable = true, IsChecked = an, IsEnabled = erlaubt, ToolTip = tipp };
+            if (tipp != null) ToolTipService.SetShowOnDisabled(punkt, true);
+            punkt.Click += (_, _) => aktion();
+            menue.Items.Add(punkt);
+            return punkt;
+        }
+
+        var me = Punkt("Me-Modus: nur meine Gruppe", _meModus, () => { _meModus = !_meModus; ModusGeaendert(); },
+                       _benutzer == null
+                           ? "Geht nur, wenn dein Windows-Benutzer einem Mitarbeiter zugeordnet ist"
+                           : "Nur du, dein AV und die anderen, die ihm zugeteilt sind (je Tag)",
+                       erlaubt: _benutzer != null);
+        me.FontWeight = FontWeights.SemiBold;
+        menue.Items.Add(new Separator());
+        Punkt("Listenmodus", _sicht == null && _sortierung == Sortierung.Liste, () => { _sicht = null; _sortierung = Sortierung.Liste; ModusGeaendert(); },
+              "Der normale Plan: Standorte und Gruppen in fester Reihenfolge");
+        Punkt("Gruppenmodus", _sicht == null && _sortierung == Sortierung.Gruppen, () => { _sicht = null; _sortierung = Sortierung.Gruppen; ModusGeaendert(); },
+              "Wer einem AV zugeteilt ist, steht direkt unter seinem AV");
+        string abc = _sortierung == Sortierung.Abc && !_abcAbwaerts ? "ABC (jetzt A–Z, nochmal: Z–A)"
+                   : _sortierung == Sortierung.Abc ? "ABC (jetzt Z–A, nochmal: A–Z)" : "ABC (A–Z)";
+        Punkt(abc, _sicht == null && _sortierung == Sortierung.Abc, () =>
+        {
+            _sicht = null;
+            // Schon ABC: Richtung umdrehen. Sonst mit A–Z anfangen.
+            _abcAbwaerts = _sortierung == Sortierung.Abc && !_abcAbwaerts;
+            _sortierung = Sortierung.Abc;
+            ModusGeaendert();
+        }, "Alle Personen eines Tages nach Namen sortiert");
+
+        // 1.146 (Wunsch): andere Darstellungen zum Ausprobieren (HauptFenster.Sichten.cs), nur ansehen
+        menue.Items.Add(new Separator());
+        Punkt("Horizontal: Tage nebeneinander (beta)", _sicht == "Horizontal", () => SichtSetzen(_sicht == "Horizontal" ? null : "Horizontal"),
+              "Tage nebeneinander, darunter die Teams (AV und Zugeteilte), wie das Excel-Planer einer anderen Abteilung");
+        Punkt("Personen-Woche (beta)", _sicht == "Personen", () => SichtSetzen(_sicht == "Personen" ? null : "Personen"),
+              "Jede Person eine Zeile, die Tage als Spalten: wer macht die ganze Woche was");
+        Punkt("Fahrzeug-Woche (beta)", _sicht == "Fahrzeuge", () => SichtSetzen(_sicht == "Fahrzeuge" ? null : "Fahrzeuge"),
+              "Jedes Fahrzeug eine Zeile: wer hat es an welchem Tag");
+
+        menue.Items.Add(new Separator());
+        var blind = new MenuItem { Header = "Blindfischmodus" + (_blindStufe > 0 ? $" (Stufe {_blindStufe})" : "") };
+        blind.ToolTip = "Macht Leisten, Menüs und Statuszeile größer (das, was Strg + Mausrad nicht mit vergrößert)";
+        string[] stufen = { "Aus", "Stufe 1", "Stufe 2", "Stufe 3" };
+        for (int i = 0; i < stufen.Length; i++)
+        {
+            int stufe = i;
+            var punkt = new MenuItem { Header = stufen[i], IsCheckable = true, IsChecked = _blindStufe == i };
+            punkt.Click += (_, _) => { BlindfischSetzen(stufe); AnsichtSpeichern(); };
+            blind.Items.Add(punkt);
+        }
+        menue.Items.Add(blind);
+
+        menue.IsOpen = true;
+    }
+
+    /// <summary>Modus umgeschaltet: neu anordnen, Knopf beschriften, merken.</summary>
+    private void ModusGeaendert()
+    {
+        ModusKnopfBeschriften();
+        AnsichtSpeichern();
+        Plan.CommitEdit();
+        NeuLaden(weitersagen: false);   // nur die Ansicht ändert sich, nicht die Daten
+    }
+
+    private void ModusKnopfBeschriften()
+    {
+        string text = _sortierung switch
+        {
+            Sortierung.Gruppen => "Gruppen",
+            Sortierung.Abc => _abcAbwaerts ? "Z–A" : "A–Z",
+            _ => "Liste"
+        };
+        if (_meModus && _benutzer != null) text = "Me · " + text;
+        if (SichtName is { } sn) text = sn + " (beta)";   // 1.146
+        KnopfModus.Content = text + " ▾";
+    }
+
+    // -----------------------------------------------------------------
+    //  Blindfischmodus
+    // -----------------------------------------------------------------
+    private void BlindfischSetzen(int stufe)
+    {
+        _blindStufe = Math.Clamp(stufe, 0, 3);
+        BlindKnoepfeMarkieren();
+        // Offene Nebenfenster (Suchen, Serie, Urlaub) wachsen gleich mit
+        foreach (var nebenfenster in new Window?[] { _suchFenster, _serienFenster, _urlaubFenster })
+            if (nebenfenster is { IsVisible: true }) FensterGroesse.Umstellen(nebenfenster, BlindFaktor);
+        if (_suchFenster is { IsVisible: true } suche)
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, suche.ListeEinpassen);
+        var gross = _blindStufe == 0 ? Transform.Identity : new ScaleTransform(BlindFaktor, BlindFaktor);
+        LeisteObenRahmen.LayoutTransform = gross;
+        LeisteUntenRahmen.LayoutTransform = gross;
+        Statusleiste.LayoutTransform = gross;
+        if (Plan.ContextMenu != null) MenueGroesse(Plan.ContextMenu);
+        SetzeZoom(_zoomProzent);   // Bildlaufleisten neu (sie bekommen den Faktor mit)
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
+        {
+            LeisteAnpassen();
+            UntereLeisteAnpassen();
+            FuellerAnpassen();
+        });
+    }
+
+    /// <summary>Ein Menü im Blindfischmodus größer zeichnen (bei Stufe 0 normal).</summary>
+    private void MenueGroesse(ContextMenu menue) =>
+        menue.LayoutTransform = _blindStufe == 0 ? Transform.Identity : new ScaleTransform(BlindFaktor, BlindFaktor);
+
+    // -----------------------------------------------------------------
+    //  Untere Leiste bei schmalem Fenster
+    // -----------------------------------------------------------------
+    private void LeisteUnten_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.WidthChanged) UntereLeisteAnpassen();
+    }
+
+    private void KnopfAnzeigen_Click(object sender, RoutedEventArgs e) => AnzeigenPopup.IsOpen = !AnzeigenPopup.IsOpen;
+
+    /// <summary>Wie viele KW-Knöpfe passen? Unter 9: Haken ins Menü, notfalls nur die KW-Zahl.</summary>
+    private void UntereLeisteAnpassen()
+    {
+        if (!IsLoaded || LeisteUnten.ActualWidth <= 0) return;
+
+        // Breite der Haken, wenn sie in der Leiste stehen (gemessen, wo sie gerade sind)
+        double hakenBreite = HakenBreite();
+        double rest = LeisteUnten.ActualWidth - Breite(KnopfEinstellungen) - Breite(KnopfModus) - 16;
+        double kwVoll = KwKnopfBreite("KW 52");
+
+        bool insMenue = rest - hakenBreite < 9 * kwVoll;
+        double fuerKw = insMenue ? rest - Breite(KnopfAnzeigen, 110) : rest - hakenBreite;
+        bool nurZahl = fuerKw < 9 * kwVoll;   // bei noch weniger Platz scrollt die KW-Leiste wie bisher
+
+        HakenUmstellen(insMenue);
+        if (nurZahl != _kwNurZahl)
+        {
+            _kwNurZahl = nurZahl;
+            if (_db != null && _angezeigterMontag != default) KwLeisteAufbauen(_angezeigterMontag);
+        }
+    }
+
+    /// <summary>Breite eines Elements mit Rand (oder ein Schätzwert, solange es nicht zu sehen ist).</summary>
+    private static double Breite(FrameworkElement element, double schaetzung = 0)
+    {
+        if (element.Visibility != Visibility.Visible)
+        {
+            if (schaetzung > 0) return schaetzung;
+            element.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            return element.DesiredSize.Width;
+        }
+        return element.ActualWidth + element.Margin.Left + element.Margin.Right;
+    }
+
+    /// <summary>So breit wären die Haken nebeneinander in der Leiste.</summary>
+    private double HakenBreite()
+    {
+        double summe = GruppenFilter.Margin.Left;
+        foreach (var kind in GruppenFilter.Children.Cast<UIElement>().Concat(AnzeigenListe.Children.Cast<UIElement>()))
+        {
+            if (kind is not FrameworkElement fe) continue;
+            fe.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            // Im Menü stehen die Haken untereinander mit anderem Rand: mit dem Leisten-Rand rechnen
+            summe += fe.DesiredSize.Width - fe.Margin.Left - fe.Margin.Right + (fe == _anzeigenText ? 8 : 12);
+        }
+        if (_anzeigenText != null && _anzeigenText.Parent == null) summe += 70;   // "Anzeigen:" (steckt gerade nirgends)
+        return summe;
+    }
+
+    private double KwKnopfBreite(string text, double minBreite = 56)
+    {
+        var probe = new Button { Content = text, Style = (Style)FindResource("KwKnopf"), MinWidth = minBreite };
+        probe.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        return probe.DesiredSize.Width;   // DesiredSize enthält den Rand (Margin) schon
+    }
+
+    /// <summary>Haken zwischen Leiste und Menü "Anzeigen ▾" umziehen.</summary>
+    private void HakenUmstellen(bool insMenue)
+    {
+        if (insMenue == _hakenImMenue) return;
+        _hakenImMenue = insMenue;
+        var von = insMenue ? GruppenFilter : AnzeigenListe;
+        var nach = insMenue ? AnzeigenListe : GruppenFilter;
+        var kinder = von.Children.Cast<UIElement>().ToList();
+        von.Children.Clear();
+        foreach (var kind in kinder)
+        {
+            // Das Wort "Anzeigen:" braucht es im Menü nicht (der Knopf heißt ja so), es kommt unten zurück
+            if (kind == _anzeigenText) continue;
+            if (kind is FrameworkElement fe)
+                fe.Margin = insMenue ? new Thickness(0, 3, 0, 3) : new Thickness(0, 0, fe is CheckBox { Content: "Alle" } ? 16 : 12, 0);
+            nach.Children.Add(kind);
+        }
+        if (!insMenue && _anzeigenText != null && _anzeigenText.Parent == null) GruppenFilter.Children.Insert(0, _anzeigenText);
+        GruppenFilter.Visibility = insMenue ? Visibility.Collapsed : Visibility.Visible;
+        KnopfAnzeigen.Visibility = insMenue ? Visibility.Visible : Visibility.Collapsed;
+        if (!insMenue) AnzeigenPopup.IsOpen = false;
+    }
+}

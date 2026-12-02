@@ -1,0 +1,10 @@
+{
+  "Datenbanktyp": "SQLite",
+  "SqliteDatei": "wochenplaner.db",
+  "SqlServerVerbindung": "",
+  "AbteilungId": 1,
+  "NurLesen": false,
+  "Arbeitskopie": false,
+  "Benutzer": "",
+  "Bedienungshilfen": "automatisch"
+}

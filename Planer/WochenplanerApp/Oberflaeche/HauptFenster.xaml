@@ -1,0 +1,1051 @@
+﻿<!--
+  HauptFenster.xaml – wie das Fenster aussieht
+  ==============================================
+  XAML beschreibt die Oberfläche als Text, ähnlich wie HTML.
+  Der Code dazu (was beim Klicken passiert) steht in HauptFenster.xaml.cs.
+
+  VBA-Vergleich: Im VBA-Editor zieht man Steuerelemente auf ein UserForm
+  und stellt sie im Eigenschaftenfenster ein. Hier schreibt man dieselben
+  Einstellungen als Text: <Button Content="Heute" Click="Heute_Click"/>
+  entspricht einem CommandButton mit Caption "Heute" und der Ereignis-
+  prozedur Heute_Click.
+
+  "{Binding Name}" heißt: Zeige hier den Wert der Eigenschaft "Name" der
+  jeweiligen PlanZeile. Man muss also keine Zellen einzeln füllen.
+-->
+<Window x:Class="Wochenplaner.Oberflaeche.HauptFenster"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:o="clr-namespace:Wochenplaner.Oberflaeche"
+        xmlns:sys="clr-namespace:System;assembly=System.Runtime"
+        Title="Wochenplaner"
+        Width="1400" Height="850"
+        WindowStartupLocation="CenterScreen"
+        FontFamily="Segoe UI" FontSize="12"
+        Background="White"
+        UseLayoutRounding="True"
+        PreviewKeyDown="Fenster_PreviewKeyDown"
+        Icon="pack://application:,,,/Bilder/wochenplaner.ico">
+
+    <!-- ============================================================
+         Ressourcen: Bausteine, die unten mehrfach benutzt werden
+         ============================================================ -->
+    <Window.Resources>
+        <!-- Wandelt "#RRGGBB" aus der Datenbank in eine Farbe um -->
+        <o:Farbumwandler x:Key="Farbe"/>
+
+        <!-- 3D-Rand ("erhöht" wie ein Knopf): oben hell (Licht), unten dunkel (Schatten).
+             Der Verlauf geht von oben hell nach unten dunkel; mit einem Rand nur oben und
+             unten bekommt der obere Strich die helle, der untere die dunkle Farbe.
+             Benutzt von Infozeilen mit Inhalt und vom Tageskopf. -->
+        <LinearGradientBrush x:Key="Rand3D" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#D0FFFFFF" Offset="0"/>
+            <GradientStop Color="#00FFFFFF" Offset="0.12"/>
+            <GradientStop Color="#00000000" Offset="0.85"/>
+            <GradientStop Color="#80000000" Offset="1"/>
+        </LinearGradientBrush>
+        <!-- Licht und Schatten als feste Farben (für die Tageszeile) -->
+        <SolidColorBrush x:Key="Licht3D" Color="#50FFFFFF"/>   <!-- dezent: kräftiger wirkte es wie eine weiße Lücke -->
+        <SolidColorBrush x:Key="Schatten3D" Color="#80000000"/>
+        <!-- 1.88: Dicke des 3D-Rands der Infozeilen; "flach" (Old Robert) setzt Rand und Dicke wie normale Zellen -->
+        <Thickness x:Key="Rand3DDicke">0,1,0,2</Thickness>
+        <!-- 1.89: Tageskopf wie im alten Excel ("Sonntag, 29. November 2026" groß in der Mitte) -->
+        <Visibility x:Key="TagKopfNormalSichtbar">Visible</Visibility>
+        <Visibility x:Key="TagKopfLangSichtbar">Collapsed</Visibility>
+        <!-- 1.94 Old Robert: farbige Schlusszeile des Vortags über dem Tageskopf -->
+        <Visibility x:Key="TagEndeSichtbar">Collapsed</Visibility>
+        <sys:Double x:Key="TagKopfSichtBreite">1000</sys:Double>
+        <!-- 1.187: Größe des großen Datums (Old Robert 37 wie 28 pt im Excel) und Abstand darum -->
+        <sys:Double x:Key="TagKopfGroesse">26</sys:Double>
+        <!-- 1.190: Höhe des Abstands zwischen zwei Plangruppen (nur wenn das Design ihn will) -->
+        <sys:Double x:Key="GruppenAbstand">14</sys:Double>
+        <Thickness x:Key="TagKopfLangRand">0,4,0,4</Thickness>
+        <!-- 1.188: großes Datum erst hinter dem Farbstreifen (Old Robert, wie B:P im Excel) -->
+        <Thickness x:Key="TagKopfEinzug">0</Thickness>
+        <!-- 1.188: Schriftgröße der Spaltenköpfe (Design, Old Robert 13,3 = 10 pt) und Polster darin -->
+        <sys:Double x:Key="KopfGroesse">12</sys:Double>
+        <Thickness x:Key="KopfPolster">4,5</Thickness>
+
+        <!-- Farben, die das Design umschaltet (Zahnrad › Designs, HauptFenster.Design.cs).
+             DynamicResource unten heißt: "nimm, was gerade hier steht", auch wenn es sich ändert. -->
+        <SolidColorBrush x:Key="ZellLinie" Color="#D8D8D8"/>
+        <Thickness x:Key="ZellLinienDicke">0,0,1,1</Thickness>
+        <!-- Dicke der roten Me-Linie: wächst mit dem Kontrast (HauptFenster.Kontrast.cs) -->
+        <sys:Double x:Key="MeStrichHoehe">2</sys:Double>
+        <!-- Farbe der Markierung: normal hellblau wie früher, ab Kontrast 3 kräftiger/türkis -->
+        <SolidColorBrush x:Key="MarkierFarbe" Color="#CCE8FF"/>
+        <SolidColorBrush x:Key="MeStrichFarbe" Color="#E00000"/>
+        <SolidColorBrush x:Key="OhneAvFarbe" Color="#FF8C00"/>
+        <SolidColorBrush x:Key="KopfHintergrund" Color="#3E3E42"/>
+        <SolidColorBrush x:Key="KopfSchrift" Color="#F0F0F0"/>
+        <!-- 1.96: Rand der Spaltenköpfe (Old Robert: schwarz rundum wie Zeile 1 im Excel) -->
+        <SolidColorBrush x:Key="KopfRand" Color="#55555A"/>
+        <Thickness x:Key="KopfRandDicke">0,0,1,0</Thickness>
+        <!-- 1.109: feine graue Linie unter dem Spaltenkopf (Old Robert, wie im Excel), sonst keine -->
+        <SolidColorBrush x:Key="KopfUnterlinie" Color="Transparent"/>
+        <Thickness x:Key="KopfUnterlinieDicke">0</Thickness>
+        <!-- 1.125: Aussehen der Zell-Knöpfe (Zero Day: Neonrand, Cupertino: feiner Rand, Pille) -->
+        <CornerRadius x:Key="ZellKnopfRundung">6</CornerRadius>
+        <Thickness x:Key="ZellKnopfDicke">1</Thickness>
+        <SolidColorBrush x:Key="ZellKnopfRand" Color="#00E5FF"/>
+        <Thickness x:Key="ZellKnopfAbstand">4,3</Thickness>
+        <SolidColorBrush x:Key="ZellKnopfGlanz" Color="Transparent"/>
+        <!-- 1.144: harte 8-Bit-Kante als zwei Ränder (oben/links hell, unten/rechts dunkel), sonst 0 -->
+        <Thickness x:Key="ZellKnopfKanteHell">0</Thickness>
+        <Thickness x:Key="ZellKnopfKanteDunkel">0</Thickness>
+        <SolidColorBrush x:Key="ZellKnopfLicht" Color="Transparent"/>
+        <SolidColorBrush x:Key="ZellKnopfSchatten" Color="Transparent"/>
+        <FontWeight x:Key="KopfGewicht">SemiBold</FontWeight>
+        <!-- Verschiebt den Text der Tagesüberschriften beim seitlichen Scrollen zurück,
+             damit "Montag 30.11.2026" stehen bleibt (Plan_ScrollChanged setzt X). -->
+<Thickness x:Key="TagAbstand">0</Thickness>   <!-- 1.173: Abstand über jedem Tag (Bento) -->
+                <TranslateTransform x:Key="TagKopfVerschiebung"/>
+
+        <!-- Grundstil jeder Zelle: durchsichtig, damit die Farbe der Zeile
+             (Plangruppe) durchscheint. Markierte Zeile hellblau. -->
+        <Style x:Key="Zelle" TargetType="DataGridCell">
+            <Setter Property="Foreground" Value="Black"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <!-- Linie rechts und unter jeder Zelle. Die Tabelle selbst zeichnet keine
+                 Linien (GridLinesVisibility=None), so bleibt der Farbrand links ohne Linien. -->
+            <Setter Property="BorderBrush" Value="{DynamicResource ZellLinie}"/>
+            <!-- Dicke der Linien: Kontrast Stufe 2 und 3 macht sie fetter (HauptFenster.Kontrast.cs) -->
+            <Setter Property="BorderThickness" Value="{DynamicResource ZellLinienDicke}"/>
+            <!-- Eigene Vorlage der Zelle: wie die von Windows (Rahmen + Inhalt), dazu
+                 * ein roter Strich unten: meine Zeile (ganze Zeile) bzw. mein AV (Name, ID, Org, Gruppe)
+                 * ein oranger Rahmen um Name und Gruppe: zugeteilt, aber der AV ist heute nicht AV
+                   (z. B. weggezogen). Bleibt, bis man in "Gruppe" einen anderen AV wählt.
+                 Werte kommen aus Plan/Anordnung.cs (RandIch, RandMeinAv) und Wochenplan.cs (OhneAv). -->
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="DataGridCell">
+                        <Grid>
+                            <!-- 1.190: zweite Reihe = kleiner Abstand unter der letzten Zeile einer Plangruppe
+                                 (Old Robert, PlanZeile.AbstandUnten). Durchsichtig: man sieht die Zeilenfarbe,
+                                 die Linien laufen weiter wie bei der schmalen Leerzeile im Excel. -->
+                            <Grid.RowDefinitions>
+                                <RowDefinition/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <Border x:Name="Abstand" Grid.Row="1" Visibility="Collapsed" Height="{DynamicResource GruppenAbstand}"
+                                    Background="{Binding AbstandFarbe, Converter={StaticResource Farbe}}" BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}" SnapsToDevicePixels="True"/>
+                            <!-- 1.192: Linien wie die Zelle selbst, also auch der dicke Strich nach "Eingetragen von" -->
+                            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}" SnapsToDevicePixels="True">
+                                <!-- 1.121: "Knopf in der Zeile" (Zero Day): innen ein gerundeter Kasten mit Neonrand
+                                     in der Farbe der Org/des Fahrzeugs. Sonst unsichtbar (kein Rand, kein Abstand). -->
+                                <Grid>
+                                <!-- 1.129: Rand abdunkeln (Mitternacht): Verlauf über der Farbe, aber UNTER dem Text -->
+                                <Rectangle Fill="{Binding (o:Markierung.RandDunkel), RelativeSource={RelativeSource TemplatedParent}}"
+                                           IsHitTestVisible="False"/>
+                                <Border x:Name="Knopf" Background="{Binding (o:Markierung.KnopfFarbe), RelativeSource={RelativeSource TemplatedParent}}"
+                                        BorderThickness="0" SnapsToDevicePixels="True">
+                                    <Grid>
+                                        <!-- 1.127: Glanz oben, Schatten unten = leichter 3D-Effekt (ZellKnopfGlanz, sonst durchsichtig) -->
+                                        <Border x:Name="KnopfGlanz" Visibility="Collapsed" Background="{DynamicResource ZellKnopfGlanz}"
+                                                CornerRadius="{DynamicResource ZellKnopfRundung}" IsHitTestVisible="False"/>
+                                        <Border x:Name="KnopfLicht" Visibility="Collapsed" BorderBrush="{DynamicResource ZellKnopfLicht}"
+                                                BorderThickness="{DynamicResource ZellKnopfKanteHell}" IsHitTestVisible="False" SnapsToDevicePixels="True"/>
+                                        <Border x:Name="KnopfSchatten" Visibility="Collapsed" BorderBrush="{DynamicResource ZellKnopfSchatten}"
+                                                CornerRadius="{DynamicResource ZellKnopfRundung}"
+                                                BorderThickness="{DynamicResource ZellKnopfKanteDunkel}" IsHitTestVisible="False" SnapsToDevicePixels="True"/>
+                                        <ContentPresenter SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/>
+                                    </Grid>
+                                </Border>
+                                </Grid>
+                            </Border>
+                            <Rectangle x:Name="StrichRot" Height="{DynamicResource MeStrichHoehe}" VerticalAlignment="Bottom" Fill="{DynamicResource MeStrichFarbe}"
+                                       Visibility="Collapsed" IsHitTestVisible="False"/>
+                            <Border x:Name="RahmenOrange" BorderBrush="{DynamicResource OhneAvFarbe}" BorderThickness="2"
+                                    Visibility="Collapsed" IsHitTestVisible="False"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="o:Markierung.Knopf" Value="True">
+                                <Setter TargetName="Knopf" Property="Margin" Value="{DynamicResource ZellKnopfAbstand}"/>
+                                <Setter TargetName="KnopfGlanz" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="KnopfLicht" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="KnopfSchatten" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="Knopf" Property="CornerRadius" Value="{DynamicResource ZellKnopfRundung}"/>
+                                <Setter TargetName="Knopf" Property="BorderThickness" Value="{DynamicResource ZellKnopfDicke}"/>
+                                <Setter TargetName="Knopf" Property="BorderBrush" Value="{DynamicResource ZellKnopfRand}"/>
+                            </Trigger>
+                            <DataTrigger Binding="{Binding RandIch}" Value="True">
+                                <Setter TargetName="StrichRot" Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding AbstandUnten}" Value="True">
+                                <Setter TargetName="Abstand" Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding RandMeinAv}" Value="True"/>
+                                    <Condition Binding="{Binding Column.Header, RelativeSource={RelativeSource Self}}" Value="Name"/>
+                                </MultiDataTrigger.Conditions>
+                                <Setter TargetName="StrichRot" Property="Visibility" Value="Visible"/>
+                            </MultiDataTrigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding RandMeinAv}" Value="True"/>
+                                    <Condition Binding="{Binding Column.Header, RelativeSource={RelativeSource Self}}" Value="ID"/>
+                                </MultiDataTrigger.Conditions>
+                                <Setter TargetName="StrichRot" Property="Visibility" Value="Visible"/>
+                            </MultiDataTrigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding RandMeinAv}" Value="True"/>
+                                    <Condition Binding="{Binding Column.Header, RelativeSource={RelativeSource Self}}" Value="Org"/>
+                                </MultiDataTrigger.Conditions>
+                                <Setter TargetName="StrichRot" Property="Visibility" Value="Visible"/>
+                            </MultiDataTrigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding RandMeinAv}" Value="True"/>
+                                    <Condition Binding="{Binding Column.Header, RelativeSource={RelativeSource Self}}" Value="Gruppe"/>
+                                </MultiDataTrigger.Conditions>
+                                <Setter TargetName="StrichRot" Property="Visibility" Value="Visible"/>
+                            </MultiDataTrigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding OhneAv}" Value="True"/>
+                                    <Condition Binding="{Binding Column.Header, RelativeSource={RelativeSource Self}}" Value="Name"/>
+                                </MultiDataTrigger.Conditions>
+                                <Setter TargetName="RahmenOrange" Property="Visibility" Value="Visible"/>
+                            </MultiDataTrigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding OhneAv}" Value="True"/>
+                                    <Condition Binding="{Binding Column.Header, RelativeSource={RelativeSource Self}}" Value="Gruppe"/>
+                                </MultiDataTrigger.Conditions>
+                                <Setter TargetName="RahmenOrange" Property="Visibility" Value="Visible"/>
+                            </MultiDataTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <!-- Infozeile mit Inhalt: "erhöht" wie ein 3D-Knopf.
+                     Oben ein heller Strich (Licht), unten ein dunkler (Schatten).
+                     Der Verlauf geht von oben hell nach unten dunkel; der obere
+                     Rand bekommt so die helle, der untere die dunkle Farbe. -->
+                <DataTrigger Binding="{Binding Erhoeht}" Value="True">
+                    <Setter Property="BorderThickness" Value="{DynamicResource Rand3DDicke}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource Rand3D}"/>
+                </DataTrigger>
+                <!-- 1.101: nicht bei Excel-Markierung (Old Robert), dort zeichnet ExcelRahmen -->
+                <MultiTrigger>
+                    <MultiTrigger.Conditions>
+                        <Condition Property="IsSelected" Value="True"/>
+                        <Condition Property="o:Markierung.Aus" Value="False"/>
+                    </MultiTrigger.Conditions>
+                    <Setter Property="Background" Value="{DynamicResource MarkierFarbe}"/>
+                    <Setter Property="Foreground" Value="Black"/>
+                </MultiTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Zellen mit eigener Hintergrundfarbe: Name, Org, Fahrzeug, Erledigt.
+             Ohne Farbe = durchsichtig, dann sieht man die Farbe der Zeile.
+             Schrift, Fett und Links macht die PlanSpalte selbst. -->
+        <Style x:Key="ZelleName" TargetType="DataGridCell" BasedOn="{StaticResource Zelle}">
+            <Setter Property="Background" Value="{Binding NameFarbe, Converter={StaticResource Farbe}}"/>
+            <Style.Triggers>
+                <!-- 1.101: nicht bei Excel-Markierung (Old Robert), dort zeichnet ExcelRahmen -->
+                <MultiTrigger>
+                    <MultiTrigger.Conditions>
+                        <Condition Property="IsSelected" Value="True"/>
+                        <Condition Property="o:Markierung.Aus" Value="False"/>
+                    </MultiTrigger.Conditions>
+                    <Setter Property="Background" Value="{DynamicResource MarkierFarbe}"/>
+                </MultiTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="ZelleOrg" TargetType="DataGridCell" BasedOn="{StaticResource Zelle}">
+            <Setter Property="Background" Value="{Binding OrgFarbe, Converter={StaticResource Farbe}}"/>
+            <Style.Triggers>
+                <!-- 1.101: nicht bei Excel-Markierung (Old Robert), dort zeichnet ExcelRahmen -->
+                <MultiTrigger>
+                    <MultiTrigger.Conditions>
+                        <Condition Property="IsSelected" Value="True"/>
+                        <Condition Property="o:Markierung.Aus" Value="False"/>
+                    </MultiTrigger.Conditions>
+                    <Setter Property="Background" Value="{DynamicResource MarkierFarbe}"/>
+                </MultiTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="ZelleFahrzeug" TargetType="DataGridCell" BasedOn="{StaticResource Zelle}">
+            <Setter Property="Background" Value="{Binding FahrzeugFarbe, Converter={StaticResource Farbe}}"/>
+            <Style.Triggers>
+                <!-- 1.114: Doppelbelegung wie im Excel (Old Robert): oben und unten kräftig rot,
+                     zur Mitte hell, an den Seiten ebenfalls dunkler, gelber Rand.
+                     Excel-Vergleich: Fülleffekt "Verlauf von der Mitte" mit gelbem Zellrahmen. -->
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding FahrzeugDoppelt}" Value="True"/>
+                        <Condition Binding="{Binding (o:Markierung.ExcelDoppelt), RelativeSource={RelativeSource Self}}" Value="True"/>
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Background">
+                        <Setter.Value>
+                            <DrawingBrush Stretch="Fill">
+                                <DrawingBrush.Drawing>
+                                    <DrawingGroup>
+                                        <GeometryDrawing Geometry="M0,0 H1 V1 H0 Z">
+                                            <GeometryDrawing.Brush>
+                                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                    <GradientStop Color="#FF5959" Offset="0"/>
+                                                    <GradientStop Color="#FFC0C0" Offset="0.5"/>
+                                                    <GradientStop Color="#FF5959" Offset="1"/>
+                                                </LinearGradientBrush>
+                                            </GeometryDrawing.Brush>
+                                        </GeometryDrawing>
+                                        <GeometryDrawing Geometry="M0,0 H1 V1 H0 Z">
+                                            <GeometryDrawing.Brush>
+                                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                                    <GradientStop Color="#FFFF5959" Offset="0"/>
+                                                    <GradientStop Color="#00FF5959" Offset="0.14"/>
+                                                    <GradientStop Color="#00FF5959" Offset="0.86"/>
+                                                    <GradientStop Color="#FFFF5959" Offset="1"/>
+                                                </LinearGradientBrush>
+                                            </GeometryDrawing.Brush>
+                                        </GeometryDrawing>
+                                    </DrawingGroup>
+                                </DrawingBrush.Drawing>
+                            </DrawingBrush>
+                        </Setter.Value>
+                    </Setter>
+                    <Setter Property="BorderBrush" Value="#FFFF00"/>
+                    <Setter Property="BorderThickness" Value="1"/>
+                </MultiDataTrigger>
+                <!-- 1.101: nicht bei Excel-Markierung (Old Robert), dort zeichnet ExcelRahmen -->
+                <MultiTrigger>
+                    <MultiTrigger.Conditions>
+                        <Condition Property="IsSelected" Value="True"/>
+                        <Condition Property="o:Markierung.Aus" Value="False"/>
+                    </MultiTrigger.Conditions>
+                    <Setter Property="Background" Value="{DynamicResource MarkierFarbe}"/>
+                </MultiTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="ZelleErledigt" TargetType="DataGridCell" BasedOn="{StaticResource Zelle}">
+            <!-- "Fest": bei Kontrast 4 nicht heller (Wunsch: hier steht kein Text,
+                 die kräftige Farbe zeigt schöner, in welchem Ort man ist) -->
+            <Setter Property="Background" Value="{Binding ErledigtFarbe, Converter={StaticResource Farbe}, ConverterParameter=Fest}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding ErledigtFarbe}" Value="{x:Null}">
+                    <Setter Property="Background" Value="{Binding ZeilenFarbe, Converter={StaticResource Farbe}, ConverterParameter=Fest}"/>
+                </DataTrigger>
+                <!-- 1.101: nicht bei Excel-Markierung (Old Robert), dort zeichnet ExcelRahmen -->
+                <MultiTrigger>
+                    <MultiTrigger.Conditions>
+                        <Condition Property="IsSelected" Value="True"/>
+                        <Condition Property="o:Markierung.Aus" Value="False"/>
+                    </MultiTrigger.Conditions>
+                    <Setter Property="Background" Value="{DynamicResource MarkierFarbe}"/>
+                </MultiTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Tagesmarkierung "Dienst": rotes Feld mit weißem Buchstaben -->
+        <Style x:Key="ZelleBereitschaft" TargetType="DataGridCell" BasedOn="{StaticResource Zelle}">
+            <!-- Zeilenfarbe ungebremst (auch bei Kontrast 4 nicht heller) -->
+            <Setter Property="Background" Value="{Binding ZeilenFarbe, Converter={StaticResource Farbe}, ConverterParameter=Fest}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding HatDienst}" Value="True">
+                    <Setter Property="Background" Value="#FF0000"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Farbiger Rand mit der Farbe des Wochentags (Excel: Spalte A).
+             Ohne Linie, damit er wie ein durchgehender Streifen aussieht.
+             Ein Klick darauf öffnet die KW-Übersicht. -->
+        <!-- Füllspalte rechts: keine Linien, nur die Zeilenfarbe.
+             Der 3D-Rand der Infozeilen kommt aus dem Zelle-Stil (Trigger) mit. -->
+        <Style x:Key="ZelleFueller" TargetType="DataGridCell" BasedOn="{StaticResource Zelle}">
+            <Setter Property="BorderThickness" Value="0"/>
+        </Style>
+
+        <Style x:Key="ZelleTag" TargetType="DataGridCell">
+            <Setter Property="Background" Value="{Binding TagFarbe, Converter={StaticResource Farbe}, ConverterParameter=Fest}"/>
+            <!-- 3D: links ein heller, rechts ein dunkler Strich, mit GENAU denselben Farben
+                 wie die Tageszeile (Licht3D / Schatten3D), damit beides wie ein Stück aussieht.
+                 Eigenes Template statt Rahmen: so sind die Striche scharf und gleich dick. -->
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="DataGridCell">
+                        <!-- 1.237: 1 Pixel nach oben überstehen. Bei Zoom (Blindfisch) liegen die Zeilengrenzen
+                             zwischen zwei Bildschirmpunkten, dann schimmerte die Zeilenfarbe als feiner Strich
+                             durch den Tagesrand. Die Zelle darunter wird später gezeichnet und deckt die Naht ab. -->
+                        <Grid Background="{TemplateBinding Background}" ClipToBounds="True" Margin="0,-1,0,0">
+                            <Rectangle Fill="{Binding (o:Markierung.RandDunkel), RelativeSource={RelativeSource TemplatedParent}}"/>   <!-- 1.129 -->
+                            <Rectangle Width="1" HorizontalAlignment="Left" Fill="{DynamicResource Licht3D}"/>
+                            <Rectangle Width="2" HorizontalAlignment="Right" Fill="{DynamicResource Schatten3D}"/>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="ToolTip" Value="Klick: KW-Übersicht"/>
+        </Style>
+
+        <!-- So sieht die Überschrift eines Tages aus: die ganze Zeile in der Farbe
+             des Wochentags, groß Wochentag und Datum, an Feiertagen ein rotes
+             (bzw. orangenes) Schild mit dem Namen. Wird zweimal benutzt: als Zeile
+             im Plan und als Balken, der beim Scrollen oben stehen bleibt. -->
+        <DataTemplate x:Key="TagKopfVorlage">
+            <!-- Der Wochentag steht rechtsbündig in einem festen Feld, das genau bis zum
+                 Ende der Namensspalte reicht (Breite rechnet HauptFenster.Schmal.cs passend aus);
+                 das Datum beginnt dann über der Spalte ID. -->
+            <!-- 3D wie aus einem Guss mit dem Farbstreifen links: Tageszeile und Streifen
+                 bilden zusammen ein "Γ". Hell (Licht) oben und links, dunkel (Schatten) unten,
+                 aber erst ab dem Streifen (x = 14), denn dort geht es ja nach unten weiter.
+                 Der Streifen selbst hat links hell und rechts dunkel (Stil ZelleTag),
+                 die Linien treffen sich genau an der Ecke. -->
+            <DockPanel>
+            <!-- 1.94 Old Robert: Schlusszeile des Vortags (im Excel eine leere Zeile in der Tagesfarbe) -->
+            <!-- 1.96: höher und mit Tag und Datum wie im Excel -->
+            <Border x:Name="TagEnde" DockPanel.Dock="Top" Visibility="{DynamicResource TagEndeSichtbar}"
+                    Background="{Binding VorTagFarbe, Converter={StaticResource Farbe}, ConverterParameter=Fest}"
+                    BorderBrush="{DynamicResource ZellLinie}" BorderThickness="0,0,0,1">
+                <TextBlock Text="{Binding VorTagLang}" FontSize="{DynamicResource TagKopfGroesse}" FontWeight="Bold" TextAlignment="Center"
+                           Padding="{DynamicResource TagKopfEinzug}"
+                           HorizontalAlignment="Left" Margin="0,2,0,2" Width="{DynamicResource TagKopfSichtBreite}"
+                           RenderTransform="{DynamicResource TagKopfVerschiebung}"
+                           Foreground="{Binding VorTagSchrift, Converter={StaticResource Farbe}, ConverterParameter=Schrift}"/>
+            </Border>
+            <Grid Background="{Binding TagFarbe, Converter={StaticResource Farbe}, ConverterParameter=Fest}">
+                <!-- RenderTransform: bleibt beim seitlichen Scrollen stehen (wie der Balken oben) -->
+                <!-- 1.89 Old Robert: ganzes Datum groß, mittig im sichtbaren Bereich (wie die verbundene Zeile im Excel) -->
+                <TextBlock Text="{Binding TagLang}" FontSize="{DynamicResource TagKopfGroesse}" FontWeight="Bold" TextAlignment="Center"
+                           Padding="{DynamicResource TagKopfEinzug}"
+                           HorizontalAlignment="Left" Margin="{DynamicResource TagKopfLangRand}" Width="{DynamicResource TagKopfSichtBreite}"
+                           Visibility="{DynamicResource TagKopfLangSichtbar}" RenderTransform="{DynamicResource TagKopfVerschiebung}"
+                           Foreground="{Binding TagSchrift, Converter={StaticResource Farbe}, ConverterParameter=Schrift}"/>
+                <StackPanel Orientation="Horizontal" Margin="0,7,8,7" RenderTransform="{DynamicResource TagKopfVerschiebung}"
+                            Visibility="{DynamicResource TagKopfNormalSichtbar}">
+                    <TextBlock Text="{Binding TagName}" FontSize="18" FontWeight="Bold"
+                               Width="{DynamicResource TagNameBreite}" TextAlignment="Right"
+                               Foreground="{Binding TagSchrift, Converter={StaticResource Farbe}, ConverterParameter=Schrift}"/>
+                    <TextBlock Text="{Binding TagKopf}" FontSize="18" FontWeight="Bold" Margin="12,0,0,0"
+                               Foreground="{Binding TagSchrift, Converter={StaticResource Farbe}, ConverterParameter=Schrift}"/>
+                    <Border x:Name="Schild" Margin="16,0,0,0" Padding="8,1" CornerRadius="3"
+                            VerticalAlignment="Center"
+                            Background="{Binding TagKopfFarbe, Converter={StaticResource Farbe}, ConverterParameter=Fest}">
+                        <TextBlock Text="{Binding Feiertag}" FontSize="15" FontWeight="Bold"
+                                   Foreground="{Binding TagKopfSchrift, Converter={StaticResource Farbe}, ConverterParameter=Schrift}"/>
+                    </Border>
+                </StackPanel>
+                <Rectangle Height="1" VerticalAlignment="Top" Fill="{DynamicResource Licht3D}"/>
+                <!-- 1.151: Die ersten Spalten (Rand, B, Name, ID) stehen beim seitlichen Scrollen fest, die Tageszeile
+                     rollt aber mit. Ohne Verschiebung rutschte die dunkle Kante unten nach links über den Farbstreifen
+                     (der "Strich, der ab und zu kommt"). Jetzt bleiben Kante und linker Lichtstrich am Streifen stehen. -->
+                <Rectangle Width="1" HorizontalAlignment="Left" Fill="{DynamicResource Licht3D}"
+                           RenderTransform="{DynamicResource TagKopfVerschiebung}"/>
+                <Rectangle Height="2" VerticalAlignment="Bottom" Margin="{DynamicResource TagKopfKante}" Fill="{DynamicResource Schatten3D}"
+                           RenderTransform="{DynamicResource TagKopfVerschiebung}"/>
+            </Grid>
+            </DockPanel>
+            <DataTemplate.Triggers>
+                <!-- Montag: kein Vortag in dieser Woche -->
+                <DataTrigger Binding="{Binding VorTagFarbe}" Value="{x:Null}">
+                    <Setter TargetName="TagEnde" Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+                <!-- Kein Feiertag: Schild ausblenden -->
+                <DataTrigger Binding="{Binding Feiertag}" Value="{x:Null}">
+                    <Setter TargetName="Schild" Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- Spaltenköpfe ("Name", "Org" ...) dunkelgrau passend zu den Leisten.
+             Eigenes Template, weil Windows die Köpfe sonst immer hell zeichnet.
+             Die zwei "Greifer" links und rechts braucht die Tabelle, damit man
+             die Spaltenbreite weiter mit der Maus ziehen kann. -->
+        <Style x:Key="Greifer" TargetType="Thumb">
+            <Setter Property="Width" Value="6"/>
+            <Setter Property="Cursor" Value="SizeWE"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Thumb">
+                        <Border Background="Transparent"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="Spaltenkopf" TargetType="DataGridColumnHeader">
+            <Setter Property="Background" Value="{DynamicResource KopfHintergrund}"/>
+            <Setter Property="Foreground" Value="{DynamicResource KopfSchrift}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource KopfRand}"/>
+            <Setter Property="BorderThickness" Value="{DynamicResource KopfRandDicke}"/>
+            <Setter Property="FontWeight" Value="{DynamicResource KopfGewicht}"/>
+            <Setter Property="FontSize" Value="{DynamicResource KopfGroesse}"/>
+            <Setter Property="Padding" Value="{DynamicResource KopfPolster}"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="DataGridColumnHeader">
+                        <Grid>
+                            <Border BorderBrush="{DynamicResource KopfUnterlinie}" BorderThickness="{DynamicResource KopfUnterlinieDicke}">
+                            <Border Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalAlignment="Center"/>
+                            </Border>
+                            </Border>
+                            <Thumb x:Name="PART_LeftHeaderGripper" HorizontalAlignment="Left" Style="{StaticResource Greifer}"/>
+                            <Thumb x:Name="PART_RightHeaderGripper" HorizontalAlignment="Right" Style="{StaticResource Greifer}"/>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 1.189: Knöpfe im Menüband (Old Robert, HauptFenster.Menueband.cs), flach wie in Excel:
+             ohne Rand, beim Darüberfahren heller, gedrückt/eingeschaltet dunkler mit feinem Rand -->
+        <Style x:Key="BandKnopf" TargetType="ButtonBase">
+            <Setter Property="Foreground" Value="#1F1F1F"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="4,2"/>
+            <Setter Property="Margin" Value="1"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ButtonBase">
+                        <Border x:Name="Flaeche" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Flaeche" Property="Background" Value="#D2D2D2"/>
+                                <Setter TargetName="Flaeche" Property="BorderBrush" Value="#A6A6A6"/>
+                            </Trigger>
+                            <Trigger Property="ToggleButton.IsChecked" Value="True">
+                                <Setter TargetName="Flaeche" Property="Background" Value="#A9A9A9"/>
+                                <Setter TargetName="Flaeche" Property="BorderBrush" Value="#7A7A7A"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Flaeche" Property="Background" Value="#9E9E9E"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Knöpfe der KW-Leiste unten (dunkler Knopf aus App.xaml, etwas kleiner) -->
+        <Style x:Key="KwKnopf" TargetType="Button" BasedOn="{StaticResource DunklerKnopf}">
+            <Setter Property="Padding" Value="8,3"/>
+            <Setter Property="Margin" Value="0,0,4,0"/>
+            <Setter Property="MinWidth" Value="56"/>
+        </Style>
+    </Window.Resources>
+
+    <!-- DockPanel: oben Navigation, unten Statusleiste, der Rest ist der Plan -->
+    <DockPanel>
+
+        <!-- ========================================================
+             Navigationsleiste
+             ======================================================== -->
+        <!-- x:Name: der Blindfischmodus vergrößert diese Leiste (HauptFenster.Modus.cs) -->
+        <!-- 1.189: Menüband wie im Excel (nur bei Designs mit EigenesDesign.Menueband, z. B. Old Robert).
+             1.191 (Wunsch): direkt unter der Titelleiste, darunter erst unsere Knöpfe.
+             Inhalt baut HauptFenster.Menueband.cs. -->
+        <Border x:Name="Menueband" DockPanel.Dock="Top" Visibility="Collapsed" Background="#525252"
+                TextElement.FontFamily="Segoe UI" TextElement.FontSize="12"/>
+        <Border x:Name="LeisteObenRahmen" DockPanel.Dock="Top" Background="{DynamicResource LeisteHintergrund}"
+                BorderBrush="{DynamicResource LeisteRand}" BorderThickness="0,0,0,1" Padding="10,8">
+            <!-- DockPanel: der Knopf "+ Fenster" klebt rechts, alles andere steht links -->
+            <!-- SizeChanged: wird das Fenster schmaler, rückt die Leiste stufenweise
+                 zusammen (HauptFenster.Leiste.cs) -->
+            <DockPanel x:Name="LeisteOben" LastChildFill="True" SizeChanged="LeisteOben_SizeChanged">
+                <!-- Ganz rechts: Name des Fensters (nur bei Zusatzfenstern sichtbar) und "+ Fenster".
+                     Im Zusatzfenster heißt der Knopf nur "+" (HauptFenster.Fenster.cs). -->
+                <StackPanel x:Name="LeisteRechts" DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button x:Name="KnopfNeuesFenster" Content="＋ Fenster"
+                            Style="{StaticResource DunklerKnopf}" Click="NeuesFenster_Click"
+                            ToolTip="Weiteres Planer-Fenster öffnen, z. B. für den zweiten Bildschirm (Strg + N)"/>
+                    <!-- Namensfeld grau wie die Knöpfe (nicht weiß), Schrift wie auf den Knöpfen -->
+                    <TextBox x:Name="FensterName" Width="115" VerticalContentAlignment="Center" Padding="4,2"
+                             Margin="6,0,0,0" Visibility="Collapsed"
+                             Background="{DynamicResource FlaecheHintergrund}" Foreground="{DynamicResource LeisteSchrift}"
+                             BorderBrush="{DynamicResource KnopfRand}" CaretBrush="{DynamicResource LeisteSchrift}"
+                             SelectionBrush="#6A8CB8"
+                             KeyDown="FensterName_KeyDown" LostKeyboardFocus="FensterName_LostKeyboardFocus"
+                             ToolTip="Name dieses Fensters (steht in der Titel- und Taskleiste). Enter übernimmt, leer = Fenster 2 usw."/>
+                </StackPanel>
+            <StackPanel x:Name="LeisteLinks" Orientation="Horizontal">
+                <!-- Rückgängig / Wiederholen wie in der Excel-Schnellzugriffsleiste -->
+                <Button x:Name="KnopfRueckgaengig" Content="↶" FontSize="16" Padding="9,0" Margin="0,0,4,0"
+                        Style="{StaticResource DunklerKnopf}" Click="Rueckgaengig_Click" IsEnabled="False"
+                        ToolTip="Rückgängig (Strg + Z)"/>
+                <Button x:Name="KnopfWiederholen" Content="↷" FontSize="16" Padding="9,0" Margin="0,0,22,0"
+                        Style="{StaticResource DunklerKnopf}" Click="Wiederholen_Click" IsEnabled="False"
+                        ToolTip="Wiederholen (Strg + Y)"/>
+                <Button x:Name="KnopfZurueck" Content="◀  Woche zurück" Margin="0,0,6,0"
+                        Style="{StaticResource DunklerKnopf}" Click="WocheZurueck_Click"
+                        ToolTip="Eine Woche zurück (Strg + Bild auf)"/>
+                <Button x:Name="KnopfHeute" Content="Heute" Margin="0,0,6,0"
+                        Style="{StaticResource DunklerKnopf}" Click="Heute_Click"
+                        ToolTip="Zum heutigen Tag (Strg + H oder Strg + Pos1)"/>
+                <Button x:Name="KnopfVor" Content="Woche vor  ▶" Margin="0,0,22,0"
+                        Style="{StaticResource DunklerKnopf}" Click="WocheVor_Click"
+                        ToolTip="Eine Woche vor (Strg + Bild ab)"/>
+
+                <TextBlock x:Name="BeschriftungDatum" Text="Datum:" VerticalAlignment="Center" Margin="0,0,6,0"
+                           Foreground="{DynamicResource LeisteSchrift}"/>
+                <TextBox x:Name="EingabeDatum" Width="95" VerticalContentAlignment="Center" Padding="3,2"
+                         KeyDown="EingabeDatum_KeyDown"
+                         ToolTip="TT.MM.JJJJ, auch kurz: 5.10.26 oder 0510. Enter springt zum Tag."/>
+                <!-- Knopf mit Kalenderbild: klappt den Monatskalender auf -->
+                <Button x:Name="KnopfKalender" Content="📅" Margin="4,0,22,0" Padding="7,3"
+                        Style="{StaticResource DunklerKnopf}" Click="Kalender_Click"
+                        ToolTip="Kalender: Tag auswählen"/>
+                <Button x:Name="KnopfSerie" Content="Serie" Margin="0,0,6,0"
+                        Style="{StaticResource DunklerKnopf}" Click="Serie_Click"
+                        ToolTip="Serientermin eintragen (Strg + S), für die markierte Zeile"/>
+                <!-- Urlaub beantragen (HauptFenster.Urlaub.cs) -->
+                <Button x:Name="KnopfUrlaub" Content="Urlaub" Margin="0,0,6,0"
+                        Style="{StaticResource DunklerKnopf}" Click="Urlaub_Click"
+                        ToolTip="Eigenen Urlaub beantragen, mit Überblick, wie viele schon fehlen"/>
+                <!-- Suchen und Ersetzen (HauptFenster.Suchen.cs). &#xE721; = Lupe aus der Windows-Symbolschrift -->
+                <Button x:Name="KnopfSuchen" Content="&#xE721;" Margin="0,0,22,0" Padding="8,3"
+                        FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13"
+                        Style="{StaticResource DunklerKnopf}" Click="Suchen_Click"
+                        ToolTip="Suchen und Ersetzen (Strg + F, weiter mit F3)"/>
+
+                <!-- Der Kalender selbst. Ein Popup schwebt über dem Fenster und
+                     schließt sich von allein, wenn man daneben klickt (StaysOpen=False). -->
+                <Popup x:Name="KalenderPopup" PlacementTarget="{Binding ElementName=EingabeDatum}"
+                       Placement="Bottom" StaysOpen="False" AllowsTransparency="True">
+                    <o:Monatskalender x:Name="Kalender" Margin="0,2,6,6">
+                        <o:Monatskalender.Effect>
+                            <DropShadowEffect BlurRadius="8" ShadowDepth="2" Opacity="0.35"/>
+                        </o:Monatskalender.Effect>
+                    </o:Monatskalender>
+                </Popup>
+
+                <!-- Große Anzeige der Kalenderwoche -->
+                <TextBlock x:Name="AnzeigeKw" FontSize="18" FontWeight="Bold" VerticalAlignment="Center"
+                           Foreground="{DynamicResource LeisteSchrift}" Text="KW"/>
+                <TextBlock x:Name="AnzeigeZeitraum" FontSize="13" Foreground="{DynamicResource LeisteSchriftLeise}"
+                           VerticalAlignment="Center" Margin="12,0,0,0"/>
+                <!-- 1.129: zweites Logo mittig zwischen KW und Abteilung, verschwindet zuerst
+                     (Rahmenstil.ZweitLogo, Datei im Bilderordner, HauptFenster.Leiste.cs) -->
+                <Image x:Name="ZweitLogo" Height="26" Visibility="Collapsed" VerticalAlignment="Center"
+                       RenderOptions.BitmapScalingMode="HighQuality"/>
+                <!-- 1.84: Logo und Abteilung (Einstellungen logo_datei und abteilung_bezeichnung,
+                     HauptFenster.Leiste.cs). Verschwinden beim Schmalerwerden nach dem Zeitraum. -->
+                <Grid x:Name="LogoFeld" Margin="40,0,0,0" VerticalAlignment="Center">
+                    <!-- Logo aus einem Designpaket (Form "Logo", Farbe je Rahmenstil), HauptFenster.Leiste.cs -->
+                    <Path x:Name="LeisteLogoForm" Fill="{DynamicResource LogoFarbe}"
+                          Height="20" Stretch="Uniform" SnapsToDevicePixels="True"/>
+                    <!-- eigene Datei (Einstellung logo_datei) ersetzt es, wenn vorhanden -->
+                    <Image x:Name="LeisteLogo" Height="24" Visibility="Collapsed" RenderOptions.BitmapScalingMode="HighQuality"/>
+                </Grid>
+                <TextBlock x:Name="AnzeigeAbteilung" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"
+                           Margin="12,0,0,0" Foreground="{DynamicResource LeisteSchrift}"/>
+            </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- ========================================================
+             Statusleiste
+             ======================================================== -->
+        <StatusBar x:Name="Statusleiste" DockPanel.Dock="Bottom" Background="{DynamicResource StatusHintergrund}"
+                   MouseDoubleClick="Statusleiste_Doppelklick"
+                   Foreground="{DynamicResource StatusSchrift}">
+            <!-- Zoom rechts unten wie in Excel; Klick = Menü mit Stufen -->
+            <StatusBarItem DockPanel.Dock="Right">
+                <TextBlock x:Name="ZoomAnzeige" Text="100 %" Cursor="Hand" Margin="0,0,8,0"
+                           ToolTip="Zoom: Strg + Mausrad, Strg + Plus/Minus, zwei Finger. Klick = Stufe wählen"
+                           MouseLeftButtonUp="ZoomAnzeige_Klick"/>
+            </StatusBarItem>
+            <!-- Versionsnummer links neben dem Zoom: so sieht man, welchen Stand ein Kollege hat.
+                 Text setzt HauptFenster.xaml.cs aus Daten/Programmversion.cs -->
+            <StatusBarItem DockPanel.Dock="Right">
+                <TextBlock x:Name="VersionAnzeige" Margin="0,0,12,0"
+                           ToolTip="Programmstand. Kommt beim Start über die Verknüpfung automatisch neu."/>
+            </StatusBarItem>
+            <!-- 1.247: wie viele sind gerade im Planer? Klick oder Doppelklick auf die Statusleiste =
+                 Fenster mit allen Meldungen und allen Anwesenden (HauptFenster.Statusliste.cs) -->
+            <StatusBarItem DockPanel.Dock="Right">
+                <TextBlock x:Name="AnwesendAnzeige" Margin="0,0,12,0" Cursor="Hand" Visibility="Collapsed"
+                           MouseLeftButtonUp="AnwesendAnzeige_Klick"/>
+            </StatusBarItem>
+            <!-- 1.183: Deutlicher Hinweis, wenn die Verbindung zur Datenbank gestört ist
+                 (HauptFenster.Mehrnutzer.cs). Sonst unsichtbar. -->
+            <StatusBarItem x:Name="VerbindungsHinweisFeld" Visibility="Collapsed" Background="#C00000">
+                <TextBlock x:Name="VerbindungsHinweis" Foreground="White" FontWeight="Bold" Margin="4,0"/>
+            </StatusBarItem>
+            <StatusBarItem>
+                <TextBlock x:Name="Statuszeile" Text="Bereit"/>
+            </StatusBarItem>
+        </StatusBar>
+
+        <!-- ========================================================
+             KW-Leiste: Knöpfe für die Wochen rund um die angezeigte
+             (wie die Blattregister in Excel). Die Knöpfe legt
+             HauptFenster.xaml.cs an (Funktion KwLeisteAufbauen).
+             ======================================================== -->
+        <Border x:Name="LeisteUntenRahmen" DockPanel.Dock="Bottom" Background="{DynamicResource LeisteHintergrund}"
+                BorderBrush="{DynamicResource LeisteRand}" BorderThickness="0,1,0,0" Padding="10,6">
+            <!-- SizeChanged: bei schmalem Fenster wird "Anzeigen" zum Knopf, die KW-Knöpfe
+                 zeigen nur noch die Zahl (HauptFenster.Modus.cs, UntereLeisteAnpassen) -->
+            <DockPanel x:Name="LeisteUnten" SizeChanged="LeisteUnten_SizeChanged">
+                <!-- ganz rechts: Zahnrad = Einstellungen (HauptFenster.Einstellungen.cs).
+                     Das Zeichen &#xE713; ist das Einstellungs-Zahnrad aus der Windows-Symbolschrift
+                     (Windows 11: Segoe Fluent Icons, Windows 10: Segoe MDL2 Assets). -->
+                <Button x:Name="KnopfEinstellungen" DockPanel.Dock="Right" Content="&#xE713;" FontSize="15"
+                        FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                        Padding="7,0" Margin="4,0,0,0" Style="{StaticResource DunklerKnopf}"
+                        Click="Einstellungen_Click" ToolTip="Einstellungen"/>
+                <!-- rechts: welche Gruppen angezeigt werden (Haken), siehe HauptFenster.Ansicht.cs -->
+                <StackPanel x:Name="GruppenFilter" DockPanel.Dock="Right" Orientation="Horizontal"
+                            VerticalAlignment="Center" Margin="16,0,0,0"/>
+                <!-- Bei schmalem Fenster statt der Haken: ein Knopf "Anzeigen ▾", der sie
+                     als kleines Menü aufklappt. Klick daneben schließt es (StaysOpen=False). -->
+                <Button x:Name="KnopfAnzeigen" DockPanel.Dock="Right" Content="Anzeigen ▾" Margin="12,0,0,0"
+                        Padding="8,3" Style="{StaticResource DunklerKnopf}" Visibility="Collapsed"
+                        Click="KnopfAnzeigen_Click" ToolTip="Welche Gruppen angezeigt werden"/>
+                <Popup x:Name="AnzeigenPopup" PlacementTarget="{Binding ElementName=KnopfAnzeigen}"
+                       Placement="Top" StaysOpen="False" AllowsTransparency="True">
+                    <Border Background="{DynamicResource LeisteHintergrund}" BorderBrush="{DynamicResource LeisteRand}"
+                            BorderThickness="1" CornerRadius="4" Padding="10,8" Margin="0,0,6,6">
+                        <Border.Effect>
+                            <DropShadowEffect BlurRadius="8" ShadowDepth="2" Opacity="0.35"/>
+                        </Border.Effect>
+                        <StackPanel x:Name="AnzeigenListe"/>
+                    </Border>
+                </Popup>
+                <!-- links: Modus (Liste, Gruppen, ABC, Me, Blindfisch), HauptFenster.Modus.cs -->
+                <Button x:Name="KnopfModus" DockPanel.Dock="Left" Content="Liste ▾" Margin="0,0,10,0"
+                        Padding="8,3" Style="{StaticResource DunklerKnopf}" Click="KnopfModus_Click"
+                        ToolTip="Modus: Liste, Gruppen, ABC, nur meine Gruppe (Me), Blindfisch"/>
+                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                    <StackPanel x:Name="KwLeiste" Orientation="Horizontal"/>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+
+        <!-- ========================================================
+             Der Plan: eine Tabelle, nach Tagen gruppiert
+             IsReadOnly   = nur lesen; HauptFenster.Bearbeiten.cs schaltet es aus,
+                            wenn in planer.einstellungen.json "NurLesen": false steht
+             SelectionUnit = Cell: einzelne Zellen markieren wie in Excel
+             FrozenColumnCount = Bereitschaft und Name bleiben beim
+                            seitlichen Scrollen stehen (wie "Fenster fixieren")
+             ======================================================== -->
+        <!-- Grid ohne Spalten/Zeilen: Plan und Tagesbalken liegen übereinander.
+             PlanZoom vergrößert beides zusammen (Strg + Mausrad).
+             1.195: x:Name, damit ein Design ein Bild hinter den Plan legen kann (Blaupause: Mast). -->
+        <Grid x:Name="PlanFlaeche">
+            <Grid.LayoutTransform>
+                <ScaleTransform x:Name="PlanZoom" ScaleX="1" ScaleY="1"/>
+            </Grid.LayoutTransform>
+        <o:PlanTabelle x:Name="Plan"
+                  AutoGenerateColumns="False"
+                  IsReadOnly="True"
+                  CanUserSortColumns="False"
+                  CanUserReorderColumns="False"
+                  CanUserResizeRows="False"
+                  HeadersVisibility="Column"
+                  GridLinesVisibility="None"
+                  BorderThickness="0"
+                  SelectionMode="Extended"
+                  SelectionUnit="Cell"
+                  CanUserAddRows="False"
+                  CanUserDeleteRows="False"
+                  BeginningEdit="Plan_BeginningEdit"
+                  CellEditEnding="Plan_CellEditEnding"
+                  PreviewKeyDown="Plan_PreviewKeyDown"
+                  PreviewMouseRightButtonDown="Plan_RechtsKlick"
+                  PreviewMouseLeftButtonDown="Plan_MausGedrueckt"
+                  CurrentCellChanged="Plan_CurrentCellChanged"
+                  PreviewMouseDoubleClick="Plan_MouseDoubleClick"
+                  PreviewMouseLeftButtonUp="Plan_MausLosgelassen"
+                  PreviewMouseWheel="Plan_PreviewMouseWheel"
+                  AllowDrop="True"
+                  FrozenColumnCount="4"
+                  RowHeaderWidth="0"
+                  Background="{DynamicResource LeisteHintergrund}"
+                  CellStyle="{StaticResource Zelle}"
+                  ColumnHeaderStyle="{StaticResource Spaltenkopf}"
+                  VirtualizingPanel.IsVirtualizing="True"
+                  VirtualizingPanel.VirtualizationMode="Recycling"
+                  VirtualizingPanel.ScrollUnit="Pixel"
+                  EnableRowVirtualization="True"
+                  EnableColumnVirtualization="False">
+            <!-- Spalten-Virtualisierung AUS: Mit ihr baut WPF nur die gerade sichtbaren
+                 Spalten. Zusammen mit der selbst berechneten Füllspalte rechts (siehe
+                 HauptFenster.Ansicht.cs) vergaß es dabei die hinteren Spalten, bis man
+                 scrollte. Es sind nur ~18 Spalten, meist ohnehin alle zu sehen. -->
+
+            <!-- Tagesüberschrift: Die Kopfzeile eines Tages ist eine ganz normale
+                 Zeile der Liste (Art = Tageskopf). Für sie wird statt der Zellen
+                 ein breiter Balken mit dem Datum gezeichnet.
+                 So muss WPF nur die Zeilen aufbauen, die gerade auf dem Bildschirm
+                 zu sehen sind (Virtualisierung). Das macht das Blättern schnell. -->
+            <!-- Rechtsklick-Menü (die Befehle stehen in HauptFenster.Bearbeiten.cs) -->
+            <DataGrid.ContextMenu>
+                <ContextMenu>
+                    <!-- Leiste zum Hervorheben (wie die Mini-Symbolleiste in Excel).
+                         Gilt für alle markierten Zellen. Die Farbe steht im Tag des Knopfs. -->
+                    <MenuItem x:Name="MenueFormat" StaysOpenOnClick="True" Focusable="False">
+                        <MenuItem.Header>
+                            <StackPanel Orientation="Horizontal">
+                                <StackPanel.Resources>
+                                    <Style TargetType="Button" BasedOn="{StaticResource DunklerKnopf}">
+                                        <Setter Property="Width" Value="26"/>
+                                        <Setter Property="Height" Value="24"/>
+                                        <Setter Property="Margin" Value="1,0"/>
+                                        <Setter Property="Padding" Value="0"/>
+                                        <Setter Property="FontSize" Value="13"/>
+                                    </Style>
+                                    <Style TargetType="Rectangle">
+                                        <Setter Property="Width" Value="14"/>
+                                        <Setter Property="Height" Value="14"/>
+                                        <Setter Property="Stroke" Value="#808080"/>
+                                    </Style>
+                                </StackPanel.Resources>
+                                <Button Content="F" FontWeight="Bold" ToolTip="Fett (Strg + Umschalt + F)" Click="Format_Fett"/>
+                                <Button Content="K" FontStyle="Italic" ToolTip="Kursiv (Strg + Umschalt + K)" Click="Format_Kursiv"/>
+                                <Button ToolTip="Unterstrichen (Strg + Umschalt + U)" Click="Format_Unterstrichen">
+                                    <TextBlock Text="U" TextDecorations="Underline"/>
+                                </Button>
+                                <Border Width="8"/>
+                                <Button Content="A+" FontSize="12" ToolTip="Schrift größer (Strg + Umschalt + .)" Click="Format_Groesser"/>
+                                <Button Content="A−" FontSize="11" ToolTip="Schrift kleiner (Strg + Umschalt + ,)" Click="Format_Kleiner"/>
+                                <Border Width="8"/>
+                                <Button Tag="" ToolTip="Schrift automatisch (schwarz)" Click="Format_Farbe"><Rectangle Fill="#000000"/></Button>
+                                <Button Tag="#FF0000" ToolTip="Rot" Click="Format_Farbe"><Rectangle Fill="#FF0000"/></Button>
+                                <Button Tag="#C00000" ToolTip="Dunkelrot" Click="Format_Farbe"><Rectangle Fill="#C00000"/></Button>
+                                <Button Tag="#ED7D31" ToolTip="Orange" Click="Format_Farbe"><Rectangle Fill="#ED7D31"/></Button>
+                                <Button Tag="#00B050" ToolTip="Grün" Click="Format_Farbe"><Rectangle Fill="#00B050"/></Button>
+                                <Button Tag="#0070C0" ToolTip="Blau" Click="Format_Farbe"><Rectangle Fill="#0070C0"/></Button>
+                                <Button Tag="#7030A0" ToolTip="Lila" Click="Format_Farbe"><Rectangle Fill="#7030A0"/></Button>
+                                <Border Width="8"/>
+                                <Button Content="✕" ToolTip="Hervorhebung entfernen" Click="Format_Entfernen"/>
+                            </StackPanel>
+                        </MenuItem.Header>
+                    </MenuItem>
+                    <Separator/>
+                    <MenuItem x:Name="MenueLink" Header="Link bearbeiten …"
+                              InputGestureText="Strg+K" Click="Menue_Link"/>
+                    <!-- nur bei Infozeilen: Name umschalten (Einträge kommen aus der Tabelle einstellung) -->
+                    <!-- Anhänger und Geräte an das Fahrzeug hängen (HauptFenster.Ausruestung.cs) -->
+                    <MenuItem x:Name="MenueAusruestung" Header="Anhänger / Gerät dazu"/>
+                    <MenuItem x:Name="MenueInfoTitel" Header="Name der Infozeile"/>
+                    <!-- Nur sichtbar, wenn Spalte B bei sehr schmalem Fenster ausgeblendet ist
+                         (HauptFenster.Schmal.cs). Sonst geht das per Doppelklick auf B. -->
+                    <MenuItem x:Name="MenueBereitschaft" Header="Dienst eintragen" Visibility="Collapsed"
+                              Click="Menue_Bereitschaft"/>
+                    <MenuItem x:Name="MenueWeitereZeile" Header="Weitere Zeile für diese Person"
+                              InputGestureText="Doppelklick auf Name" Click="Menue_WeitereZeile"/>
+                    <!-- Skill Tree der Person (HauptFenster.Ausruestung.cs) -->
+                    <MenuItem x:Name="MenueSkillTree" Header="Skill Tree …"
+                              InputGestureText="Doppelklick auf ID" Click="Menue_SkillTree"/>
+                    <MenuItem x:Name="MenueLoeschen" Header="Eintrag löschen"
+                              InputGestureText="Entf auf Name" Click="Menue_Loeschen"/>
+                    <Separator x:Name="TrennerSerie"/>
+                    <MenuItem x:Name="MenueSerie" Header="Serientermin eintragen …"
+                              InputGestureText="Strg+S" Click="Menue_Serie"/>
+                    <MenuItem x:Name="MenueSerieAendern" Header="Serie ändern …"
+                              Click="Menue_SerieAendern"/>
+                    <MenuItem x:Name="MenueSerieEntfernen" Header="Serie entfernen …"
+                              Click="Menue_SerieEntfernen"/>
+                    <Separator/>
+                    <!-- Roter Strich unter meinen Zeilen und denen meines AV ein/aus (HauptFenster.Modus.cs) -->
+                    <MenuItem x:Name="MenueMeMarkierung" Header="Me-Markierung" ToolTip="Roter Strich unter mir und meinem AV"
+                              IsCheckable="True" IsChecked="True" Click="Menue_MeMarkierung"/>
+                    <!-- 1.161: meine Outlook-Termine als eigene Zeile (nur ich sehe sie, HauptFenster.Outlook.cs) -->
+                    <MenuItem x:Name="MenueOutlook" Header="Outlook-Termine (beta)" ToolTip="Unter deiner letzten Zeile je Tag deine Termine aus Outlook (nur du siehst sie)"
+                              IsCheckable="True" IsChecked="False" Click="Menue_OutlookTermine"/>
+                    <MenuItem x:Name="MenueOutlookNeu" Header="Outlook-Termine neu lesen" Click="Menue_OutlookNeu"/>
+                    <MenuItem x:Name="MenueOutlookEintragen" Header="Outlook-Termin für alle sichtbar eintragen …" InputGestureText="Doppelklick"
+                              Click="Menue_OutlookEintragen"/>
+                    <!-- Links "Größe": vier verschieden große A = Blindfischstufe aus, 1, 2, 3 (wie die
+                         Schriftgrößen-Knöpfe auf manchen Webseiten). Rechts "Kontrast": vier Stufen
+                         (HauptFenster.Kontrast.cs). Das Menü bleibt offen, man sieht gleich die Wirkung. -->
+                    <MenuItem StaysOpenOnClick="True" Focusable="False">
+                        <MenuItem.Header>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="18"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="Größe" FontWeight="SemiBold" Margin="1,0,0,3"/>
+                                <TextBlock Grid.Column="2" Text="Kontrast" FontWeight="SemiBold" Margin="1,0,0,3"/>
+                                <StackPanel x:Name="BlindKnoepfe" Grid.Row="1" Orientation="Horizontal" VerticalAlignment="Bottom">
+                                    <StackPanel.Resources>
+                                        <Style TargetType="Button" BasedOn="{StaticResource DunklerKnopf}">
+                                            <Setter Property="Width" Value="26"/>
+                                            <Setter Property="Height" Value="26"/>
+                                            <Setter Property="Padding" Value="0"/>
+                                            <Setter Property="Margin" Value="1,0"/>
+                                            <EventSetter Event="Click" Handler="BlindKnopf_Click"/>
+                                        </Style>
+                                    </StackPanel.Resources>
+                                    <!-- Knöpfe wachsen mit dem A, so sieht man die Stufen auf einen Blick -->
+                                    <Button Tag="0" Content="A" FontSize="10" Width="20" Height="20" ToolTip="Normale Größe (Blindfisch aus)"/>
+                                    <Button Tag="1" Content="A" FontSize="13" Width="24" Height="24" ToolTip="Blindfisch Stufe 1 (120 %)"/>
+                                    <Button Tag="2" Content="A" FontSize="16.5" Width="28" Height="28" ToolTip="Blindfisch Stufe 2 (140 %)"/>
+                                    <Button Tag="3" Content="A" FontSize="20" Width="32" Height="32" ToolTip="Blindfisch Stufe 3 (165 %)"/>
+                                </StackPanel>
+                                <!-- Kontrast-Knöpfe: Bildchen einer Zelle, Linie dunkler, dann fetter, zuletzt heller Hintergrund -->
+                                <StackPanel x:Name="KontrastKnoepfe" Grid.Row="1" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Bottom">
+                                    <StackPanel.Resources>
+                                        <Style TargetType="Button" BasedOn="{StaticResource DunklerKnopf}">
+                                            <Setter Property="Width" Value="28"/>
+                                            <Setter Property="Height" Value="28"/>
+                                            <Setter Property="Padding" Value="0"/>
+                                            <Setter Property="Margin" Value="1,0"/>
+                                            <EventSetter Event="Click" Handler="KontrastKnopf_Click"/>
+                                        </Style>
+                                    </StackPanel.Resources>
+                                    <Button Tag="0" ToolTip="Kontrast normal">
+                                        <Border Width="15" Height="15" Background="#C8D8E8" BorderBrush="#A8A8A8" BorderThickness="1"/>
+                                    </Button>
+                                    <Button Tag="1" ToolTip="Kontrast 1: Linien dunkler">
+                                        <Border Width="15" Height="15" Background="#C8D8E8" BorderBrush="#404040" BorderThickness="1"/>
+                                    </Button>
+                                    <Button Tag="2" ToolTip="Kontrast 2: Linien dunkler und fetter">
+                                        <Border Width="15" Height="15" Background="#C8D8E8" BorderBrush="#000000" BorderThickness="2.5"/>
+                                    </Button>
+                                    <Button Tag="3" ToolTip="Kontrast 3: dazu alle Hintergrundfarben heller, damit die Schrift besser auffällt">
+                                        <Border Width="15" Height="15" Background="#F2F7FB" BorderBrush="#000000" BorderThickness="2.5"/>
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                        </MenuItem.Header>
+                    </MenuItem>
+                    <Separator/>
+                    <MenuItem x:Name="MenueRueckgaengig" Header="Rückgängig"
+                              InputGestureText="Strg+Z" Click="Menue_Rueckgaengig"/>
+                    <MenuItem x:Name="MenueWiederholen" Header="Wiederholen"
+                              InputGestureText="Strg+Y" Click="Wiederholen_Click"/>
+                </ContextMenu>
+            </DataGrid.ContextMenu>
+
+            <DataGrid.RowStyle>
+                <Style TargetType="DataGridRow">
+                    <!-- Ganze Zeile in der Farbe der Plangruppe (Excel: B bis P) -->
+                    <Setter Property="Background" Value="{Binding ZeilenFarbe, Converter={StaticResource Farbe}}"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Art}" Value="Tageskopf">
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="DataGridRow">
+                                        <Border Margin="{DynamicResource TagAbstand}">
+                                            <ContentPresenter Content="{Binding}"
+                                                              ContentTemplate="{StaticResource TagKopfVorlage}"/>
+                                        </Border>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </DataGrid.RowStyle>
+
+            <!-- Die Spalten wie im alten Planer.
+                 PlanSpalte (Oberflaeche/PlanSpalte.cs) kann zusätzlich Fett, Farben,
+                 Links und Tooltips. Feld="Hinweis" heißt: Text aus Hinweis,
+                 Hervorhebung aus HinweisFormat. -->
+            <DataGrid.Columns>
+                <!-- Rand links: nur Farbe, kein Text (Klick = KW-Übersicht) -->
+                <!-- Genau 16 breit, nie schmaler oder breiter: Ohne MinWidth macht WPF jede Spalte
+                     mindestens 20 breit (dann passen die 3D-Kanten von Streifen und Tageszeile nicht
+                     aufeinander), mit MinWidth="0" quetscht es den Streifen bei schmalem Fenster weg. -->
+                <DataGridTemplateColumn x:Name="SpalteRand" Header="" Width="16" MinWidth="16" MaxWidth="16"
+                                        CanUserResize="False" IsReadOnly="True"
+                                        CellStyle="{StaticResource ZelleTag}"/>
+                <o:PlanSpalte Header="B" Feld="Bereitschaft" Width="20" Mittig="True" IsReadOnly="True"
+                              Schriftfarbe="#FFFFFF" ImmerFett="True"
+                              CellStyle="{StaticResource ZelleBereitschaft}"/>
+                <o:PlanSpalte Header="Name" Feld="Name" Width="124" IsReadOnly="True" RechtsFeld="NameRechts" MitteFeld="NameMitte"
+                              SchriftFeld="NameSchrift" FettFeld="NameFett" KursivFeld="NameKursiv"
+                              CellStyle="{StaticResource ZelleName}"/>
+                <o:PlanSpalte Header="ID" Feld="IdNummer" Width="26" Mittig="True" IsReadOnly="True"/>
+                <o:PlanSpalte Header="Org" Feld="Org" Width="62" Mittig="True" Auswahl="Org" TippFeld="OrgTipp"
+                              SchriftFeld="OrgSchrift" FettFeld="OrgFett"
+                              CellStyle="{StaticResource ZelleOrg}"/>
+                <o:PlanSpalte Header="Gruppe" Feld="Gruppe" Width="50" Mittig="True" TippFeld="GruppeName" Auswahl="Gruppe"/>
+                <o:PlanSpalte Header="Fahrzeug" Feld="Fahrzeug" Width="172" Umbruch="True" Mittig="True" Auswahl="Fahrzeug"
+                              SchriftFeld="FahrzeugSchrift" TippFeld="FahrzeugHinweis"
+                              CellStyle="{StaticResource ZelleFahrzeug}"/>
+                <o:PlanSpalte Header="Tätigkeit" Feld="Taetigkeit" Width="513" Umbruch="True"/>
+                <o:PlanSpalte Header="Ort" Feld="Ort" Width="209" Umbruch="True" Mittig="True" LinkFeld="OrtLink"/>
+                <o:PlanSpalte Header="Hinweis" Feld="Hinweis" Width="283" Umbruch="True"/>
+                <o:PlanSpalte Header="Zeit" Feld="Zeit" Width="60" Umbruch="True"/>
+                <o:PlanSpalte Header="Auftrag" Feld="Auftrag" Width="110" Mittig="True" LinkFeld="AuftragLink"/>
+                <o:PlanSpalte Header="Produkt" Feld="Produkt" Width="52" Mittig="True"/>
+                <o:PlanSpalte Header="Eingetragen von" Feld="EingetragenVon" Width="96" Mittig="True" IsReadOnly="True"
+                              SchriftFeld="EingetragenSchrift" ZweiteZeileKursivFeld="IstSerie"/>
+                <o:PlanSpalte Header="Erledigt" Feld="Erledigt" Width="62" Mittig="True" Auswahl="Erledigt"
+                              SchriftFeld="ErledigtSchrift" FettFeld="ErledigtFett" TippFeld="ErledigtTipp"
+                              CellStyle="{StaticResource ZelleErledigt}"/>
+                <o:PlanSpalte Header="Gründe" Feld="Gruende" Width="160" Umbruch="True"/>
+                <!-- Leere Füllspalte bis zum rechten Rand. Ohne sie hören die erhöhten
+                     Infozeilen bei "Gründe" auf. Ihre Breite setzt HauptFenster.Ansicht.cs
+                     (FuellerAnpassen) passend zum Fenster. Absichtlich NICHT Width="*":
+                     Mit einer "*"-Spalte lässt WPF die anderen Spalten nur so breit ziehen,
+                     wie das Fenster Platz hat. -->
+                <DataGridTemplateColumn x:Name="SpalteFueller" Header="" Width="0" MinWidth="0" CanUserResize="False" IsReadOnly="True"
+                                        CellStyle="{StaticResource ZelleFueller}"/>
+            </DataGrid.Columns>
+        </o:PlanTabelle>
+
+        <!-- Tagesbalken, der beim Scrollen oben stehen bleibt (wie "Fenster fixieren"
+             für die Tagesüberschrift). Zeigt den Tag der obersten sichtbaren Zeile.
+             IsHitTestVisible=False: Mausklicks gehen durch ihn hindurch.
+             Position und Inhalt setzt HauptFenster.xaml.cs (Plan_ScrollChanged). -->
+        <!-- Kräftiger Rahmen oben und unten um die Zeile mit dem Cursor.
+             Liegt über der Tabelle, Klicks gehen hindurch. Position: ZeilenRahmenSetzen. -->
+        <!-- 1.101: Excel-Markierung (HauptFenster.ExcelMarkierung.cs) -->
+        <Border x:Name="ExcelRahmen" BorderBrush="#217346" BorderThickness="2" VerticalAlignment="Top" HorizontalAlignment="Left"
+                IsHitTestVisible="False" Visibility="Collapsed"/>
+        <!-- 1.174: Rahmen mit Namen um die Zellen anderer Nutzer (HauptFenster.Mehrnutzer.cs) -->
+        <Canvas x:Name="AndereEbene" IsHitTestVisible="False" ClipToBounds="True"/>
+        <Border x:Name="ZeilenRahmen" BorderBrush="#1F3864" BorderThickness="0,2,0,2"
+                VerticalAlignment="Top" HorizontalAlignment="Stretch"
+                IsHitTestVisible="False" Visibility="Collapsed"/>
+
+        <!-- 1.89: senkrechter Wochentag und Datum am linken Rand, schwebt zwischen Anfang und Ende
+             des Tages (Old Robert, HauptFenster.TagRand.cs). Klicks gehen hindurch. -->
+        <Canvas x:Name="TagRandEbene" IsHitTestVisible="False" ClipToBounds="True" Visibility="Collapsed"/>
+
+        <!-- Ziel beim Ziehen eines Eintrags (HauptFenster.Ziehen.cs) -->
+        <Border x:Name="ZiehZiel" BorderBrush="#2E8B57" BorderThickness="0,3,0,3" Background="#302E8B57"
+                VerticalAlignment="Top" HorizontalAlignment="Stretch"
+                IsHitTestVisible="False" Visibility="Collapsed"/>
+
+        <ContentControl x:Name="TagOben" ContentTemplate="{StaticResource TagKopfVorlage}"
+                        VerticalAlignment="Top" HorizontalAlignment="Stretch"
+                        IsHitTestVisible="False" Visibility="Collapsed">
+            <!-- Der Balken oben steht schon fest: hier nichts verschieben -->
+            <ContentControl.Resources>
+                <TranslateTransform x:Key="TagKopfVerschiebung"/>
+            </ContentControl.Resources>
+        </ContentControl>
+
+        <!-- 1.98: Maskottchen des Rahmenstils, steht unten rechts auf dem Rand,
+             etwa 15 % der Fensterhöhe (HauptFenster.xaml.cs, SizeChanged). Klicks gehen hindurch. -->
+        <Image x:Name="Maskottchen" Stretch="Uniform" Visibility="Collapsed"
+               HorizontalAlignment="Right" VerticalAlignment="Bottom" Height="120"
+               IsHitTestVisible="False" RenderOptions.BitmapScalingMode="HighQuality"/>
+        </Grid>
+    </DockPanel>
+</Window>

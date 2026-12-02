@@ -1,0 +1,140 @@
+// =====================================================================
+//  Erweiterungen/PluginSchnittstelle.cs – was ein Plugin kann und darf
+// =====================================================================
+//  Ein Plugin ist eine eigene DLL im Ordner "Plugins". Der Planer lädt sie
+//  beim Start, sucht darin eine Klasse, die IPlanerPlugin erfüllt, und ruft
+//  deren Starten(...) auf. Über den Kontext kann das Plugin dem Planer
+//  etwas hinzufügen (z. B. einen Punkt im Zahnrad-Menü).
+//
+//  Diese Datei ist der "Vertrag" zwischen Planer und Plugin. Was hier steht,
+//  darf sich später nur erweitern, nicht ändern: sonst passen alte Plugins
+//  nicht mehr. Wird der Vertrag erweitert, steigt SchnittstellenVersion.
+//
+//  VBA-Vergleich: wie ein Excel-Add-In (.xlam), das man über "Verweise"
+//  einbindet. Das Add-In kennt die Funktionen der Arbeitsmappe, und die
+//  Arbeitsmappe ruft beim Öffnen eine bestimmte Prozedur im Add-In auf.
+// =====================================================================
+
+namespace Wochenplaner.Erweiterungen;
+
+/// <summary>Versionsnummer des Vertrags. Steigt, wenn IPlanerKontext neue Möglichkeiten bekommt.</summary>
+public static class PlanerSchnittstelle
+{
+    public const int Version = 4;   // 2 (1.260): Datenbank, Frage, Tagesmarkierung "Dienst"; 3 (1.262): Auswahl, ZumTag, Nachschlagen, Report-Abschnitt; 4 (1.263): Aufträge und Pool
+}
+
+/// <summary>
+/// Das muss jedes Plugin haben. Der Planer braucht einen öffentlichen Konstruktor ohne Parameter.
+/// </summary>
+public interface IPlanerPlugin
+{
+    /// <summary>Name, wie er in Grunddaten › Erweiterungen steht.</summary>
+    string Name { get; }
+
+    /// <summary>Version des Plugins, z. B. "1.0".</summary>
+    string Version { get; }
+
+    /// <summary>Wer das Plugin gemacht hat.</summary>
+    string Herausgeber { get; }
+
+    /// <summary>Ein Satz, was das Plugin tut.</summary>
+    string Beschreibung { get; }
+
+    /// <summary>
+    /// Für welche Version des Vertrags das Plugin gebaut ist. Standard: die beim Bauen aktuelle.
+    /// Ist sie höher als die des Planers, lädt der Planer das Plugin nicht (Planer zu alt).
+    /// </summary>
+    int Schnittstelle => PlanerSchnittstelle.Version;
+
+    /// <summary>Wird einmal beim Programmstart aufgerufen, nachdem das Hauptfenster da ist.</summary>
+    void Starten(IPlanerKontext kontext);
+}
+
+/// <summary>
+/// Was der Planer einem Plugin anbietet (Version 1). Neue Möglichkeiten kommen später dazu.
+/// </summary>
+public interface IPlanerKontext
+{
+    /// <summary>Versionsnummer des Planers, z. B. "1.256".</summary>
+    string Programmversion { get; }
+
+    /// <summary>Text unten in der Statusleiste zeigen.</summary>
+    void Hinweis(string text);
+
+    /// <summary>Ein Meldungsfenster mit OK zeigen.</summary>
+    void Meldung(string text);
+
+    /// <summary>
+    /// Einen Punkt im Zahnrad-Menü hinzufügen (unten, im Abschnitt der Erweiterungen).
+    /// Die Aktion läuft, wenn man ihn anklickt.
+    /// </summary>
+    void ZahnradPunkt(string text, Action aktion);
+
+    // ---- ab Version 2 (1.260) -----------------------------------------
+
+    /// <summary>Die geöffnete Datenbank (null, wenn keine offen ist). Zum Lesen und für eigene Abfragen.</summary>
+    Daten.PlanerDatenbank? Datenbank { get; }
+
+    /// <summary>Ja/Nein-Frage im Meldungsfenster. true = Ja.</summary>
+    bool Frage(string text, string titel);
+
+    /// <summary>
+    /// Die Tagesmarkierung "Dienst" umbenennen, z. B. ("Bereitschaft", "B", "Bereitschaften").
+    /// Wirkt auf Spalte, Menüs und Meldungen (Erweiterungen/Dienst.cs).
+    /// </summary>
+    void DienstBenennen(string name, string kurz, string? mehrzahl);
+
+    /// <summary>
+    /// Regel für die Tagesmarkierung einhängen. Sie wird bei jedem Ein- und Ausschalten gefragt und liefert
+    /// null = nicht ändern, oder weitere Tage, die mit geändert werden (leer = nur dieser Tag).
+    /// </summary>
+    void DienstRegel(Func<DienstAenderung, IEnumerable<DateOnly>?> regel);
+
+    // ---- ab Version 3 (1.262) -----------------------------------------
+
+    /// <summary>Auswahl aus einer Liste (Doppelklick oder Enter wählt, Esc bricht ab). null = abgebrochen.</summary>
+    T? Auswahl<T>(string titel, string text, IReadOnlyList<T> eintraege, Func<T, string> anzeige) where T : class;
+
+    /// <summary>Im Planer zu diesem Tag springen (Woche laden, Tag zeigen).</summary>
+    void ZumTag(DateOnly tag);
+
+    /// <summary>
+    /// Eigene Nummern nachschlagen (Erweiterungen/Nachschlagen.cs): erkennt = "ist das meine Nummer?",
+    /// suchen = Werte für die Zeile liefern (null = nichts übernehmen; Meldungen macht das Plugin selbst).
+    /// </summary>
+    void Nachschlagen(Func<string, bool> erkennt, Func<NachschlagAnfrage, NachschlagErgebnis?> suchen);
+
+    /// <summary>Eigenen Abschnitt unter jeder Team-Org im Report anhängen (Erweiterungen/ReportErweiterung.cs).</summary>
+    void ReportAbschnitt(Func<ReportAnfrage, ReportAbschnitt?> bauen);
+
+    // ---- ab Version 4 (1.263) -----------------------------------------
+
+    /// <summary>Id des angemeldeten Mitarbeiters (null = niemand angemeldet).</summary>
+    int? BenutzerId { get; }
+
+    /// <summary>
+    /// Eigenes Muster für Auftragsordner (Erweiterungen/Auftraege.cs): Ordnername -> Auftrag mit Ort,
+    /// Tätigkeit, Nummer ... null = kein Auftragsordner (der Planer sucht darin weiter).
+    /// </summary>
+    void Ordnermuster(Func<string, Daten.PoolAuftrag?> zerlegen);
+
+    /// <summary>Name eines Bereichsordners für die Spalte "Ablage" (Pfad -> Name).</summary>
+    void Bereichsname(Func<string, string> name);
+
+    /// <summary>Was beim Eintragen eines Auftrags (Pool oder Ordner) zusätzlich in die Zeile kommt.</summary>
+    void PoolWerte(Func<Daten.PoolAuftrag, EintragsWerte?> werte);
+
+    /// <summary>
+    /// Weitere Aufträge für den Pool. einlesen läuft im Hintergrund (keine Fenster!), wenn der Pool
+    /// abgleicht, und liefert eine kurze Meldung für die Statuszeile (null = nichts zu melden).
+    /// schluessel = Wert in PoolAuftrag.Quelle, anzeige = wie die Quelle im Pool heißt.
+    /// </summary>
+    void PoolQuelle(string schluessel, string anzeige, Func<string?> einlesen);
+
+    /// <summary>
+    /// Eigener Knopf oben im Pool-Fenster. beschriftung wird beim Laden neu gefragt,
+    /// klick bekommt das Pool-Fenster (als Besitzer für eigene Fenster) und liefert,
+    /// wie viele Aufträge neu angelegt wurden.
+    /// </summary>
+    void PoolKnopf(Func<string> beschriftung, Func<object, int> klick);
+}

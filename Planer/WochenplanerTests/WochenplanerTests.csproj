@@ -1,0 +1,45 @@
+<!--
+  WochenplanerTests.csproj – automatische Tests für den Planer
+  =====================================================================
+  Starten (im Ordner Planer\WochenplanerTests):   dotnet test
+  Das prüft in etwa einer Minute die wichtigsten Abläufe des Planers
+  (Eintragen, Ändern, Löschen, Rückgängig, Urlaub, Rechte, Wochenansicht)
+  auf einer KOPIE der Testdatenbank. Die echte Datenbank wird nie berührt.
+
+  Getestet wird nur der Teil ohne Fenster (Ordner Daten und Plan des
+  Planers). Die Dateien werden direkt eingebunden, nicht als Kopie.
+
+  Paket: MSTest (Microsoft, Lizenz MIT, aktiv gepflegt). Nur zum Testen,
+  es kommt NICHT in den verteilten Planer.
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <!-- Die Tests teilen sich nichts, laufen aber der Übersicht halber nacheinander -->
+    <RootNamespace>Wochenplaner.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Die Programmteile ohne Fenster, direkt aus dem Planer-Ordner -->
+    <Compile Include="../WochenplanerApp/Daten/*.cs" Link="Planer/Daten/%(Filename)%(Extension)" />
+    <Compile Include="../WochenplanerApp/Plan/*.cs" Link="Planer/Plan/%(Filename)%(Extension)" />
+    <Compile Include="../WochenplanerApp/Erweiterungen/*.cs" Link="Planer/Erweiterungen/%(Filename)%(Extension)" />
+    <Compile Include="../WochenplanerApp/Oberflaeche/TonRegel.cs" Link="Planer/Oberflaeche/TonRegel.cs" />
+    <EmbeddedResource Include="../WochenplanerApp/Daten/Schema/*.sql" Link="Planer/Daten/Schema/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="9.0.20" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.2" />
+    <PackageReference Include="MSTest" Version="3.6.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Microsoft.VisualStudio.TestTools.UnitTesting" />
+  </ItemGroup>
+
+</Project>

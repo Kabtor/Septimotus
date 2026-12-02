@@ -1,0 +1,345 @@
+// =====================================================================
+//  HauptFenster.Leiste.cs – obere Leiste rückt bei schmalem Fenster zusammen
+// =====================================================================
+//  Wird das Fenster so schmal, dass die Knöpfe oben nicht mehr
+//  nebeneinander passen, wird die Leiste Stufe für Stufe kleiner:
+//    Stufe 0: alles da
+//    Stufe 1: der Zeitraum neben "KW 48/2026" (01.12. – 07.12.) verschwindet
+//    --- seit 1.84 (Wunsch 29.11.2026) drei Stufen für Logo und Abteilung: ---
+//    Stufe 1a: das Logo verschwindet
+//    Stufe 5a: nach "＋ Fenster" → "＋": aus der Abteilung "Netz-Nord-T3" wird nur "T3"
+//              (letzter Teil nach "-"), das bleibt stehen und schrumpft mit der KW-Schrift bis
+//    Stufe 14a: ganz am Ende (nach der kleinsten KW-Schrift): die Abteilung verschwindet
+//    (Wunsch 29.11.2026, 1.86/1.88: "T3" bleibt bis zuletzt, schrumpft mit der KW-Schrift
+//     und verschwindet erst ganz am Ende. Im Code zählt ein Zähler 0 bis 17, siehe LeistenStufeSetzen.)
+//    Stufe 2: auch "Datum:" und das Eingabefeld verschwinden
+//             (der Kalenderknopf 📅 bleibt, der Kalender hängt dann daran)
+//    Stufe 3: "Woche zurück/vor" heißt nur noch "KW zurück/KW vor"
+//    Stufe 4: nur noch die Pfeile ◀ und ▶
+//    Stufe 5: "＋ Fenster" heißt nur noch "＋"
+//    Stufe 6: "KW 48 / 2026" wird "48 / 2026"
+//    Stufe 7: ohne Leerzeichen: "48/2026"
+//    Stufe 8: Jahr zweistellig: "48/26"
+//    Stufe 9:  die Abstände zwischen den Knöpfen werden kleiner
+//    Stufe 10: auch der Innenrand der Knöpfe (Platz um den Text) wird schmaler
+//    Stufe 11: Abstände und Ränder auf das Mindeste, so bleibt z. B. der
+//              Suchknopf auch auf einem hochkant gestellten Bildschirm erreichbar
+//    Stufe 12 bis 14: erst jetzt die Schrift der KW in drei Schritten bis auf die
+//              halbe Größe (Wunsch 28.11.2026: erst Knöpfe zusammen, dann Schrift)
+//    (Stufen 5 bis 14: Wunsch 28.11.2026)
+//  Wird das Fenster wieder breiter, kommt alles zurück.
+//
+//  So geht's: Bei jeder Größenänderung wird erst alles eingeblendet und
+//  dann so lange eine Stufe weitergeschaltet, bis die linke Knopfreihe
+//  in den freien Platz passt. "Measure" fragt dabei WPF, wie breit die
+//  Knopfreihe gern wäre, ohne dass etwas gezeichnet wird.
+//
+//  VBA-Vergleich: wie eine UserForm_Resize-Routine, die je nach
+//  Me.Width Steuerelemente auf .Visible = False setzt.
+// =====================================================================
+
+using System.Windows;
+using System.Windows.Controls;
+
+namespace Wochenplaner.Oberflaeche;
+
+public partial class HauptFenster
+{
+    private const int LetzteLeistenStufe = 17;   // 1.88: T3 schrumpft mit der KW, verschwindet ganz am Ende   // 14 bisherige + 3 für Logo/Abteilung (1.84)
+    private int _leistenStufe;
+    private int _kwNummer, _kwJahr;   // angezeigte KW (ZeigeWoche setzt sie)
+
+    /// <summary>Schriftgröße der KW-Anzeige je Stufe (18 = normal, 9 = halb).</summary>
+    private static readonly double[] KwSchrift = { 18, 15, 12, 9 };
+
+    private void LeisteOben_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        // Nur die Breite ist interessant
+        if (e.WidthChanged) LeisteAnpassen();
+    }
+
+    /// <summary>Sucht die kleinste Stufe, bei der die linke Knopfreihe noch passt.</summary>
+    private void LeisteAnpassen()
+    {
+        if (!IsLoaded) return;
+        ZweitLogo.Visibility = Visibility.Collapsed;   // 1.129: zählt beim Messen nicht mit
+        for (int stufe = 0; stufe <= LetzteLeistenStufe; stufe++)
+        {
+            LeistenStufeSetzen(stufe);
+            // Measure mit unendlicher Breite = "wie breit wärst du am liebsten?"
+            // Der rechte Teil ("＋ Fenster", Name) wird ab Stufe 5 auch schmaler, darum beide messen.
+            // Wichtig: ALLES darin als "neu messen" markieren, bis in jeden Knopf hinein. Ändert sich
+            // nur ein Text oder eine Schriftgröße, liefert WPF sonst die alte, gemerkte Breite
+            // (z. B. noch "◀  Woche zurück", obwohl schon nur "◀" dasteht). Dann rückte die Leiste
+            // zu früh zusammen, weil der frei gewordene Platz nicht zählte.
+            NeuMessen(LeisteLinks);
+            NeuMessen(LeisteRechts);
+            LeisteLinks.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            LeisteRechts.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            // Freier Platz = Rahmenbreite minus Innenrand des Rahmens. Den Innenrand der gerade
+            // probierten Stufe nehmen (ab Stufe 11 ist er schmaler), nicht die alte Breite der
+            // Leiste. Sonst würde die Leiste zwischen Stufe 10 und 11 hin und her springen.
+            var r = LeisteObenRahmen;
+            double frei = r.ActualWidth - r.Padding.Left - r.Padding.Right
+                          - r.BorderThickness.Left - r.BorderThickness.Right;
+            if (LeisteLinks.DesiredSize.Width + LeisteRechts.DesiredSize.Width + 8 <= frei)
+            {
+                // 1.129: zweites Logo nur, solange alles andere ganz da ist (verschwindet als Erstes)
+                if (stufe == 0) ZweitLogoSetzen(frei - LeisteLinks.DesiredSize.Width - LeisteRechts.DesiredSize.Width - 8);
+                return;
+            }
+        }
+        // Passt selbst die kleinste Stufe nicht, bleibt es bei ihr
+        // (der Rest wird dann rechts abgeschnitten, wie bisher).
+    }
+
+    /// <summary>Schaltet die Leiste auf eine Stufe (0 = alles da, 4 = nur Pfeile).</summary>
+    private void LeistenStufeSetzen(int zaehler)
+    {
+        // 1.84: Zähler 2 bis 4 sind Logo/Abteilung, danach die bisherigen Stufen 2 bis 14
+        // Zähler → bisherige Stufe (siehe oben). Eingeschoben: 2 Logo weg, 7 Abteilung kurz, 11 Abteilung weg
+        int stufe = zaehler switch
+        {
+            <= 1 => zaehler,
+            2 => 1,                 // Logo weg
+            <= 6 => zaehler - 1,    // 3..6 → Stufe 2..5 ("＋ Fenster" wird bei 6 zu "＋")
+            7 => 5,                 // jetzt erst "Netz-Nord-T3" → "T3"
+            <= 16 => zaehler - 2,   // 8..16 → Stufe 6..14, "T3" bleibt und schrumpft mit der KW-Schrift
+            _ => 14                 // 17: am Ende verschwindet "T3" (1.88, Wunsch)
+        };
+        _leistenStufe = stufe;
+        // Im Zusatzfenster heißt der Knopf ohnehin nur "＋" (HauptFenster.Fenster.cs)
+        if (IstHauptfenster) KnopfNeuesFenster.Content = stufe >= 5 ? "＋" : "＋ Fenster";
+        KwAnzeigeSetzen();
+        AbstaendeSetzen(stufe);
+        LogoUndAbteilungSetzen(zaehler);   // nach den Abständen, die setzen sonst den alten Rand zurück
+        AnzeigeZeitraum.Visibility = stufe >= 1 ? Visibility.Collapsed : Visibility.Visible;
+
+        var datumSichtbar = stufe >= 2 ? Visibility.Collapsed : Visibility.Visible;
+        BeschriftungDatum.Visibility = datumSichtbar;
+        EingabeDatum.Visibility = datumSichtbar;
+
+        (KnopfZurueck.Content, KnopfVor.Content) = stufe switch
+        {
+            <= 2 => ("◀  Woche zurück", "Woche vor  ▶"),
+            3    => ("◀  KW zurück", "KW vor  ▶"),
+            _    => ("◀", "▶")
+        };
+        // 1.84: bei Stilen mit Symbolen Pfeile und "Fenster" als Symbole (Symbole.cs)
+        Symbole.Pruefen(KnopfZurueck);
+        Symbole.Pruefen(KnopfVor);
+        if (IstHauptfenster) Symbole.Pruefen(KnopfNeuesFenster);
+    }
+
+    // Ursprüngliche Abstände (Margin) und Innenränder (Padding) der Knöpfe, beim ersten Mal gemerkt.
+    // Gemerkt wird der "lokale" Wert: steht im XAML nichts, ist das DependencyProperty.UnsetValue,
+    // und dann gilt wieder der Wert aus der Vorlage (Style), sobald wir ihn zurücksetzen.
+    private List<(FrameworkElement Element, object Rand, object Innen)>? _leistenAbstaende;
+    private object? _rahmenInnen;
+
+    /// <summary>Stufe 9 bis 11 (und darüber): rückt die Knöpfe näher zusammen. Darunter: alles wie im XAML.</summary>
+    private void AbstaendeSetzen(int stufe)
+    {
+        if (_leistenAbstaende == null)
+        {
+            _leistenAbstaende = new();
+            foreach (var reihe in new[] { LeisteLinks, LeisteRechts })
+                foreach (var kind in reihe.Children.OfType<FrameworkElement>())
+                    _leistenAbstaende.Add((kind, kind.ReadLocalValue(MarginProperty),
+                        kind is Control ? kind.ReadLocalValue(Control.PaddingProperty) : DependencyProperty.UnsetValue));
+            _rahmenInnen = LeisteObenRahmen.ReadLocalValue(Border.PaddingProperty);
+        }
+
+        foreach (var (element, rand, innen) in _leistenAbstaende)
+        {
+            // Erst immer den Originalzustand herstellen (wie Stufe 0) ...
+            Zuruecksetzen(element, MarginProperty, rand);
+            if (element is Control) Zuruecksetzen(element, Control.PaddingProperty, innen);
+            if (stufe < 9) continue;
+
+            // ... dann verkleinern. Abstände: Stufe 9 auf ein Drittel, ab Stufe 11 höchstens 1 Pixel.
+            var m = element.Margin;
+            element.Margin = stufe >= 11
+                ? new Thickness(Math.Min(m.Left, 1), m.Top, Math.Min(m.Right, 1), m.Bottom)
+                : new Thickness(Math.Round(m.Left / 3), m.Top, Math.Round(m.Right / 3), m.Bottom);
+
+            // Innenrand der Knöpfe: ab Stufe 10 links/rechts etwa halbiert, ab 11 höchstens 3 Pixel
+            if (stufe >= 10 && element is Control knopf)
+            {
+                var p = knopf.Padding;
+                double neu(double w) => stufe >= 11 ? Math.Min(w, 3) : Math.Ceiling(w / 2);
+                knopf.Padding = new Thickness(neu(p.Left), p.Top, neu(p.Right), p.Bottom);
+            }
+        }
+
+        Zuruecksetzen(LeisteObenRahmen, Border.PaddingProperty, _rahmenInnen!);
+        if (stufe >= 11)
+        {
+            var r = LeisteObenRahmen.Padding;
+            LeisteObenRahmen.Padding = new Thickness(Math.Min(r.Left, 4), r.Top, Math.Min(r.Right, 4), r.Bottom);
+        }
+    }
+
+    /// <summary>Stellt einen gemerkten Wert wieder her (UnsetValue = Wert aus dem Style).</summary>
+    private static void Zuruecksetzen(DependencyObject element, DependencyProperty eigenschaft, object wert)
+    {
+        if (wert == DependencyProperty.UnsetValue) element.ClearValue(eigenschaft);
+        else element.SetValue(eigenschaft, wert);
+    }
+
+    /// <summary>Markiert ein Element und alles darin als "neu messen" (siehe LeisteAnpassen).</summary>
+    internal static void NeuMessen(DependencyObject element)
+    {
+        if (element is UIElement ui) ui.InvalidateMeasure();
+        int anzahl = System.Windows.Media.VisualTreeHelper.GetChildrenCount(element);
+        for (int i = 0; i < anzahl; i++) NeuMessen(System.Windows.Media.VisualTreeHelper.GetChild(element, i));
+    }
+
+    /// <summary>"KW 48 / 2026", je nach Stufe kürzer und kleiner.</summary>
+    // ---- 1.129: zweites Logo mittig im freien Platz ----------------
+    private string? _zweitLogoDatei;
+
+    /// <summary>
+    /// Zeigt das zweite Logo des Rahmenstils genau in der Mitte zwischen
+    /// KW-Anzeige und Abteilung, wenn dort Platz ist. Die Datei liegt im Bilderordner
+    /// (wie logo.png); fehlt sie, bleibt der Platz einfach leer.
+    /// </summary>
+    private void ZweitLogoSetzen(double frei)
+    {
+        ZweitLogo.Visibility = Visibility.Collapsed;
+        string? name = MeinStil.ZweitLogo;
+        if (_db == null || string.IsNullOrEmpty(name)) return;
+        try
+        {
+            // 1.130: "eingebaut:X.png" = fest im Programm (Oberflaeche/Bilder), sonst Datei im Bilderordner
+            bool eingebaut = name.StartsWith("eingebaut:");
+            string datei = eingebaut ? name
+                         : System.IO.Path.IsPathRooted(name) ? name : System.IO.Path.Combine(_db.BilderOrdner(), name);
+            if (datei != _zweitLogoDatei)
+            {
+                _zweitLogoDatei = datei;
+                ZweitLogo.Source = null;
+                if (eingebaut)
+                    ZweitLogo.Source = Eckbild.Laden(name);   // erst Design-Pakete, dann Programm
+                else if (System.IO.File.Exists(datei))
+                {
+                    var bild = new System.Windows.Media.Imaging.BitmapImage();
+                    bild.BeginInit();
+                    bild.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;   // Datei nicht sperren
+                    bild.UriSource = new Uri(datei);
+                    bild.EndInit();
+                    ZweitLogo.Source = bild;
+                }
+            }
+            if (ZweitLogo.Source is not { } quelle || quelle.Height <= 0) return;
+            double breite = ZweitLogo.Height * quelle.Width / quelle.Height;
+            if (frei < breite + 48) return;   // zu eng: lieber weglassen
+            ZweitLogo.Margin = new Thickness((frei - breite) / 2, 0, 0, 0);
+            ZweitLogo.Visibility = Visibility.Visible;
+        }
+        catch { ZweitLogo.Visibility = Visibility.Collapsed; }
+    }
+
+    // ---- Logo und Abteilung (1.84) ----------------------------------------
+
+    private string _abteilung = "";
+    private bool _logoAus;   // Einstellung logo_datei leer = gar kein Logo
+
+    /// <summary>Beim Start: Logo-Datei und Abteilung aus den Einstellungen holen.</summary>
+    private void LogoUndAbteilungLaden()
+    {
+        if (_db == null) return;
+        // 1.268: kein Logo mehr im Programm; ein Designpaket kann eines mitbringen (Form "Logo")
+        DesignPakete.Laden(_db);
+        LeisteLogoForm.Data = DesignPakete.Form("Logo");
+        try
+        {
+            var w = _db.LadeEinstellungswerte();
+            _abteilung = (w.GetValueOrDefault("abteilung_bezeichnung") ?? "").Trim();
+            string datei = (w.GetValueOrDefault("logo_datei") ?? "").Trim();
+            _logoAus = w.ContainsKey("logo_datei") && datei.Length == 0;
+            LeisteLogo.Source = null;
+            if (datei.Length > 0)
+            {
+                if (!System.IO.Path.IsPathRooted(datei)) datei = System.IO.Path.Combine(_db.BilderOrdner(), datei);
+                if (System.IO.File.Exists(datei))
+                {
+                    var bild = new System.Windows.Media.Imaging.BitmapImage();
+                    bild.BeginInit();
+                    bild.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;   // Datei nicht sperren
+                    bild.UriSource = new Uri(datei);
+                    bild.EndInit();
+                    LeisteLogo.Source = bild;
+                }
+            }
+        }
+        catch { /* kein Logo, keine Abteilung: Leiste wie bisher */ }
+        LogoUndAbteilungSetzen(0);
+        LeisteAnpassen();
+    }
+
+    /// <summary>Zähler 0-1: alles da, ab 2 ohne Logo, 7-16 Abteilung kurz ("T3"), ab 17 ohne Abteilung.</summary>
+    private void LogoUndAbteilungSetzen(int zaehler)
+    {
+        AnordnungAnwenden();
+        // Eigene Datei vor dem Logo aus einem Designpaket; ab Zähler 2 gar kein Logo
+        bool logo = !_logoAus && zaehler < 2 && (LeisteLogo.Source != null || LeisteLogoForm.Data != null);
+        LogoFeld.Visibility = logo ? Visibility.Visible : Visibility.Collapsed;
+        LeisteLogo.Visibility = LeisteLogo.Source != null ? Visibility.Visible : Visibility.Collapsed;
+        LeisteLogoForm.Visibility = LeisteLogo.Source == null ? Visibility.Visible : Visibility.Collapsed;
+        string kurz = _abteilung.Contains('-') ? _abteilung[(_abteilung.LastIndexOf('-') + 1)..] : _abteilung;
+        AnzeigeAbteilung.Text = zaehler >= 17 ? "" : zaehler >= 7 ? kurz : _abteilung;
+        // Schrift schrumpft in denselben Stufen wie die KW-Schrift (Stufe 12 bis 14 = Zähler 14 bis 16)
+        AnzeigeAbteilung.FontSize = 15 * KwSchrift[Math.Clamp(zaehler - 13, 0, 3)] / KwSchrift[0];
+        AnzeigeAbteilung.Visibility = AnzeigeAbteilung.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        AnzeigeAbteilung.ToolTip = _abteilung.Length > 0 ? _abteilung : null;
+        // Abstände je Anordnung
+        (LogoFeld.Margin, AnzeigeAbteilung.Margin) = _anordnung switch
+        {
+            2 => (new Thickness(0, 0, 18, 0), new Thickness(0, 0, logo ? 10 : 18, 0)),   // [Abteilung][Logo] ＋ Fenster
+            3 => (new Thickness(10, 0, 0, 0), new Thickness(18, 0, 0, 0)),              // ＋ Fenster [Abteilung][Logo]
+            _ => (new Thickness(0, 0, 12, 0), new Thickness(0, 0, 18, 0)),              // [Logo][Abteilung] ↶ ↷ ...
+        };
+    }
+
+    // Anordnung (Wahl 29.11.2026, vorher testweise Strg + 2): rechts in der Leiste
+    // Abteilung, Logo, dann "＋ Fenster" ganz rechts. Die Varianten 1 und 3 bleiben im Code, falls man
+    // es später doch anders will (Zahl hier ändern).
+    private const int _anordnung = 2;
+    private int _anordnungGesetzt;
+
+    /// <summary>Logo und Abteilung in die richtige Leiste und Reihenfolge stellen.</summary>
+    private void AnordnungAnwenden()
+    {
+        if (_anordnungGesetzt == _anordnung) return;
+        _anordnungGesetzt = _anordnung;
+        foreach (var el in new UIElement[] { LogoFeld, AnzeigeAbteilung })
+            if (System.Windows.Media.VisualTreeHelper.GetParent(el) is Panel p) p.Children.Remove(el);
+        switch (_anordnung)
+        {
+            case 2:
+                LeisteRechts.Children.Insert(0, LogoFeld);
+                LeisteRechts.Children.Insert(0, AnzeigeAbteilung);
+                break;
+            case 3:
+                LeisteRechts.Children.Add(AnzeigeAbteilung);
+                LeisteRechts.Children.Add(LogoFeld);
+                break;
+            default:
+                LeisteLinks.Children.Insert(0, AnzeigeAbteilung);
+                LeisteLinks.Children.Insert(0, LogoFeld);
+                break;
+        }
+    }
+
+    private void KwAnzeigeSetzen()
+    {
+        if (_kwNummer == 0) return;   // noch keine Woche geladen
+        int s = _leistenStufe;
+        string jahr = s >= 8 ? (_kwJahr % 100).ToString("00") : _kwJahr.ToString();
+        string strich = s >= 7 ? "/" : " / ";
+        AnzeigeKw.Text = (s >= 6 ? "" : "KW ") + _kwNummer + strich + jahr;
+        AnzeigeKw.FontSize = KwSchrift[Math.Clamp(s - 11, 0, 3)];
+        AnzeigeKw.ToolTip = s >= 6 ? $"Kalenderwoche {_kwNummer} / {_kwJahr}" : null;
+    }
+}

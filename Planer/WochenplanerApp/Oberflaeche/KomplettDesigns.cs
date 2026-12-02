@@ -1,0 +1,445 @@
+// =====================================================================
+//  KomplettDesigns.cs – fertige Gesamt-Looks (1.84)
+// =====================================================================
+//  Wunsch (29.11.2026): unter "Rahmen und Menüs" auch eine
+//  Reihe Komplett-Designs, bei denen die ganze Wochenanzeige und alle
+//  Markierungen andere Farben bekommen:
+//    * Dunkel elegant        (Anthrazit mit Gold)
+//    * Dunkel modern         (Schwarz mit Türkis, klare Farben)
+//
+//  Ein Komplett-Design ist dasselbe wie "Eigene Einstellungen", nur fest
+//  eingebaut: Rahmen, Spaltenkopf, Linien, Markierungen, Wochentage.
+//  Die Zeilenfarben (Plangruppen) und Org-Farben stehen in der Datenbank
+//  und können sich ändern. Darum werden sie umgerechnet statt fest
+//  hinterlegt: Farbton passend zum Design, aber GLEICHE Helligkeit wie
+//  das Original. So bleibt schwarze bzw. weiße Schrift lesbar, und
+//  hell/dunkel bedeutet weiterhin dasselbe.
+//  Die Datenbank bleibt unverändert, es gilt nur in diesem Fenster.
+//  VBA-Vergleich: wie ein Office-Design, das alle Farben einer Mappe
+//  auf einmal austauscht.
+// =====================================================================
+
+using System.Windows.Media;
+
+namespace Wochenplaner.Oberflaeche;
+
+/// <summary>Ein Komplett-Design: feste Werte plus Regel zum Umfärben von Zeilen und Org.</summary>
+public sealed record KomplettDesign(string Name, string Beschreibung, EigenesDesign Werte,
+                                    TonRegel? Regel)
+{
+    /// <summary>Die Regel als Rechenfunktion (null = Farben aus der Datenbank unverändert).</summary>
+    public Func<double, double, (double H, double S)>? Ton => Regel == null ? null : Regel.Anwenden;
+
+    /// <summary>1.122: Gruppe im Designs-Fenster (null = Komplett-Designs, "Farbschema" = eigene Gruppe).</summary>
+    public string? Gruppe { get; init; }
+
+    /// <summary>Alle Planfarben: feste Werte plus umgefärbte Plangruppen und Org-Werte.</summary>
+    public Dictionary<string, string> Farben(IReadOnlyDictionary<string, string> standard)
+    {
+        var d = new Dictionary<string, string>(Werte.Farben);
+        foreach (var (k, v) in standard)
+            if (k.StartsWith("plangruppe:") || k.StartsWith("org:"))
+                d[k] = Ton == null ? v : KomplettDesigns.Umfaerben(v, Ton);   // ohne Regel: Farben aus der Datenbank
+        return d;
+    }
+
+    /// <summary>Als Ausgangspunkt für "Eigene Einstellungen" (mit allen Farben).</summary>
+    public EigenesDesign MitFarben(IReadOnlyDictionary<string, string> standard)
+    {
+        var e = Werte.Kopie();
+        e.Farben = Farben(standard);
+        e.Vorlage = Name;
+        return e;
+    }
+}
+
+public static class KomplettDesigns
+{
+    public static KomplettDesign? Finde(string? name)
+    {
+        // Genau diesen Namen gibt es (auch aus einem älteren Designpaket)? Dann den nehmen.
+        if (Alle.FirstOrDefault(k => k.Name == name) is { } genau) return genau;
+        // Sonst alte Namen auf die neuen abbilden (gemerkt in planer.ansicht.json)
+        name = name switch
+        {
+            "Retro 3.1" or "Win 3.11" => "Retro 90er",
+            "Robert Reload" => "Robert Reloaded",
+            "MS-DOS" => "DOS",
+            _ => name
+        };
+        return Alle.FirstOrDefault(k => k.Name == name);
+    }
+
+
+    /// <summary>Alle Komplett-Designs: die festen unten plus die 25 Farbschemata (1.122).
+    /// Als Eigenschaft, weil Felder in Textreihenfolge angelegt werden.</summary>
+    public static KomplettDesign[] Alle => _alle ??= Rahmenfarben.Reihenfolge(DesignPakete.MitPaketen(Feste.Concat(Kreativ).Concat(Modern).Concat(Farbschemata.Komplett()), DesignPakete.Komplett, k => k.Name), k => k.Name, new[]
+    {
+        "Robert Reloaded", "Old Robert",
+        "Cupertino", "Cupertino dunkel", "Win 3.11", "Klötzchenwelt", "Jump & Run",
+        "Vice Sunset", "Matrix", "Zero Day", "Cyberpunk", "Waldboden", "Toskana", "Myrte Nacht",
+        "Bento", "Redaktion", "Glas", "Glas Robert", "Glas Kante", "Blaupause", "Knete", "DOS", "Regenbogen",
+        "Nordlicht", "Salbei", "Soft UI", "Tiefsee", "Kupfer & Schiefer"
+    });
+    private static KomplettDesign[]? _alle;
+
+    /// <summary>Liste neu zusammenstellen (nach dem Laden von Design-Paketen).</summary>
+    public static void Neu() => _alle = null;
+
+    private static readonly KomplettDesign[] Feste =
+    {
+        new("Robert Reloaded", "So wie der Planer standardmäßig aussieht: dunkle Leisten, Farben aus der Datenbank",
+            new EigenesDesign { Rahmen = "Dunkel", Grunddesign = "Standard" },
+            null),
+
+        new("Old Robert", "Wie der alte Tabellen-Planer: dunkle Tabelle, schwarze Linien, Datum senkrecht am Rand, flach ohne 3D",
+            new EigenesDesign
+            {
+                Rahmen = "Tabelle", Grunddesign = "Tabelle klassisch", Schrift = "Calibri", Groesse = 14,
+                ZeilenMindesthoehe = 23, KopfHoehe = 31, KopfGroesse = 13.3, TagKopfGroesse = 37,
+                SpaltenSchrift = new() { ["EingetragenVon"] = 12 },
+                Menueband = true, GruppenAbstand = 14,
+                Kopf = "#A6A6A6", KopfSchrift = "#000000", Linie = "#000000",   // Kopf wie Zeile 1 im Excel (1.96: hellgrau, schwarze Schrift)
+                Flach = true, TagSenkrecht = true,
+                // Donnerstag im alten hellen Türkis wie im Excel, Wochentage immer weiß beschriftet (29.11.2026)
+                Farben = new()
+                {
+                    ["farbe_donnerstag"] = "#2DEEF3", ["farbe_tag_schrift"] = "#FFFFFF",
+                    ["fahrzeug:#D6C1B5"] = "#DBD1CB", ["farbe_doppelbelegung"] = "#FF6A6A",
+                    ["rolle:#FFE699"] = "#FFF2CC"
+                },
+                ExcelMarkierung = true,
+                ExcelDoppelt = true,
+                InfoWieExcel = true,
+                DickeLinieRechts = new() { "EingetragenVon" },
+                Spaltenbreiten = new()
+                {
+                    ["Bereitschaft"] = 25, ["Name"] = 116, ["IdNummer"] = 30, ["Org"] = 73, ["Gruppe"] = 45,
+                    ["Fahrzeug"] = 213, ["Taetigkeit"] = 420, ["Ort"] = 178, ["Hinweis"] = 227, ["Zeit"] = 63,
+                    ["Auftrag"] = 95, ["Produkt"] = 63, ["EingetragenVon"] = 101, ["Erledigt"] = 67, ["Gruende"] = 168
+                },
+                Ausrichtung = new()
+                {
+                    ["ID"] = "R", ["Org"] = "M", ["Gruppe"] = "M", ["Fahrzeug"] = "M", ["Tätigkeit"] = "M",
+                    ["Ort"] = "M", ["Hinweis"] = "M", ["Eingetragen von"] = "M"
+                },
+                KopfText = new() { [""] = ">", ["B"] = "", ["Name"] = "<{Dienst}>", ["ID"] = "" }
+            },
+            null),
+
+
+
+        new("Dunkel elegant", "Anthrazit mit Gold, gedeckte Edelstein-Töne für die Wochentage, ruhige Zeilen",
+            new EigenesDesign
+            {
+                Rahmen = "Elegant (Anthrazit)", Grunddesign = "Standard",
+                Kopf = "#2F2F33", KopfSchrift = "#E3C58A", Linie = "#E4E0D8",
+                Markierung = "#F3E6C8", MeStrich = "#B08D57", AktiveZeile = "#C8A96A", OhneAv = "#D9822B",
+                Farben = Tage("#4B3F5C", "#7A5230", "#3E5E50", "#3C5568", "#6B3A4C", "#6B6356", "#3A3A3A", "#8C1C13", "#F2C4BE")
+            },
+            new TonRegel { GrauH = 40, GrauS = 0.10, Faktor = 0.5 }),
+
+        new("Dunkel modern", "Fast schwarz mit Türkis, klare kräftige Wochentage, frische Zeilenfarben",
+            new EigenesDesign
+            {
+                Rahmen = "Modern (Schwarz)", Grunddesign = "Standard",
+                Kopf = "#1F2329", KopfSchrift = "#FFFFFF", Linie = "#E5E7EB",
+                Markierung = "#CFFAFE", MeStrich = "#F43F5E", AktiveZeile = "#22D3EE", OhneAv = "#F59E0B",
+                Farben = Tage("#6366F1", "#F97316", "#10B981", "#06B6D4", "#EC4899", "#78716C", "#374151", "#E11D48", "#FECDD3")
+            },
+            new TonRegel { GrauH = 215, GrauS = 0.12, Faktor = 0.9 }),
+
+
+
+
+
+
+
+        new("Zero Day", "Modernes Hacking-Dashboard: Nachtblau, Cyan und Violett, klare Schrift",
+            new EigenesDesign
+            {
+                Rahmen = "Zero Day", Grunddesign = "Standard", Schrift = "Segoe UI Variable Display, Segoe UI",
+                OhneLinieRechts = new() { "IdNummer", "Org", "Gruppe", "Fahrzeug" },
+                ZellKnoepfe = new() { "Org", "Fahrzeug" }, OrgPassend = true,
+                Kopf = "#121A2E", KopfSchrift = "#00E5FF", Linie = "#2A3654",
+                Markierung = "#C4B5FD", MeStrich = "#00E5FF", AktiveZeile = "#1C2540", OhneAv = "#FFB000",
+                Farben = Tage("#12324A", "#2A1F4A", "#0F3B47", "#33204A", "#12324A", "#161D33", "#0B1020", "#7C3AED", "#FF4D6D")
+            },
+            new TonRegel { Toene = new double[] { 195, 265, 300 }, Faktor = 0.8 }),
+
+
+
+
+
+        new("Schwarz-Rot-Gold", "WM-Stimmung, aber ruhig: Anthrazit und Grau, dazu Schwarz, Rot und Gold als Akzente",
+            new EigenesDesign
+            {
+                Rahmen = "Schwarz-Rot-Gold", Grunddesign = "Standard", Schrift = "Bahnschrift",
+                Kopf = "#DD0000", KopfSchrift = "#FFFFFF", KopfStreifen = new() { "#000000", "#DD0000", "#FFCE00" }, Linie = "#C8C8C8",
+                Markierung = "#FFE680", MeStrich = "#DD0000", AktiveZeile = "#DD0000", OhneAv = "#FFCE00",
+                ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRand = "#FFCE00", ZellKnopfRundung = 3, ZellKnopfDicke = 2, OrgPassend = true,
+                Farben = new(Tage("#1A1A1A", "#C00000", "#8A6D00", "#262626", "#DD0000", "#5A5A5A", "#000000", "#DD0000", "#FFB3B3"))
+                         { ["farbe_tag_schrift"] = "#FFFFFF" }
+            },
+            new TonRegel { Toene = new double[] { 0, 48 }, Faktor = 0.85 }),
+
+    };
+
+    // =================================================================
+    //  Gemeinsam: gedämpfte Zeilenfarben (gleiche Helligkeit, halbe Sättigung),
+    //  Org und Fahrzeug als weiche Pillen, Spaltenkopf mit leichtem Verlauf
+    //  (wirkt gewölbt), keine Linien zwischen ID und Fahrzeug, moderne Schrift.
+    //  Angelehnt an aktuelle Oberflächen-Trends: Aurora-Verläufe, skandinavische
+    //  Naturtöne, Soft UI (Neumorphismus), tiefe Meerestöne, Kupfer/Schiefer.
+    // =================================================================
+    private static readonly KomplettDesign[] Modern =
+    {
+        new("Nordlicht", "Nachtblau mit Polarlicht-Türkis und Violett, weiche Pillen, gewölbter Kopf, gedämpfte Zeilen",
+            Pillen(new EigenesDesign
+            {
+                Rahmen = "Nordlicht", Kopf = "#1F2A3D", KopfSchrift = "#CFFAFE", KopfVerlauf = new() { "#2E3F5E", "#1B2333" },
+                Linie = "#DCE3EC", ZellKnopfRand = "#B8C4D6", ZellKnopf3D = 0.45, ZellKnopfRundung = 11,
+                Markierung = "#D5F5EF", MeStrich = "#A78BFA", AktiveZeile = "#2DD4BF", OhneAv = "#F5B971",
+                Farben = Tage("#0F766E", "#3B5BA9", "#5B4B9A", "#1E6F8C", "#8A4A75", "#4B5568", "#334155", "#BE3455", "#FBC4CF")
+            }),
+            new TonRegel { Toene = new double[] { 170, 215, 260, 320, 35 }, Faktor = 0.55 }),
+
+        new("Salbei", "Helles Leinen, Salbeigrün und Terrakotta: warm, ruhig, viel Luft, Naturtöne im Plan",
+            Pillen(new EigenesDesign
+            {
+                Rahmen = "Salbei", Kopf = "#E6E0D5", KopfSchrift = "#2F3A33", KopfVerlauf = new() { "#F6F3EE", "#E0D8CA" },
+                Linie = "#E3DDD2", ZellKnopfRand = "#CFC6B6", ZellKnopf3D = 0.3, ZellKnopfRundung = 11,
+                Markierung = "#DCEADF", MeStrich = "#C9774F", AktiveZeile = "#5E8A6E", OhneAv = "#D9A441",
+                Farben = Tage("#5E8A6E", "#B5714F", "#5F819B", "#857399", "#A97A35", "#9A9285", "#7A7368", "#B5523B", "#F3C3B5")
+            }),
+            new TonRegel { Faktor = 0.45 }),
+
+
+        new("Tiefsee", "Petrol und Meerestöne mit Koralle als Akzent, mehr Tiefe im Plan (3D-Kanten, dunkler Rand)",
+            Pillen(new EigenesDesign
+            {
+                Rahmen = "Tiefsee", Kopf = "#123440", KopfSchrift = "#BFF3EE", KopfVerlauf = new() { "#1F5563", "#0F2A33" },
+                Linie = "#D3E2E4", DreiDStark = true, RandSchatten = 0.3,
+                ZellKnopfRand = "#7FB8BD", ZellKnopf3D = 0.6, ZellKnopfRundung = 6, ZellKnopfAbstand = 3,
+                Markierung = "#CDEFEC", MeStrich = "#FF8C78", AktiveZeile = "#0E7C86", OhneAv = "#F6AD55",
+                Farben = Tage("#0E7C86", "#1F5F8B", "#2C7A6B", "#2B4F7E", "#7A4E7E", "#3D5A63", "#23414A", "#E0705C", "#FFC9BF")
+            }),
+            new TonRegel { Toene = new double[] { 175, 200, 215, 10, 40 }, Faktor = 0.6 }),
+
+        new("Kupfer & Schiefer", "Schiefergrau mit Kupfer: Pillen mit feinem Kupferrand, warme gedeckte Wochentage",
+            Pillen(new EigenesDesign
+            {
+                Rahmen = "Kupfer & Schiefer", Kopf = "#2B2F36", KopfSchrift = "#E8B48F", KopfVerlauf = new() { "#3E434D", "#24272D" },
+                Linie = "#E2DED8", ZellKnopfRand = "#B9875F", ZellKnopf3D = 0.5, ZellKnopfRundung = 4,
+                Markierung = "#F6E3D4", MeStrich = "#C8794A", AktiveZeile = "#C8794A", OhneAv = "#E0A84F",
+                Farben = Tage("#A85F33", "#4F6272", "#6E5A4A", "#3F5E5A", "#8A5A44", "#5A5F68", "#3A3F48", "#B5452E", "#F4C7B8")
+            }),
+            new TonRegel { Toene = new double[] { 25, 205, 160, 0 }, Faktor = 0.5 }),
+    };
+
+    // =================================================================
+    private static readonly List<string> AlleFelder = new()
+    {
+        "Bereitschaft", "Name", "IdNummer", "Org", "Gruppe", "Fahrzeug", "Taetigkeit", "Ort", "Hinweis",
+        "Zeit", "Auftrag", "Produkt", "EingetragenVon", "Erledigt", "Gruende"
+    };
+
+    private static readonly KomplettDesign[] Kreativ =
+    {
+        new("Bento", "Jeder Tag eine eigene Karte mit Luft dazwischen, weiße Leisten, Indigo-Akzent, weiche Pillen",
+            new EigenesDesign
+            {
+                Rahmen = "Bento", Grunddesign = "Standard", Schrift = "Segoe UI Variable Display, Segoe UI",
+                TagAbstand = 16, PlanHintergrund = new() { "#E6E8EE" },
+                Kopf = "#FFFFFF", KopfSchrift = "#111827", Linie = "#ECEEF2",
+                OhneLinieRechts = new() { "IdNummer", "Org", "Gruppe", "Fahrzeug" },
+                ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRand = "#E5E7EB", ZellKnopfRundung = 8, ZellKnopf3D = 0.3, OrgPassend = true,
+                Markierung = "#E0E7FF", MeStrich = "#4F46E5", AktiveZeile = "#4F46E5", OhneAv = "#F59E0B",
+                Farben = Tage("#4F46E5", "#0EA5E9", "#10B981", "#8B5CF6", "#F97316", "#94A3B8", "#64748B", "#E11D48", "#FECDD3")
+            },
+            new TonRegel { Faktor = 0.6 }),
+
+        new("Redaktion", "Wie eine Zeitungsseite: Papier, Serifenschrift, keine senkrechten Linien, Zeilen neutral, Ortsfarbe nur im Namensfeld",
+            new EigenesDesign
+            {
+                Rahmen = "Redaktion", Grunddesign = "Standard", Schrift = "Georgia", Groesse = 13.5, Flach = true,
+                ZeilenNeutral = "#FBF8F1", PlanHintergrund = new() { "#F7F3EA" },
+                OhneLinieRechts = AlleFelder, Linie = "#D9D1C0",
+                Kopf = "#1A1A1A", KopfSchrift = "#F7F3EA",
+                Markierung = "#F3E3B5", MeStrich = "#9B2C2C", AktiveZeile = "#1A1A1A", OhneAv = "#C27C0E",
+                Farben = new(Tage("#1F2A44", "#4A2C2A", "#2F3E2E", "#3A2F4A", "#5A3A1A", "#6B6B6B", "#4A4A4A", "#9B2C2C", "#F2C9C0"))
+                         { ["farbe_tag_schrift"] = "#FBF8F1" }
+            },
+            new TonRegel { Faktor = 0.55 }),
+
+        new("Glas", "Polarlicht-Verlauf hinter durchscheinenden Zeilen, milchige Pillen, weiße Haarlinien",
+            new EigenesDesign
+            {
+                Rahmen = "Glas", Grunddesign = "Standard", Schrift = "Segoe UI Variable Display, Segoe UI",
+                PlanHintergrund = new() { "#8E8CD8", "#8DB4EA", "#9BE3DE" }, ZeilenDeckkraft = 0.42,
+                InfoImmerKraeftig = true,
+                Kopf = "#2A2350", KopfSchrift = "#FFFFFF", KopfVerlauf = new() { "#41388A", "#1A1530" }, Linie = "#FFFFFF",
+                OhneLinieRechts = new() { "IdNummer", "Org", "Gruppe", "Fahrzeug" },
+                ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRand = "#FFFFFF", ZellKnopfRundung = 10, ZellKnopf3D = 0.7, OrgPassend = true,
+                ZellKnopfSchattenUnten = 2,
+                Markierung = "#C7BEFF", MeStrich = "#DB2777", AktiveZeile = "#3B2F8F",
+                OhneAv = "#F59E0B",
+                Farben = Tage("#5B4BC4", "#3B82C4", "#2A9D8F", "#7B5BC4", "#C2569B", "#6E6A99", "#4E4A7A", "#DB2777", "#FBCFE8")
+            },
+            new TonRegel { Faktor = 0.6 }),
+
+        new("Glas Robert", "Glas-Look mit den gewohnten Planfarben (etwas blasser), Graublau-Verlauf dahinter, runde Glas-Pillen",
+            new EigenesDesign
+            {
+                Rahmen = "Glas Robert", Grunddesign = "Standard", Schrift = "Segoe UI Variable Display, Segoe UI",
+                PlanHintergrund = new() { "#5E86D6", "#8EC5EA", "#A9E3D3", "#B9A9E6" }, ZeilenDeckkraft = 0.55, InfoDeckkraft = 0.66,
+                InfoImmerKraeftig = true,
+                Kopf = "#2F3540", KopfSchrift = "#FFFFFF", KopfVerlauf = new() { "#4A5261", "#23272F" }, Linie = "#FFFFFF",
+                OhneLinieRechts = new() { "IdNummer", "Org", "Gruppe", "Fahrzeug" },
+                ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRand = "#FFFFFF", ZellKnopfRundung = 10, ZellKnopf3D = 0.7, OrgPassend = true,
+                ZellKnopfSchattenUnten = 2,
+                Markierung = "#E3EEFF", MeStrich = "#E0553A", AktiveZeile = "#1F3A5F", OhneAv = "#F59E0B"
+                // keine eigenen Farben: Tage, Plangruppen, Org und Fahrzeuge kommen aus der Datenbank, unten blasser gemacht
+            },
+            new TonRegel { Faktor = 0.9 }),
+
+        new("Glas Kante", "Glas-Look mit eckigen, kantigen 3D-Knöpfen in Plan und Leiste, Polarlicht-Verlauf",
+            new EigenesDesign
+            {
+                Rahmen = "Glas Kante", Grunddesign = "Standard", Schrift = "Segoe UI Variable Display, Segoe UI",
+                PlanHintergrund = new() { "#8E8CD8", "#8DB4EA", "#9BE3DE" }, ZeilenDeckkraft = 0.42,
+                InfoImmerKraeftig = true,
+                Kopf = "#2A2350", KopfSchrift = "#FFFFFF", KopfVerlauf = new() { "#41388A", "#1A1530" }, Linie = "#FFFFFF",
+                OhneLinieRechts = new() { "IdNummer", "Org", "Gruppe", "Fahrzeug" },
+                ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRand = "#FFFFFF", ZellKnopfRundung = 0, ZellKnopf3D = 0.9, OrgPassend = true,
+                ZellKnopfSchattenUnten = 3,
+                Markierung = "#C7BEFF", MeStrich = "#DB2777", AktiveZeile = "#3B2F8F", OhneAv = "#F59E0B",
+                Farben = Tage("#5B4BC4", "#3B82C4", "#2A9D8F", "#7B5BC4", "#C2569B", "#6E6A99", "#4E4A7A", "#DB2777", "#FBCFE8")
+            },
+            new TonRegel { Faktor = 0.6 }),
+
+
+        new("Regenbogen", "Pride: Regenbogen-Verlauf hinter durchscheinenden Zeilen, Spaltenkopf in den sechs Fahnenfarben, bunte Knöpfe",
+            new EigenesDesign
+            {
+                Rahmen = "Regenbogen", Grunddesign = "Standard", Schrift = "Segoe UI Variable Display, Segoe UI",
+                PlanHintergrund = new() { "#F7A1A1", "#FFC98A", "#FFF09A", "#A8E6A3", "#A3C4FF", "#D3A8E6" }, ZeilenDeckkraft = 0.5,
+                InfoDeckkraft = 0.62, InfoImmerKraeftig = true,
+                Kopf = "#6C2A8C", KopfSchrift = "#FFFFFF",
+                KopfStreifen = new() { "#C8102E", "#D35400", "#B7950B", "#138D3C", "#1F4FB4", "#6C2A8C" }, Linie = "#FFFFFF",
+                OhneLinieRechts = new() { "IdNummer", "Org", "Gruppe", "Fahrzeug" },
+                ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRand = "#FFFFFF", ZellKnopfRundung = 12, ZellKnopf3D = 0.6, OrgPassend = true,
+                ZellKnopfSchattenUnten = 2,
+                Markierung = "#FFFFFF", MeStrich = "#111111", AktiveZeile = "#6C2A8C", OhneAv = "#D35400",
+                Farben = Tage("#C8102E", "#D35400", "#9A7D0A", "#138D3C", "#1F4FB4", "#6C2A8C", "#4A1D60", "#C8102E", "#FFB3C1")
+            },
+            null),
+
+        new("Blaupause", "Technische Zeichnung: Kästchenpapier hinter fast durchsichtigen Zeilen, Konstruktionsschrift, Felder als Beschriftungsschilder",
+            new EigenesDesign
+            {
+                Rahmen = "Blaupause", Grunddesign = "Standard", Schrift = "Bahnschrift", Flach = true,
+                PlanHintergrund = new() { "#EEF4FB" }, PlanRaster = "#CCDDF1", PlanRasterGroesse = 16, ZeilenDeckkraft = 0.28,
+                InfoDeckkraft = 0.42,
+                PlanBild = Eckbild.Eingebaut + "Blaupause_Mast.png", Eckbild = Eckbild.Eingebaut + "Blaupause_Isolator_Notiz.png",
+                Kopf = "#173A6B", KopfSchrift = "#FFFFFF", Linie = "#A9C2E2",
+                ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRand = "#173A6B", ZellKnopfRundung = 0, ZellKnopf3D = 0, ZellKnopfAbstand = 3, OrgPassend = true,
+                Markierung = "#FFF3B0", MeStrich = "#E4572E", AktiveZeile = "#E4572E", OhneAv = "#F59E0B",
+                Farben = Tage("#173A6B", "#1F4E8C", "#2A5F9E", "#1F4E8C", "#173A6B", "#5B7AA6", "#3E5E8A", "#E4572E", "#FFC9B8")
+            },
+            new TonRegel { Faktor = 0.7 }),
+
+        new("Knete", "Pastell ohne Gitter, Name, Org, Fahrzeug und Erledigt als dicke weiche Knöpfe wie aus Knetmasse",
+            new EigenesDesign
+            {
+                Rahmen = "Knete", Grunddesign = "Standard", Schrift = "Segoe UI Variable Display, Segoe UI", GitterAus = true,
+                ZeilenNeutral = "#FFF8F2", PlanHintergrund = new() { "#FBE9DD" },
+                Kopf = "#FFE3D3", KopfSchrift = "#3D2E3A", KopfVerlauf = new() { "#FFF3EB", "#FBD5C1" }, Linie = "#F4E2D6",
+                ZellKnoepfe = new() { "Name", "Org", "Fahrzeug", "Erledigt" }, ZellKnopfRand = "#F2D7C9",
+                ZellKnopfRundung = 14, ZellKnopf3D = 1, ZellKnopfAbstand = 3, ZellKnopfDicke = 1, OrgPassend = true,
+                Markierung = "#FFE3EA", MeStrich = "#E5738F", AktiveZeile = "#E5738F", OhneAv = "#F0A35E",
+                Farben = Tage("#E5738F", "#E8955A", "#4FAF8A", "#5B95CC", "#9A7BCF", "#B8A9A0", "#9C8C84", "#E5738F", "#FFD0DA")
+            },
+            new TonRegel { Faktor = 0.7 }),
+    };
+
+    /// <summary>Gemeinsame Grundwerte der modernen Designs (1.172).</summary>
+    private static EigenesDesign Pillen(EigenesDesign d)
+    {
+        d.Grunddesign = "Standard";
+        d.Schrift ??= "Segoe UI Variable Display, Segoe UI";
+        d.OhneLinieRechts = new() { "IdNummer", "Org", "Gruppe", "Fahrzeug" };
+        d.ZellKnoepfe = new() { "Org", "Fahrzeug" };
+        d.OrgPassend = true;
+        return d;
+    }
+
+
+
+    private static Dictionary<string, string> Tage(string mo, string di, string mi, string don, string fr, string sa, string so,
+                                                   string bereitschaft, string doppelt) => new()
+    {
+        ["farbe_montag"] = mo, ["farbe_dienstag"] = di, ["farbe_mittwoch"] = mi, ["farbe_donnerstag"] = don,
+        ["farbe_freitag"] = fr, ["farbe_samstag"] = sa, ["farbe_sonntag"] = so,
+        ["farbe_bereitschaft_name"] = bereitschaft, ["farbe_doppelbelegung"] = doppelt
+    };
+
+
+    // ---- Farbrechnung -------------------------------------------------
+
+    /// <summary>Neuer Farbton/Sättigung, aber gleiche Helligkeit (wie das Auge sie sieht) wie das Original.</summary>
+    public static string Umfaerben(string hex, Func<double, double, (double H, double S)> ton)
+    {
+        if (!TryRgb(hex, out var c)) return hex;
+        var (h, s, _) = Hsl(c);
+        var (h2, s2) = ton(h, s);
+        double ziel = Helligkeit(c);
+        double lo = 0, hi = 1;
+        for (int i = 0; i < 24; i++)   // Halbieren: Helligkeit steigt mit L
+        {
+            double mitte = (lo + hi) / 2;
+            if (Helligkeit(AusHsl(h2, s2, mitte)) < ziel) lo = mitte; else hi = mitte;
+        }
+        var n = AusHsl(h2, s2, (lo + hi) / 2);
+        return $"#{n.R:X2}{n.G:X2}{n.B:X2}";
+    }
+
+    private static double Helligkeit(Color c) => 0.299 * c.R + 0.587 * c.G + 0.114 * c.B;
+
+    private static bool TryRgb(string hex, out Color c)
+    {
+        c = Colors.White;
+        if (Farbumwandler.Pinsel(hex) is not SolidColorBrush b) return false;
+        c = b.Color;
+        return true;
+    }
+
+    private static (double H, double S, double L) Hsl(string hex) => TryRgb(hex, out var c) ? Hsl(c) : (0, 0, 1);
+
+    private static (double H, double S, double L) Hsl(Color c)
+    {
+        double r = c.R / 255.0, g = c.G / 255.0, b = c.B / 255.0;
+        double max = Math.Max(r, Math.Max(g, b)), min = Math.Min(r, Math.Min(g, b));
+        double l = (max + min) / 2, d = max - min;
+        if (d < 1e-9) return (0, 0, l);
+        double s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+        double h = max == r ? (g - b) / d + (g < b ? 6 : 0) : max == g ? (b - r) / d + 2 : (r - g) / d + 4;
+        return (h * 60, s, l);
+    }
+
+    private static Color AusHsl(double h, double s, double l)
+    {
+        double q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+        double Kanal(double t)
+        {
+            t = (t % 1 + 1) % 1;
+            if (t < 1 / 6.0) return p + (q - p) * 6 * t;
+            if (t < 0.5) return q;
+            if (t < 2 / 3.0) return p + (q - p) * (2 / 3.0 - t) * 6;
+            return p;
+        }
+        double hh = h / 360;
+        return Color.FromRgb((byte)Math.Round(Kanal(hh + 1 / 3.0) * 255), (byte)Math.Round(Kanal(hh) * 255),
+                             (byte)Math.Round(Kanal(hh - 1 / 3.0) * 255));
+    }
+}

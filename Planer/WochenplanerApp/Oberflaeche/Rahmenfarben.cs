@@ -1,0 +1,344 @@
+// =====================================================================
+//  Rahmenfarben.cs – Farben für Leisten, Knöpfe, Menüs und Titelleiste
+// =====================================================================
+//  Wunsch (29.11.2026, Version 1.83): Fensterrahmen mit den
+//  Knöpfen und alle Menüs sollen umschaltbar sein: hell, dunkel, grau
+//  (klassisch Windows), dunkelblau, hellblau, dunkelrot, hellrot.
+//  Weitere (z. B. Firmenfarben) kommen aus Designpaketen (DesignPakete.cs).
+//
+//  So geht's: Alle Leisten, Knöpfe und Menüs holen ihre Farbe über einen
+//  Namen ("LeisteHintergrund", "KnopfRand" ...) aus den Ressourcen des
+//  Programms (App.xaml), und zwar mit DynamicResource = "nimm, was gerade
+//  dort steht". Ein Rahmenstil tauscht nur diese Farben aus, alles Offene
+//  färbt sich sofort um. Fenster, die ihren Inhalt im Code bauen
+//  (Grunddaten, Serie ...), nehmen die Farben beim nächsten Öffnen.
+//  Gilt für den ganzen Rechner (planer.ansicht.json, "Rahmen").
+//
+//  Die Farbwerte sind ein Vorschlag. Ein neuer Stil = eine Zeile unten.
+//
+
+using System.Windows;
+using System.Windows.Media;
+
+namespace Wochenplaner.Oberflaeche;
+
+/// <summary>Ein Satz Rahmenfarben. Dunkel = helle Schrift auf dunklem Grund (Titelleiste im dunklen Modus).</summary>
+public sealed record Rahmenstil(
+    string Name, bool Dunkel,
+    string Leiste, string Rand, string Schrift, string SchriftLeise,
+    string Knopf, string KnopfRand, string KnopfRandHover,
+    string Akzent, string MenueRand, string MenueHover, string Gesperrt,
+    string Griff, string GriffHover, string GriffZiehen,
+    string Feld, string Aktiv)
+{
+    /// <summary>Hintergrund der Menüs (null = wie die Leiste).</summary>
+    public string? Menue { get; init; }
+    public string? MenueSchrift { get; init; }
+    public string? MenueSchriftLeise { get; init; }
+    /// <summary>Haken im Menü (null = Akzent).</summary>
+    public string? MenueAkzent { get; init; }
+    /// <summary>Schrift auf den Knöpfen (null = Leistenschrift).</summary>
+    public string? KnopfSchrift { get; init; }
+    /// <summary>Zweite Fläche, z. B. Karten in den Einstellungen, KW im Kalender (null = Knopffarbe).</summary>
+    public string? Flaeche { get; init; }
+    /// <summary>Titelleiste, falls anders als die Leiste.</summary>
+    public string? Titel { get; init; }
+    public string? TitelSchrift { get; init; }
+    public bool? TitelDunkel { get; init; }
+    /// <summary>1.140: Statusleiste unten, falls anders als der Rand (Standard).</summary>
+    public string? Status { get; init; }
+    /// <summary>1.148: Schrift der Statusleiste, falls anders als die leise Leistenschrift (Cyberpunk: schwarz auf Cyan).</summary>
+    public string? StatusSchrift { get; init; }
+    /// <summary>Rundung der Knöpfe (3 = wie bisher, 14 = "Pille").</summary>
+    public double Rundung { get; init; } = 3;
+    /// <summary>Symbole auf Knöpfen und in Menüs (Symbole.cs).</summary>
+    public bool Icons { get; init; }
+    /// <summary>Farbe des Logos aus dem Designpaket (null = weiß auf dunklen, blau auf hellen Leisten).</summary>
+    public string? Logo { get; init; }
+    /// <summary>Angezeigte KW unten (Hintergrund) und Rand der aktuellen Woche (null = wie bisher).</summary>
+    public string? KwAktiv { get; init; }
+    public string? KwHeute { get; init; }
+
+    /// <summary>Ecken einzeln (z. B. links rund, rechts eckig). null = Rundung überall.</summary>
+    public CornerRadius? Ecken { get; init; }
+    /// <summary>Randdicke der Knöpfe (z. B. Jump &amp; Run unten dicker = Blockschatten). null = 1.</summary>
+    public Thickness? KnopfRandDicke { get; init; }
+    /// <summary>Innenabstand der Knöpfe. null = 10,4.</summary>
+    public Thickness? KnopfPolster { get; init; }
+    /// <summary>Wo der Text im Knopf steht (z. B. rechts unten).</summary>
+    public HorizontalAlignment KnopfTextH { get; init; } = HorizontalAlignment.Center;
+    public VerticalAlignment KnopfTextV { get; init; } = VerticalAlignment.Center;
+    /// <summary>Knopftexte in GROSSBUCHSTABEN.</summary>
+    public bool Gross { get; init; }
+    /// <summary>Schriftart der Knöpfe (null = wie bisher).</summary>
+    public string? KnopfSchriftart { get; init; }
+    /// <summary>1.126: eigene Planer-Piktogramme (Palme bei Urlaub, Drehpfeil bei Serie) auch ohne Symbole (Win 3.11).</summary>
+    public bool Piktos { get; init; }
+    /// <summary>1.227: Symbole ja, aber ohne Planer-Piktogramme (Palme, Serienpfeile).</summary>
+    public bool OhnePiktos { get; init; }
+    /// <summary>1.126: nie Symbole, auch nicht auf Lupe/Zahnrad: dort Windows-Zeichen oder KnopfWorte.</summary>
+    public bool OhneSymbole { get; init; }
+    /// <summary>1.126: Wörter statt Symbol auf einzelnen Leistenknöpfen (Name des Knopfs → Wort), z. B. "KONFIG".</summary>
+    public Dictionary<string, string>? KnopfWorte { get; init; }
+    /// <summary>1.127: eigenes Symbol für den Einstellungsknopf (z. B. "Pikto_ZahnradHart", "Farbig_Win311"). null = wie bisher.</summary>
+    public string? Zahnrad { get; init; }
+    /// <summary>1.129: zweites Logo mittig in der Leiste (Bild aus dem Designpaket oder Datei im Bilderordner). Verschwindet beim Schmalerwerden zuerst.</summary>
+    public string? ZweitLogo { get; init; }
+    /// <summary>Jeder Knopf eine andere Farbe aus dieser Liste. null = alle gleich.</summary>
+    public string[]? Bunt { get; init; }
+    /// <summary>1.98: Figur unten rechts auf dem Rand des Planers (Bild in Oberflaeche/Bilder). null = keine.</summary>
+    public string? Maskottchen { get; init; }
+    /// <summary>1.119: Gruppe im Designs-Fenster (null = Rahmen und Menüs, "Farbschema" = eigene Gruppe).</summary>
+    public string? Gruppe { get; init; }
+}
+
+public static class Rahmenfarben
+{
+    //                       Name               dunkel  Leiste     Rand       Schrift    leise      Knopf      KnopfRand  Hover      Akzent     MenüRand   MenüHover  gesperrt   Griff      GriffHover GriffZiehen Feld      Aktiv
+    /// <summary>Alle Rahmenstile: die festen unten plus die 25 Farbschemata (Farbschemata.cs, 1.119).</summary>
+    /// Als Eigenschaft, weil die Felder in Textreihenfolge angelegt werden (Feste steht weiter unten).
+    public static Rahmenstil[] Alle => _alle ??= Reihenfolge(DesignPakete.MitPaketen(Feste.Concat(Farbschemata.Stile()), DesignPakete.Rahmen, s => s.Name), s => s.Name, new[]
+    {
+        "Dunkel", "Hell", "Tabelle",
+        "Cupertino", "Cupertino dunkel", "Win 3.11", "Jump & Run", "Klötzchenwelt", "Vice Sunset", "Matrix", "Zero Day", "Cyberpunk", "Schwarz-Rot-Gold",
+        "Grau (klassisch)", "Dunkelblau", "Hellblau", "Dunkelrot", "Hellrot",
+        "Nordlicht", "Salbei", "Soft UI", "Tiefsee", "Kupfer & Schiefer",
+        "Bento", "Redaktion", "Glas", "Glas Robert", "Glas Kante", "Blaupause", "Knete", "DOS", "Regenbogen"
+    });
+
+    /// <summary>Erst die Namen aus der Liste in dieser Reihenfolge, dann der Rest in der alten Reihenfolge.</summary>
+    public static T[] Reihenfolge<T>(IEnumerable<T> alle, Func<T, string> name, string[] zuerst)
+    {
+        var liste = alle.ToList();
+        int Platz(T x) { int i = Array.IndexOf(zuerst, name(x)); return i < 0 ? zuerst.Length : i; }
+        return liste.Select((x, i) => (x, i)).OrderBy(p => Platz(p.x)).ThenBy(p => p.i).Select(p => p.x).ToArray();
+    }
+    private static Rahmenstil[]? _alle;
+
+    /// <summary>Liste neu zusammenstellen (nach dem Laden von Design-Paketen).</summary>
+    public static void Neu() => _alle = null;
+
+    private static readonly Rahmenstil[] Feste =
+    {
+        new("Dunkel",            true,  "#2D2D30", "#1E1E1E", "#F0F0F0", "#B0B0B0", "#3E3E42", "#55555A", "#9A9AA0", "#4FA3E0", "#4A4A50", "#3E4A5A", "#7A7A7A", "#686870", "#8A8A92", "#A8A8B0", "#252526", "#F4B084")
+            { Logo = "#2B5DFF", Icons = true, OhnePiktos = true },
+        new("Hell",              false, "#F3F3F3", "#D0D0D0", "#1E1E1E", "#5A5A5A", "#FFFFFF", "#ADADAD", "#0078D7", "#0078D7", "#CCCCCC", "#CCE4F7", "#A0A0A0", "#C2C2C2", "#A6A6A6", "#888888", "#FFFFFF", "#C0504D"),
+        new("Grau (klassisch)",  false, "#D4D0C8", "#808080", "#000000", "#404040", "#E4E1DA", "#808080", "#000080", "#000080", "#808080", "#B6BDD2", "#8C8C8C", "#B0ACA4", "#9C988F", "#807C74", "#FFFFFF", "#A04000"),
+        new("Dunkelblau",        true,  "#1F2A44", "#141C2E", "#F0F4FA", "#A9B6CC", "#2C3A5C", "#43557D", "#8FA6D0", "#6CB4FF", "#3A4A6C", "#34507E", "#6E7A90", "#4A5B80", "#62759C", "#7D90B5", "#19223A", "#FFB070"),
+        new("Hellblau",          false, "#DCEAF7", "#A9C4E2", "#0F2440", "#3F5878", "#F4F9FE", "#8FB0D6", "#1F5FA8", "#1F6FC5", "#A9C4E2", "#B9D5F2", "#8AA0BA", "#A9C4E2", "#8FB0D6", "#6F95C4", "#FFFFFF", "#C05A00"),
+        new("Dunkelrot",         true,  "#4A1416", "#300C0D", "#FBEFEF", "#D6AEAE", "#5E1D20", "#7E3236", "#D49A9C", "#FF8A80", "#6E2A2D", "#74282C", "#9A7070", "#7A3437", "#94484B", "#AE6064", "#3C1012", "#FFC07A"),
+        new("Hellrot",           false, "#F8DEDC", "#E4AAA6", "#3A0E0C", "#7A3A36", "#FFF3F2", "#D99490", "#B3261E", "#C62828", "#E4AAA6", "#F2C1BD", "#B38E8B", "#E4AAA6", "#D99490", "#C9746F", "#FFFFFF", "#9C3D00"),
+        new("Tabelle",           true,  "#4E4E4E", "#424242", "#FFFFFF", "#D0D0D0", "#5C5C5C", "#707070", "#A6A6A6", "#5BC98C", "#666666", "#5E5E5E", "#8A8A8A", "#7A7A7A", "#9A9A9A", "#B4B4B4", "#3E3E3E", "#5BC98C")
+            { Titel = "#4E4E4E", Rundung = 4, KwAktiv = "#217346", KwHeute = "#5BC98C" },
+        new("Elegant (Anthrazit)", true, "#232326", "#18181A", "#EDE8DF", "#A8A196", "#2F2F33", "#4A4740", "#C8A96A", "#C8A96A", "#3E3B36", "#3A3630", "#6F6A62", "#55524C", "#6E6A62", "#8A857B", "#1C1C1E", "#E3C58A")
+            { Rundung = 2 },
+        new("Modern (Schwarz)",  true,  "#121417", "#0A0B0D", "#F2F4F7", "#9AA3AF", "#1F2329", "#2E343C", "#22D3EE", "#22D3EE", "#2E343C", "#1E3A44", "#5C6470", "#3A414B", "#4F5864", "#6B7684", "#0E1013", "#FACC15")
+            { Rundung = 6 },
+
+        new("Zero Day",          true,  "#0B1020", "#1E2A44", "#E6EDF3", "#8B97B0", "#121A2E", "#00E5FF", "#A855F7", "#00E5FF", "#1E2A44", "#1C2540", "#3A4458", "#1E2A44", "#00E5FF", "#A855F7", "#121A2E", "#A855F7")
+            { KnopfSchrift = "#E6EDF3", Menue = "#121A2E", MenueSchrift = "#E6EDF3", MenueSchriftLeise = "#8B97B0", MenueAkzent = "#A855F7",
+              Flaeche = "#1C2540", Titel = "#070B16", TitelSchrift = "#00E5FF", Rundung = 6,
+              KwAktiv = "#0E7490", KwHeute = "#7C3AED" },
+        new("Schwarz-Rot-Gold",  true,  "#141414", "#FFCE00", "#FFFFFF", "#B0B0B0", "#DD0000", "#FFCE00", "#FFFFFF", "#FFCE00", "#DD0000", "#FFE3E3", "#5A5A5A", "#3A3A3A", "#DD0000", "#FFCE00", "#262626", "#FFCE00")
+            { KnopfSchrift = "#FFFFFF", Menue = "#FFFFFF", MenueSchrift = "#1A1A1A", MenueSchriftLeise = "#6A6A6A", MenueAkzent = "#DD0000",
+              Flaeche = "#DD0000", Titel = "#000000", TitelSchrift = "#FFCE00", Rundung = 2,
+              KnopfRandDicke = new Thickness(0, 0, 0, 4), KwAktiv = "#DD0000", KwHeute = "#FFCE00" },
+        new("Myrte Nacht",       true,  "#0B1716", "#1C3A36", "#E8F4F2", "#8FB3AE", "#102423", "#5FE0C8", "#DBE9F4", "#5FE0C8", "#1C3A36", "#17302D", "#3A5450", "#1C3A36", "#5FE0C8", "#DBE9F4", "#102423", "#3AB09E")
+            { KnopfSchrift = "#E8F4F2", Menue = "#102423", MenueSchrift = "#E8F4F2", MenueSchriftLeise = "#8FB3AE", MenueAkzent = "#5FE0C8",
+              Flaeche = "#17302D", Titel = "#070F0E", TitelSchrift = "#5FE0C8", Rundung = 6,
+              KwAktiv = "#317873", KwHeute = "#5FE0C8" },
+
+        // Nordlicht: Nachtblau mit Polarlicht-Türkis und Violett (Aurora-Verläufe, gedämpft)
+        new("Nordlicht",         true,  "#1B2333", "#121826", "#E8EEF6", "#94A3B8", "#243047", "#33415C", "#5EEAD4", "#5EEAD4", "#33415C", "#2A3A55", "#4B5568", "#33415C", "#475A7A", "#5EEAD4", "#151C2A", "#A78BFA")
+            { KnopfSchrift = "#E8EEF6", Menue = "#1F2940", MenueSchrift = "#E8EEF6", MenueSchriftLeise = "#94A3B8", MenueAkzent = "#5EEAD4",
+              Flaeche = "#243047", Titel = "#121826", TitelSchrift = "#E8EEF6", Rundung = 10,
+              KnopfSchriftart = "Segoe UI Variable Display, Segoe UI", KwAktiv = "#0F766E", KwHeute = "#A78BFA",
+              Zahnrad = "Pikto_ZahnradFein" },
+        // Salbei: helles Leinen, Salbeigrün und Terrakotta (skandinavisch, warm, viel Luft)
+        new("Salbei",            false, "#EFEBE3", "#D9D2C5", "#2F3A33", "#6B756D", "#FAF8F4", "#D2CABC", "#6F9A7E", "#5E8A6E", "#D9D2C5", "#E3ECE5", "#A8A194", "#D2CABC", "#B9B0A1", "#5E8A6E", "#FFFFFF", "#C9774F")
+            { KnopfSchrift = "#2F3A33", Menue = "#FAF8F4", MenueSchrift = "#2F3A33", MenueSchriftLeise = "#6B756D", MenueAkzent = "#5E8A6E",
+              Flaeche = "#E6E0D5", Titel = "#E7E2D8", TitelSchrift = "#2F3A33", TitelDunkel = false, Rundung = 10,
+              KnopfSchriftart = "Segoe UI Variable Display, Segoe UI", KwAktiv = "#5E8A6E", KwHeute = "#C9774F",
+              Zahnrad = "Pikto_ZahnradBlatt" },
+        // Tiefsee: Petrol und Meerestöne, Koralle als einziger warmer Akzent, kräftigere Tiefe im Plan
+        new("Tiefsee",           true,  "#0F2A33", "#0A1D24", "#E6F2F2", "#8FB3B5", "#163A45", "#24525F", "#FF8C78", "#4FD1C5", "#24525F", "#1E4A57", "#4B6A70", "#24525F", "#2F6676", "#4FD1C5", "#0C232B", "#FF8C78")
+            { KnopfSchrift = "#E6F2F2", Menue = "#123440", MenueSchrift = "#E6F2F2", MenueSchriftLeise = "#8FB3B5", MenueAkzent = "#4FD1C5",
+              Flaeche = "#163A45", Titel = "#0A1D24", TitelSchrift = "#E6F2F2", Rundung = 8,
+              KnopfRandDicke = new Thickness(1, 1, 1, 2), KwAktiv = "#0E7C86", KwHeute = "#E0705C" },
+        // Kupfer & Schiefer: Schiefergrau mit Kupfer, helle Menüs, ruhig und edel
+        new("Kupfer & Schiefer", true,  "#2B2F36", "#1E2126", "#F1ECE6", "#A8A29A", "#363B44", "#4A505B", "#D08A5B", "#C8794A", "#4A505B", "#F3E4D8", "#6B6F76", "#4A505B", "#5C636F", "#C8794A", "#24272D", "#C8794A")
+            { KnopfSchrift = "#F1ECE6", Menue = "#FAF6F1", MenueSchrift = "#2B2F36", MenueSchriftLeise = "#6B6F76", MenueAkzent = "#C8794A",
+              Flaeche = "#363B44", Titel = "#1E2126", TitelSchrift = "#E8B48F", Rundung = 4,
+              KnopfRandDicke = new Thickness(1, 1, 1, 2), KwAktiv = "#A85F33", KwHeute = "#6F8FA6" },
+
+        // Bento: weiße Leisten wie moderne Web-Apps, Indigo-Akzent, große Rundungen
+        new("Bento",             false, "#FFFFFF", "#E5E7EB", "#111827", "#6B7280", "#F3F4F6", "#E5E7EB", "#6366F1", "#4F46E5", "#E5E7EB", "#EEF2FF", "#9CA3AF", "#D1D5DB", "#9CA3AF", "#4F46E5", "#FFFFFF", "#F59E0B")
+            { KnopfSchrift = "#111827", Menue = "#FFFFFF", MenueSchrift = "#111827", MenueSchriftLeise = "#6B7280", MenueAkzent = "#4F46E5",
+              Flaeche = "#F3F4F6", Titel = "#FFFFFF", TitelSchrift = "#111827", TitelDunkel = false, Rundung = 12,
+              KnopfRandDicke = new Thickness(0), KnopfSchriftart = "Segoe UI Variable Display, Segoe UI",
+              KwAktiv = "#4F46E5", KwHeute = "#F59E0B", Zahnrad = "Pikto_ZahnradFein" },
+        // Redaktion: Zeitungspapier, schwarze Schrift, Serifen, eckig, Dunkelrot als einziger Akzent
+        new("Redaktion",         false, "#F7F3EA", "#1A1A1A", "#1A1A1A", "#5C5649", "#F7F3EA", "#1A1A1A", "#9B2C2C", "#9B2C2C", "#1A1A1A", "#EFE6D2", "#A39C8C", "#CFC6B2", "#A39C8C", "#9B2C2C", "#FFFDF8", "#9B2C2C")
+            { KnopfSchrift = "#1A1A1A", Menue = "#FBF8F1", MenueSchrift = "#1A1A1A", MenueSchriftLeise = "#5C5649", MenueAkzent = "#9B2C2C",
+              Flaeche = "#EFE6D2", Titel = "#F7F3EA", TitelSchrift = "#1A1A1A", TitelDunkel = false, Rundung = 0,
+              KnopfRandDicke = new Thickness(0, 0, 0, 1), KnopfSchriftart = "Georgia",
+              KwAktiv = "#1A1A1A", KwHeute = "#9B2C2C", Logo = "#1A1A1A" },
+        // Glas: tiefes Indigo, Eisblau als Akzent; der Plan dahinter leuchtet im Verlauf
+        new("Glas",              true,  "#1A1530", "#100C22", "#F1F0FF", "#A9A4D0", "#2A2350", "#4A4280", "#8BE3FF", "#8BE3FF", "#3A3170", "#2E2860", "#5A5580", "#3A3170", "#4A4280", "#8BE3FF", "#14102A", "#F9A8D4")
+            { KnopfSchrift = "#F1F0FF", Menue = "#221C42", MenueSchrift = "#F1F0FF", MenueSchriftLeise = "#A9A4D0", MenueAkzent = "#8BE3FF",
+              Flaeche = "#2A2350", Titel = "#100C22", TitelSchrift = "#F1F0FF", Rundung = 12,
+              KnopfSchriftart = "Segoe UI Variable Display, Segoe UI", KwAktiv = "#5B4BC4", KwHeute = "#DB2777" },
+        new("Glas Robert",       true,  "#262A31", "#1A1D22", "#F2F4F7", "#A7AFBA", "#323843", "#4B5361", "#7CC4F0", "#7CC4F0", "#3A414D", "#2F3A4A", "#68707C", "#4B5361", "#5E6775", "#7CC4F0", "#1E2227", "#F4B084")
+            { KnopfSchrift = "#F2F4F7", Menue = "#2B3038", MenueSchrift = "#F2F4F7", MenueSchriftLeise = "#A7AFBA", MenueAkzent = "#7CC4F0",
+              Flaeche = "#323843", Titel = "#1A1D22", TitelSchrift = "#F2F4F7", Rundung = 12,
+              KnopfRandDicke = new Thickness(1, 1, 1, 2),
+              KnopfSchriftart = "Segoe UI Variable Display, Segoe UI", KwAktiv = "#3F6E9E", KwHeute = "#E0553A" },
+        new("Glas Kante",        true,  "#1A1530", "#100C22", "#F1F0FF", "#A9A4D0", "#2E2758", "#8B84C9", "#8BE3FF", "#8BE3FF", "#3A3170", "#2E2860", "#5A5580", "#3A3170", "#4A4280", "#8BE3FF", "#14102A", "#F9A8D4")
+            { KnopfSchrift = "#F1F0FF", Menue = "#221C42", MenueSchrift = "#F1F0FF", MenueSchriftLeise = "#A9A4D0", MenueAkzent = "#8BE3FF",
+              Flaeche = "#2A2350", Titel = "#100C22", TitelSchrift = "#F1F0FF", Rundung = 0,
+              KnopfRandDicke = new Thickness(1, 1, 2, 3),
+              KnopfSchriftart = "Segoe UI Variable Display, Segoe UI", KwAktiv = "#5B4BC4", KwHeute = "#DB2777" },
+        new("Regenbogen",        true,  "#1E1B2E", "#15121F", "#FFFFFF", "#C9C3E0", "#2E2945", "#FFFFFF", "#FFFFFF", "#FFD23F", "#3A3456", "#2E2945", "#6E6888", "#3A3456", "#4E4770", "#FFD23F", "#15121F", "#FF5C8A")
+            { KnopfSchrift = "#FFFFFF", Menue = "#26223A", MenueSchrift = "#FFFFFF", MenueSchriftLeise = "#C9C3E0", MenueAkzent = "#FFD23F",
+              Flaeche = "#2E2945", Titel = "#15121F", TitelSchrift = "#FFFFFF", Rundung = 10,
+              Bunt = new[] { "#C8102E", "#D35400", "#B7950B", "#138D3C", "#1F4FB4", "#6C2A8C" },
+              KnopfSchriftart = "Segoe UI Variable Display, Segoe UI", KwAktiv = "#6C2A8C", KwHeute = "#C8102E" },
+        // Blaupause: technisches Dunkelblau, eckig, Konstruktionsschrift
+        new("Blaupause",         true,  "#173A6B", "#0F2A50", "#FFFFFF", "#B9CCE6", "#1F4E8C", "#7FA6DA", "#FFFFFF", "#9CC3F5", "#0F2A50", "#E8F0FB", "#5A7AA6", "#2A5A96", "#7FA6DA", "#FFFFFF", "#123058", "#FFD166")
+            { KnopfSchrift = "#FFFFFF", Menue = "#F4F8FD", MenueSchrift = "#173A6B", MenueSchriftLeise = "#5A7AA6", MenueAkzent = "#E4572E",
+              Flaeche = "#1F4E8C", Titel = "#0F2A50", TitelSchrift = "#FFFFFF", Rundung = 0,
+              KnopfSchriftart = "Bahnschrift", KwAktiv = "#E4572E", KwHeute = "#FFD166", Zahnrad = "Pikto_ZahnradHart" },
+        // Knete: Pastell-Pfirsich, dicke weiche Knöpfe wie aus Knetmasse (Claymorphism)
+        new("Knete",             false, "#FFF1E8", "#F2D7C9", "#3D2E3A", "#7A6670", "#FFFFFF", "#F2D7C9", "#FF8FAB", "#E5738F", "#F2D7C9", "#FFE3EA", "#C9B3AA", "#F2D7C9", "#E7C3B3", "#E5738F", "#FFFFFF", "#6CC3A0")
+            { KnopfSchrift = "#3D2E3A", Menue = "#FFF8F3", MenueSchrift = "#3D2E3A", MenueSchriftLeise = "#7A6670", MenueAkzent = "#E5738F",
+              Flaeche = "#FFE3D3", Titel = "#FFF1E8", TitelSchrift = "#3D2E3A", TitelDunkel = false, Rundung = 18,
+              KnopfRandDicke = new Thickness(1, 1, 1, 4), KnopfSchriftart = "Segoe UI Variable Display, Segoe UI",
+              KwAktiv = "#E5738F", KwHeute = "#6FA8DC", Zahnrad = "Pikto_ZahnradFein" },
+    };
+
+    /// <summary>Alte Namen (bis 1.83) auf die neuen abbilden.</summary>
+    private static string? NeuerName(string? name) => name switch
+    {
+        "MS-DOS" => "DOS",
+        "Retro 3.1" or "Win 3.11" => "Retro 90er",
+        "Excel" or "Excel (dunkel)" => "Tabelle",
+        _ => name
+    };
+
+    /// <summary>Der gerade gültige Stil (Standard: Dunkel, wie bisher).</summary>
+    public static Rahmenstil Aktuell { get; private set; } = Alle[0];
+
+    /// <summary>1.106: Rahmenstil des Planerfensters, zu dem ein Element gehört (null = keins, dann Aktuell).</summary>
+    public static Func<DependencyObject, Rahmenstil?>? StilVon { get; set; }
+
+    /// <summary>Stil eines Elements: der seines Planerfensters, sonst der gerade aktive.</summary>
+    public static Rahmenstil Von(DependencyObject d) => StilVon?.Invoke(d) ?? Aktuell;
+
+    /// <summary>Stil nach Namen (unbekannt/leer = Dunkel, alte Namen werden umgestellt).</summary>
+    public static Rahmenstil Finde(string? name)
+    {
+        // Erst den Namen genau so suchen (z. B. ein älteres Designpaket heißt noch "Win 3.11"),
+        // erst danach den neuen Namen. Sonst fiele ein altes Paket auf "Dunkel" zurück.
+        return Alle.FirstOrDefault(x => x.Name == name)
+               ?? Alle.FirstOrDefault(x => x.Name == NeuerName(name)) ?? Alle[0];
+    }
+
+    /// <summary>
+    /// Stil für das Programm setzen (Dialoge, Menüs, neue Fenster). Seit 1.106 hat jedes Planerfenster
+    /// zusätzlich seinen eigenen Stil in seinen Ressourcen; hier gilt der des zuletzt aktiven Fensters.
+    /// alleNeu = alle offenen Knöpfe und Titelleisten neu setzen.
+    /// </summary>
+    public static void Anwenden(string? name, bool alleNeu = true)
+    {
+        Symbole.Anmelden();   // Knöpfe und Menüs bekommen beim Erscheinen ihre Icons (1.84)
+        var s = Finde(name);
+        Aktuell = s;
+        var r = Application.Current?.Resources;
+        if (r == null) return;
+        Schreiben(s, r);
+        if (!alleNeu) return;
+        Symbole.AlleNeu();
+        // Titelleisten aller offenen Fenster neu färben
+        foreach (Window w in Application.Current!.Windows) Titelleiste(w);
+    }
+
+    /// <summary>Alle Farben und Formen eines Stils in ein Ressourcen-Wörterbuch schreiben (App oder ein Fenster).</summary>
+    public static void Schreiben(Rahmenstil s, ResourceDictionary r)
+    {
+        void Setze(string schluessel, string farbe) => r[schluessel] = Farbumwandler.Pinsel(farbe);
+        Setze("LeisteHintergrund", s.Leiste);
+        Setze("LeisteRand", s.Rand);
+        Setze("StatusHintergrund", s.Status ?? s.Rand);
+        Setze("StatusSchrift", s.StatusSchrift ?? s.SchriftLeise);
+        Setze("LeisteSchrift", s.Schrift);
+        Setze("LeisteSchriftLeise", s.SchriftLeise);
+        Setze("KnopfHintergrund", s.Knopf);
+        Setze("KnopfRand", s.KnopfRand);
+        Setze("KnopfRandHover", s.KnopfRandHover);
+        Setze("Akzent", s.Akzent);
+        Setze("MenueRand", s.MenueRand);
+        Setze("MenueHover", s.MenueHover);
+        Setze("SchriftGesperrt", s.Gesperrt);
+        Setze("GriffFarbe", s.Griff);
+        Setze("GriffHover", s.GriffHover);
+        Setze("GriffZiehen", s.GriffZiehen);
+        Setze("FeldHintergrund", s.Feld);
+        Setze("AktivFarbe", s.Aktiv);
+        Setze("MenueHintergrund", s.Menue ?? s.Leiste);
+        Setze("MenueSchrift", s.MenueSchrift ?? (s.Menue == null ? s.Schrift : Lesbar(s.Menue)));
+        Setze("MenueSchriftLeise", s.MenueSchriftLeise ?? (s.Menue == null ? s.SchriftLeise : Lesbar(s.Menue, leise: true)));
+        Setze("MenueAkzent", s.MenueAkzent ?? s.Akzent);
+        Setze("KnopfSchrift", s.KnopfSchrift ?? s.Schrift);
+        Setze("FlaecheHintergrund", s.Flaeche ?? s.Knopf);
+        Setze("ReiterAktivSchrift", Lesbar(s.Akzent));
+        Setze("ReiterHoverSchrift", Lesbar(s.MenueHover));
+        r["KnopfRundung"] = s.Ecken ?? new CornerRadius(s.Rundung);
+        r["KnopfRandDicke"] = s.KnopfRandDicke ?? new Thickness(1);
+        r["KnopfPolster"] = s.KnopfPolster ?? new Thickness(10, 4, 10, 4);
+        r["KnopfTextH"] = s.KnopfTextH;
+        r["KnopfTextV"] = s.KnopfTextV;
+        try
+        {
+            r["Maskottchen"] = s.Maskottchen == null ? null : Eckbild.Laden(Eckbild.Eingebaut + s.Maskottchen);
+        }
+        catch { r["Maskottchen"] = null; }
+        // Logo: auf dunklen und blauen Leisten weiß, auf hellen blau
+        Setze("LogoFarbe", s.Logo ?? (s.Dunkel ? "#FFFFFF" : "#2B5DFF"));
+        Setze("KwAktivFarbe", s.KwAktiv ?? "#305496");
+        Setze("KwHeuteFarbe", s.KwHeute ?? "#ED7D31");
+    }
+
+    /// <summary>Pinsel einer Rahmenfarbe nach Namen (für Fenster, die im Code gebaut werden).</summary>
+    public static Brush Pinsel(string schluessel) =>
+        Application.Current?.TryFindResource(schluessel) as Brush ?? Brushes.Gray;
+
+    /// <summary>
+    /// Titelleiste in der Farbe der Leisten. heller = Zusatzfenster des Planers (etwas anders,
+    /// damit man das Hauptfenster erkennt): bei dunklen Stilen heller, bei hellen dunkler.
+    /// </summary>
+    public static void Titelleiste(Window fenster, bool anders = false)
+    {
+        if (anders) Zusatzfenster.AddOrUpdate(fenster, true);
+        else anders = Zusatzfenster.TryGetValue(fenster, out _);
+        var st = Von(fenster);
+        bool dunkel = st.TitelDunkel ?? st.Dunkel;
+        var c = (Farbumwandler.Pinsel(st.Titel ?? st.Leiste) as SolidColorBrush)?.Color ?? Colors.Gray;
+        if (anders) c = Mischen(c, dunkel ? Colors.White : Colors.Black, 0.18);
+        var t = (Farbumwandler.Pinsel(st.TitelSchrift ?? st.Schrift) as SolidColorBrush)?.Color ?? Colors.White;
+        DunkleTitelleiste.Anwenden(fenster, c.R, c.G, c.B, randAuch: anders, dunkel: dunkel, schrift: t);
+    }
+
+    /// <summary>Welche Fenster die "andere" Titelleiste haben (vergisst geschlossene Fenster von selbst).</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Window, object> Zusatzfenster = new();
+
+    /// <summary>Schrift, die auf diesem Hintergrund gut lesbar ist (für Menüs mit eigenem Hintergrund).</summary>
+    private static string Lesbar(string hintergrund, bool leise = false)
+    {
+        var c = (Farbumwandler.Pinsel(hintergrund) as SolidColorBrush)?.Color ?? Colors.White;
+        bool hell = 0.299 * c.R + 0.587 * c.G + 0.114 * c.B > 140;
+        return hell ? (leise ? "#5A5A5A" : "#1E1E1E") : (leise ? "#B0B0B0" : "#F0F0F0");
+    }
+
+    private static Color Mischen(Color a, Color b, double anteil) =>
+        Color.FromRgb((byte)(a.R + (b.R - a.R) * anteil), (byte)(a.G + (b.G - a.G) * anteil), (byte)(a.B + (b.B - a.B) * anteil));
+}

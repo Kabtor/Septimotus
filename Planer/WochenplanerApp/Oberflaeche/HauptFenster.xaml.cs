@@ -1,0 +1,1012 @@
+// =====================================================================
+//  HauptFenster.xaml.cs – was im Hauptfenster passiert
+// =====================================================================
+//  VBA-Vergleich: Das ist der Code hinter einem UserForm. Jede Funktion
+//  mit "_Click" entspricht einer Ereignisprozedur wie
+//      Private Sub CommandButton1_Click()
+//  Welche Funktion zu welchem Knopf gehört, steht in HauptFenster.xaml
+//  (Click="Heute_Click").
+// =====================================================================
+
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Wochenplaner.Daten;
+using Wochenplaner.Plan;
+
+namespace Wochenplaner.Oberflaeche;
+
+public partial class HauptFenster : Window
+{
+    // Felder: gelten, solange das Fenster offen ist.
+    // VBA-Vergleich: Variablen ganz oben im UserForm-Modul (Dim auf Modulebene).
+    private PlanerDatenbank? _db;
+    private DateOnly _angezeigterMontag;
+    // Die Zeilen der angezeigten Woche. ObservableCollection = eine Liste, die der
+    // Tabelle meldet, wenn eine Zeile ausgetauscht wird (nach dem Speichern).
+    private ObservableCollection<PlanZeile> _zeilen = new();
+    private DataGridColumnHeadersPresenter? _spaltenkoepfe;   // wird beim ersten Scrollen gesucht
+
+    /// <summary>
+    /// Baut das Fenster auf (aufgerufen von den Konstruktoren in HauptFenster.Fenster.cs).
+    /// startTag: welche Woche zuerst angezeigt wird.
+    /// </summary>
+    private void Aufbauen(DateOnly startTag)
+    {
+        // Einstellungen ZUERST lesen: Die Tabelle muss schon beim Aufbau des
+        // Fensters wissen, wie sie sich gegenüber Bedienungshilfen verhält.
+        Einstellungen? einstellungen = null;
+        Exception? startfehler = null;
+        try
+        {
+            einstellungen = Einstellungen.Laden();
+            PlanTabelle.Modus = PlanTabelle.ModusAusText(einstellungen.Bedienungshilfen);
+            Leistungsprotokoll.Schalten(einstellungen.Leistungsprotokoll);   // 1.210, schaltet nur beim ersten Fenster
+        }
+        catch (Exception fehler)
+        {
+            startfehler = fehler;   // merken und zeigen, sobald das Fenster steht
+        }
+
+        // Baut das Fenster aus HauptFenster.xaml auf
+        InitializeComponent();
+        // Vorgaben für die Tageszeile, SchmalAnpassen (HauptFenster.Schmal.cs) rechnet sie später nach
+        Resources["TagNameBreite"] = 154.0;   // Rand 16 + B 20 + Name 124 - 6
+        Resources["TagKopfKante"] = new Thickness(14, 0, 0, 0);
+        VersionAnzeige.Text = Programmversion.Text;   // unten rechts, z. B. "Version 1.18 vom 27.11.2026"
+        MeldungenMitschreiben();   // 1.247: jede Meldung der Statuszeile merken (HauptFenster.Statusliste.cs)
+
+        // Obere Leiste: bei schmalem Fenster stufenweise zusammenrücken (HauptFenster.Leiste.cs).
+        // Auch wenn rechts das Namensfeld erscheint oder ein Text sich ändert.
+        Loaded += (_, _) => LeisteAnpassen();
+        // 1.107: Nach dem Start alle Knöpfe noch einmal mit dem Rahmen dieses Fensters setzen
+        // (Zahnrad saß bei manchen Stilen beim Start nicht mittig, nach einem Rahmenwechsel schon)
+        Loaded += (_, _) => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
+        {
+            Symbole.FensterNeu(this);
+            LeisteAnpassen();
+        });
+        LeisteRechts.SizeChanged += (_, _) => LeisteAnpassen();
+
+        if (einstellungen == null)
+        {
+            // Typische Ursache: Einstellungsdatei nicht gefunden
+            Meldung.Show(startfehler?.Message ?? "Unbekannter Fehler", "Wochenplaner – Start nicht möglich",
+                            MessageBoxButton.OK, MessageBoxImage.Warning);
+            Statuszeile.Text = "Keine Einstellungen: " + startfehler?.Message;
+            return;
+        }
+
+        bool testdatenbankNeu = TestdatenbankVorbereiten(einstellungen);   // 1.232: Netzlaufwerk
+        _db = new PlanerDatenbank(einstellungen);
+        if (testdatenbankNeu)
+            Meldung.Show("Die gemeinsame Testdatenbank wurde auf dem Netzlaufwerk angelegt (Kopie der Testdatenbank):\n\n" +
+                         einstellungen.SqliteDateiVollstaendig() + "\n\n" +
+                         "Alle Kollegen mit diesem Planer arbeiten ab jetzt in dieser Datei.",
+                         "Wochenplaner", MessageBoxButton.OK, MessageBoxImage.Information);
+        BearbeitenEinrichten(einstellungen);   // HauptFenster.Bearbeiten.cs
+        AnsichtEinrichten(einstellungen);      // HauptFenster.Ansicht.cs (Haken WES, NOR ...)
+
+        // Beim Scrollen den Tagesbalken oben nachführen.
+        // AddHandler, weil das Ereignis aus dem Inneren der Tabelle kommt.
+        Plan.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(Plan_ScrollChanged));
+        Plan.SizeChanged += (_, _) => { ZeilenRahmenSetzen(); FuellerAnpassen(); RandSchattenSetzen(); };   // 1.127: Rand-Schatten
+        // 1.98: Maskottchen wächst und schrumpft mit dem Fenster (etwa 15 % der Höhe),
+        // rechts neben der Bildlaufleiste, Füße auf dem unteren Rand
+        SizeChanged += (_, _) => MaskottchenSetzen();
+        Activated += (_, _) => RahmenBeiAktivierung();   // 1.106: Dialoge und Menüs im Rahmen dieses Fensters
+        Plan.SelectedCellsChanged += (_, _) => ExcelRahmenSetzen();   // 1.101 Excel-Markierung
+        Loaded += (_, _) => MehrnutzerStarten();   // 1.174: andere Nutzer sehen, Änderungen nachladen
+        BildschirmBeobachten();   // Bildschirm gedreht/umgesteckt: Fenster neu einpassen (HauptFenster.Bildschirm.cs)
+        MausZoomEinrichten();   // Strg + Mausrad über Leisten = Blindfisch, Strg + Radklick = 100 %
+        AutoRollenEinrichten(); // 1.195: Rad-Klick = Steuerkreuz, rollen in alle Richtungen (HauptFenster.AutoRollen.cs)
+        LeistenTouchEinrichten();   // zwei Finger über Knöpfen/Leisten = Blindfisch (HauptFenster.Touch.cs)
+        TouchEinrichten();   // Finger: zwei Finger zoomen, lange drücken = Menü (HauptFenster.Touch.cs)
+
+        // Der Kalender holt sich die Feiertage selbst aus der Datenbank
+        Kalender.FeiertageLaden = (von, bis) => _db.LadeFeiertage(von, bis);
+        Kalender.TagGewaehlt += tag =>
+        {
+            KalenderPopup.IsOpen = false;
+            ZeigeWoche(tag, zumTag: true, imHintergrund: true);
+        };
+
+        // Beim Start die gewünschte Woche zeigen (Hauptfenster: heute, beim heutigen Tag)
+        ZeigeWoche(startTag, zumTag: true);
+    }
+
+    /// <summary>Das heutige Datum (ohne Uhrzeit).</summary>
+    private static DateOnly Heute() => DateOnly.FromDateTime(DateTime.Today);
+
+    /// <summary>
+    /// Lädt die Woche, in der "tag" liegt, und zeigt sie an.
+    /// Das ist die zentrale Funktion des Fensters.
+    /// zumTag = true: zur Überschrift von "tag" scrollen (Heute, Datum, Kalender);
+    /// sonst beginnt die Anzeige beim Montag (Woche vor/zurück, KW-Leiste).
+    /// </summary>
+    /// <param name="imHintergrund">1.253: Blättern (Knöpfe, Bild auf/ab, Kalender ...): Ist die Woche noch nicht
+    /// gemerkt, wird sie im Hintergrund geladen; die Oberfläche bleibt bedienbar und zeigt sie, sobald sie da ist.</param>
+    /// <param name="vorab">1.253: schon im Hintergrund geladene Woche (mit Stand), nur noch anzeigen.</param>
+    private void ZeigeWoche(DateOnly tag, bool zumTag = false, bool imHintergrund = false,
+                            (WochenplanErgebnis Ergebnis, string? Stand)? vorab = null)
+    {
+        if (_db == null) return;
+        if (vorab == null) _ladeNummer++;   // 1.253: ein noch laufendes Laden im Hintergrund ist damit überholt
+        using var messung = Leistungsprotokoll.Messen("Woche zeigen");   // 1.210
+
+        // Sanduhr anzeigen, solange geladen wird (wie Application.Cursor = xlWait)
+        Mouse.OverrideCursor = Cursors.Wait;
+        var uhr = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            // Wird gerade eine Zelle bearbeitet? Erst speichern, dann wechseln.
+            Plan.CommitEdit(DataGridEditingUnit.Row, true);
+
+            // Andere Woche: angeforderte leere Zusatzzeilen gelten nicht mehr
+            if (Datumshilfe.Montag(tag) != _angezeigterMontag) _extraZeilen.Clear();
+
+            // 1.181: Woche schon einmal gezeigt? Dann sofort den gemerkten Stand, frisch kommt im Hintergrund
+            var gemerkt = GemerkteWoche(Datumshilfe.Montag(tag));
+            // 1.253: neue Woche beim Blättern im Hintergrund laden (Netzlaufwerk: 1–3 s, die Oberfläche
+            // stand so lange). Danach kommt der Planer mit "vorab" wieder hierher.
+            if (gemerkt == null && vorab == null && imHintergrund && _extraZeilen.Count == 0)
+            {
+                WocheImHintergrundLaden(tag, zumTag);
+                return;
+            }
+            string? standVorher = null;
+            WochenplanErgebnis ergebnis;
+            if (gemerkt != null) ergebnis = gemerkt;
+            else if (vorab is { } v) { ergebnis = v.Ergebnis; standVorher = v.Stand; }
+            else
+            {
+                // 1.250: Stand und Woche in EINEM Lesevorgang (Netzlaufwerk: einmal sperren statt zweimal)
+                using (_db.Lesevorgang())
+                {
+                    standVorher = WochenStandLesen(Datumshilfe.Montag(tag));   // 1.185: VOR dem Laden (M5)
+                    ergebnis = Wochenplan.Laden(_db, tag, _extraZeilen, UrlaubSichtJetzt, EigeneFarben);
+                }
+            }
+            if (gemerkt == null) WocheMerken(ergebnis);
+            _angezeigterMontag = ergebnis.Montag;
+            long msDaten = uhr.ElapsedMilliseconds;   // Datenbank lesen + Zeilen zusammenstellen
+
+            // Die Zeilen an die Tabelle geben. Jede Zeile ist eine PlanZeile;
+            // die Spalten holen sich ihre Werte selbst ({Binding ...} in XAML).
+            _alleZeilen = MitOutlook(DesignZeilen(InfoZeilenWieExcel(ergebnis.Zeilen)));   // 1.116, 1.161 Outlook, 1.173 Design
+            if (gemerkt == null) _wochenStand = standVorher;   // 1.174 (gemerkt: kommt mit dem Auffrischen)
+            else { _auffrischNummer++; _auffrischStand = null; }   // ein älteres Auffrischen gilt nicht mehr
+            _zeilen = new ObservableCollection<PlanZeile>(Anzeigezeilen(_alleZeilen));   // ohne abgehakte Gruppen, im gewählten Modus
+            Plan.ItemsSource = _zeilen;
+            SichtAktualisieren();   // 1.146 (HauptFenster.Sichten.cs)
+            // 1.249: Messprotokoll an? Dann Tabelle hier gleich aufbauen und die Zeit dafür messen
+            if (Leistungsprotokoll.An)
+                using (Leistungsprotokoll.Messen($"Woche zeigen: Tabelle aufbauen (Layout, {_zeilen.Count} Zeilen)")) Plan.UpdateLayout();
+
+            // Kopfzeile und Fenstertitel aktualisieren
+            var (kw, jahr) = Datumshilfe.Kalenderwoche(ergebnis.Montag);
+            (_kwNummer, _kwJahr) = (kw, jahr);
+            KwAnzeigeSetzen();   // je nach Leistenstufe kurz oder lang (HauptFenster.Leiste.cs)
+            AnzeigeZeitraum.Text = $"{Datumshilfe.Anzeige(ergebnis.Montag)} – {Datumshilfe.Anzeige(ergebnis.Montag.AddDays(6))}";
+            _kwTitel = $"KW {kw} / {jahr}";
+            TitelSetzen();   // "Wochenplaner – KW 48 / 2026", bei Zusatzfenstern mit Namen (HauptFenster.Fenster.cs)
+            EingabeDatum.Text = Datumshilfe.Anzeige(tag);
+            KwLeisteAufbauen(ergebnis.Montag);
+            TagOben.Visibility = Visibility.Collapsed;   // erscheint wieder beim Scrollen
+
+            // Zum gewünschten Tag scrollen (oder nach oben zum Montag).
+            // Erst wenn die Tabelle die neuen Zeilen aufgebaut hat (Priorität "Loaded"),
+            // sonst gibt es noch nichts zum Hinscrollen (z. B. beim Programmstart).
+            DateOnly ziel = zumTag ? tag : ergebnis.Montag;
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => ScrolleZuTag(ziel));
+            if (gemerkt != null)
+            {
+                // erst nach dem Zeichnen losschicken, damit die Woche wirklich sofort da ist
+                var montag = ergebnis.Montag;
+                Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () => WocheImHintergrundAuffrischen(montag));
+            }
+            long msTabelle = uhr.ElapsedMilliseconds;   // bis hier: Zeilen an die Tabelle übergeben
+
+            // Statuszeile erst füllen, wenn WPF fertig gezeichnet hat.
+            // BeginInvoke mit ContextIdle läuft erst danach (wie DoEvents,
+            // nur gezielt "wenn du fertig bist"). So ist die Zeit ehrlich.
+            Statuszeile.Text = "Lade …";
+            // 1.246: danach die Nachbarwochen schon im Hintergrund laden (HauptFenster.Wochenspeicher.cs)
+            var gezeigt = ergebnis.Montag;
+            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => NachbarnVorladen(gezeigt));
+            Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () =>
+            {
+                uhr.Stop();
+                Statuszeile.Text =
+                    BenutzerText() +
+                    $"{ergebnis.AnzahlEinsaetze} Einträge   ·   " +
+                    (gemerkt != null ? "gemerkter Stand, wird aufgefrischt …   ·   " : "") +
+                    // Aufgeteilt, damit man sieht, wo die Zeit bleibt:
+                    //   Daten    = Datenbank lesen und Zeilen zusammenstellen (Wochenplan.Laden)
+                    //   Tabelle  = Zeilen übergeben, Kopf und KW-Leiste
+                    //   Zeichnen = WPF baut die Zellen und zeichnet sie (meist der größte Teil)
+                    $"geladen in {uhr.ElapsedMilliseconds} ms (Daten {msDaten} · Tabelle {msTabelle - msDaten} · " +
+                    $"Zeichnen {uhr.ElapsedMilliseconds - msTabelle})   ·   " +
+                    $"Bedienungshilfen: {PlanTabelle.ModusBeschreibung()}   ·   " +
+                    _db.Beschreibung;
+            });
+        }
+        catch (Exception fehler)
+        {
+            Meldung.Show("Die Woche konnte nicht geladen werden:\n\n" + fehler.Message,
+                            "Wochenplaner", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            // "finally" läuft immer, auch nach einem Fehler: Sanduhr wieder weg
+            Mouse.OverrideCursor = null;
+        }
+    }
+
+    /// <summary>
+    /// Scrollt so, dass die Überschrift von "tag" ganz oben steht.
+    ///
+    /// Warum so umständlich? Die Tabelle baut nur die sichtbaren Zeilen auf
+    /// (Virtualisierung) und kennt deshalb die Höhe der anderen Zeilen nicht;
+    /// sie schätzt sie. Springt man weit, landet man darum oft etwas daneben
+    /// (z. B. beim Samstag statt beim Dienstag). Deshalb:
+    ///   1. grob hinscrollen (ScrollIntoView),
+    ///   2. nachmessen, wo die Überschrift wirklich steht,
+    ///   3. um genau diesen Unterschied nachschieben, bis sie oben steht.
+    /// VBA-Vergleich: wie ActiveWindow.ScrollRow, nur dass man die Zeilenhöhen
+    /// erst beim Hinsehen erfährt und darum ein paarmal nachkorrigiert.
+    /// </summary>
+    private void ScrolleZuTag(DateOnly tag)
+    {
+        if (_zeilen.Count == 0) return;
+        var kopf = _zeilen.FirstOrDefault(z => z.Art == Zeilenart.Tageskopf && z.Datum == tag) ?? _zeilen[0];
+
+        _planScroller ??= SucheKind<ScrollViewer>(Plan);
+        if (kopf == _zeilen[0] || _planScroller == null)
+        {
+            _planScroller?.ScrollToVerticalOffset(0);
+            Plan.ScrollIntoView(kopf);
+            return;
+        }
+
+        // 1. grob: erst ans Ende, dann zum Tag (so landet er eher oben als unten)
+        Plan.ScrollIntoView(_zeilen[^1]);   // [^1] = letztes Element
+        Plan.UpdateLayout();                 // erst fertig scrollen lassen
+        Plan.ScrollIntoView(kopf);
+        Plan.UpdateLayout();
+
+        // 2. + 3. nachmessen und nachschieben (höchstens 6 Mal)
+        for (int versuch = 0; versuch < 6; versuch++)
+        {
+            if (Plan.ItemContainerGenerator.ContainerFromItem(kopf) is not DataGridRow zeile)
+            {
+                Plan.ScrollIntoView(kopf);   // noch nicht gebaut: nochmal grob hin
+                Plan.UpdateLayout();
+                continue;
+            }
+            // Wo steht die Überschrift gerade, gemessen vom oberen Rand der Tabelle?
+            double y = zeile.TranslatePoint(new Point(0, 0), _planScroller).Y;
+            double abweichung = y - Spaltenkopfhoehe();
+            if (Math.Abs(abweichung) < 1) break;      // steht oben: fertig
+            _planScroller.ScrollToVerticalOffset(_planScroller.VerticalOffset + abweichung);
+            Plan.UpdateLayout();
+        }
+    }
+
+    /// <summary>Höhe der Spaltenköpfe ("Name", "Org" ...); darunter beginnen die Zeilen.</summary>
+    private double Spaltenkopfhoehe()
+    {
+        _spaltenkoepfe ??= SucheKind<DataGridColumnHeadersPresenter>(Plan);   // "??=" = nur suchen, wenn noch leer
+        return _spaltenkoepfe?.ActualHeight ?? 24;
+    }
+
+    // -----------------------------------------------------------------
+    //  KW-Leiste unten: Knöpfe von 4 Wochen vor bis 10 Wochen nach der
+    //  angezeigten Woche. Die angezeigte Woche ist dunkelblau, die
+    //  heutige hat einen orangen Rahmen.
+    //  VBA-Vergleich: wie Blattregister, nur immer passend zur Woche.
+    // -----------------------------------------------------------------
+    private void KwLeisteAufbauen(DateOnly angezeigterMontag)
+    {
+        KwLeiste.Children.Clear();
+        DateOnly heuteMontag = Datumshilfe.Montag(Heute());
+
+        for (int i = -4; i <= 10; i++)
+        {
+            DateOnly montag = angezeigterMontag.AddDays(7 * i);
+            var (kw, jahr) = Datumshilfe.Kalenderwoche(montag);
+
+            var knopf = new Button
+            {
+                Content = _kwNurZahl ? $"{kw}" : $"KW {kw}",   // schmales Fenster: nur die Zahl
+                ToolTip = $"KW {kw} / {jahr}:  {Datumshilfe.Anzeige(montag)} – {Datumshilfe.Anzeige(montag.AddDays(6))}",
+                Style = (Style)FindResource("KwKnopf"),
+                Tag = montag          // Tag = "Ablage": welcher Montag gehört zum Knopf
+            };
+
+            if (i == 0)
+            {
+                knopf.SetResourceReference(BackgroundProperty, "KwAktivFarbe");   // 1.88: Farbe aus dem Rahmenstil
+                knopf.Foreground = Brushes.White;
+                knopf.FontWeight = FontWeights.Bold;
+            }
+            if (montag == heuteMontag)
+            {
+                knopf.SetResourceReference(BorderBrushProperty, "KwHeuteFarbe");
+                knopf.BorderThickness = new Thickness(2);
+                knopf.ToolTip += "  (diese Woche)";
+            }
+            // Neues Jahr: kleiner Abstand vor KW 1, damit man den Wechsel sieht
+            if (kw == 1 && i > -4)
+                knopf.Margin = new Thickness(10, 0, 3, 0);
+
+            if (_kwNurZahl) knopf.MinWidth = 30;
+            knopf.Click += (sender, e) => ZeigeWoche((DateOnly)((Button)sender).Tag, imHintergrund: true);
+            KwLeiste.Children.Add(knopf);
+        }
+    }
+
+    // -----------------------------------------------------------------
+    //  Tagesbalken oben: Beim Scrollen zeigt er den Tag der obersten
+    //  sichtbaren Zeile. So weiß man immer, wo man ist.
+    // -----------------------------------------------------------------
+    private void Plan_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (_andere.Count > 0) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, AndereZeichnen);   // 1.174
+        ZeilenRahmenSetzen();   // Rahmen um die aktuelle Zeile mitscrollen (HauptFenster.Extras.cs)
+        TagRandPlanen();        // senkrechtes Datum am Rand (Old Robert, HauptFenster.TagRand.cs)
+        if (e.ViewportHeightChange != 0 || e.ViewportWidthChange != 0 || e.ExtentWidthChange != 0) MaskottchenSetzen();
+        if (e.ViewportWidthChange != 0) FuellerAnpassen();   // Füllspalte bis zum Rand (HauptFenster.Ansicht.cs)
+
+        // Seitlich gescrollt: Text der Tagesüberschriften um genau so viel zurückschieben,
+        // dann bleibt er stehen wie der Balken oben (sonst wanderte nur der heutige mit)
+        // Jedes Mal ein neues Objekt: WPF "friert" das alte ein, sobald es in der Vorlage benutzt wird
+        // (dann wäre es schreibgeschützt). DynamicResource gibt das neue an alle Überschriften weiter.
+        if (e.HorizontalChange != 0)
+            Resources["TagKopfVerschiebung"] = new TranslateTransform(e.HorizontalOffset, 0);
+
+        // Nur senkrechtes Scrollen und Größenänderungen interessieren
+        if (e.VerticalChange == 0 && e.ViewportHeightChange == 0 && e.ExtentHeightChange == 0)
+            return;
+
+        // Ganz oben braucht es keinen Balken: da steht die echte Überschrift.
+        // Old Robert (Datum senkrecht am Rand): nie, im Excel bleibt auch nichts stehen (1.94)
+        if (e.VerticalOffset < 1 || Wirksam?.TagSenkrecht == true)
+        {
+            TagOben.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        // Höhe der Spaltenköpfe ("Name", "Org" ...): darunter beginnt der Balken
+        double kopfHoehe = Spaltenkopfhoehe();
+
+        // Welche Zeile liegt direkt unter den Spaltenköpfen?
+        // InputHitTest = "was liegt an diesem Punkt?" Der Balken selbst
+        // ist durchlässig (IsHitTestVisible=False), also trifft es die Tabelle.
+        var getroffen = Plan.InputHitTest(new Point(5, kopfHoehe + 2)) as DependencyObject;
+        var zeile = SucheEltern<DataGridRow>(getroffen);
+        if (zeile?.Item is not PlanZeile planZeile)
+            return;
+
+        TagOben.Content = planZeile;
+        // Rechts genau so viel frei lassen, wie die Bildlaufleiste wirklich breit ist
+        // (unsere ist schmaler als die von Windows, sonst entsteht ein Spalt)
+        TagOben.Margin = new Thickness(0, kopfHoehe, BreiteSenkrechteLeiste(), 0);
+        TagOben.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>1.98/1.99: Maskottchen etwa 15 % der Fensterhöhe, rechts neben der senkrechten Bildlaufleiste.
+    /// Ist unten eine waagrechte Bildlaufleiste zu sehen, steht es auf ihr, sonst auf dem Rand.</summary>
+    private void MaskottchenSetzen()
+    {
+        // 1.112: Das Bild liegt im gezoomten Bereich. Durch den Zoom teilen, dann bleibt es
+        // beim Zoomen gleich groß und hängt nur an der Fenstergröße (Wunsch 29.11.2026)
+        double zoom = PlanZoom.ScaleY > 0 ? PlanZoom.ScaleY : 1;
+        Maskottchen.Height = Math.Max(40, ActualHeight * 0.15) / zoom;
+        // 1.154: In einer Sicht (Horizontal ...) liegt das Bild über der Sicht-Ebene, neben deren Bildlaufleisten
+        Panel.SetZIndex(Maskottchen, _sicht != null ? 1001 : 0);
+        if (_sicht != null)
+        {
+            // 1.157: wie im Plan auf der waagrechten Bildlaufleiste der Sicht stehen (sonst auf dem Boden),
+            // rechts neben der senkrechten. Die Sicht wird mitgezoomt, darum zählt die echte Größe.
+            double rechts = 4, boden = 0;
+            if (_sichtRoller != null)
+            {
+                if (SucheLeiste(_sichtRoller, Orientation.Vertical) is { IsVisible: true } s) rechts += s.ActualWidth;
+                if (SucheLeiste(_sichtRoller, Orientation.Horizontal) is { IsVisible: true } w) boden = w.ActualHeight;
+            }
+            Maskottchen.Margin = new Thickness(0, 0, rechts, boden);
+            return;
+        }
+        _waagrechteLeiste ??= SucheLeiste(Plan, Orientation.Horizontal);
+        double unten = _waagrechteLeiste is { IsVisible: true } l
+            ? l.TransformToAncestor(Plan).TransformBounds(new Rect(l.RenderSize)).Height   // wie gezeichnet (Zoom)
+            : 0;
+        Maskottchen.Margin = new Thickness(0, 0, BreiteSenkrechteLeiste() + 4, unten);
+    }
+
+    /// <summary>Wie breit ist die senkrechte Bildlaufleiste gerade? 0, wenn sie nicht zu sehen ist.</summary>
+    private double BreiteSenkrechteLeiste()
+    {
+        _senkrechteLeiste ??= SucheLeiste(Plan, Orientation.Vertical);
+        if (_senkrechteLeiste is not { IsVisible: true } leiste) return 0;
+        // Die Leiste wird beim Zoomen nicht mit vergrößert (siehe SetzeZoom).
+        // Deshalb ihre Breite so messen, wie sie in der Tabelle wirklich Platz braucht.
+        return leiste.TransformToAncestor(Plan).TransformBounds(new Rect(leiste.RenderSize)).Width;
+    }
+
+    private ScrollBar? _senkrechteLeiste, _waagrechteLeiste;
+
+    /// <summary>Sucht in der Tabelle die Bildlaufleiste mit der gewünschten Richtung.</summary>
+    private static ScrollBar? SucheLeiste(DependencyObject element, Orientation richtung)
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
+        {
+            var kind = VisualTreeHelper.GetChild(element, i);
+            if (kind is ScrollBar leiste && leiste.Orientation == richtung) return leiste;
+            var tiefer = SucheLeiste(kind, richtung);
+            if (tiefer != null) return tiefer;
+        }
+        return null;
+    }
+
+    /// <summary>Geht im Aufbau des Fensters nach oben, bis ein Element vom Typ T kommt.</summary>
+    private static T? SucheEltern<T>(DependencyObject? element) where T : DependencyObject
+    {
+        while (element != null && element is not T)
+            element = element is Visual ? VisualTreeHelper.GetParent(element) : LogicalTreeHelper.GetParent(element);
+        return element as T;
+    }
+
+    /// <summary>Sucht im Inneren eines Elements das erste Element vom Typ T.</summary>
+    private static T? SucheKind<T>(DependencyObject element) where T : DependencyObject
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
+        {
+            var kind = VisualTreeHelper.GetChild(element, i);
+            if (kind is T gefunden) return gefunden;
+            var tiefer = SucheKind<T>(kind);
+            if (tiefer != null) return tiefer;
+        }
+        return null;
+    }
+
+    // -----------------------------------------------------------------
+    //  Knöpfe der Navigationsleiste
+    // -----------------------------------------------------------------
+    private void WocheZurueck_Click(object sender, RoutedEventArgs e) => ZeigeWoche(_angezeigterMontag.AddDays(-7), imHintergrund: true);
+    private void WocheVor_Click(object sender, RoutedEventArgs e)     => ZeigeWoche(_angezeigterMontag.AddDays(7), imHintergrund: true);
+    private void Heute_Click(object sender, RoutedEventArgs e)        => ZeigeWoche(Heute(), zumTag: true, imHintergrund: true);
+
+    /// <summary>Enter im Datumsfeld springt in die Woche.</summary>
+    private void EingabeDatum_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            DatumAusEingabeZeigen();
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>Liest das Datumsfeld (auch Kurzeingaben wie 0510) und zeigt die Woche.</summary>
+    private void DatumAusEingabeZeigen()
+    {
+        if (Datumshilfe.VersucheEingabe(EingabeDatum.Text, Heute(), out DateOnly datum))
+        {
+            ZeigeWoche(datum, zumTag: true, imHintergrund: true);
+        }
+        else
+        {
+            Meldung.Show("Das Datum wurde nicht erkannt.\n\nBeispiele: 05.10.2026, 5.10.26, 5.10., 0510",
+                            "Wochenplaner", MessageBoxButton.OK, MessageBoxImage.Information);
+            EingabeDatum.SelectAll();
+            EingabeDatum.Focus();
+        }
+    }
+
+    // -----------------------------------------------------------------
+    //  Kalender aufklappen (Knopf 📅 neben dem Datumsfeld)
+    // -----------------------------------------------------------------
+    private void Kalender_Click(object sender, RoutedEventArgs e)
+    {
+        // Mit dem Monat des eingetippten Datums öffnen, sonst mit der angezeigten Woche
+        DateOnly start = Datumshilfe.VersucheEingabe(EingabeDatum.Text, Heute(), out var d) ? d : _angezeigterMontag;
+        Kalender.Zeigen(start, _angezeigterMontag);
+        // Ist das Datumsfeld wegen Platzmangel ausgeblendet, hängt der Kalender am Knopf
+        KalenderPopup.PlacementTarget = EingabeDatum.IsVisible ? EingabeDatum : KnopfKalender;
+        KalenderPopup.IsOpen = true;
+    }
+
+    // -----------------------------------------------------------------
+    //  Einfacher Klick auf den farbigen Rand links oder auf eine
+    //  Tagesüberschrift -> KW-Übersicht (in Excel war es ein Doppelklick)
+    // -----------------------------------------------------------------
+    private void Plan_MausLosgelassen(object sender, MouseButtonEventArgs e)
+    {
+        if (_formatPinsel != null) Dispatcher.BeginInvoke(FormatPinselAnwenden);   // 1.191: Format übertragen (Menüband)
+        var element = e.OriginalSource as DependencyObject;
+        var zelle = SucheEltern<DataGridCell>(element);
+        var zeile = SucheEltern<DataGridRow>(element);
+
+        if (zelle?.Column == SpalteRand || zeile?.Item is PlanZeile { Art: Zeilenart.Tageskopf })
+        {
+            e.Handled = true;
+            KwUebersichtZeigen();
+            return;
+        }
+        ListeNachKlickOeffnen(zelle);   // HauptFenster.Extras.cs
+    }
+
+    // -----------------------------------------------------------------
+    //  Doppelklick in der Tabelle (wie Workbook_SheetBeforeDoubleClick):
+    //    * Produkt         -> Auftragsordner im lokalen OneDrive öffnen
+    //    * Name            -> weitere Zeile für diese Person
+    //    * B               -> Bereitschaft an/aus
+    //    * Eingetragen von -> eigener Name und Uhrzeit
+    //    * Auftrag/Tätigkeit mit Nummer -> Auftrag nachschlagen (HauptFenster.Auftrag.cs)
+    //    * Ort/Auftrag leer -> Fenster "Link bearbeiten"
+    //  (die letzten drei stehen in HauptFenster.Bearbeiten.cs)
+    // -----------------------------------------------------------------
+    private void Plan_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        // 1.231: Doppeltippen mit Finger oder Stift erkennt HauptFenster.Touch.cs selbst (großzügiger als
+        // Windows). Den Doppelklick, den Windows daraus zusätzlich macht, hier nur noch schlucken.
+        if (e.StylusDevice != null && Environment.TickCount64 - _doppelGetipptUm < 1000) { e.Handled = true; return; }
+        if (Doppelklick(e.OriginalSource as DependencyObject)) e.Handled = true;
+    }
+
+    /// <summary>Was ein Doppelklick (Maus) oder Doppeltippen (Finger, Stift) auf diese Stelle im Plan tut. true = erledigt.</summary>
+    private bool Doppelklick(DependencyObject? element)
+    {
+        bool erledigt = false;
+        var zelle = SucheEltern<DataGridCell>(element);
+        var zeile = SucheEltern<DataGridRow>(element);
+        if (zelle?.Column is not PlanSpalte spalte || zeile?.Item is not PlanZeile planZeile) return false;
+        // 1.164: Outlook-Zeile: Termin für alle sichtbar in den Plan eintragen (HauptFenster.Outlook.cs)
+        if (planZeile.IstOutlook)
+        {
+            erledigt = true;
+            Dispatcher.BeginInvoke(() => OutlookUebernehmen(planZeile));
+            return true;
+        }
+
+        // Der Doppelklick wird jetzt "vorab" (Preview) abgefangen, also bevor die Zelle den
+        // zweiten Klick bekommt. Vorher hat bei einer noch nicht markierten Zelle der zweite
+        // Klick das Bearbeiten gestartet und den Doppelklick verschluckt (darum ging z. B.
+        // Produkt erst nach einem Klick vorher). Wird gerade getippt, gehört der Doppelklick
+        // aber dem Eingabefeld (Wort markieren).
+        //
+        // Ausnahme: War die Zelle schon markiert, hat der ERSTE Klick des Doppelklicks das
+        // Bearbeiten gestartet. Dann gilt der Doppelklick trotzdem, aber nur, wenn wir ihn
+        // auch verwenden (Aktion unten); das Bearbeiten wird dafür zurückgenommen.
+        if (zelle.IsEditing)
+        {
+            bool geradeErstPerKlick = _bearbeitenPerKlick != 0
+                && Environment.TickCount64 - _bearbeitenPerKlick <= GetDoubleClickTime() + 100;
+            if (!geradeErstPerKlick || !DoppelklickHatAktion(spalte, planZeile)) return false;
+            Plan.CancelEdit(DataGridEditingUnit.Row);
+        }
+
+        switch (spalte.Feld)
+        {
+            case "Produkt":        erledigt = true; AuftragsordnerOeffnen(planZeile); break;
+            case "Org" when planZeile.UrlaubBeantragt: erledigt = true; UrlaubDoppelklick(planZeile); break;
+            // Doppelklick auf die ID: Skill Tree (HauptFenster.Ausruestung.cs)
+            case "IdNummer" when planZeile.MitarbeiterId != null:
+                erledigt = true; SkillTreeZeigen(planZeile); break;
+            case "Name":           erledigt = true; WeitereZeile(planZeile); break;
+            case "Bereitschaft":   erledigt = true; DienstUmschalten(planZeile); break;
+            case "EingetragenVon": erledigt = true; MichEintragen(planZeile); break;
+            // Ort/Auftrag leer: Fenster "Link bearbeiten" (Text, Link, bei Ort Koordinaten)
+            case "Ort" or "Auftrag" when string.IsNullOrWhiteSpace(spalte.Feld == "Ort" ? planZeile.Ort : planZeile.Auftrag)
+                                         && !Plan.IsReadOnly && planZeile.Art != Zeilenart.Tageskopf:
+                erledigt = true;
+                ZelleAuswaehlen(planZeile, spalte);
+                LinkBearbeiten();
+                break;
+            // Mit Link: der erste Klick hat ihn schon geöffnet, der zweite macht nichts weiter
+            case "Ort" or "Auftrag" when !string.IsNullOrWhiteSpace(spalte.Feld == "Ort" ? planZeile.OrtLink : planZeile.AuftragLink):
+                erledigt = true;
+                break;
+            // Nummer in Auftrag/Tätigkeit: nachschlagen (wie DoppelklickAuSTätigkeit); sonst normal bearbeiten
+            case "Auftrag" or "Taetigkeit":
+                string? nr = spalte.Feld == "Auftrag" ? ErsteZeile(planZeile.Auftrag) : planZeile.Taetigkeit?.Trim();
+                if (IstNachschlagbar(nr)) { erledigt = true; AuftragNachschlagen(planZeile, nr!, automatisch: false); }
+                break;
+        }
+        return erledigt;
+    }
+
+    /// <summary>Doppelklick-Zeit aus den Windows-Einstellungen (ms), wie lange zwei Klicks auseinander sein dürfen.</summary>
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern uint GetDoubleClickTime();
+
+    /// <summary>Macht ein Doppelklick auf diese Zelle etwas Eigenes (statt Bearbeiten)? Wie der switch oben.</summary>
+    private bool DoppelklickHatAktion(PlanSpalte spalte, PlanZeile z) => spalte.Feld switch
+    {
+        "Produkt" or "Name" or "Bereitschaft" or "EingetragenVon" => true,
+        "IdNummer" => z.MitarbeiterId != null,
+        "Org" => z.UrlaubBeantragt,
+        "Ort" => string.IsNullOrWhiteSpace(z.Ort) || !string.IsNullOrWhiteSpace(z.OrtLink),
+        "Auftrag" => string.IsNullOrWhiteSpace(z.Auftrag) || !string.IsNullOrWhiteSpace(z.AuftragLink)
+                     || IstNachschlagbar(ErsteZeile(z.Auftrag)),
+        "Taetigkeit" => IstNachschlagbar(z.Taetigkeit?.Trim()),
+        _ => false
+    };
+
+    /// <summary>Öffnet die Liste aller Wochen; die gewählte wird angezeigt.</summary>
+    private void KwUebersichtZeigen()
+    {
+        if (_db == null) return;
+        var zeitraum = _db.LadeZeitraum() ?? (Heute(), Heute());
+        // Mindestens bis ein Jahr nach heute, damit man auch in leere Wochen kommt
+        DateOnly bis = zeitraum.Bis > Heute().AddYears(1) ? zeitraum.Bis : Heute().AddYears(1);
+
+        var fenster = new KwUebersicht(zeitraum.Von, bis, _angezeigterMontag, Heute()) { Owner = this };
+        NebenDieMaus(fenster);
+        // Nicht modal (Show statt ShowDialog), damit ein Klick daneben das Fenster schließt.
+        // Wurde eine Woche gewählt, springt der Plan beim Schließen dorthin.
+        fenster.Closed += (_, _) =>
+        {
+            if (fenster.GewaehlterMontag is DateOnly montag)
+                ZeigeWoche(montag, imHintergrund: true);
+        };
+        fenster.Show();
+    }
+
+    /// <summary>
+    /// Stellt ein Fenster neben die Maus statt in die Mitte: links knapp neben
+    /// dem Mauszeiger, senkrecht so, dass die Maus etwa auf Höhe der Listenmitte
+    /// steht. Das Fenster bleibt immer ganz auf dem Bildschirm, auf dem die Maus
+    /// ist (ohne Taskleiste); unten und oben ragt es nie hinaus. Ist der
+    /// Bildschirm niedriger als das Fenster, wird das Fenster kürzer.
+    /// VBA-Vergleich: UserForm.StartUpPosition = 0 (Manuell) und dann .Left/.Top setzen.
+    /// </summary>
+    private void NebenDieMaus(Window fenster)
+    {
+        // Mausposition und Arbeitsbereich des Bildschirms, beides in Bildschirm-Pixeln
+        Point mausPixel = PointToScreen(Mouse.GetPosition(this));
+        Rect bereich = ArbeitsbereichAn(mausPixel);
+
+        // In WPF-Maße umrechnen (bei 125 % Windows-Skalierung sind das andere Zahlen)
+        Point maus = mausPixel;
+        if (PresentationSource.FromVisual(this)?.CompositionTarget is { } ziel)
+        {
+            maus = ziel.TransformFromDevice.Transform(mausPixel);
+            bereich = new Rect(ziel.TransformFromDevice.Transform(bereich.TopLeft),
+                               ziel.TransformFromDevice.Transform(bereich.BottomRight));
+        }
+
+        // Nie höher als der Bildschirm
+        if (fenster.Height > bereich.Height) fenster.Height = bereich.Height;
+
+        double links = maus.X + 12;                    // knapp rechts neben der Maus
+        double oben  = maus.Y - fenster.Height / 2;    // Maus auf halber Höhe
+
+        // Hineinschieben: unten nicht unter den Rand, oben nicht darüber, rechts genauso
+        links = Math.Min(links, bereich.Right  - fenster.Width);
+        oben  = Math.Min(oben,  bereich.Bottom - fenster.Height);
+        links = Math.Max(links, bereich.Left);
+        oben  = Math.Max(oben,  bereich.Top);
+
+        fenster.WindowStartupLocation = WindowStartupLocation.Manual;
+        fenster.Left = links;
+        fenster.Top  = oben;
+    }
+
+    // ---- Windows fragen: Wo ist der Bildschirm unter diesem Punkt? -------
+    // MonitorFromPoint liefert den Bildschirm, GetMonitorInfo seinen
+    // Arbeitsbereich (rcWork = Bildschirm ohne Taskleiste).
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Rechteck { public int Links, Oben, Rechts, Unten; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MonitorInfo
+    {
+        public int Groesse;
+        public Rechteck Bildschirm, Arbeitsbereich;
+        public int Kennzeichen;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Punkt { public int X, Y; }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromPoint(Punkt punkt, uint kennzeichen);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
+
+    /// <summary>Arbeitsbereich (ohne Taskleiste) des Bildschirms an dieser Stelle, in Pixeln.</summary>
+    private static Rect ArbeitsbereichAn(Point pixel)
+    {
+        const uint NaechsterBildschirm = 2;   // MONITOR_DEFAULTTONEAREST
+        var monitor = MonitorFromPoint(new Punkt { X = (int)pixel.X, Y = (int)pixel.Y }, NaechsterBildschirm);
+        var info = new MonitorInfo { Groesse = Marshal.SizeOf<MonitorInfo>() };
+        if (monitor != IntPtr.Zero && GetMonitorInfo(monitor, ref info))
+        {
+            var a = info.Arbeitsbereich;
+            return new Rect(a.Links, a.Oben, a.Rechts - a.Links, a.Unten - a.Oben);
+        }
+        // Notfall: Hauptbildschirm ohne Taskleiste
+        return SystemParameters.WorkArea;
+    }
+
+    /// <summary>
+    /// Doppelklick auf "Produkt": den Auftragsordner (Link in "Auftrag") im lokalen
+    /// OneDrive öffnen, wie DoppelklickAuftragLink im alten Planer. Ist der Ordner
+    /// nicht da (auch nicht bei den fertigen Aufträgen), wird angeboten, den Link
+    /// im Browser zu öffnen.
+    /// </summary>
+    private void AuftragsordnerOeffnen(PlanZeile zeile)
+    {
+        if (_db == null) return;
+        if (string.IsNullOrWhiteSpace(zeile.AuftragLink))
+        {
+            Meldung.Show("Zu diesem Eintrag gibt es keinen Auftragslink.", "Wochenplaner",
+                            MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        string benutzerordner = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var zuordnungen = OneDriveSuche.VorOrt(OneDrivePfad.Zuordnungen(_db.LadeEinstellungswerte(), benutzerordner), benutzerordner);   // 1.182
+        var ordner = OneDrivePfad.MoeglicheOrdner(zeile.AuftragLink, zuordnungen);
+
+        // Den ersten Ordner nehmen, den es wirklich gibt (wie FSO.FolderExists)
+        string? gefunden = ordner.FirstOrDefault(Directory.Exists);
+        if (gefunden != null)
+        {
+            try
+            {
+                // Einen Ordner "mit dem Standardprogramm öffnen" = im Explorer anzeigen
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(gefunden) { UseShellExecute = true });
+            }
+            catch (Exception fehler)
+            {
+                Meldung.Show("Der Ordner konnte nicht geöffnet werden:\n\n" + fehler.Message, "Wochenplaner",
+                                MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            return;
+        }
+
+        string text = ordner.Count == 0
+            ? "Der Link passt zu keinem OneDrive-Ordner (Tabelle einstellung, onedrive_sharepoint_…)."
+            : "Der Ordner wurde weder am Ursprungsort noch bei den fertigen Aufträgen gefunden:\n\n" + string.Join("\n", ordner);
+        var antwort = Meldung.Show(text + "\n\nStattdessen den Link im Browser öffnen?", "Wochenplaner",
+                                      MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (antwort == MessageBoxResult.Yes
+            && Uri.TryCreate(zeile.AuftragLink.Trim(), UriKind.Absolute, out var uri)
+            && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp))
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+        }
+    }
+
+    // -----------------------------------------------------------------
+    //  Seitlich scrollen mit der Maus
+    //    * Mausrad seitlich kippen (Windows-Nachricht WM_MOUSEHWHEEL).
+    //      WPF kennt diese Nachricht nicht von sich aus, deshalb hören wir
+    //      sie hier direkt beim Fenster ab ("Hook").
+    //    * Umschalt + Mausrad drehen geht zusätzlich.
+    //  VBA-Vergleich: Im alten Planer gab es dafür das Modul
+    //  "Mausradscrolling" mit einem Windows-Hook, das ist dasselbe Prinzip.
+    // -----------------------------------------------------------------
+    private const int WM_MOUSEHWHEEL = 0x020E;
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        // Titelleiste dunkel wie die Leisten. Zusatzfenster etwas heller (auch der Rand),
+        // so erkennt man das Hauptfenster auf einen Blick.
+        Rahmenfarben.Titelleiste(this, anders: !IstHauptfenster);   // Farbe aus dem Rahmenstil (1.83)
+        // HwndSource = das eigentliche Windows-Fenster hinter dem WPF-Fenster
+        if (PresentationSource.FromVisual(this) is HwndSource quelle)
+            quelle.AddHook(FensterNachricht);
+    }
+
+    private IntPtr FensterNachricht(IntPtr hwnd, int nachricht, IntPtr wParam, IntPtr lParam, ref bool erledigt)
+    {
+        if (nachricht == WM_MOUSEHWHEEL)
+        {
+            // Die oberen 16 Bit von wParam sagen, wie weit gekippt wurde (120 = eine Raste)
+            int weite = (short)((wParam.ToInt64() >> 16) & 0xFFFF);
+            SeitlichScrollen(weite);
+            erledigt = true;
+            return (IntPtr)1;
+        }
+        return IntPtr.Zero;
+    }
+
+    private void Plan_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        // Strg + Mausrad = größer/kleiner wie in Excel
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+        {
+            Zoomen(e.Delta > 0 ? +10 : -10);
+            e.Handled = true;
+            return;
+        }
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
+        {
+            SeitlichScrollen(-e.Delta);
+            e.Handled = true;
+        }
+    }
+
+    private ScrollViewer? _planScroller;
+
+    // -----------------------------------------------------------------
+    //  Zoom (Strg + Mausrad, Strg + Plus/Minus, Strg + 0 = 100 %)
+    //  Eine "LayoutTransform" vergrößert alles darin, Schrift wie Spalten-
+    //  breiten, und WPF ordnet danach neu an. VBA-Vergleich: ActiveWindow.Zoom
+    // -----------------------------------------------------------------
+    private int _zoomProzent = 100;
+    private const int ZoomMin = 50, ZoomMax = 200;
+
+    private void Zoomen(int schritt) => SetzeZoom(_zoomProzent + schritt);
+
+    private void SetzeZoom(int prozent)
+    {
+        _zoomProzent = Math.Clamp(prozent, ZoomMin, ZoomMax);
+        double faktor = _zoomProzent / 100.0;
+        PlanZoom.ScaleX = faktor;
+        PlanZoom.ScaleY = faktor;
+        ZoomAnzeige.Text = _zoomProzent + " %";
+
+        // Die Bildlaufleisten sollen nicht mitwachsen: Sie bekommen den
+        // umgekehrten Zoom (bei 150 % also 1/1,5), das hebt sich auf.
+        _senkrechteLeiste ??= SucheLeiste(Plan, Orientation.Vertical);
+        _waagrechteLeiste ??= SucheLeiste(Plan, Orientation.Horizontal);
+        // Im Blindfischmodus dürfen sie dafür etwas größer sein (HauptFenster.Modus.cs)
+        var gegenZoom = new ScaleTransform(BlindFaktor / faktor, BlindFaktor / faktor);
+        if (_senkrechteLeiste != null) _senkrechteLeiste.LayoutTransform = gegenZoom;
+        if (_waagrechteLeiste != null) _waagrechteLeiste.LayoutTransform = gegenZoom;
+        MaskottchenSetzen();   // 1.112: Eckbild bleibt beim Zoomen gleich groß
+    }
+
+    // Klick auf die Zoomanzeige: Menü mit Stufen (HauptFenster.Touch.cs)
+
+    private void SeitlichScrollen(int weite)
+    {
+        _planScroller ??= SucheKind<ScrollViewer>(Plan);
+        if (_planScroller == null) return;
+        // Eine Raste (120) = etwa 100 Bildpunkte
+        _planScroller.ScrollToHorizontalOffset(_planScroller.HorizontalOffset + weite * 100.0 / 120.0);
+    }
+
+    // -----------------------------------------------------------------
+    //  Tastenkürzel für das ganze Fenster
+    //  "Preview" heißt: Das Fenster sieht die Taste, BEVOR die Tabelle sie
+    //  bekommt. So funktioniert Strg+Bild auch, wenn die Tabelle aktiv ist.
+    //  VBA-Vergleich: Application.OnKey "^{PGUP}", "WocheZurueck"
+    // -----------------------------------------------------------------
+    private void Fenster_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        // Entf, obwohl die Tastatur gerade nicht in der Tabelle ist (z. B. nach einem Klick
+        // auf einen Link: Der Klick wird abgefangen, und der Browser holt sich den Fokus)?
+        // Ist im Plan eine Zelle markiert und steht der Cursor in keinem Eingabefeld,
+        // dann gilt Entf trotzdem für die markierte Zelle.
+        if (e.Key == Key.Delete && Keyboard.Modifiers == ModifierKeys.None
+            && Plan.SelectedCells.Count > 0
+            && Keyboard.FocusedElement is not System.Windows.Controls.Primitives.TextBoxBase and not ComboBox
+            && !(Keyboard.FocusedElement is DependencyObject fokus && SucheEltern<DataGrid>(fokus) == Plan))
+        {
+            Plan_PreviewKeyDown(Plan, e);   // HauptFenster.Bearbeiten.cs: leert die markierten Zellen
+            Plan.Focus();
+            return;
+        }
+
+        // F5 = Woche neu laden (z. B. wenn jemand anderes etwas geändert hat)
+        if (e.Key == Key.F5)
+        {
+            ZeigeWoche(_angezeigterMontag);
+            e.Handled = true;
+            return;
+        }
+
+        // F3 / Umschalt + F3 = weitersuchen / zurück (wie in Excel), HauptFenster.Suchen.cs
+        if (e.Key == Key.F3 && !Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+        {
+            if (_letzteSuche != null) WeiterSuchen(_letzteSuche, !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
+            else SuchenOeffnen();
+            e.Handled = true;
+            return;
+        }
+
+        bool strg = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
+        if (!strg) return;
+
+        // NUR ZUM TESTEN: Strg + X = als jemand anderes angemeldet sein (Oberflaeche/BenutzerWechsel.cs).
+        // Nicht, während eine Zelle bearbeitet wird: dort bleibt Strg + X "Ausschneiden".
+        if (BenutzerWechselErlaubt && e.Key == Key.X && Keyboard.Modifiers == ModifierKeys.Control
+            && !_bearbeitetGerade && Keyboard.FocusedElement is not TextBox)
+        {
+            BenutzerWechseln();
+            e.Handled = true;
+            return;
+        }
+
+        // Strg + F = Suchen (Strg + Umschalt + F bleibt "fett")
+        if (e.Key == Key.F && !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
+        {
+            SuchenOeffnen();
+            e.Handled = true;
+            return;
+        }
+
+        switch (e.Key)
+        {
+            case Key.PageUp:   ZeigeWoche(_angezeigterMontag.AddDays(-7), imHintergrund: true); e.Handled = true; break;
+            case Key.PageDown: ZeigeWoche(_angezeigterMontag.AddDays(7), imHintergrund: true);  e.Handled = true; break;
+            case Key.Home:
+            case Key.H:        ZeigeWoche(Heute(), zumTag: true, imHintergrund: true); e.Handled = true; break;
+            case Key.OemPlus:
+            case Key.Add:      Zoomen(+10);                                 e.Handled = true; break;
+            case Key.OemMinus:
+            case Key.Subtract: Zoomen(-10);                                 e.Handled = true; break;
+            case Key.D0:
+            case Key.NumPad0:  SetzeZoom(100);                              e.Handled = true; break;
+            case Key.N:        NeuesFensterOeffnen();                       e.Handled = true; break;   // HauptFenster.Fenster.cs
+        }
+    }
+
+    /// <summary>
+    /// 1.232: Vor dem Öffnen der Datenbank: gemeinsame Testdatenbank auf dem Netzlaufwerk
+    /// anlegen, falls es sie noch nicht gibt. Ist das Laufwerk nicht erreichbar, fragen:
+    /// lokal weiterarbeiten (nur bis zum Schließen) oder trotzdem versuchen.
+    /// Rückgabe true = Datei wurde gerade angelegt.
+    /// </summary>
+    private static bool TestdatenbankVorbereiten(Einstellungen einstellungen)
+    {
+        if (!einstellungen.MitTestdatenbank) return false;
+        string? quelle = null;
+        while (true)
+        {
+            try
+            {
+                return einstellungen.TestdatenbankAnlegen(quelle);
+            }
+            catch (FileNotFoundException fehler)
+            {
+                // 1.234: Lokale Testdatenbank fehlt (z. B. bei Kollegen): selbst eine .db auswählen lassen
+                Wochenplaner.Daten.Fehlerprotokoll.Schreiben("Testdatenbank anlegen", fehler);
+                var antwort = Meldung.Show(
+                    "Auf dem Netzlaufwerk gibt es die gemeinsame Testdatenbank noch nicht:\n\n" +
+                    einstellungen.SqliteDateiVollstaendig() + "\n\n" +
+                    "Zum Hineinkopieren wurde hier keine Testdatenbank gefunden:\n" + einstellungen.LokaleSqliteDatei() + "\n\n" +
+                    "Ja = eine Datenbankdatei (.db) zum Kopieren auswählen\nNein = diesmal mit der lokalen Datenbank arbeiten",
+                    "Wochenplaner", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                if (antwort == MessageBoxResult.Yes)
+                {
+                    var dialog = new Microsoft.Win32.OpenFileDialog
+                    {
+                        Title = "Testdatenbank zum Kopieren auswählen",
+                        Filter = "SQLite-Datenbank (*.db)|*.db|Alle Dateien (*.*)|*.*"
+                    };
+                    if (dialog.ShowDialog() == true) { quelle = dialog.FileName; continue; }
+                }
+                einstellungen.TestdatenbankAusgesetzt = true;
+                return false;
+            }
+            catch (Exception fehler)
+            {
+                Wochenplaner.Daten.Fehlerprotokoll.Schreiben("Testdatenbank anlegen", fehler);
+                var antwort = Meldung.Show(
+                    "Die gemeinsame Testdatenbank auf dem Netzlaufwerk ist nicht erreichbar:\n\n" +
+                    einstellungen.SqliteDateiVollstaendig() + "\n\n" + fehler.Message + "\n\n" +
+                    "OK = noch einmal versuchen\nAbbrechen = diesmal mit der lokalen Datenbank arbeiten",
+                    "Wochenplaner", MessageBoxButton.OKCancel, MessageBoxImage.Warning);
+                if (antwort == MessageBoxResult.OK) continue;
+                einstellungen.TestdatenbankAusgesetzt = true;
+                return false;
+            }
+        }
+    }
+}

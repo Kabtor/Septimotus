@@ -1,0 +1,1046 @@
+﻿// =====================================================================
+//  PlanerDatenbank.Schreiben.cs – Einträge ändern, anlegen, löschen
+// =====================================================================
+//  "partial class" heißt: Die Klasse PlanerDatenbank ist auf zwei Dateien
+//  verteilt. PlanerDatenbank.cs LIEST, diese Datei SCHREIBT. Für C# ist
+//  es trotzdem eine einzige Klasse. VBA-Vergleich: ein Modul, das man der
+//  Übersicht halber in zwei Teile geschnitten hat.
+//
+//  Regeln, die hier gelten:
+//    * Leere Zeilen werden nicht gespeichert. Wird ein Eintrag ganz
+//      geleert, löscht ihn das Fenster (siehe IstInhaltLeer).
+//    * Jede Änderung setzt geaendert_am und geaendert_von_id.
+//    * Gleichzeitige Änderungen: Beim Speichern wird geprüft, ob
+//      geaendert_am noch so ist wie beim Laden. Hat inzwischen jemand
+//      anderes gespeichert, wird NICHT überschrieben (Ergebnis "Veraltet").
+//      Mit der SQLite-Arbeitskopie arbeitet nur einer; wichtig wird das,
+//      wenn später alle auf denselben SQL Server schreiben.
+//    * Mehrere Schritte, die zusammengehören (z. B. Eintrag und seine
+//      Hervorhebungen löschen), laufen in einer Transaktion: entweder
+//      alles oder nichts. VBA-Vergleich: cn.BeginTrans / cn.CommitTrans.
+// =====================================================================
+
+using System.Data.Common;
+using System.Text.RegularExpressions;
+
+namespace Wochenplaner.Daten;
+
+/// <summary>Was beim Speichern herauskam.</summary>
+public enum Speicherergebnis
+{
+    Gespeichert,   // alles gut
+    Veraltet,      // jemand anderes hat den Eintrag inzwischen geändert: nichts überschrieben
+    Fehlt          // den Eintrag gibt es nicht mehr (z. B. gelöscht)
+}
+
+/// <summary>
+/// Kompletter Inhalt eines Eintrags vor dem Löschen, damit "Rückgängig"
+/// ihn genau so wieder anlegen kann (mit derselben ID, Hervorhebungen und Geräten).
+/// </summary>
+public record EinsatzSicherung(
+    Dictionary<string, object?> Einsatz,
+    List<Dictionary<string, object?>> Formate,
+    List<Dictionary<string, object?>> Ausruestung);
+
+public partial class PlanerDatenbank
+{
+    /// <summary>
+    /// Welche Spalte im Planer (Name in PlanZeile) welche Spalte in der Tabelle einsatz ist.
+    /// Nur diese Spalten darf das Fenster ändern; alles andere wird abgelehnt.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> Spalten = new Dictionary<string, string>
+    {
+        ["Org"]            = "org_id",
+        ["Gruppe"]         = "av_mitarbeiter_id",
+        ["Fahrzeug"]       = "fahrzeug_id",
+        ["Taetigkeit"]     = "taetigkeit",
+        ["Ort"]            = "ort",
+        ["Hinweis"]        = "hinweis",
+        ["Zeit"]           = "zeit",
+        ["Auftrag"]        = "auftrag_nr",
+        ["Produkt"]        = "produkt",
+        ["EingetragenVon"] = "eingetragen_von_id",
+        ["Erledigt"]       = "status_id",
+        ["Gruende"]        = "gruende",
+        ["Name"]           = "info_titel",   // nur bei Infozeilen (eigener Titel), siehe HauptFenster.Aenderbar
+    };
+
+    /// <summary>Diese Spalten zählen als "Inhalt". Sind alle leer, ist der Eintrag leer.</summary>
+    private static readonly string[] InhaltSpalten =
+    {
+        "org_id", "av_mitarbeiter_id", "fahrzeug_id", "taetigkeit", "ort", "ort_link", "hinweis",
+        "zeit", "auftrag_nr", "auftrag_link", "produkt", "eingetragen_von_id", "status_id", "gruende", "info_titel"
+    };
+
+    /// <summary>
+    /// 1.186 (Prüfbericht N5): Höchstlängen der Textspalten (wie in 01_schema.sql). SQLite prüft sie
+    /// nicht, SQL Server lehnt längere Texte ab. Darum prüft das Programm selbst und sagt, was zu lang ist.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, int> Hoechstlaengen = new Dictionary<string, int>
+    {
+        ["info_titel"] = 100, ["taetigkeit"] = 1000, ["ort"] = 200, ["ort_link"] = 1000, ["hinweis"] = 1000,
+        ["zeit"] = 50, ["auftrag_nr"] = 50, ["auftrag_link"] = 1000, ["produkt"] = 50, ["gruende"] = 1000,
+        ["neu_planen_grund"] = 20, ["outlook_id"] = 400,
+    };
+
+    /// <summary>Ist ein Text zu lang für seine Spalte? Dann Ausnahme mit verständlichem Text.</summary>
+    private static void LaengenPruefen(IEnumerable<(string Spalte, object? Wert)> werte)
+    {
+        foreach (var (spalte, wert) in werte)
+            if (wert is string text && Hoechstlaengen.TryGetValue(spalte, out int hoechstens) && text.Length > hoechstens)
+            {
+                string name = Spalten.FirstOrDefault(s => s.Value == spalte).Key ?? spalte;
+                throw new InvalidOperationException(
+                    $"Der Text in „{name}“ ist zu lang: {text.Length} Zeichen, erlaubt sind höchstens {hoechstens}.");
+            }
+    }
+
+    private bool IstSqlite => _einstellungen.Datenbanktyp.Equals("SQLite", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Jetzt als Text, so wie geaendert_am gespeichert wird.</summary>
+    private static string Jetzt() => DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff");
+
+    // =================================================================
+    //  Werkzeug: mehrere Befehle in EINER Transaktion
+    // =================================================================
+
+    /// <summary>
+    /// Öffnet die Verbindung, startet eine Transaktion, lässt "arbeit" die
+    /// Befehle ausführen und bestätigt am Ende. Geht etwas schief, wird
+    /// alles zurückgenommen (Rollback), die Datenbank bleibt wie vorher.
+    /// </summary>
+    private T Schreiben<T>(Func<Schreiber, T> arbeit)
+    {
+        if (_einstellungen.NurLesen)
+            throw new InvalidOperationException(
+                $"Das Programm ist auf \"nur lesen\" gestellt ({Einstellungen.Dateiname}: \"NurLesen\": true).");
+
+        if (_geteilt.Value != null && !_inSitzungsdatei.Value)   // 1.246: siehe Lesevorgang (würde sich selbst aussperren); 1.251: Sitzungsdatei ist eine andere Datei
+            throw new InvalidOperationException("Schreiben während eines Lesevorgangs ist nicht erlaubt.");
+        using var fensterMessung = FensterDbMessen();   // 1.250: im Fenster-Thread? (Messprotokoll)
+        using var verbindung = VerbindungOeffnen();
+        using var transaktion = verbindung.BeginTransaction();
+        var schreiber = new Schreiber(verbindung, transaktion, HatVersion, _einstellungen.AbteilungId);
+        T ergebnis = arbeit(schreiber);
+        long? gdNachher = GrunddatenStandIn(schreiber);   // 1.251: hat diese Änderung Grunddaten berührt?
+        transaktion.Commit();   // erst jetzt ist alles wirklich gespeichert
+        GrunddatenGeschrieben(gdNachher);
+        return ergebnis;
+    }
+
+    // =================================================================
+    //  1.185: Versionsnummer je Eintrag (Prüfbericht K1, H4, H6)
+    // =================================================================
+    //  Jeder Eintrag (Tabelle einsatz) hat eine ganze Zahl "version". Sie wird
+    //  bei JEDER Änderung neu gesetzt, und zwar auf den Änderungszähler der
+    //  Abteilung (Tabelle aenderung). Der Zähler wird in jeder Transaktion, die
+    //  Einträge ändert, um 1 erhöht. So ist jede neue Version größer als alle
+    //  früheren, auf jedem Rechner gleich, ohne Uhrzeit (früher: geaendert_am).
+    //
+    //  Wer speichert, gibt die Version mit, die er geladen hat. Ist sie in der
+    //  Datenbank inzwischen eine andere, hat jemand anderes geändert: dann wird
+    //  nichts überschrieben ("Veraltet").
+    //  VBA-Vergleich: wie eine laufende Nummer in einer Spalte, die jedes
+    //  Speichern hochzählt; stimmt sie nicht mehr, hat jemand dazwischen gespeichert.
+    // =================================================================
+
+    /// <summary>Hat die Datenbank schon Versionsnummern? (ältere Datenbank nur lesen: nein)</summary>
+    internal bool HatVersion
+    {
+        get
+        {
+            try { return SpaltenVon("einsatz").Contains("version") && SpaltenVon("aenderung").Count > 0; }
+            catch (Exception fehler) { Fehlerprotokoll.Schreiben(fehler); return false; }
+        }
+    }
+
+    /// <summary>Findet "UPDATE einsatz SET " (nicht einsatz_format usw.), siehe Schreiber.Befehl.</summary>
+    private static readonly Regex UpdateEinsatz = new(@"UPDATE\s+einsatz\s+SET\s+", RegexOptions.Compiled);
+
+    /// <summary>Führt Befehle innerhalb einer Transaktion aus (siehe Schreiben).</summary>
+    internal sealed class Schreiber(DbConnection verbindung, DbTransaction transaktion, bool mitVersion, int abteilungId)
+    {
+        private long? _stand;
+
+        /// <summary>
+        /// Neue Versionsnummer dieser Transaktion: beim ersten Abruf wird der Änderungszähler
+        /// der Abteilung um 1 erhöht. Ab da wartet jeder andere, der Einträge ändern will,
+        /// bis diese Transaktion fertig ist (so kann niemand zwischen Prüfen und Speichern schreiben).
+        /// </summary>
+        public long Stand
+        {
+            get
+            {
+                if (_stand is long s) return s;
+                if (!mitVersion) return 0;
+                _stand = 0;   // schon gesetzt, damit die Befehle hier drin nicht noch einmal fragen
+                if (Ausfuehren("UPDATE aenderung SET zaehler = zaehler + 1 WHERE abteilung_id = @a", ("@a", abteilungId)) == 0)
+                    Ausfuehren("""
+                        INSERT INTO aenderung (abteilung_id, zaehler)
+                        SELECT @a, COALESCE(MAX(version), 0) + 1 FROM einsatz
+                        """, ("@a", abteilungId));
+                _stand = Convert.ToInt64(Wert("SELECT zaehler FROM aenderung WHERE abteilung_id = @a", ("@a", abteilungId)));
+                return _stand.Value;
+            }
+        }
+
+        private DbCommand Befehl(string sql, (string Name, object? Wert)[] parameter)
+        {
+            // Jede Änderung an einem Eintrag bekommt automatisch die neue Versionsnummer.
+            // So kann keine Stelle im Programm das vergessen (auch Hervorhebungen, Geräte, Verschieben ...).
+            if (mitVersion && UpdateEinsatz.IsMatch(sql))
+            {
+                sql = UpdateEinsatz.Replace(sql, m => m.Value + "version = @neueversion, ");
+                parameter = parameter.Append(("@neueversion", (object?)Stand)).ToArray();
+            }
+            var befehl = verbindung.CreateCommand();
+            befehl.Transaction = transaktion;
+            befehl.CommandText = sql;
+            foreach (var (name, wert) in parameter)
+            {
+                var p = befehl.CreateParameter();
+                p.ParameterName = name;
+                p.Value = wert ?? DBNull.Value;
+                befehl.Parameters.Add(p);
+            }
+            return befehl;
+        }
+
+        /// <summary>INSERT/UPDATE/DELETE. Ergebnis: wie viele Zeilen betroffen waren.</summary>
+        public int Ausfuehren(string sql, params (string, object?)[] parameter)
+        {
+            using var befehl = Befehl(sql, parameter);
+            return befehl.ExecuteNonQuery();
+        }
+
+        /// <summary>Ein einzelner Wert (erste Spalte der ersten Zeile), NULL wird null.</summary>
+        public object? Wert(string sql, params (string, object?)[] parameter)
+        {
+            using var befehl = Befehl(sql, parameter);
+            var wert = befehl.ExecuteScalar();
+            return wert is DBNull ? null : wert;
+        }
+
+        /// <summary>Erste Zeile mit einer eigenen Lese-Funktion (null = keine Zeile).</summary>
+        public T? Einzeln<T>(string sql, Func<DbDataReader, T> lesen, params (string, object?)[] parameter) where T : class
+        {
+            using var befehl = Befehl(sql, parameter);
+            using var leser = befehl.ExecuteReader();
+            return leser.Read() ? lesen(leser) : null;
+        }
+
+        /// <summary>Alle Zeilen als Liste von "Spaltenname -> Wert".</summary>
+        public List<Dictionary<string, object?>> Zeilen(string sql, params (string, object?)[] parameter)
+        {
+            using var befehl = Befehl(sql, parameter);
+            using var leser = befehl.ExecuteReader();
+            var liste = new List<Dictionary<string, object?>>();
+            while (leser.Read())
+            {
+                var zeile = new Dictionary<string, object?>();
+                for (int i = 0; i < leser.FieldCount; i++)
+                    zeile[leser.GetName(i)] = leser.IsDBNull(i) ? null : leser.GetValue(i);
+                liste.Add(zeile);
+            }
+            return liste;
+        }
+    }
+
+    // =================================================================
+    //  Benutzer: Wer sitzt am Rechner?
+    // =================================================================
+
+    /// <summary>
+    /// Sucht den Mitarbeiter zum Windows-Benutzer (Spalte windows_user, z. B. "MUSTERE").
+    /// Steht in den Einstellungen "Benutzer", gilt dieser (Anzeigename oder Windows-Kennung),
+    /// praktisch zum Testen. null = nicht gefunden.
+    /// </summary>
+    public (int Id, string Name)? SucheBenutzer(string windowsBenutzer, string? vorgabe)
+    {
+        string gesucht = string.IsNullOrWhiteSpace(vorgabe) ? windowsBenutzer : vorgabe.Trim();
+        const string sql = """
+            SELECT id, anzeigename FROM mitarbeiter
+            WHERE LOWER(windows_user) = LOWER(@wer) OR LOWER(anzeigename) = LOWER(@wer)
+            ORDER BY CASE WHEN LOWER(windows_user) = LOWER(@wer) THEN 0 ELSE 1 END
+            """;
+        (int, string)? ergebnis = null;
+        Abfrage(sql, r => ergebnis ??= (Zahl(r, "id")!.Value, Text(r, "anzeigename") ?? ""), ("@wer", gesucht));
+        return ergebnis;
+    }
+
+    // =================================================================
+    //  Auswahllisten für die Spalten Org, Fahrzeug, Erledigt
+    // =================================================================
+
+    /// <summary>
+    /// Org-Liste zum Auswählen. mitVertraulichen = false: ohne Urlaub/Krank (org.nur_steuerer),
+    /// die wählen und sehen nur Steuerer (Recht 'urlaub').
+    /// </summary>
+    public List<Auswahlwert> LadeOrgAuswahl(bool mitVertraulichen = false)
+    {
+        string ohne = mitVertraulichen || !SpaltenVon("org").Contains("nur_steuerer") ? "" : "AND nur_steuerer = 0";
+        string sql = $"""
+            SELECT id, kuerzel, beschreibung FROM org
+            WHERE aktiv = 1 AND (abteilung_id IS NULL OR abteilung_id = @abteilung) {ohne}
+            ORDER BY sortierung, kuerzel
+            """;
+        var liste = new List<Auswahlwert>();
+        // Nur das Kürzel, ohne Beschreibung: so bleibt die Liste schmal (Wunsch Wunsch)
+        Abfrage(sql, r => liste.Add(new Auswahlwert(Zahl(r, "id")!.Value, Text(r, "kuerzel") ?? "")),
+                ("@abteilung", _einstellungen.AbteilungId));
+        return liste;
+    }
+
+    /// <summary>
+    /// 1.261: Kürzel aller aktiven Orgs mit Haken "Team" (z. B. "Team"). Wer am Tag so eine Org hat,
+    /// gehört zu ihrem Team (Gruppenmodus, Me-Modus, Horizontal, Tooltip über Org).
+    /// </summary>
+    public List<string> LadeTeamOrgs()
+    {
+        var liste = new List<string>();
+        if (!SpaltenVon("org").Contains("ist_team")) return liste;
+        Abfrage("""
+            SELECT kuerzel FROM org
+            WHERE aktiv = 1 AND ist_team = 1 AND (abteilung_id IS NULL OR abteilung_id = @abteilung)
+            ORDER BY sortierung, kuerzel
+            """, r => { if (Text(r, "kuerzel") is { Length: > 0 } k) liste.Add(k.Trim()); },
+            ("@abteilung", _einstellungen.AbteilungId));
+        return liste;
+    }
+
+    /// <summary>
+    /// Org-Kürzel mit Hintergrundfarbe (für „Eigene Einstellungen“, 1.83). Ohne vertrauliche
+    /// (Urlaub/Krank), wenn mitVertraulichen = false.
+    /// </summary>
+    public List<(string Kuerzel, string? Farbe)> LadeOrgFarben(bool mitVertraulichen) =>
+        GrunddatenGemerkt($"orgfarben|{mitVertraulichen}", () => OrgFarbenLesen(mitVertraulichen), l => new List<(string, string?)>(l));   // 1.251
+
+    private List<(string Kuerzel, string? Farbe)> OrgFarbenLesen(bool mitVertraulichen)
+    {
+        string ohne = mitVertraulichen || !SpaltenVon("org").Contains("nur_steuerer") ? "" : "AND nur_steuerer = 0";
+        var liste = new List<(string, string?)>();
+        Abfrage($"""
+            SELECT kuerzel, farbe_hintergrund FROM org
+            WHERE aktiv = 1 AND (abteilung_id IS NULL OR abteilung_id = @abteilung) {ohne}
+            ORDER BY sortierung, kuerzel
+            """, r => liste.Add((Text(r, "kuerzel") ?? "", Text(r, "farbe_hintergrund"))),
+            ("@abteilung", _einstellungen.AbteilungId));
+        return liste;
+    }
+
+    public List<Auswahlwert> LadeFahrzeugAuswahl()
+    {
+        const string sql = """
+            SELECT f.id, f.bezeichnung, f.standort_id, fg.farbe_hintergrund,
+                   f.kennzeichen, st.name AS standort, fg.name AS gruppe, fg.kuerzel AS gruppe_kurz,
+                   f.fuehrerschein_erforderlich AS fs, q.name AS faehigkeit, m.anzeigename AS fahrer,
+                   f.zul_gesamtgewicht_kg AS gewicht, f.allrad, f.arbeitshoehe_m AS hoehe,
+                   f.kran_reichweite_m AS kran, f.verfuegbar, f.bemerkung
+            FROM fahrzeug f
+            LEFT JOIN fahrzeuggruppe fg ON fg.id = f.fahrzeuggruppe_id
+            LEFT JOIN standort st       ON st.id = f.standort_id
+            LEFT JOIN qualifikation q   ON q.id  = f.benoetigte_qualifikation_id
+            LEFT JOIN mitarbeiter m     ON m.id  = f.primaerer_fahrer_id
+            WHERE f.aktiv = 1
+            ORDER BY fg.sortierung, f.sortierung, f.bezeichnung
+            """;
+        // Merkmale (z. B. "Seilwinde: 5 t") je Fahrzeug, für den Hinweis in der Liste
+        var merkmale = new Dictionary<int, List<string>>();
+        try
+        {
+            Abfrage("SELECT fahrzeug_id, name, wert FROM fahrzeug_merkmal ORDER BY name", r =>
+            {
+                int id = Zahl(r, "fahrzeug_id")!.Value;
+                string wert = Text(r, "wert") ?? "";
+                if (!merkmale.TryGetValue(id, out var l)) merkmale[id] = l = new List<string>();
+                l.Add(string.IsNullOrWhiteSpace(wert) ? Text(r, "name") ?? "" : $"{Text(r, "name")}: {wert}");
+            });
+        }
+        catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); /* ältere Datenbank ohne Merkmale */ }
+
+        // Zeitraum "nicht verfügbar" je Fahrzeug (1.76): der Planer färbt es an diesen Tagen dunkelrot
+        var ausfaelle = new Dictionary<int, Ausfall>();
+        try { foreach (var a in LadeAusfaelle("fahrzeug")) ausfaelle[a.Id] = a; }
+        catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); /* ältere Datenbank */ }
+
+        var liste = new List<Auswahlwert>();
+        // Nur die Bezeichnung wie in Excel. Den Standort braucht das Fenster zum Sortieren:
+        // Fahrzeuge vom Standort der Person kommen zuerst.
+        Abfrage(sql, r =>
+        {
+            int id = Zahl(r, "id")!.Value;
+            // Daten für den Hinweis (Maus länger über dem Fahrzeug in der Liste). Leere Felder fehlen.
+            // VBA-Vergleich: wie ein Kommentar an der Zelle, aus mehreren Spalten zusammengesetzt.
+            var zeilen = new List<string>();
+            void Dazu(string titel, string? wert) { if (!string.IsNullOrWhiteSpace(wert)) zeilen.Add($"{titel}: {wert}"); }
+            Dazu("Kennzeichen", Text(r, "kennzeichen"));
+            Dazu("Standort", Text(r, "standort"));
+            Dazu("Gruppe", Text(r, "gruppe") ?? Text(r, "gruppe_kurz"));
+            Dazu("Führerschein", Text(r, "fs"));
+            Dazu("Fähigkeit nötig", Text(r, "faehigkeit"));
+            Dazu("Primärer Fahrer", Text(r, "fahrer"));
+            if (Zahl(r, "gewicht") is int kg) Dazu("Zul. Gesamtgewicht", $"{kg:N0} kg");
+            if (Zahl(r, "allrad") == 1) zeilen.Add("Allrad");
+            Dazu("Arbeitshöhe", Text(r, "hoehe") is string h ? h + " m" : null);
+            Dazu("Kran-Reichweite", Text(r, "kran") is string k ? k + " m" : null);
+            if (merkmale.TryGetValue(id, out var ml)) zeilen.AddRange(ml);
+            Dazu("Bemerkung", Text(r, "bemerkung"));
+            ausfaelle.TryGetValue(id, out var ausfall);
+            if (Zahl(r, "verfuegbar") == 0)
+                zeilen.Add("Nicht verfügbar: " + (ausfall?.Text ?? "z. B. Werkstatt"));
+
+            liste.Add(new Auswahlwert(id, Text(r, "bezeichnung") ?? "",
+                                      StandortId: Zahl(r, "standort_id"),
+                                      Farbe: Text(r, "farbe_hintergrund"))
+                      { Info = zeilen.Count > 0 ? string.Join("\n", zeilen) : null, Ausfall = ausfall });
+        });
+        return liste;
+    }
+
+    public List<Auswahlwert> LadeErledigtAuswahl()
+    {
+        const string sql = "SELECT id, symbol, beschreibung, ist_neu_planen FROM erledigt_status WHERE aktiv = 1 ORDER BY sortierung";
+        var liste = new List<Auswahlwert>();
+        bool mitGrund = HatNeuPlanenGrund;
+        Abfrage(sql, r =>
+            {
+                string symbol = Text(r, "symbol") ?? "";
+                string? text = Text(r, "beschreibung");
+                // 1.128 (Wunsch): "neu planen" zweimal zur Wahl, mit Grund. Im Plan steht danach nur "neu planen",
+                // der Grund steht in einsatz.neu_planen_grund und bleibt, auch wenn später "Termin✓" gewählt wird.
+                if (mitGrund && JaNein(r, "ist_neu_planen"))
+                {
+                    foreach (var g in NeuPlanenGruende)
+                        liste.Add(new Auswahlwert(Zahl(r, "id")!.Value, $"{symbol} ({g})"));
+                    return;
+                }
+                // Beschreibung nur, wenn sie etwas erklärt ("✓" -> "erledigt"), nicht doppelt ("neu planen")
+                liste.Add(new Auswahlwert(Zahl(r, "id")!.Value, symbol,
+                                          string.Equals(text, symbol, StringComparison.OrdinalIgnoreCase) ? null : text));
+            });
+        return liste;
+    }
+
+    // =================================================================
+    //  Ändern, Anlegen, Löschen
+    // =================================================================
+
+    /// <summary>Prüft den Spaltennamen gegen die erlaubte Liste (schützt vor Tippfehlern im Code).</summary>
+    private static string PruefeSpalte(string spalte) =>
+        Spalten.Values.Contains(spalte) || spalte is "eingetragen_am" or "ort_link" or "auftrag_link" or "neu_planen_grund" or "outlook_id"
+            ? spalte
+            : throw new ArgumentException($"Spalte '{spalte}' darf nicht geändert werden.");
+
+    /// <summary>Liest den aktuellen Wert einer Spalte (für "Rückgängig").</summary>
+    public object? LeseFeld(int einsatzId, string spalte)
+    {
+        object? wert = null;
+        Abfrage($"SELECT {PruefeSpalte(spalte)} AS wert FROM einsatz WHERE id = @id",
+                r => wert = r.IsDBNull(0) ? null : r.GetValue(0), ("@id", einsatzId));
+        return wert;
+    }
+
+    /// <summary>
+    /// Ändert eine oder mehrere Spalten eines Eintrags.
+    /// version = Versionsnummer beim Laden (1.185, vorher geaendert_am); null = nicht prüfen.
+    /// </summary>
+    public Speicherergebnis AendereFelder(int einsatzId, long? version, int? benutzerId,
+                                          params (string Spalte, object? Wert)[] werte)
+    {
+        if (werte.Length == 0) return Speicherergebnis.Gespeichert;
+        LaengenPruefen(werte);
+
+        // SET org_id = @w0, taetigkeit = @w1, ...  (Spaltennamen geprüft, Werte als Parameter)
+        var teile = werte.Select((w, i) => $"{PruefeSpalte(w.Spalte)} = @w{i}");
+        string sql = $"""
+            UPDATE einsatz
+            SET {string.Join(", ", teile)}, geaendert_am = @jetzt, geaendert_von_id = @ich,
+                -- Termin einer Serie von Hand geändert: merken (beim Entfernen der Serie bleibt er stehen)
+                serie_geaendert = CASE WHEN serientermin_id IS NULL THEN 0 ELSE 1 END
+            WHERE id = @id AND (@version IS NULL OR {(HatVersion ? "version" : "0")} = @version)
+            """;
+        var parameter = werte.Select((w, i) => ($"@w{i}", Leer(w.Wert)))
+                             .Append(("@jetzt", Jetzt()))
+                             .Append(("@ich", (object?)benutzerId))
+                             .Append(("@id", einsatzId))
+                             .Append(("@version", version))
+                             .ToArray();
+
+        return Schreiben(s =>
+        {
+            if (s.Ausfuehren(sql, parameter) == 1) return Speicherergebnis.Gespeichert;
+            bool gibtEs = s.Wert("SELECT COUNT(*) FROM einsatz WHERE id = @id", ("@id", einsatzId)) is { } n
+                          && Convert.ToInt32(n) > 0;
+            return gibtEs ? Speicherergebnis.Veraltet : Speicherergebnis.Fehlt;
+        });
+    }
+
+    /// <summary>
+    /// Legt einen neuen Eintrag an: für eine Person (mitarbeiterId) ODER als
+    /// Infozeile eines Standorts (standortId). Er kommt hinter die schon
+    /// vorhandenen Einträge dieses Tages (reihenfolge + 1). Ergebnis: die neue ID.
+    /// </summary>
+    public int NeuerEinsatz(DateOnly datum, int? mitarbeiterId, int? standortId, int? benutzerId,
+                            params (string Spalte, object? Wert)[] werte)
+    {
+        if ((mitarbeiterId == null) == (standortId == null))
+            throw new ArgumentException("Ein Eintrag gehört entweder zu einer Person oder zu einem Standort.");
+        return Schreiben(s => EinsatzEinfuegen(s, datum, mitarbeiterId, standortId, benutzerId, null, werte));
+    }
+
+    /// <summary>
+    /// Das eigentliche INSERT, innerhalb einer schon laufenden Transaktion.
+    /// NeuerEinsatz benutzt es für einen Eintrag, SerieAnlegen für viele auf einmal.
+    /// serienId: gefüllt = der Eintrag gehört zu dieser Serie.
+    /// </summary>
+    private int EinsatzEinfuegen(Schreiber s, DateOnly datum, int? mitarbeiterId, int? standortId, int? benutzerId,
+                                 int? serienId, (string Spalte, object? Wert)[] werte)
+    {
+        var spalten = werte.Select(w => PruefeSpalte(w.Spalte)).ToList();
+        LaengenPruefen(werte);
+        string zusatzSpalten = string.Concat(spalten.Select(s => ", " + s));
+        string zusatzWerte = string.Concat(werte.Select((_, i) => $", @w{i}"));
+        // Neue ID abfragen: SQLite und SQL Server sagen es verschieden
+        string neueId = IstSqlite ? "SELECT last_insert_rowid();" : "SELECT CAST(SCOPE_IDENTITY() AS INT);";
+        // 1.185: neuer Eintrag bekommt gleich die neue Versionsnummer
+        bool mitVersion = HatVersion;
+        string versionSpalte = mitVersion ? ", version" : "";
+        string versionWert = mitVersion ? ", @neueversion_i" : "";
+
+        string sql = $"""
+            INSERT INTO einsatz (abteilung_id, datum, mitarbeiter_id, standort_id, reihenfolge,
+                                 erstellt_am, geaendert_am, geaendert_von_id, serientermin_id{versionSpalte}{zusatzSpalten})
+            VALUES (@abteilung, @datum, @mitarbeiter, @standort,
+                    (SELECT COALESCE(MAX(reihenfolge), 0) + 1 FROM einsatz
+                     WHERE datum = @datum
+                       AND ((@mitarbeiter IS NOT NULL AND mitarbeiter_id = @mitarbeiter)
+                         OR (@standort IS NOT NULL AND standort_id = @standort))),
+                    @jetzt, @jetzt, @ich, @serie{versionWert}{zusatzWerte});
+            {neueId}
+            """;
+        var parameter = werte.Select((w, i) => ($"@w{i}", Leer(w.Wert)))
+                             .Append(("@abteilung", (object?)_einstellungen.AbteilungId))
+                             .Append(("@datum", Datumshilfe.FuerDatenbank(datum)))
+                             .Append(("@mitarbeiter", mitarbeiterId))
+                             .Append(("@standort", standortId))
+                             .Append(("@jetzt", Jetzt()))
+                             .Append(("@ich", benutzerId))
+                             .Append(("@serie", serienId))
+                             .Append(("@neueversion_i", mitVersion ? s.Stand : 0L))
+                             .ToArray();
+
+        return Convert.ToInt32(s.Wert(sql, parameter));
+    }
+
+    /// <summary>Hat der Eintrag gar keinen Inhalt mehr? Dann soll er weg (leere Zeilen speichern wir nicht).</summary>
+    public bool IstInhaltLeer(int einsatzId)
+    {
+        // "(taetigkeit IS NULL OR taetigkeit = '') AND (...)" für alle Inhaltsspalten
+        string bedingung = string.Join(" AND ", InhaltSpalten.Select(s =>
+            s.EndsWith("_id") ? $"{s} IS NULL" : $"({s} IS NULL OR {s} = '')"));
+        bool leer = false;
+        Abfrage($"""
+                 SELECT COUNT(*) AS n FROM einsatz e
+                 WHERE id = @id AND {bedingung}
+                   AND NOT EXISTS (SELECT 1 FROM einsatz_ausruestung ea WHERE ea.einsatz_id = e.id)
+                 """,
+                r => leer = Convert.ToInt32(r.GetValue(0)) > 0, ("@id", einsatzId));
+        return leer;
+    }
+
+    /// <summary>Holt den kompletten Eintrag mit Hervorhebungen und Geräten (vor dem Löschen).</summary>
+    public EinsatzSicherung? Sichern(int einsatzId)
+    {
+        if (_einstellungen.NurLesen) return null;
+        return Schreiben(s => SichernIn(s, einsatzId));
+    }
+
+    /// <summary>Wie Sichern, aber innerhalb einer schon laufenden Transaktion.</summary>
+    private static EinsatzSicherung? SichernIn(Schreiber s, int einsatzId)
+    {
+        var einsatz = s.Zeilen("SELECT * FROM einsatz WHERE id = @id", ("@id", einsatzId));
+        if (einsatz.Count == 0) return null;
+        return new EinsatzSicherung(
+            einsatz[0],
+            s.Zeilen("SELECT * FROM einsatz_format WHERE einsatz_id = @id", ("@id", einsatzId)),
+            s.Zeilen("SELECT * FROM einsatz_ausruestung WHERE einsatz_id = @id", ("@id", einsatzId)));
+    }
+
+    /// <summary>Löscht einen Eintrag samt Hervorhebungen und Geräten.</summary>
+    public void Loeschen(int einsatzId)
+    {
+        Schreiben(s => LoeschenIn(s, einsatzId));
+    }
+
+    /// <summary>Wie Loeschen, aber innerhalb einer schon laufenden Transaktion.</summary>
+    private static int LoeschenIn(Schreiber s, int einsatzId)
+    {
+        s.Ausfuehren("DELETE FROM einsatz_format WHERE einsatz_id = @id", ("@id", einsatzId));
+        s.Ausfuehren("DELETE FROM einsatz_ausruestung WHERE einsatz_id = @id", ("@id", einsatzId));
+        // Wer auf diesen Eintrag als "Vorgänger" zeigt, verliert nur den Verweis
+        s.Ausfuehren("UPDATE einsatz SET vorgaenger_id = NULL WHERE vorgaenger_id = @id", ("@id", einsatzId));
+        return s.Ausfuehren("DELETE FROM einsatz WHERE id = @id", ("@id", einsatzId));
+    }
+
+    /// <summary>Legt einen gelöschten Eintrag genau so wieder an (für "Rückgängig").</summary>
+    public void Wiederherstellen(EinsatzSicherung sicherung) => Wiederherstellen(new[] { sicherung });
+
+    /// <summary>Mehrere gelöschte Einträge auf einmal zurückholen (z. B. eine entfernte Serie).</summary>
+    public void Wiederherstellen(IEnumerable<EinsatzSicherung> sicherungen)
+    {
+        Schreiben(s =>
+        {
+            foreach (var sicherung in sicherungen) WiederherstellenIn(s, sicherung);
+            return 0;
+        });
+    }
+
+    /// <summary>Einen gesicherten Eintrag wieder anlegen, in einer schon laufenden Transaktion.</summary>
+    private void WiederherstellenIn(Schreiber s, EinsatzSicherung sicherung)
+    {
+        // SQL Server vergibt IDs selbst; mit IDENTITY_INSERT darf man die alte ID wieder setzen
+        if (!IstSqlite) s.Ausfuehren("SET IDENTITY_INSERT einsatz ON");
+        var zeile = new Dictionary<string, object?>(sicherung.Einsatz);
+        // 1.185: zurückgeholt = geändert, also neue Versionsnummer (nie wieder die alte)
+        if (HatVersion) zeile["version"] = s.Stand;
+        Einfuegen(s, "einsatz", zeile);
+        if (!IstSqlite) s.Ausfuehren("SET IDENTITY_INSERT einsatz OFF");
+        foreach (var f in sicherung.Formate) Einfuegen(s, "einsatz_format", f);
+        foreach (var a in sicherung.Ausruestung) Einfuegen(s, "einsatz_ausruestung", a);
+
+        static void Einfuegen(Schreiber s, string tabelle, Dictionary<string, object?> zeile)
+        {
+            var namen = zeile.Keys.ToList();
+            string sql = $"INSERT INTO {tabelle} ({string.Join(", ", namen)}) " +
+                         $"VALUES ({string.Join(", ", namen.Select((_, i) => "@p" + i))})";
+            s.Ausfuehren(sql, namen.Select((n, i) => ("@p" + i, zeile[n])).ToArray());
+        }
+    }
+
+    /// <summary>
+    /// Bereitschaft an diesem Tag ein- oder ausschalten (Doppelklick auf "B").
+    /// Ergebnis: true = hat jetzt Bereitschaft.
+    /// </summary>
+    public bool BereitschaftUmschalten(DateOnly datum, int mitarbeiterId, int? benutzerId)
+    {
+        var tag = Datumshilfe.FuerDatenbank(datum);
+        return Schreiben(s =>
+        {
+            int weg = s.Ausfuehren("DELETE FROM bereitschaft WHERE datum = @d AND mitarbeiter_id = @m",
+                                   ("@d", tag), ("@m", mitarbeiterId));
+            if (weg > 0) return false;
+            s.Ausfuehren("""
+                INSERT INTO bereitschaft (datum, mitarbeiter_id, automatisch, eingetragen_von_id, eingetragen_am)
+                VALUES (@d, @m, 0, @ich, @jetzt)
+                """, ("@d", tag), ("@m", mitarbeiterId), ("@ich", benutzerId), ("@jetzt", Jetzt()));
+            return true;
+        });
+    }
+
+    /// <summary>
+    /// Bereitschaft an einem Tag gezielt setzen oder entfernen (für die Automatik
+    /// Wochenende/Feiertag). Ergebnis: true = es hat sich etwas geändert.
+    /// </summary>
+    public bool SetzeBereitschaft(DateOnly datum, int mitarbeiterId, bool an, int? benutzerId)
+    {
+        var tag = Datumshilfe.FuerDatenbank(datum);
+        return Schreiben(s =>
+        {
+            bool hat = Convert.ToInt32(s.Wert("SELECT COUNT(*) FROM bereitschaft WHERE datum = @d AND mitarbeiter_id = @m",
+                                              ("@d", tag), ("@m", mitarbeiterId))) > 0;
+            if (hat == an) return false;
+            if (an)
+                s.Ausfuehren("""
+                    INSERT INTO bereitschaft (datum, mitarbeiter_id, automatisch, eingetragen_von_id, eingetragen_am)
+                    VALUES (@d, @m, 0, @ich, @jetzt)
+                    """, ("@d", tag), ("@m", mitarbeiterId), ("@ich", benutzerId), ("@jetzt", Jetzt()));
+            else
+                s.Ausfuehren("DELETE FROM bereitschaft WHERE datum = @d AND mitarbeiter_id = @m", ("@d", tag), ("@m", mitarbeiterId));
+            return true;
+        });
+    }
+
+    /// <summary>Hat die Person an diesem Tag Bereitschaft?</summary>
+    /// <summary>
+    /// Hat der Mitarbeiter die Fähigkeit (Qualifikation) mit diesem Namen?
+    /// null = diese Fähigkeit gibt es in den Grunddaten gar nicht (dann wird nicht gewarnt).
+    /// VBA-Vergleich: wie ein WorksheetFunction.CountIfs über die Fähigkeiten-Tabelle.
+    /// </summary>
+    public bool? HatFaehigkeit(int mitarbeiterId, string faehigkeit)
+    {
+        int? gibtEs = null, hat = null;
+        Abfrage("""
+            SELECT (SELECT COUNT(*) FROM qualifikation WHERE LOWER(name) = LOWER(@q)) AS gibt_es,
+                   (SELECT COUNT(*) FROM mitarbeiter_qualifikation mq
+                      JOIN qualifikation q ON q.id = mq.qualifikation_id
+                     WHERE mq.mitarbeiter_id = @m AND LOWER(q.name) = LOWER(@q)) AS hat
+            """, r => { gibtEs = Convert.ToInt32(r.GetValue(0)); hat = Convert.ToInt32(r.GetValue(1)); },
+            ("@q", faehigkeit), ("@m", mitarbeiterId));
+        if (gibtEs is not > 0) return null;
+        return hat > 0;
+    }
+
+    public bool HatBereitschaft(DateOnly datum, int mitarbeiterId)
+    {
+        bool hat = false;
+        Abfrage("SELECT COUNT(*) AS n FROM bereitschaft WHERE datum = @d AND mitarbeiter_id = @m",
+                r => hat = Convert.ToInt32(r.GetValue(0)) > 0,
+                ("@d", Datumshilfe.FuerDatenbank(datum)), ("@m", mitarbeiterId));
+        return hat;
+    }
+
+    // =================================================================
+    //  Hervorhebungen von Hand (Tabelle einsatz_format): fett, kursiv, Farbe
+    // =================================================================
+
+    /// <summary>
+    /// Name der Spalte im Planer -> Wert in einsatz_format.feld.
+    /// (So stehen die Hervorhebungen schon aus dem Excel-Import in der Datenbank.)
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> FormatFelder = new Dictionary<string, string>
+    {
+        ["Org"] = "org", ["Gruppe"] = "gruppe", ["Fahrzeug"] = "fahrzeug", ["Taetigkeit"] = "taetigkeit",
+        ["Ort"] = "ort", ["Hinweis"] = "hinweis", ["Zeit"] = "zeit", ["Auftrag"] = "auftrag",
+        ["Produkt"] = "produkt", ["EingetragenVon"] = "eingetragen", ["Gruende"] = "gruende",
+    };
+
+    /// <summary>Die Hervorhebung eines Felds, oder null, wenn es keine hat.</summary>
+    public Hervorhebung? LeseFormat(int einsatzId, string feld)
+    {
+        Hervorhebung? h = null;
+        Abfrage("SELECT * FROM einsatz_format WHERE einsatz_id = @id AND feld = @feld",
+                r => h = HervorhebungLesen(r), ("@id", einsatzId), ("@feld", feld));
+        return h;
+    }
+
+    /// <summary>Wie LeseFormat, in einer schon laufenden Transaktion.</summary>
+    private Hervorhebung? LeseFormatIn(Schreiber s, int einsatzId, string feld) =>
+        s.Einzeln("SELECT * FROM einsatz_format WHERE einsatz_id = @id AND feld = @feld", HervorhebungLesen,
+                  ("@id", einsatzId), ("@feld", feld));
+
+    /// <summary>
+    /// Eine Zeile aus einsatz_format als Hervorhebung. Die Spalten von Version 5
+    /// (unterstrichen, schriftgroesse, text_html) dürfen fehlen (ältere Datenbank, nur lesen).
+    /// </summary>
+    private static Hervorhebung HervorhebungLesen(System.Data.Common.DbDataReader r)
+    {
+        bool Hat(string spalte) => Enumerable.Range(0, r.FieldCount).Any(i => r.GetName(i) == spalte);
+        return new Hervorhebung(
+            JaNein(r, "fett"), JaNein(r, "kursiv"), Text(r, "farbe_schrift"), Text(r, "farbe_hintergrund"),
+            Unterstrichen: Hat("unterstrichen") && JaNein(r, "unterstrichen"),
+            Groesse: Hat("schriftgroesse") ? Zahl(r, "schriftgroesse") : null,
+            Html: Hat("text_html") ? Text(r, "text_html") : null);
+    }
+
+    /// <summary>
+    /// Einstellungen, die nach der ersten Lieferung dazugekommen sind. Dieselben Zeilen
+    /// stehen in 02_grunddaten.sql; hier werden sie in ältere Datenbanken nachgetragen.
+    /// </summary>
+    public static readonly (string Schluessel, string Wert, string Beschreibung)[] NeueEinstellungen =
+    {
+        // 1.267 (Etappe 7): nur noch neutrale Vorgaben. Firmenbezogene Werte (Pfade, Abteilung,
+        // Gerätekalender ...) stehen in den vorhandenen Datenbanken schon drin und bleiben dort.
+        // Was ein Plugin braucht, trägt das Plugin selbst ein (EinstellungenVorgeben).
+        ("abteilung_bezeichnung", "",
+         "Abteilung oben in der Leiste. Wird das Fenster schmal, steht nur der letzte Teil nach dem letzten - da. Leer = nichts."),
+        ("logo_datei", "logo.png",
+         "Eigenes Logo oben in der Leiste (PNG, wird etwa 24 Pixel hoch gezeigt). Ohne Laufwerk = im Ordner für Bilder. Fehlt die Datei: das eingebaute Logo. Leer = gar kein Logo."),
+        ("bilder_ordner", "Bilder",
+         "Ordner für Bilder von Fahrzeugen, Anhängern und Geräten (Grunddaten). Ohne Laufwerk = neben der Datenbank."),
+        ("auftragsordner_bereiche", "",
+         "Ordner, in denen nach einer Auftragsnummer (ab 5 Ziffern) gesucht wird, mit ; getrennt. {USERPROFILE} = eigener Benutzerordner."),
+        ("auftragsordner_tiefe", "2", "Wie viele Ordnerebenen unter den Bereichen durchsucht werden."),
+        ("auftragsordner_min_ziffern", "5", "Ab so vielen Ziffern wird eine Nummer als Auftragsnummer gesucht."),
+        ("auftragspool_bereiche", "",
+         "Auftragspool: Ordner mit den Auftragsordnern, mit ; getrennt. {USERPROFILE} = eigener Benutzerordner."),
+        ("auftragspool_download", @"{USERPROFILE}\Downloads",
+         "Auftragspool: Download-Ordner (dort suchen Plugins z. B. nach neuen Aufträgen)."),
+        ("urlaub_stufen", "20;30;45;70",
+         "Urlaub: bis 20 % grün, bis 30 % hellgrün, bis 45 % gelb, bis 70 % orange, darüber dunkelrot."),
+        ("urlaub_mindestens_da", "2",
+         "Urlaub: bleiben weniger Leute am Standort da, wird der Tag dunkelrot (Steuerer: mindestens 1)."),
+        ("rollen_wie_steuerer", "",
+         "Diese Rollen bekommen beim Programmstart alle Rechte der Rolle Steuerer (mit ; getrennt, leer = keine)."),
+        ("live_mitlesen", "ja",
+         "Mehrnutzer: Text, den andere gerade tippen, live grau in ihrer Zelle zeigen (ja/nein). Bei Leistungsproblemen auf nein stellen."),
+        ("geraetekalender_tage_zurueck", "14",
+         "Gerätekalender: so viele Tage vor heute werden noch abgeglichen (ältere bleiben, wie sie sind)."),
+        ("geraetekalender", "",
+         "Freigegebene Outlook-Kalender von Geräten: Kalender=Fahrzeug, mehrere mit ; getrennt. Kalender = Name links in Outlook und/oder Adresse des Postfachs, mit | getrennt. Termine kommen (ab heute minus geraetekalender_tage_zurueck) in die Infozeile des Standorts des Fahrzeugs (mit Fahrzeug), wenn das Gerät an dem Tag bei niemandem eingeplant ist. Leer = aus."),
+        // team_qualifikation / team_name / haken_mitnehmen: neue Datenbanken bekommen sie aus
+        // sqlite_leer.sql; ältere ohne die Schlüssel haben kein Team und keinen mitgenommenen
+        // Haken (ein Plugin kann sie vorbelegen, deshalb hier NICHT leer eintragen).
+    };
+
+    /// <summary>1.267: Eine Org zum Team machen (Haken "Team"), z. B. für ein Plugin, das eine alte Datenbank nachrüstet.</summary>
+    public void OrgAlsTeam(string kuerzel)
+    {
+        if (_einstellungen.NurLesen || !SpaltenVon("org").Contains("ist_team")) return;
+        Schreiben(s => s.Ausfuehren("UPDATE org SET ist_team = 1 WHERE kuerzel = @k", ("@k", kuerzel)));
+    }
+
+    /// <summary>
+    /// 1.267: Einstellungen eintragen, die es noch nicht gibt (für Plugins: ein Plugin bringt
+    /// seine Einstellungen mit). Vorhandene Werte bleiben, wie sie sind.
+    /// VBA-Vergleich: If Not Existiert(schluessel) Then Zeile anhängen
+    /// </summary>
+    public int EinstellungenVorgeben(IEnumerable<(string Schluessel, string Wert, string Beschreibung)> werte)
+    {
+        if (_einstellungen.NurLesen) return 0;
+        var liste = werte.ToList();
+        var da = LadeEinstellungswerte();
+        var fehlen = liste.Where(w => !da.ContainsKey(w.Schluessel)).ToList();
+        if (fehlen.Count == 0) return 0;
+        Schreiben(s =>
+        {
+            foreach (var (schluessel, wert, beschreibung) in fehlen)
+                s.Ausfuehren("""
+                    INSERT INTO einstellung (schluessel, wert, beschreibung)
+                    SELECT @schluessel, @wert, @beschreibung
+                    WHERE NOT EXISTS (SELECT 1 FROM einstellung WHERE schluessel = @schluessel)
+                    """, ("@schluessel", schluessel), ("@wert", wert), ("@beschreibung", beschreibung));
+            return 0;
+        });
+        return fehlen.Count;
+    }
+
+    /// <summary>
+    /// Ältere Datenbank (z. B. deine Arbeitskopie von vorher)? Dann die neuen Spalten
+    /// von Version 5 nachrüsten. Daten gehen dabei nicht verloren.
+    /// VBA-Vergleich: beim Öffnen prüfen, ob es eine Spalte schon gibt, sonst einfügen.
+    /// </summary>
+    // ---- 1.128: Grund bei "neu planen" ----------------------------------------
+    /// <summary>Die beiden Gründe für "neu planen" (Text in einsatz.neu_planen_grund).</summary>
+    public static readonly string[] NeuPlanenGruende = { NeuPlanenAusgefallen, NeuPlanenNichtFertig };
+    public const string NeuPlanenAusgefallen = "ausgefallen";
+    public const string NeuPlanenNichtFertig = "nicht fertig";
+
+    /// <summary>Gibt es einsatz.neu_planen_grund schon? (ältere Datenbank nur lesen: nein)</summary>
+    public bool HatNeuPlanenGrund
+    {
+        get
+        {
+            try { return SpaltenVon("einsatz").Contains("neu_planen_grund"); }
+            catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); return false; }
+        }
+    }
+
+    /// <summary>Grund aus dem gewählten Listentext ("neu planen (ausgefallen)" → "ausgefallen"), sonst null.</summary>
+    public static string? NeuPlanenGrundAus(string? listentext)
+    {
+        if (listentext == null) return null;
+        foreach (var g in NeuPlanenGruende)
+            if (listentext.EndsWith($"({g})", StringComparison.OrdinalIgnoreCase)) return g;
+        return null;
+    }
+
+    public void SchemaErgaenzen()
+    {
+        if (_einstellungen.NurLesen) return;
+        var vorhanden = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // Abfrage ohne Ergebnis-Zeilen: nur um die Spaltennamen zu erfahren
+        vorhanden.UnionWith(SpaltenVon("einsatz_format"));
+        var neu = new List<string>();
+        if (!vorhanden.Contains("unterstrichen"))
+            neu.Add("ALTER TABLE einsatz_format ADD unterstrichen BIT NOT NULL DEFAULT 0");
+        if (!vorhanden.Contains("schriftgroesse"))
+            neu.Add("ALTER TABLE einsatz_format ADD schriftgroesse INT NULL");
+        if (!vorhanden.Contains("text_html"))
+            neu.Add("ALTER TABLE einsatz_format ADD text_html NVARCHAR(4000) NULL");
+        // einsatz.info_titel (eigener Name einer Infozeile)
+        if (!SpaltenVon("einsatz").Contains("info_titel"))
+            neu.Add("ALTER TABLE einsatz ADD info_titel NVARCHAR(100) NULL");
+        // Version 6: Urlaub (Tabellen urlaubsantrag, urlaubssperre, Recht 'urlaub')
+        neu.AddRange(UrlaubSchemaErgaenzen());
+        // 1.174: Mehrnutzer (wer steht wo), PlanerDatenbank.Sitzung.cs
+        neu.AddRange(SitzungSchemaErgaenzen());
+        neu.AddRange(AuftragspoolSchemaErgaenzen());   // 1.199
+        neu.AddRange(ErweiterungenSchemaErgaenzen());  // 1.257: Plugins in der Datenbank (PlanerDatenbank.Erweiterungen.cs)
+        // Version 7: Serien, die zusammen angelegt wurden (Serie für mehrere Personen)
+        if (!SpaltenVon("serientermin").Contains("gruppe_id"))
+            neu.Add("ALTER TABLE serientermin ADD gruppe_id INT NULL");
+        // Version 9: Formatierung von Tätigkeit und Hinweis in der Serien-Vorlage
+        if (!SpaltenVon("serientermin").Contains("taetigkeit_html"))
+        {
+            neu.Add("ALTER TABLE serientermin ADD taetigkeit_html NVARCHAR(4000) NULL");
+            neu.Add("ALTER TABLE serientermin ADD hinweis_html NVARCHAR(4000) NULL");
+        }
+        // Version 8: Urlaubssperre für das Team (Qualifikation). Neue Tabelle hat die Spalte schon.
+        if (HatUrlaub && !SpaltenVon("urlaubssperre").Contains("qualifikation_id"))
+            neu.Add("ALTER TABLE urlaubssperre ADD qualifikation_id INT NULL REFERENCES qualifikation (id)");
+        // Version 1.27: kleiner Anhänger (bis 750 kg) braucht am Fahrzeug keine E-Klasse
+        if (!SpaltenVon("ausruestung").Contains("klein_ohne_e"))
+            neu.Add("ALTER TABLE ausruestung ADD klein_ohne_e BIT NOT NULL DEFAULT 0");
+        // Version 1.49: vertrauliche Org (Urlaub, Krank) sehen nur Steuerer
+        // Version 1.117: Lagernummer des Standorts (im alten Excel neben dem Standort, z. B. "x45")
+        // Version 1.128: Grund bei "neu planen" (ausgefallen / nicht fertig), bleibt bei späterem "Termin✓"
+        if (!SpaltenVon("einsatz").Contains("neu_planen_grund"))
+            neu.Add("ALTER TABLE einsatz ADD neu_planen_grund NVARCHAR(20) NULL");
+        // Version 1.165: Termin aus einem Gerätekalender in Outlook (z. B. Hebebühne), siehe PlanerDatenbank.Geraetekalender.cs
+        if (!SpaltenVon("einsatz").Contains("outlook_id"))
+            neu.Add("ALTER TABLE einsatz ADD outlook_id NVARCHAR(400) NULL");
+        if (!SpaltenVon("standort").Contains("lagernummer"))
+            neu.Add("ALTER TABLE standort ADD lagernummer NVARCHAR(20) NULL");
+        if (!SpaltenVon("org").Contains("nur_steuerer"))
+            neu.Add("ALTER TABLE org ADD nur_steuerer BIT NOT NULL DEFAULT 0");
+        // 1.261: Org bildet ein Team (alle mit dieser Org am Tag gehören zusammen)
+        if (!SpaltenVon("org").Contains("ist_team"))
+            neu.Add("ALTER TABLE org ADD ist_team BIT NOT NULL DEFAULT 0");
+        // Version 1.63: E-Mail-Adresse (Mail nach Urlaubsentscheidung), Bilder bei Fahrzeugen und
+        // Anhängern/Geräten, Anhängerkupplung (Knopf "nur mit Anhängerkupplung")
+        if (!SpaltenVon("mitarbeiter").Contains("email"))
+            neu.Add("ALTER TABLE mitarbeiter ADD email NVARCHAR(200) NULL");
+        if (!SpaltenVon("ausruestung").Contains("bild"))
+            neu.Add("ALTER TABLE ausruestung ADD bild NVARCHAR(260) NULL");
+        if (!SpaltenVon("fahrzeug").Contains("bild"))
+        {
+            neu.Add("ALTER TABLE fahrzeug ADD bild NVARCHAR(260) NULL");
+            neu.Add("ALTER TABLE fahrzeug ADD anhaengerkupplung BIT NOT NULL DEFAULT 0");
+            // Wer die Kupplung bisher als Merkmal eingetragen hat ("Anhängerkupplung: ja"), bekommt den Haken gleich
+            neu.Add("""
+                UPDATE fahrzeug SET anhaengerkupplung = 1
+                WHERE id IN (SELECT fahrzeug_id FROM fahrzeug_merkmal
+                             WHERE name LIKE 'Anh%ngerkupplung%'
+                               AND (wert IS NULL OR LOWER(wert) NOT IN ('nein', 'n', '0', '-', 'keine')))
+                """);
+        }
+        // Version 1.76: "nicht verfügbar" von–bis
+        foreach (var tabelle in new[] { "fahrzeug", "ausruestung" })
+            if (!SpaltenVon(tabelle).Contains("nicht_verfuegbar_bis"))
+            {
+                neu.Add($"ALTER TABLE {tabelle} ADD nicht_verfuegbar_von DATE NULL");
+                neu.Add($"ALTER TABLE {tabelle} ADD nicht_verfuegbar_bis DATE NULL");
+            }
+        // Version 1.75: gespeicherter Bildausschnitt (Zoom + Verschiebung)
+        foreach (var tabelle in new[] { "fahrzeug", "ausruestung" })
+            if (!SpaltenVon(tabelle).Contains("bild_ausschnitt"))
+                neu.Add($"ALTER TABLE {tabelle} ADD bild_ausschnitt NVARCHAR(60) NULL");
+        // Version 1.74: Grund, wer und seit wann "nicht verfügbar" (Fahrzeuge, Anhänger/Geräte)
+        foreach (var tabelle in new[] { "fahrzeug", "ausruestung" })
+            if (!SpaltenVon(tabelle).Contains("nicht_verfuegbar_grund"))
+            {
+                neu.Add($"ALTER TABLE {tabelle} ADD nicht_verfuegbar_grund NVARCHAR(200) NULL");
+                neu.Add($"ALTER TABLE {tabelle} ADD nicht_verfuegbar_von_id INT NULL REFERENCES mitarbeiter (id)");
+                neu.Add($"ALTER TABLE {tabelle} ADD nicht_verfuegbar_seit {(IstSqlite ? "DATETIME" : "DATETIME2(0)")} NULL");
+            }
+        // Version 1.185 (Prüfbericht K1, H4, H6): Versionsnummer je Eintrag und Änderungszähler je Abteilung
+        // (siehe oben bei HatVersion). Vorhandene Einträge starten mit 0.
+        if (!SpaltenVon("einsatz").Contains("version"))
+            neu.Add("ALTER TABLE einsatz ADD version BIGINT NOT NULL DEFAULT 0");
+        bool zaehlerDa;
+        try { zaehlerDa = SpaltenVon("aenderung").Count > 0; } catch { zaehlerDa = false; /* Tabelle fehlt: wird angelegt */ }
+        if (!zaehlerDa)
+            neu.Add("""
+                CREATE TABLE aenderung (
+                    abteilung_id INT NOT NULL PRIMARY KEY REFERENCES abteilung (id),
+                    zaehler      BIGINT NOT NULL DEFAULT 0)   -- steigt bei jeder Änderung an Einträgen um 1
+                """);
+        // Version 1.183 (Prüfbericht N4): Index nur über das Datum. Die Abfrage "hat sich in der Woche
+        // etwas geändert?" (alle paar Sekunden, PlanerDatenbank.Sitzung.cs) filtert nur nach datum;
+        // der vorhandene Index (abteilung_id, datum) hilft ihr nicht.
+        neu.Add(IstSqlite
+            ? "CREATE INDEX IF NOT EXISTS ix_einsatz_nur_datum ON einsatz (datum)"
+            : "IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ix_einsatz_nur_datum') CREATE INDEX ix_einsatz_nur_datum ON einsatz (datum)");
+        // 1.186 (N4): Gerätekalender sucht Einträge nach outlook_id; nur die wenigen mit Wert kommen in den Index
+        neu.Add(IstSqlite
+            ? "CREATE INDEX IF NOT EXISTS ix_einsatz_outlook ON einsatz (outlook_id) WHERE outlook_id IS NOT NULL"
+            : "IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ix_einsatz_outlook') CREATE INDEX ix_einsatz_outlook ON einsatz (outlook_id) WHERE outlook_id IS NOT NULL");
+        // 1.268: Recht 'benutzer_wechseln' (Strg + X), nur für die Rolle Administrator.
+        // Gleichzeitig (einmal, Wunsch 02.12.2026): Plugins und Designs für alle nur noch Administratoren,
+        // die Steuerer verlieren das Recht 'erweiterungen'.
+        bool wechselDa = false;
+        Abfrage("SELECT COUNT(*) FROM recht WHERE code = 'benutzer_wechseln'", r => wechselDa = Convert.ToInt32(r.GetValue(0)) > 0);
+        if (!wechselDa)
+        {
+            neu.Add("INSERT INTO recht (code, beschreibung) VALUES ('benutzer_wechseln', 'Zum Testen als andere Person angemeldet sein (Strg + X)')");
+            neu.Add("INSERT INTO rolle_recht (rolle_id, recht_code) SELECT id, 'benutzer_wechseln' FROM rolle WHERE name = 'Administrator'");
+            neu.Add("DELETE FROM rolle_recht WHERE recht_code = 'erweiterungen' AND rolle_id IN (SELECT id FROM rolle WHERE name <> 'Administrator')");
+        }
+        // Neue Einstellungen (Tabelle einstellung) nachtragen, wenn der Schlüssel noch fehlt.
+        // Ein Wert, den jemand schon geändert hat, bleibt so, wie er ist.
+        // VBA-Vergleich: If Not Existiert(schluessel) Then ... Zeile anhängen
+        Schreiben(s =>
+        {
+            foreach (var sql in neu) s.Ausfuehren(sql);
+            foreach (var (schluessel, wert, beschreibung) in NeueEinstellungen)
+                s.Ausfuehren("""
+                    INSERT INTO einstellung (schluessel, wert, beschreibung)
+                    SELECT @schluessel, @wert, @beschreibung
+                    WHERE NOT EXISTS (SELECT 1 FROM einstellung WHERE schluessel = @schluessel)
+                    """, ("@schluessel", schluessel), ("@wert", wert), ("@beschreibung", beschreibung));
+
+            // Rollen mit denselben Rechten wie die Steuerer (Wunsch 27.11.2026: Ausbilder planen bei
+            // uns wie Steuerer, auch künftig). Fehlende Rechte werden bei jedem Start ergänzt, so bekommen
+            // die Ausbilder auch jedes Recht, das die Steuerer später dazubekommen.
+            // VBA-Vergleich: For Each Recht In Steuerer.Rechte: If Not Ausbilder.Hat(Recht) Then hinzufügen
+            var wieSteuerer = Convert.ToString(s.Wert("SELECT wert FROM einstellung WHERE schluessel = 'rollen_wie_steuerer'")) ?? "";
+            foreach (var rolle in wieSteuerer.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                s.Ausfuehren("""
+                    INSERT INTO rolle_recht (rolle_id, recht_code)
+                    SELECT a.id, rr.recht_code
+                    FROM rolle a
+                    CROSS JOIN rolle_recht rr
+                    JOIN rolle st ON st.id = rr.rolle_id
+                    WHERE a.name = @rolle AND st.name = 'Steuerer'
+                      AND NOT EXISTS (SELECT 1 FROM rolle_recht x WHERE x.rolle_id = a.id AND x.recht_code = rr.recht_code)
+                    """, ("@rolle", rolle));
+
+            // Feste Grunddaten (Anhänger/Geräte) einmalig eintragen
+            GrunddatenNachtragen(s);
+            return 0;
+        });
+        _spaltenCache.Clear();
+        // 1.245: Zähler für "Woche schneller laden" (PlanerDatenbank.Zwischenspeicher.cs). Erst NACH dem
+        // Anlegen oben, damit auch Tabellen, die gerade neu dazugekommen sind, ihren Trigger bekommen.
+        ZwischenspeicherSchemaErgaenzen();
+    }
+
+    /// <summary>
+    /// Schreibt die Hervorhebung eines Felds. null oder "nichts hervorgehoben" löscht die Zeile
+    /// in einsatz_format (die meisten Einträge haben keine, so bleibt die Tabelle klein).
+    /// </summary>
+    public void SchreibeFormat(int einsatzId, string feld, Hervorhebung? h) => Schreiben(s => SchreibeFormatIn(s, einsatzId, feld, h));
+
+    /// <summary>Wie SchreibeFormat, in einer schon laufenden Transaktion.</summary>
+    private static int SchreibeFormatIn(Schreiber s, int einsatzId, string feld, Hervorhebung? h)
+    {
+        {
+            s.Ausfuehren("DELETE FROM einsatz_format WHERE einsatz_id = @id AND feld = @feld", ("@id", einsatzId), ("@feld", feld));
+            if (h != null && !h.IstLeer)
+                s.Ausfuehren("""
+                    INSERT INTO einsatz_format (einsatz_id, feld, fett, kursiv, farbe_schrift, farbe_hintergrund,
+                                                unterstrichen, schriftgroesse, text_html)
+                    VALUES (@id, @feld, @fett, @kursiv, @schrift, @hintergrund, @unter, @groesse, @html)
+                    """, ("@id", einsatzId), ("@feld", feld), ("@fett", h.Fett ? 1 : 0), ("@kursiv", h.Kursiv ? 1 : 0),
+                         ("@schrift", h.Schrift), ("@hintergrund", h.Hintergrund),
+                         ("@unter", h.Unterstrichen ? 1 : 0), ("@groesse", h.Groesse), ("@html", h.Html));
+            // Damit andere sehen, dass sich der Eintrag geändert hat
+            s.Ausfuehren("UPDATE einsatz SET geaendert_am = @jetzt WHERE id = @id", ("@jetzt", Jetzt()), ("@id", einsatzId));
+            return 0;
+        }
+    }
+
+    /// <summary>Welche Spalten hat eine Tabelle? (einmal gefragt, dann gemerkt)</summary>
+    private readonly Dictionary<string, HashSet<string>> _spaltenCache = new();
+    private HashSet<string> SpaltenVon(string tabelle)
+    {
+        // Lock, weil Hintergrund-Arbeit (Mehrnutzer, Vorladen) gleichzeitig nachfragen kann
+        string merkName = _inSitzungsdatei.Value ? "sitzungsdatei:" + tabelle : tabelle;   // 1.251
+        lock (_spaltenCache)
+            if (_spaltenCache.TryGetValue(merkName, out var bekannt)) return bekannt;
+        var spalten = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var geteilt = _inSitzungsdatei.Value ? null : _geteilt.Value;   // 1.246: im Lesevorgang dessen Verbindung
+        using (var eigene = geteilt == null ? VerbindungOeffnen() : null)
+        using (var befehl = (geteilt ?? eigene!).CreateCommand())
+        {
+            // Abfrage ohne Ergebnis-Zeilen: nur um die Spaltennamen zu erfahren
+            befehl.CommandText = $"SELECT * FROM {tabelle} WHERE 1 = 0";
+            using var leser = befehl.ExecuteReader();
+            for (int i = 0; i < leser.FieldCount; i++) spalten.Add(leser.GetName(i));
+        }
+        lock (_spaltenCache) return _spaltenCache[merkName] = spalten;
+    }
+
+    /// <summary>Leerer Text wird NULL (in der Datenbank gibt es dann kein "" neben NULL).</summary>
+    private static object? Leer(object? wert) => wert is string t && string.IsNullOrWhiteSpace(t) ? null : wert;
+}

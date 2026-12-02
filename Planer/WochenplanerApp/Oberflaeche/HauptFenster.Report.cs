@@ -1,0 +1,353 @@
+// =====================================================================
+//  HauptFenster.Report.cs – Report (Zahnrad › Report …), 1.128
+// =====================================================================
+//  Oben einen Zeitraum wählen, dann je Team-Org (Haken "Team" bei der
+//  Org, z. B. Team) eine Karte:
+//    * an wie vielen Tagen gearbeitet wurde,
+//    * an wie vielen Werktagen (Mo–Fr ohne Feiertage) keine Arbeit war,
+//    * darunter, was Plugins anhängen (z. B. die Team-Arbeiten aus der
+//      Auftragsliste, Erweiterungen/ReportErweiterung.cs),
+//  und eine Karte "Fahrzeuge": wie viele Tage jedes Fahrzeug im Einsatz war.
+//  Die Regeln, was zählt, stehen in Daten/PlanerDatenbank.Report.cs.
+//  Wird später erweitert (Wunsch 29.11.2026).
+//  VBA-Vergleich: wie ein eigenes Auswertungsblatt mit zwei Datumsfeldern
+//  und einem Knopf "Auswerten".
+// =====================================================================
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using Wochenplaner.Daten;
+using Wochenplaner.Erweiterungen;
+
+namespace Wochenplaner.Oberflaeche;
+
+public partial class HauptFenster
+{
+    private void ReportZeigen()
+    {
+        if (_db == null) return;
+        var db = _db;
+        var schrift = (Brush)Application.Current.FindResource("LeisteSchrift");
+        var leise = (Brush)Application.Current.FindResource("LeisteSchriftLeise");
+        var akzent = (Brush)Application.Current.FindResource("Akzent");
+        var knopfStil = (Style)Application.Current.FindResource("DunklerKnopf");
+
+        var fenster = new Window
+        {
+            Title = "Report", Width = 640, Height = 680, MinWidth = 460, MinHeight = 360,
+            ShowInTaskbar = false, Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Background = (Brush)Application.Current.FindResource("LeisteHintergrund")
+        };
+        fenster.SourceInitialized += (_, _) => DunkleTitelleiste.Anwenden(fenster);
+
+        // ---- Zeitraum ----------------------------------------------------
+        var heute = Heute();
+        var von = new TextBox { FontSize = 13, Padding = new Thickness(3), Text = Datumshilfe.Anzeige(new DateOnly(heute.Year, 1, 1)) };
+        var bis = new TextBox { FontSize = 13, Padding = new Thickness(3), Text = Datumshilfe.Anzeige(heute) };
+        Func<DateOnly, DateOnly, Dictionary<DateOnly, Feiertag>> feiertage = (a, b) => db.LadeFeiertage(a, b);
+
+        FrameworkElement Beschriftet(string text, FrameworkElement feld, double breite)
+        {
+            var teil = new StackPanel { Width = breite, Margin = new Thickness(0, 0, 10, 0) };
+            teil.Children.Add(new TextBlock { Text = text, Foreground = leise, FontSize = 12, Margin = new Thickness(1, 0, 0, 2) });
+            teil.Children.Add(feld);
+            return teil;
+        }
+        var auswerten = new Button { Content = "Auswerten", Style = knopfStil, Padding = new Thickness(16, 5, 16, 5),
+                                     VerticalAlignment = VerticalAlignment.Bottom, IsDefault = true };
+        var zeitraum = new WrapPanel();
+        zeitraum.Children.Add(Beschriftet("Von", KalenderFeld.Bauen(von, feiertage, Heute), 150));
+        zeitraum.Children.Add(Beschriftet("Bis", KalenderFeld.Bauen(bis, feiertage, Heute), 150));
+        zeitraum.Children.Add(auswerten);
+
+        // 1.132 (Wunsch): Umschalter unter dem Zeitraum, je Team-Org eine Karte und die Karte "Fahrzeuge"
+        var teamOrgs = _teamOrgs.ToList();
+        var karten = teamOrgs.Select(o => (Name: o, Inhalt: new StackPanel())).ToList();
+        karten.Add(("Fahrzeuge", new StackPanel()));
+        var ergebnis = new Border { Margin = new Thickness(0, 12, 0, 0), Child = karten[0].Inhalt };
+        ReportErgebnis? letztes = null;
+        // Kopiertext der Plugin-Abschnitte je Team-Org (für "Kopieren (für Excel)")
+        var pluginTexte = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+
+        var umschalter = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
+        var knoepfe = new List<Button>();
+        void Karte(int nr)
+        {
+            ergebnis.Child = karten[nr].Inhalt;
+            // gewählte Karte in der Akzentfarbe, die anderen normal (wie ein Reiter)
+            for (int i = 0; i < knoepfe.Count; i++)
+            {
+                var k = knoepfe[i];
+                if (i == nr) { k.Background = akzent; k.Foreground = Brushes.White; k.FontWeight = FontWeights.SemiBold; }
+                else { k.ClearValue(Control.BackgroundProperty); k.ClearValue(Control.ForegroundProperty); k.ClearValue(Control.FontWeightProperty); }
+            }
+        }
+        for (int i = 0; i < karten.Count; i++)
+        {
+            int nr = i;
+            var k = new Button { Content = karten[i].Name, Style = knopfStil, Padding = new Thickness(22, 5, 22, 5),
+                                 Margin = new Thickness(i == 0 ? 0 : 4, 0, 0, 4) };
+            k.Click += (_, _) => Karte(nr);
+            knoepfe.Add(k);
+            umschalter.Children.Add(k);
+        }
+        Karte(0);
+
+        // Schnellwahl
+        var schnell = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+        void Schnell(string text, DateOnly a, DateOnly b)
+        {
+            var k = new Button { Content = text, Style = knopfStil, Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(0, 0, 6, 0) };
+            k.Click += (_, _) => { von.Text = Datumshilfe.Anzeige(a); bis.Text = Datumshilfe.Anzeige(b); Auswerten(); };
+            schnell.Children.Add(k);
+        }
+        var monat1 = new DateOnly(heute.Year, heute.Month, 1);
+        Schnell("Dieses Jahr", new DateOnly(heute.Year, 1, 1), new DateOnly(heute.Year, 12, 31));
+        Schnell("Letztes Jahr", new DateOnly(heute.Year - 1, 1, 1), new DateOnly(heute.Year - 1, 12, 31));
+        Schnell("Dieser Monat", monat1, monat1.AddMonths(1).AddDays(-1));
+        Schnell("Letzter Monat", monat1.AddMonths(-1), monat1.AddDays(-1));
+
+        // ---- Ergebnis ----------------------------------------------------
+
+        TextBlock Text(string t, double groesse = 13, bool fett = false, Brush? farbe = null) =>
+            new() { Text = t, FontSize = groesse, FontWeight = fett ? FontWeights.SemiBold : FontWeights.Normal,
+                    Foreground = farbe ?? schrift, TextWrapping = TextWrapping.Wrap };
+
+        // Eine große Zahl mit Erklärung, darunter aufklappbar die Tage
+        void Kennzahl(StackPanel ziel, string titel, string zahl, string erklaerung, IReadOnlyList<DateOnly> tage, Action? pruefen = null)
+        {
+            var kasten = new Border { BorderBrush = akzent, BorderThickness = new Thickness(3, 0, 0, 0),
+                                      Padding = new Thickness(10, 4, 4, 4), Margin = new Thickness(0, 0, 0, 12) };
+            var inhalt = new StackPanel();
+            inhalt.Children.Add(Text(titel, 13, false, leise));
+            inhalt.Children.Add(Text(zahl, 24, true));
+            inhalt.Children.Add(Text(erklaerung, 12, false, leise));
+            if (tage.Count > 0)
+            {
+                var liste = Text(string.Join(", ", tage.Select(t => t.ToString("ddd dd.MM.yy", new System.Globalization.CultureInfo("de-DE")))), 12);
+                liste.Margin = new Thickness(0, 4, 0, 0);
+                var auf = new Expander { Header = Text("Tage anzeigen", 12, false, leise), Content = liste, Margin = new Thickness(0, 4, 0, 0) };
+                inhalt.Children.Add(auf);
+            }
+            if (pruefen != null && tage.Count > 0)
+            {
+                var k = new Button { Content = "Tage prüfen …", Style = knopfStil, Padding = new Thickness(12, 3, 12, 3),
+                                     Margin = new Thickness(0, 6, 0, 0), HorizontalAlignment = HorizontalAlignment.Left,
+                                     ToolTip = "Liste mit allem, was an den Tagen eingetragen war. Doppelklick springt zum Tag." };
+                k.Click += (_, _) => pruefen();
+                inhalt.Children.Add(k);
+            }
+            kasten.Child = inhalt;
+            ziel.Children.Add(kasten);
+        }
+
+        // Balkentabelle: Name | Zahl | Balken (Anteil am größten Wert)
+        void BalkenZeile(Grid tabelle, string name, int tage, int max, IReadOnlyList<ReportTreffer>? treffer)
+        {
+            int i = tabelle.RowDefinitions.Count;
+            tabelle.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var n = Text(name, 13);
+            n.Margin = new Thickness(0, 3, 12, 3);
+            var z = Text(tage.ToString(), 13, true);
+            z.TextAlignment = TextAlignment.Right; z.Margin = new Thickness(0, 2, 8, 2);
+            var balken = new Border { Background = akzent, Height = 10, CornerRadius = new CornerRadius(2), VerticalAlignment = VerticalAlignment.Center };
+            // Breite als Anteil über ein Grid mit zwei Sternspalten
+            var anteil = new Grid();
+            anteil.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0.0001, tage), GridUnitType.Star) });
+            anteil.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0.0001, max - tage), GridUnitType.Star) });
+            anteil.Children.Add(balken);
+            // 1.133: Klick auf Name oder Balken zeigt alle gefundenen Tage (wie eine Suche)
+            if (treffer is { Count: > 0 })
+            {
+                anteil.Background = Brushes.Transparent;   // damit auch der leere Teil klickbar ist
+                foreach (var el in new FrameworkElement[] { n, z, anteil })
+                {
+                    el.Cursor = System.Windows.Input.Cursors.Hand;
+                    el.ToolTip = "Klicken: alle gefundenen Tage anzeigen";
+                    el.MouseLeftButtonUp += (_, _) => TrefferZeigen(fenster, name, treffer);
+                }
+            }
+            Grid.SetRow(n, i); Grid.SetRow(z, i); Grid.SetRow(anteil, i);
+            Grid.SetColumn(z, 1); Grid.SetColumn(anteil, 2);
+            tabelle.Children.Add(n); tabelle.Children.Add(z); tabelle.Children.Add(anteil);
+        }
+        Grid NeueTabelle()
+        {
+            var t = new Grid { Margin = new Thickness(0, 6, 0, 12) };
+            t.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Auto) });
+            t.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(44) });
+            t.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            return t;
+        }
+
+        void Auswerten()
+        {
+            if (!Datumshilfe.VersucheEingabe(von.Text, heute, out var a) || !Datumshilfe.VersucheEingabe(bis.Text, heute, out var b))
+            { Meldung.Show(fenster, "Bitte „Von“ und „Bis“ eintragen (TT.MM.JJJJ).", "Report", MessageBoxButton.OK, MessageBoxImage.Information); return; }
+            if (b < a) { Meldung.Show(fenster, "„Bis“ liegt vor „Von“.", "Report", MessageBoxButton.OK, MessageBoxImage.Information); return; }
+            von.Text = Datumshilfe.Anzeige(a);
+            bis.Text = Datumshilfe.Anzeige(b);
+            ReportErgebnis r;
+            try { r = db.LadeReport(a, b, teamOrgs); }
+            catch (Exception f) { Meldung.Show(fenster, f.Message, "Report", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+            letztes = r;
+            foreach (var (_, inhalt) in karten) inhalt.Children.Clear();
+            pluginTexte.Clear();
+
+            foreach (var team in r.Teams)
+            {
+                var karte = karten.First(k => k.Name.Equals(team.Org, StringComparison.OrdinalIgnoreCase)).Inhalt;
+                string org = team.Org;
+                // 1.131 (Wunsch): Werktage zuerst, "Keine Arbeit" nur noch die Zahl
+                Kennzahl(karte, "Werktage im Zeitraum", $"{r.Werktage} Tage", "Montag bis Freitag, ohne Feiertage.", Array.Empty<DateOnly>());
+                Kennzahl(karte, org + " gearbeitet", $"{team.Tage.Count} Tage",
+                         $"Jeder Tag, an dem {org} mit Tätigkeit oder Hinweis drinsteht (ganz leer = keine Arbeit). Nicht gezählt, wenn an dem Tag alle {org}-Einträge ein „x“ haben, " +
+                         "„neu planen“ (außer „nicht fertig“) oder einen neuen Termin (Termin✓).", team.Tage,
+                         () => TrefferZeigen(fenster, org + " gearbeitet", team.Eintraege.GroupBy(e => e.Datum).OrderBy(g => g.Key)
+                             .Select(g => new ReportTreffer(g.Key, string.Join(", ", g.Select(e => e.Name).Where(x => x != "").Distinct()),
+                                                            string.Join(" | ", g.SelectMany(e => e.Text.Split('\n')).Select(x => x.Trim()).Where(x => x != "").Distinct())))
+                             .ToList()));
+                Kennzahl(karte, $"Keine {org}-Arbeit", $"{team.TageOhne.Count} Tage",
+                         $"Werktage ohne {org}-Arbeit.", team.TageOhne,
+                         () => TrefferZeigen(fenster, $"Keine {org}-Arbeit", team.OhnePruefen, grundKopf: "Warum nicht gezählt"));
+
+                // Abschnitte der Plugins (bei uns: Team-Arbeiten aus der Auftragsliste, 1.132)
+                var anfrage = new ReportAnfrage(org, a, b, team.Eintraege, Auswerten, tag => { ZeigeWoche(tag, true); Activate(); });
+                var texte = pluginTexte[org] = new List<string>();
+                foreach (var (vonPlugin, abschnitt, fehler) in ReportErweiterung.Bauen(anfrage))
+                {
+                    if (abschnitt?.Inhalt is FrameworkElement element)
+                    {
+                        karte.Children.Add(element);
+                        if (!string.IsNullOrWhiteSpace(abschnitt.KopierText)) texte.Add(abschnitt.KopierText.TrimEnd());
+                    }
+                    else if (fehler != null)
+                    {
+                        var hin = Text($"Plugin „{vonPlugin}“: {fehler}", 13, false, leise); hin.Margin = new Thickness(0, 8, 0, 12);
+                        karte.Children.Add(hin);
+                    }
+                }
+            }
+
+            // ---- Fahrzeuge: Name, Tage, Balken --------------------------
+            var fzKarte = karten[^1].Inhalt;
+            fzKarte.Children.Add(Text("Fahrzeuge im Einsatz (Tage)", 14, true));
+            fzKarte.Children.Add(Text("Einträge mit „x“, „neu planen“ (außer „nicht fertig“) oder neuem Termin " +
+                                       "(Termin✓) zählen nicht. Klick auf einen Balken zeigt die Tage.", 12, false, leise));
+            if (r.Fahrzeuge.Count == 0) fzKarte.Children.Add(Text("Kein Fahrzeug im Zeitraum.", 13, false, leise));
+            int max = Math.Max(1, r.Fahrzeuge.Count == 0 ? 1 : r.Fahrzeuge.Max(f => f.Tage));
+            var tabelle = NeueTabelle();
+            foreach (var (name, tage) in r.Fahrzeuge)
+                BalkenZeile(tabelle, name, tage, max, r.FahrzeugTreffer.GetValueOrDefault(name));
+            fzKarte.Children.Add(tabelle);
+        }
+        auswerten.Click += (_, _) => Auswerten();
+
+        // Kopieren für Excel: Tabulator zwischen den Spalten
+        var kopieren = new Button { Content = "Kopieren (für Excel)", Style = knopfStil, Padding = new Thickness(14, 5, 14, 5),
+                                    ToolTip = "Ergebnis in die Zwischenablage, in Excel einfach einfügen" };
+        kopieren.Click += (_, _) =>
+        {
+            if (letztes is not { } r) return;
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine($"Report\t{Datumshilfe.Anzeige(r.Von)} bis {Datumshilfe.Anzeige(r.Bis)}");
+            sb.AppendLine($"Werktage (Mo–Fr ohne Feiertage)\t{r.Werktage}");
+            foreach (var team in r.Teams)
+            {
+                sb.AppendLine($"{team.Org} gearbeitet (Tage)\t{team.Tage.Count}");
+                sb.AppendLine($"Keine {team.Org}-Arbeit (Tage)\t{team.TageOhne.Count}");
+                foreach (var t in pluginTexte.GetValueOrDefault(team.Org) ?? new())
+                {
+                    sb.AppendLine();
+                    sb.AppendLine(t);
+                }
+                sb.AppendLine();
+            }
+            sb.AppendLine("Fahrzeug\tTage");
+            foreach (var (name, tage) in r.Fahrzeuge) sb.AppendLine($"{name}\t{tage}");
+            try { Clipboard.SetText(sb.ToString()); } catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
+        };
+        var schliessen = new Button { Content = "Schließen", IsCancel = true, Style = knopfStil, Padding = new Thickness(18, 5, 18, 5),
+                                      Margin = new Thickness(8, 0, 0, 0) };
+        // 1.136: IsCancel schließt nur Dialoge (ShowDialog); das Report-Fenster ist nicht modal
+        schliessen.Click += (_, _) => fenster.Close();
+        fenster.PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) fenster.Close(); };
+        var unten = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
+                                     Margin = new Thickness(0, 10, 0, 0) };
+        unten.Children.Add(kopieren);
+        unten.Children.Add(schliessen);
+
+        var oben = new StackPanel();
+        oben.Children.Add(zeitraum);
+        oben.Children.Add(schnell);
+        oben.Children.Add(umschalter);
+        var alles = new DockPanel { Margin = new Thickness(14) };
+        DockPanel.SetDock(oben, Dock.Top);
+        DockPanel.SetDock(unten, Dock.Bottom);
+        alles.Children.Add(oben);
+        alles.Children.Add(unten);
+        alles.Children.Add(new ScrollViewer { Content = ergebnis, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        fenster.Content = alles;
+        fenster.Loaded += (_, _) => Auswerten();
+        fenster.Show();
+    }
+
+    // 1.133: Liste der gefundenen Tage. Doppelklick springt im Planer zu dem Tag.
+    private void TrefferZeigen(Window besitzer, string titel, IReadOnlyList<ReportTreffer> treffer, string? grundKopf = null)
+    {
+        var de = new System.Globalization.CultureInfo("de-DE");
+        var zeilen = treffer.Select(t => new TrefferZeile(t.Datum, t.Datum.ToString("ddd dd.MM.yyyy", de), t.Namen, t.Text, t.Grund)).ToList();
+        var tabelle = new DataGrid
+        {
+            ItemsSource = zeilen, IsReadOnly = true, AutoGenerateColumns = false, HeadersVisibility = DataGridHeadersVisibility.Column,
+            CanUserAddRows = false, SelectionMode = DataGridSelectionMode.Extended, GridLinesVisibility = DataGridGridLinesVisibility.Horizontal,
+            FontSize = 13
+        };
+        void Spalte(string kopf, string feld, double breite, bool umbrechen = false)
+        {
+            var sp = new DataGridTextColumn { Header = kopf, Binding = new System.Windows.Data.Binding(feld),
+                                              Width = breite > 0 ? new DataGridLength(breite) : new DataGridLength(1, DataGridLengthUnitType.Star) };
+            if (umbrechen) sp.ElementStyle = new Style(typeof(TextBlock)) { Setters = { new Setter(TextBlock.TextWrappingProperty, TextWrapping.Wrap) } };
+            tabelle.Columns.Add(sp);
+        }
+        Spalte("Tag", nameof(TrefferZeile.Tag), 120);
+        Spalte("Mitarbeiter", nameof(TrefferZeile.Mitarbeiter), 180, true);
+        Spalte("Im Planer (Tätigkeit / Hinweis)", nameof(TrefferZeile.ImPlaner), 0, true);
+        if (grundKopf != null) Spalte(grundKopf, nameof(TrefferZeile.Grund), 220, true);
+
+        var w = new Window
+        {
+            Title = $"{titel}: {treffer.Count} Tage", Width = 1000, Height = 520, MinWidth = 500, MinHeight = 250,
+            ShowInTaskbar = false, Owner = besitzer, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Background = (Brush)Application.Current.FindResource("LeisteHintergrund")
+        };
+        w.SourceInitialized += (_, _) => DunkleTitelleiste.Anwenden(w);
+        tabelle.MouseDoubleClick += (_, _) => { if (tabelle.SelectedItem is TrefferZeile z) { ZeigeWoche(z.Datum, true); Activate(); } };
+
+        var knopfStil = (Style)Application.Current.FindResource("DunklerKnopf");
+        var kopieren = new Button { Content = "Kopieren (für Excel)", Style = knopfStil, Padding = new Thickness(14, 5, 14, 5) };
+        kopieren.Click += (_, _) =>
+        {
+            var sb = new System.Text.StringBuilder("Tag\tMitarbeiter\tIm Planer" + (grundKopf != null ? "\t" + grundKopf : "") + "\r\n");
+            foreach (var z in zeilen)
+                sb.Append($"{Datumshilfe.Anzeige(z.Datum)}\t{z.Mitarbeiter}\t{z.ImPlaner}" + (grundKopf != null ? "\t" + z.Grund : "") + "\r\n");
+            try { Clipboard.SetText(sb.ToString()); } catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
+        };
+        var schliessen = new Button { Content = "Schließen", IsCancel = true, Style = knopfStil, Padding = new Thickness(18, 5, 18, 5), Margin = new Thickness(8, 0, 0, 0) };
+        schliessen.Click += (_, _) => w.Close();
+        var hinweis = new TextBlock { Text = "Doppelklick auf eine Zeile springt im Planer zu dem Tag.", FontSize = 12,
+                                      Foreground = (Brush)Application.Current.FindResource("LeisteSchriftLeise"), VerticalAlignment = VerticalAlignment.Center };
+        var unten = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
+        var knoepfe = new StackPanel { Orientation = Orientation.Horizontal };
+        knoepfe.Children.Add(kopieren); knoepfe.Children.Add(schliessen);
+        DockPanel.SetDock(knoepfe, Dock.Right);
+        unten.Children.Add(knoepfe); unten.Children.Add(hinweis);
+        var alles = new DockPanel { Margin = new Thickness(12) };
+        DockPanel.SetDock(unten, Dock.Bottom);
+        alles.Children.Add(unten); alles.Children.Add(tabelle);
+        w.Content = alles;
+        w.Show();
+    }
+    private record TrefferZeile(DateOnly Datum, string Tag, string Mitarbeiter, string ImPlaner, string Grund);
+}
