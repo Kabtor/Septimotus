@@ -5,32 +5,40 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Septimotus – Wochenplaner für Arbeitsteams</title>
 <meta name="description" content="Septimotus ist ein freier Wochenplaner für Windows: wer arbeitet wann, wo, mit welchem Fahrzeug und Gerät. So schnell wie eine Tabelle, mit Datenbank, mehreren Nutzern und Warnungen.">
-
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="index.html"><img src="logo.svg" alt="">Septimotus</a>
-    <button class="menu-btn" aria-expanded="false" aria-controls="hauptmenue">Menü</button>
-    <nav class="links" id="hauptmenue" aria-label="Hauptmenü"><a href="index.html" class="aktiv" aria-current="page">Start</a><a href="funktionen.html">Funktionen</a><a href="designs.html">Designs</a><a href="anleitung.html">Anleitung</a><a href="download.html">Download</a><a href="faq.html">FAQ</a><a href="https://github.com/Kabtor/Septimotus">GitHub</a></nav>
+    <a class="brand" href="#"><img src="logo.svg" alt="">Septimotus</a>
+    <nav class="links" aria-label="Seitenbereiche">
+      <a href="#funktionen">Funktionen</a>
+      <a href="#bedienung">Bedienung</a>
+      <a href="#designs">Designs</a>
+      <a href="#start">Loslegen</a>
+      <a href="#technik">Technik</a>
+      <a href="https://github.com/Kabtor/Septimotus">GitHub</a>
+    </nav>
   </div>
 </header>
+
 <main>
+<!-- ============ Einstieg ============ -->
 <section class="hero">
   <div class="wrap grid">
     <div>
       <span class="eyebrow">Frei &amp; quelloffen · MIT-Lizenz · Windows</span>
       <h1>Die Woche im Griff.<br><span class="hl">So schnell wie eine Tabelle.</span></h1>
-      <p class="lead">Septimotus ist ein Wochenplaner für Arbeitsteams. Er zeigt, wer wann wo mit welchem Fahrzeug und welchem Gerät arbeitet. Die Bedienung entspricht einer Tabellenkalkulation, die Daten liegen in einer relationalen Datenbank. Mehrere Nutzer arbeiten gleichzeitig, Planungsfehler werden beim Eintragen erkannt.</p>
+      <p class="lead">Septimotus ist ein Wochenplaner für Arbeitsteams: Wer arbeitet wann, wo, mit welchem Fahrzeug und welchem Gerät? Die Bedienung ist so direkt wie in einer Tabelle, die Daten liegen in einer echten Datenbank. Mehrere Nutzer planen gleichzeitig, und Planungsfehler fallen schon beim Eintragen auf.</p>
       <div class="buttons">
-        <a class="btn primary" href="download.html">Herunterladen</a>
-        <a class="btn" href="anleitung.html">Erste Schritte</a>
+        <a class="btn primary" href="#start">Ausprobieren</a>
         <a class="btn" href="https://github.com/Kabtor/Septimotus">Quellcode auf GitHub</a>
       </div>
-      <div class="facts"><span>Kostenlos und quelloffen</span><span>Beispieldatenbank mit einem Klick</span><span>SQLite oder SQL Server</span><span>Läuft ohne Adminrechte</span></div>
+      <div class="facts"><span>Beispieldatenbank mit einem Klick</span><span>SQLite oder SQL Server</span><span>Nur 2 Pakete, beide von Microsoft</span><span>Deutsch kommentierter Code</span></div>
     </div>
+
     <div>
       <div class="demo" id="demo" data-theme="dunkel">
         <div class="demo-bar"><div class="dots"><i></i><i></i><i></i></div><b>Septimotus</b> · Beispielabteilung<span class="kw">KW 49 · 30.11. – 06.12.</span></div>
@@ -60,78 +68,186 @@
           <button class="theme-btn" data-t="blaupause" aria-pressed="false">Blaupause</button>
         </div>
       </div>
-      
-      <p class="demo-note">Nachgebildete Vorschau mit fiktiven Daten. Die rot markierte Fahrzeugzelle zeigt eine erkannte Doppelbelegung. Das Design ist unten umschaltbar.</p>
+      <p class="demo-note">Nachgebildete Vorschau mit fiktiven Namen aus der Beispieldatenbank. Das rot markierte Fahrzeug zeigt eine erkannte Doppelbelegung.</p>
     </div>
   </div>
 </section>
 
-<section class="alt">
+<!-- ============ Funktionen ============ -->
+<section id="funktionen" class="alt">
   <div class="wrap">
-    <h2>Warum Septimotus?</h2>
-    <p class="sub">Viele Teams planen ihre Woche in einer umfangreichen Tabelle. Mit wachsender Nutzerzahl stößt dieser Ansatz an Grenzen: Gleichzeitiges Bearbeiten führt zu Konflikten, die Datei wird langsam, und Fehler wie doppelt vergebene Fahrzeuge bleiben unbemerkt. Septimotus verbindet die schnelle Bedienung einer Tabelle mit einer relationalen Datenbank.</p>
+    <h2>Alles, was eine Wochenplanung braucht</h2>
+    <p class="sub">Entstanden als Ablösung einer umfangreichen Planungstabelle mit viel Makro-Code. Der Anspruch: mindestens denselben Funktionsumfang bieten, dabei aber stabil, schnell und für mehrere Nutzer gleichzeitig.</p>
     <div class="cards">
-      <a class="card" href="funktionen.html#planen"><h3><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg></span>Wochenansicht</h3><p>Tage untereinander, je Person eine Zeile. Eintragen, Verschieben, Kopieren und Rückgängigmachen wie in einer Tabellenkalkulation.</p><span class="mehr">Mehr dazu →</span></a>
-      <a class="card" href="funktionen.html#warnungen"><h3><span class="ico red"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l10 18H2L12 3z"/><path d="M12 10v5M12 18h.01"/></svg></span>Warnungen</h3><p>Doppelbelegung, fehlender Führerschein oder fehlende Qualifikation fallen beim Eintragen auf.</p><span class="mehr">Mehr dazu →</span></a>
-      <a class="card" href="funktionen.html#mehrnutzer"><h3><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><circle cx="17" cy="9" r="2.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M15 14.6c2.8-.4 5.2 1.3 6 4.4"/></svg></span>Mehrere Nutzer</h3><p>Gleichzeitiges Arbeiten auf einer gemeinsamen Datenbank, ohne gegenseitiges Überschreiben und mit Anzeige, wer gerade wo arbeitet.</p><span class="mehr">Mehr dazu →</span></a>
-      <a class="card" href="funktionen.html#urlaub"><h3><span class="ico gold"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></span>Urlaub &amp; Abwesenheit</h3><p>Urlaubsanträge direkt im Programm, Genehmigung per Doppelklick und ein Abwesenheitsplaner über 12 Wochen.</p><span class="mehr">Mehr dazu →</span></a>
-      <a class="card" href="funktionen.html#grunddaten"><h3><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></span>Grunddaten ohne Code</h3><p>Mitarbeiter, Fahrzeuge, Geräte, Rollen, Rechte und Farben pflegt der Einteiler selbst.</p><span class="mehr">Mehr dazu →</span></a>
-      <a class="card" href="funktionen.html#plugins"><h3><span class="ico gold"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3h6v4h4v6h-4v4H9v-4H5V7h4V3z"/></svg></span>Plugins</h3><p>Teamspezifische Regeln werden als Plugin ergänzt, der Kern bleibt schlank.</p><span class="mehr">Mehr dazu →</span></a>
+      <div class="card"><h3><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg></span>Wochenansicht</h3><p>Tage untereinander, je Person eine Zeile. Spalten für Org, Fahrzeug, Anhänger/Geräte, Tätigkeit, Ort, Zeit, Auftrag und mehr. Gruppiert nach Standort und Rolle.</p></div>
+      <div class="card"><h3><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><circle cx="17" cy="9" r="2.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M15 14.6c2.8-.4 5.2 1.3 6 4.4"/></svg></span>Mehrere Nutzer</h3><p>Gemeinsame Datenbank mit Schutz beim gleichzeitigen Ändern. Sichtbar ist, wer gerade in welcher Woche arbeitet, und alle Fenster aktualisieren sich selbst.</p></div>
+      <div class="card"><h3><span class="ico red"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l10 18H2L12 3z"/><path d="M12 10v5M12 18h.01"/></svg></span>Warnungen</h3><p>Fahrzeug oder Gerät doppelt belegt, Führerschein oder Qualifikation fehlt, Person abwesend: Der Planer erkennt es beim Eintragen, nicht erst auf der Baustelle.</p></div>
+      <div class="card"><h3><span class="ico gold"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3"/><path d="M18 3v4h-4M6 21v-4h4"/></svg></span>Serientermine</h3><p>Täglich, wöchentlich, monatlich oder alle X Tage. Jeder Termin ist ein eigener Eintrag und einzeln änderbar, die ganze Serie ebenso.</p></div>
+      <div class="card"><h3><span class="ico gold"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></span>Urlaub &amp; Abwesenheit</h3><p>Mitarbeiter beantragen selbst und sehen, wie viele aus ihrer Gruppe bereits fehlen. Genehmigen per Doppelklick, Urlaubssperren, Abwesenheitsplaner über 12 Wochen.</p></div>
+      <div class="card"><h3><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 12l9 4 9-4M3 17l9 4 9-4"/></svg></span>Auftragspool</h3><p>Alle offenen Aufträge an einem Ort, mit Suche, Status, Notiz und Verlauf. Einplanen per Ziehen direkt in eine Planzeile.</p></div>
+      <div class="card"><h3><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>Report</h3><p>Auswertungen direkt aus der Planhistorie, etwa Einsatztage je Fahrzeug. Ergebnisse lassen sich mit einem Klick in eine Tabellenkalkulation übernehmen.</p></div>
+      <div class="card"><h3><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></span>Grunddaten ohne Code</h3><p>Mitarbeiter, Rollen und Rechte, Standorte, Fahrzeuge, Anhänger und Geräte, Org-Werte und Farben pflegt der Einteiler selbst.</p></div>
+      <div class="card"><h3><span class="ico gold"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3h6v4h4v6h-4v4H9v-4H5V7h4V3z"/></svg></span>Plugins</h3><p>Teamspezifische Regeln kommen als Plugin (DLL) hinzu, der Kern bleibt schlank. Ein Beispiel-Plugin liegt bei.</p></div>
     </div>
   </div>
 </section>
 
-<section>
-  <div class="wrap">
-    <h2>Gebaut für den Alltag</h2>
-    <p class="sub">Entwickelt im laufenden Betrieb einer Montageabteilung als Ablösung einer umfangreichen Planungstabelle und dort täglich im Einsatz.</p>
-    <div class="stats">
-      <div class="stat"><b>&lt; 1 s</b><span>zum Wechseln der Woche</span></div>
-      <div class="stat"><b>25+</b><span>eingebaute Designs</span></div>
-      <div class="stat"><b>2</b><span>Pakete, beide von Microsoft</span></div>
-      <div class="stat"><b>~90</b><span>automatische Tests</span></div>
-      <div class="stat"><b>0 €</b><span>MIT-Lizenz, frei für alle</span></div>
+<!-- ============ Bedienung ============ -->
+<section id="bedienung">
+  <div class="wrap split">
+    <div>
+      <h2>Wer eine Tabelle bedienen kann, kann Septimotus</h2>
+      <p class="sub" style="margin-bottom:20px">Zelle anklicken, schreiben, Enter. Die gewohnten Handgriffe funktionieren, dazu kommen Abkürzungen, die keine Tabelle bietet.</p>
+      <ul class="check">
+        <li><b>Kurzeingaben:</b> Datum als <code>0512</code>, aus „Mit“ wird „Mitarbeit“, eine Auftragsnummer füllt die ganze Zeile.</li>
+        <li><b>Ziehen und Ausfüllen:</b> Einträge zwischen Tagen und sogar zwischen zwei Fenstern verschieben, Ausfüllkästchen wie gewohnt.</li>
+        <li><b>Unbegrenztes Rückgängig</b> für alle Änderungen im Plan.</li>
+        <li><b>Mehrere Fenster:</b> eines je Bildschirm, jedes mit eigener Woche, Ansicht und eigenem Zoom.</li>
+        <li><b>Ansichten:</b> Liste, Gruppen, ABC, eigenes Team; Tage nebeneinander, Personen- oder Fahrzeugwoche.</li>
+        <li><b>Touch und Stift:</b> zwei Finger zum Zoomen, lange drücken für das Menü, große Bedienelemente.</li>
+        <li><b>Gut lesbar:</b> Planinhalt und Bedienelemente getrennt vergrößern, dazu Kontraststufen.</li>
+      </ul>
+    </div>
+    <div class="keys" aria-label="Tastenkürzel">
+      <div class="key">Zelle bearbeiten <kbd>F2</kbd></div>
+      <div class="key">Speichern / verwerfen <kbd>Enter</kbd> <kbd>Esc</kbd></div>
+      <div class="key">Rückgängig / wiederholen <kbd>Strg+Z</kbd> <kbd>Strg+Y</kbd></div>
+      <div class="key">Kopieren / einfügen <kbd>Strg+C</kbd> <kbd>Strg+V</kbd></div>
+      <div class="key">Woche vor / zurück <kbd>Strg+Bild ↓↑</kbd></div>
+      <div class="key">Heute <kbd>Strg+H</kbd></div>
+      <div class="key">Weiteres Fenster <kbd>Strg+N</kbd></div>
+      <div class="key">Suchen <kbd>Strg+F</kbd></div>
+      <div class="key">Serientermin <kbd>Strg+S</kbd></div>
+      <div class="key">Plan zoomen <kbd>Strg+Mausrad</kbd></div>
     </div>
   </div>
 </section>
 
+<!-- ============ Warnungen ============ -->
 <section class="alt">
+  <div class="wrap split">
+    <div class="warnbox" aria-label="Beispiele für Warnungen">
+      <div class="warnline"><span class="tag r">Doppelt</span><div>Kranwagen 3 ist am 30.11. zweimal eingeplant.<br><span>Eva Lang (Erlenbach) und Felix Meier (Kieselberg)</span></div></div>
+      <div class="warnline"><span class="tag y">Führerschein</span><div>Transporter 4 braucht Klasse C1.<br><span>Hannes Otto hat laut Grunddaten nur Klasse B.</span></div></div>
+      <div class="warnline"><span class="tag y">Qualifikation</span><div>Kranwagen 1 braucht die Fähigkeit „Kran“.<br><span>Warnung statt Sperre: Eine bewusste Ausnahme bleibt möglich.</span></div></div>
+      <div class="warnline"><span class="tag b">Abwesend</span><div>David Kranich hat genehmigten Urlaub.<br><span>Andere sehen nur „Abwesend“, nicht den Grund.</span></div></div>
+    </div>
+    <div>
+      <h2>Fehler fallen beim Planen auf, nicht erst vor Ort</h2>
+      <p class="sub">Die Prüfungen laufen beim Eintragen mit. Sie warnen, sperren aber nicht: Die Entscheidung bleibt beim Einteiler.</p>
+      <ul class="check">
+        <li><b>Doppelbelegung</b> von Fahrzeugen, Anhängern und Geräten</li>
+        <li><b>Führerscheinklassen</b> und nötige Fähigkeiten je Fahrzeug</li>
+        <li><b>Erlaubte Fahrzeuge</b> für Anhänger und Geräte (leer heißt: alle)</li>
+        <li><b>Datenschutz eingebaut:</b> nur berechtigte Rollen sehen, warum jemand fehlt</li>
+        <li><b>Rollen und Rechte</b> frei einstellbar, auch zeitweise Rechte für Vertretungen</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Designs ============ -->
+<section id="designs">
   <div class="wrap">
-    <div class="cta">
-      <div><h2>In wenigen Minuten einsatzbereit</h2><p>.NET 9 installieren, Septimotus herunterladen, starten und die Beispieldatenbank wählen.</p></div>
-      <div class="buttons"><a class="btn primary" href="download.html">Zum Download</a><a class="btn" href="anleitung.html">Anleitung lesen</a></div>
+    <h2>Über 25 eingebaute Designs</h2>
+    <p class="sub">Von zurückhaltend dunkel bis verspielt. Jedes Fenster speichert sein Design, eigene Farben und Spaltenbreiten. Designs lassen sich als Datei (<code>.plandesign</code>, <code>.planpaket</code>) weitergeben, ganz ohne Programmieren. Einige davon lassen sich oben in der Vorschau direkt ausprobieren.</p>
+    <div class="swatches" aria-label="Auswahl an Designs">
+      <div class="sw" style="background:#1b2530;color:#2ec4b6">Robert Reloaded</div>
+      <div class="sw" style="background:#fff;color:#000;border-color:#000;background-image:linear-gradient(#2deef3 0 18px,transparent 18px)">Old Robert</div>
+      <div class="sw" style="background:#f5f1e8;color:#5f7a58">Salbei</div>
+      <div class="sw" style="background:linear-gradient(135deg,#0d1430,#2b2370);color:#7fe3d0">Nordlicht</div>
+      <div class="sw" style="background:#0c3b4a;color:#ff8a73">Tiefsee</div>
+      <div class="sw" style="background:#3b434c;color:#d38b5d">Kupfer &amp; Schiefer</div>
+      <div class="sw" style="background:#1d4f8a;color:#fff;background-image:linear-gradient(rgba(255,255,255,.1) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.1) 1px,transparent 1px);background-size:12px 12px">Blaupause</div>
+      <div class="sw" style="background:#faf7f0;color:#222;font-family:Georgia,serif">Redaktion</div>
+      <div class="sw" style="background:#f3eefc;color:#7a5cc7">Knete</div>
+      <div class="sw" style="background:#eef1f5;color:#1f2a37;background-image:linear-gradient(#fff,#fff);background-size:80% 50%;background-position:10px 10px;background-repeat:no-repeat">Bento</div>
+      <div class="sw" style="background:#0b0f2a;color:#22d3ee">Zero Day</div>
+      <div class="sw" style="background:linear-gradient(135deg,#7f5af0,#2cb67d);color:#fff">Glas</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Loslegen ============ -->
+<section id="start" class="alt">
+  <div class="wrap">
+    <h2>In drei Schritten ausprobieren</h2>
+    <p class="sub">Septimotus läuft unter Windows. Zum Ausprobieren genügt eine Beispieldatenbank mit fiktiven Personen, Standorten, Fahrzeugen und Einträgen für drei Wochen.</p>
+    <div class="steps">
+      <div class="step"><h3>.NET 9 installieren</h3><p>Das kostenlose <a href="https://dotnet.microsoft.com/download/dotnet/9.0">.NET 9 SDK</a> von Microsoft. Wer nur starten will, kommt bei einer fertigen Version auch mit der .NET Desktop Runtime aus.</p></div>
+      <div class="step"><h3>Herunterladen</h3><p>Den Quellcode als <a href="https://github.com/Kabtor/Septimotus/archive/refs/heads/main.zip">ZIP-Datei</a> laden und entpacken, oder mit Git klonen.</p></div>
+      <div class="step"><h3>Starten</h3><p>Im Ordner <code>Planer/WochenplanerApp</code> eine Eingabeaufforderung öffnen und starten:</p><pre><code>dotnet run</code></pre><p style="margin-top:10px">Im Startfenster „Beispieldatenbank zum Ausprobieren“ wählen.</p></div>
+    </div>
+
+    <h3 style="margin:48px 0 14px;font-size:1.25rem">Downloads</h3>
+    <div class="dl">
+      <div class="card">
+        <h3><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg></span>Fertige Versionen</h3>
+        <p>Fertige Versionen mit Installationsskript erscheinen auf der Release-Seite: ZIP-Datei laden, entpacken und <code>Septimotus_installieren.bat</code> starten. Adminrechte sind nicht nötig.</p>
+        <a class="btn primary" href="https://github.com/Kabtor/Septimotus/releases">Zu den Releases</a>
+      </div>
+      <div class="card">
+        <h3><span class="ico gold"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6l-6 6 6 6M16 6l6 6-6 6"/></svg></span>Quellcode</h3>
+        <p>Immer der neueste Stand, mit Tests und Beispiel-Plugin. Start mit <code>dotnet run</code>.</p>
+        <a class="btn" href="https://github.com/Kabtor/Septimotus/archive/refs/heads/main.zip">Quellcode als ZIP</a>
+      </div>
+    </div>
+    <p class="small" style="margin-top:18px">Beim ersten Start fragt das Startfenster nach der Datenbank: eine leere SQLite-Datei (auch auf einem Netzlaufwerk für mehrere Nutzer), eine vorhandene Datei oder ein Microsoft SQL Server.</p>
+  </div>
+</section>
+
+<!-- ============ Technik ============ -->
+<section id="technik">
+  <div class="wrap split" style="align-items:start">
+    <div>
+      <h2>Technik in Kürze</h2>
+      <p class="sub" style="margin-bottom:20px">Bewusst schlicht gehalten, damit auch Einsteiger den Code verstehen und mitarbeiten können.</p>
+      <table class="tech">
+        <tr><td>Programm</td><td>C# mit WPF auf .NET 9, Windows</td></tr>
+        <tr><td>Datenbank</td><td>SQLite (eine Datei) oder Microsoft SQL Server, Umziehen per Knopf</td></tr>
+        <tr><td>Pakete</td><td><code>Microsoft.Data.Sqlite</code> und <code>Microsoft.Data.SqlClient</code>, beide von Microsoft, MIT-Lizenz</td></tr>
+        <tr><td>Tests</td><td>MSTest, laufen ohne Fenster auf einer frischen Beispieldatenbank: <code>dotnet test</code></td></tr>
+        <tr><td>Erweiterungen</td><td>Plugins als DLL über eine schlanke Schnittstelle (<code>IPlanerPlugin</code>)</td></tr>
+        <tr><td>Code</td><td>Auf Deutsch und ausführlich kommentiert, oft mit Vergleich zu Excel-VBA</td></tr>
+        <tr><td>Lizenz</td><td><a href="https://github.com/Kabtor/Septimotus/blob/main/LICENSE">MIT</a>: frei nutzen, ändern und weitergeben</td></tr>
+      </table>
+    </div>
+    <div>
+      <h2>Häufige Fragen</h2>
+      <p class="sub" style="margin-bottom:20px">&nbsp;</p>
+      <details><summary>Woher kommt der Name?</summary><p>Der Name steckt voller Sieben: sieben Tage, eine Woche. Genau das plant das Programm.</p></details>
+      <details><summary>Wird ein Server benötigt?</summary><p>Nein. Für den Anfang genügt eine SQLite-Datei, auch gemeinsam auf einem Netzlaufwerk. Für größere Teams ist Microsoft SQL Server die robustere Wahl.</p></details>
+      <details><summary>Läuft es ohne Administratorrechte?</summary><p>Ja. Septimotus installiert sich in den eigenen Benutzerordner und benötigt keine Administratorrechte.</p></details>
+      <details><summary>Gibt es eine Version für Mac oder Linux?</summary><p>Nein. Die Oberfläche basiert auf WPF und läuft daher nur unter Windows.</p></details>
+      <details><summary>Ist eine Mitarbeit möglich?</summary><p>Ja. Fehlermeldungen und Anregungen bitte als <a href="https://github.com/Kabtor/Septimotus/issues">Issue auf GitHub</a>. Änderungen am Code als Pull Request.</p></details>
     </div>
   </div>
 </section>
 </main>
+
 <footer>
   <div class="wrap">
-    <a class="brand" href="index.html"><img src="logo.svg" alt="" width="24" height="24">Septimotus</a>
+    <a class="brand" href="#"><img src="logo.svg" alt="" width="24" height="24">Septimotus</a>
     <span>Freie Software unter MIT-Lizenz</span>
     <div class="right">
       <a href="https://github.com/Kabtor/Septimotus">GitHub</a>
-      <a href="download.html">Download</a>
+      <a href="https://github.com/Kabtor/Septimotus/releases">Releases</a>
+      <a href="https://github.com/Kabtor/Septimotus/blob/main/LICENSE">Lizenz</a>
       <a href="impressum.html">Impressum</a>
       <a href="datenschutz.html">Datenschutz</a>
     </div>
   </div>
 </footer>
+
 <script>
-// Menü auf dem Handy auf- und zuklappen
+// Design der Vorschau umschalten
 (function () {
-  var k = document.querySelector('.menu-btn'), n = document.getElementById('hauptmenue');
-  if (k) k.addEventListener('click', function () {
-    var offen = n.classList.toggle('offen');
-    k.setAttribute('aria-expanded', offen ? 'true' : 'false');
-  });
-  // Design der Planvorschau umschalten
   var demo = document.getElementById('demo');
-  if (!demo) return;
   var knoepfe = demo.querySelectorAll('.theme-btn');
   knoepfe.forEach(function (b) {
     b.addEventListener('click', function () {
       demo.setAttribute('data-theme', b.dataset.t);
-      knoepfe.forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+      knoepfe.forEach(function (k) { k.setAttribute('aria-pressed', k === b ? 'true' : 'false'); });
     });
   });
 })();

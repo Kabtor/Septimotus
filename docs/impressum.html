@@ -4,19 +4,27 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Impressum – Septimotus</title>
-<meta name="description" content="Impressum der Website von Septimotus.">
+<meta name="description" content="Impressum der Projektseite von Septimotus.">
 <meta name="robots" content="noindex">
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+
 <header class="top">
   <div class="wrap">
     <a class="brand" href="index.html"><img src="logo.svg" alt="">Septimotus</a>
-    <button class="menu-btn" aria-expanded="false" aria-controls="hauptmenue">Menü</button>
-    <nav class="links" id="hauptmenue" aria-label="Hauptmenü"><a href="index.html">Start</a><a href="funktionen.html">Funktionen</a><a href="designs.html">Designs</a><a href="anleitung.html">Anleitung</a><a href="download.html">Download</a><a href="faq.html">FAQ</a><a href="https://github.com/Kabtor/Septimotus">GitHub</a></nav>
+    <nav class="links" aria-label="Seitenbereiche">
+      <a href="index.html#funktionen">Funktionen</a>
+      <a href="index.html#bedienung">Bedienung</a>
+      <a href="index.html#designs">Designs</a>
+      <a href="index.html#start">Loslegen</a>
+      <a href="index.html#technik">Technik</a>
+      <a href="https://github.com/Kabtor/Septimotus">GitHub</a>
+    </nav>
   </div>
 </header>
+
 <main>
 <div class="wrap legal">
 <h1>Impressum</h1>
@@ -36,37 +44,20 @@ Fragen und Fehlermeldungen zum Programm bitte bevorzugt als <a href="https://git
 <p>Septimotus wird unter der <a href="https://github.com/Kabtor/Septimotus/blob/main/LICENSE">MIT-Lizenz</a> ohne Gewährleistung bereitgestellt, so wie es ist. Vor dem produktiven Einsatz werden eigene Tests und regelmäßige Datensicherungen empfohlen.</p>
 </div>
 </main>
+
 <footer>
   <div class="wrap">
     <a class="brand" href="index.html"><img src="logo.svg" alt="" width="24" height="24">Septimotus</a>
     <span>Freie Software unter MIT-Lizenz</span>
     <div class="right">
       <a href="https://github.com/Kabtor/Septimotus">GitHub</a>
-      <a href="download.html">Download</a>
+      <a href="https://github.com/Kabtor/Septimotus/releases">Releases</a>
+      <a href="https://github.com/Kabtor/Septimotus/blob/main/LICENSE">Lizenz</a>
       <a href="impressum.html">Impressum</a>
       <a href="datenschutz.html">Datenschutz</a>
     </div>
   </div>
 </footer>
-<script>
-// Menü auf dem Handy auf- und zuklappen
-(function () {
-  var k = document.querySelector('.menu-btn'), n = document.getElementById('hauptmenue');
-  if (k) k.addEventListener('click', function () {
-    var offen = n.classList.toggle('offen');
-    k.setAttribute('aria-expanded', offen ? 'true' : 'false');
-  });
-  // Design der Planvorschau umschalten
-  var demo = document.getElementById('demo');
-  if (!demo) return;
-  var knoepfe = demo.querySelectorAll('.theme-btn');
-  knoepfe.forEach(function (b) {
-    b.addEventListener('click', function () {
-      demo.setAttribute('data-theme', b.dataset.t);
-      knoepfe.forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
-    });
-  });
-})();
-</script>
+
 </body>
 </html>
