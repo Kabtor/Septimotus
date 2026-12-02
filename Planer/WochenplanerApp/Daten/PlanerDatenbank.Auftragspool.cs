@@ -286,7 +286,10 @@ public partial class PlanerDatenbank
             foreach (var alt in vorhanden)
             {
                 if (gesehen.Contains(alt.Id) || alt.Status == "weg") continue;
-                if (!wurzeln.Any(w => alt.OrdnerPfad!.StartsWith(w.TrimEnd('\\', '/') + System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
+                // 1.273: \ und / gleich behandeln (Links und Pfade kommen aus verschiedenen Quellen;
+                // vorher klappte es unter Windows nur mit \, aufgefallen beim Testlauf auf GitHub)
+                string pfad = alt.OrdnerPfad!.Replace('\\', '/');
+                if (!wurzeln.Any(w => pfad.StartsWith(w.Replace('\\', '/').TrimEnd('/') + "/", StringComparison.OrdinalIgnoreCase)))
                     continue;   // gehört zu einem Bereich, der diesmal nicht durchsucht wurde
                 wegIds.Add(alt.Id);
                 weg++;

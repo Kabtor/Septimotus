@@ -107,10 +107,19 @@ public sealed class Testdatenbank : IDisposable
     {
         System.Data.Common.DbConnection v = SqlServerVerbindung is { } s
             ? new Microsoft.Data.SqlClient.SqlConnection(s)
-            : new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + Datei);
+            : new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + Datei + ";Pooling=False");
         using (v)
         {
             v.Open();
+            if (v is Microsoft.Data.Sqlite.SqliteConnection)
+            {
+                // Wie der Planer selbst (PlanerDatenbank.VerbindungOeffnen): Journal-Datei behalten statt
+                // löschen. Unter Windows scheitert das Löschen sonst mit "disk I/O error", solange der
+                // Planer im selben Test die Datei noch offen hat (aufgefallen beim Testlauf auf GitHub).
+                using var j = v.CreateCommand();
+                j.CommandText = "PRAGMA journal_mode = PERSIST";
+                j.ExecuteNonQuery();
+            }
             using var b = v.CreateCommand();
             b.CommandText = sql;
             foreach (var (n, w) in parameter)

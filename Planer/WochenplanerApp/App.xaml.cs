@@ -57,6 +57,7 @@ public partial class App : Application
         haupt.Show();
         haupt.PluginsStarten();   // Plugins laden und starten (Oberflaeche/HauptFenster.Erweiterungen.cs)
         haupt.GemerkteFensterOeffnen();   // Oberflaeche/HauptFenster.Fenster.cs
+        haupt.UpdatePruefen();   // neue Version? nur mit Rückfrage (Oberflaeche/HauptFenster.Aktualisierung.cs)
         EinmalStarten.AufKlingelHoeren(this);   // ab jetzt: zweiter Start holt dieses Fenster nach vorne
     }
 

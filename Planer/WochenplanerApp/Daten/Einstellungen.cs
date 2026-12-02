@@ -82,6 +82,14 @@ public class Einstellungen
     /// </summary>
     public string PluginsAus { get; set; } = "";
 
+    /// <summary>
+    /// 1.273: Woher neue Versionen kommen (Daten/Aktualisierung.cs): "" = aus, "github:Besitzer/Projekt"
+    /// oder ein Ordner mit den Release-Zips. Gefragt wird immer, bevor etwas ausgetauscht wird.
+    /// Fehlt der Eintrag in der json-Datei, gilt die Vorgabe des Programms (Aktualisierung.Vorgabe);
+    /// "" in der Datei schaltet es aus (z. B. wenn die IT installiert oder eine .bat die Updates holt).
+    /// </summary>
+    public string UpdateQuelle { get; set; } = Aktualisierung.Vorgabe;
+
     /// <summary>1.175: true = mit TestSqliteDatei arbeiten statt mit SqliteDatei.</summary>
     public bool Testdatenbank { get; set; } = false;
 

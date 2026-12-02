@@ -1,0 +1,258 @@
+// =====================================================================
+//  Aktualisierung.cs – gibt es eine neuere Version des Planers?
+// =====================================================================
+//  Beim Start schaut der Planer (im Hintergrund) nach, ob es eine neuere
+//  Version gibt. Woher, steht in planer.einstellungen.json unter
+//  "UpdateQuelle":
+//    ""                         aus (Standard; z. B. wenn die IT installiert
+//                               oder eine .bat die Updates holt)
+//    "github:Besitzer/Projekt"  neuestes Release auf GitHub
+//    "C:\Pfad\zum\Ordner"       Ordner mit den Release-Zips
+//  Die Zips heißen  Septimotus-<Version>-win-x64.zip        (mit .NET)
+//              und  Septimotus-<Version>-win-x64-klein.zip  (braucht .NET)
+//
+//  Ablauf beim Aktualisieren (immer erst nach Nachfrage, HauptFenster.Aktualisierung.cs):
+//    1. Zip in %LOCALAPPDATA%\Wochenplaner\Update laden, Prüfsumme prüfen
+//    2. auspacken
+//    3. kleines Hilfsskript starten, Planer beenden
+//    4. das Skript wartet, bis der Planer zu ist, kopiert die neuen Dateien
+//       über die alten (Einstellungen und Datenbanken bleiben) und startet
+//       den Planer neu
+//  Ein laufendes Programm kann seine eigenen Dateien nicht überschreiben,
+//  deshalb der Umweg über das Skript.
+//
+//  Darf man im Programmordner nicht schreiben (z. B. von der IT unter
+//  C:\Programme installiert), gibt es nur einen Hinweis.
+//
+//  VBA-Vergleich: wie ein Add-In, das beim Öffnen auf dem Netzlaufwerk
+//  nach einer neueren .xlam schaut und sie nach Rückfrage austauscht.
+// =====================================================================
+
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace Wochenplaner.Daten;
+
+/// <summary>Eine gefundene neuere Version.</summary>
+/// <param name="Pruefsumme">SHA-256 als Hex-Text (von GitHub), null = unbekannt.</param>
+public sealed record UpdateAngebot(Version Version, string Name, string Quelle, string? Pruefsumme, string? Notizen);
+
+public static class Aktualisierung
+{
+    /// <summary>
+    /// Update-Quelle, wenn in planer.einstellungen.json nichts steht. Intern aus ("", die Updates
+    /// holt dort Wochenplaner_starten.bat); die öffentliche Fassung setzt hier ihr GitHub-Projekt ein.
+    /// </summary>
+    public const string Vorgabe = "github:Kabtor/Septimotus";
+
+    /// <summary>Ordner für Download und Auspacken (gehört nur diesem Nutzer).</summary>
+    public static string Arbeitsordner =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Wochenplaner", "Update");
+
+    /// <summary>Ordner, in dem das laufende Programm liegt.</summary>
+    public static string Programmordner => AppContext.BaseDirectory;
+
+    /// <summary>Läuft die Fassung mit eingebautem .NET (self-contained)? Dann liegt hostfxr.dll daneben.</summary>
+    public static bool MitDotnet => File.Exists(Path.Combine(Programmordner, "hostfxr.dll"));
+
+    /// <summary>Aus dem Quellcode gestartet (dotnet run)? Dann nie aktualisieren.</summary>
+    public static bool AusQuellcode =>
+        Programmordner.Replace('\\', '/').Contains("/bin/Debug/", StringComparison.OrdinalIgnoreCase)
+        || Programmordner.Replace('\\', '/').Contains("/bin/Release/", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Darf dieser Nutzer im Programmordner schreiben? (Probedatei anlegen und löschen)</summary>
+    public static bool ProgrammordnerBeschreibbar()
+    {
+        try
+        {
+            string probe = Path.Combine(Programmordner, $".schreibprobe_{Guid.NewGuid():N}");
+            File.WriteAllText(probe, "");
+            File.Delete(probe);
+            return true;
+        }
+        catch { return false; }
+    }
+
+    /// <summary>"1.273" aus "v1.273", "Septimotus-1.273-win-x64.zip" usw.; null wenn keine Nummer drin ist.</summary>
+    public static Version? VersionAus(string? text)
+    {
+        var m = Regex.Match(text ?? "", @"(\d+)\.(\d+)(?:\.(\d+))?");
+        if (!m.Success) return null;
+        return m.Groups[3].Success
+            ? new Version(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value), int.Parse(m.Groups[3].Value))
+            : new Version(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value));
+    }
+
+    /// <summary>Die eigene Version (aus der csproj, z. B. 1.272).</summary>
+    public static Version EigeneVersion => VersionAus(Programmversion.Nummer) ?? new Version(0, 0);
+
+    /// <summary>Passt dieser Dateiname zur laufenden Fassung (mit oder ohne eingebautes .NET)?</summary>
+    public static bool PasstZurFassung(string name, bool mitDotnet)
+    {
+        if (!name.StartsWith("Septimotus-", StringComparison.OrdinalIgnoreCase) || !name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            return false;
+        bool klein = name.EndsWith("-klein.zip", StringComparison.OrdinalIgnoreCase);
+        return mitDotnet ? !klein : klein;
+    }
+
+    /// <summary>
+    /// Nach einer neueren Version suchen. null = keine (oder Quelle aus/nicht erreichbar).
+    /// Fehler (kein Netz, GitHub gesperrt ...) landen nur im Fehlerprotokoll: der Start soll nie daran scheitern.
+    /// </summary>
+    public static async Task<UpdateAngebot?> SuchenAsync(string? quelle, CancellationToken abbruch = default)
+    {
+        quelle = (quelle ?? "").Trim();
+        if (quelle == "" || AusQuellcode) return null;
+        try
+        {
+            var angebot = quelle.StartsWith("github:", StringComparison.OrdinalIgnoreCase)
+                ? await GitHubAsync(quelle["github:".Length..].Trim(), abbruch)
+                : AusOrdner(quelle, MitDotnet);
+            return angebot != null && angebot.Version > EigeneVersion ? angebot : null;
+        }
+        catch (Exception f)
+        {
+            Fehlerprotokoll.Schreiben("Update suchen", f);
+            return null;
+        }
+    }
+
+    private static HttpClient NeuerClient()
+    {
+        var c = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        c.DefaultRequestHeaders.UserAgent.ParseAdd("Septimotus-Update");   // GitHub verlangt einen User-Agent
+        return c;
+    }
+
+    /// <summary>Neuestes Release auf GitHub (öffentliche Schnittstelle, ohne Anmeldung).</summary>
+    private static async Task<UpdateAngebot?> GitHubAsync(string projekt, CancellationToken abbruch)
+    {
+        if (!Regex.IsMatch(projekt, @"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")) return null;
+        using var client = NeuerClient();
+        using var antwort = await client.GetAsync($"https://api.github.com/repos/{projekt}/releases/latest", abbruch);
+        if (!antwort.IsSuccessStatusCode) return null;
+        using var json = JsonDocument.Parse(await antwort.Content.ReadAsStringAsync(abbruch));
+        var r = json.RootElement;
+        var version = VersionAus(r.GetProperty("tag_name").GetString());
+        if (version == null) return null;
+        string? notizen = r.TryGetProperty("body", out var b) ? b.GetString() : null;
+        foreach (var a in r.GetProperty("assets").EnumerateArray())
+        {
+            string name = a.GetProperty("name").GetString() ?? "";
+            if (!PasstZurFassung(name, MitDotnet)) continue;
+            string url = a.GetProperty("browser_download_url").GetString() ?? "";
+            if (!url.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase)) continue;
+            // GitHub nennt die Prüfsumme als "sha256:abc..." (fehlt bei älteren Releases)
+            string? summe = a.TryGetProperty("digest", out var d) && d.GetString() is { } dg && dg.StartsWith("sha256:")
+                ? dg["sha256:".Length..] : null;
+            return new UpdateAngebot(version, name, url, summe, notizen);
+        }
+        return null;
+    }
+
+    /// <summary>Höchste passende Zip in einem Ordner (z. B. Netzlaufwerk).</summary>
+    public static UpdateAngebot? AusOrdner(string ordner, bool mitDotnet)
+    {
+        if (!Directory.Exists(ordner)) return null;
+        return Directory.GetFiles(ordner, "Septimotus-*.zip")
+            .Where(f => PasstZurFassung(Path.GetFileName(f), mitDotnet))
+            .Select(f => (Datei: f, Version: VersionAus(Path.GetFileName(f))))
+            .Where(x => x.Version != null)
+            .OrderByDescending(x => x.Version)
+            .Select(x => new UpdateAngebot(x.Version!, Path.GetFileName(x.Datei), x.Datei, null, null))
+            .FirstOrDefault();
+    }
+
+    /// <summary>
+    /// Zip holen, prüfen und auspacken. Gibt den Ordner zurück, in dem die neue Wochenplaner.dll liegt.
+    /// </summary>
+    public static async Task<string> VorbereitenAsync(UpdateAngebot angebot, CancellationToken abbruch = default)
+    {
+        if (Directory.Exists(Arbeitsordner)) Directory.Delete(Arbeitsordner, true);
+        Directory.CreateDirectory(Arbeitsordner);
+        string zip = Path.Combine(Arbeitsordner, angebot.Name);
+
+        if (angebot.Quelle.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            using var client = NeuerClient();
+            client.Timeout = TimeSpan.FromMinutes(10);
+            await using var netz = await client.GetStreamAsync(angebot.Quelle, abbruch);
+            await using var datei = File.Create(zip);
+            await netz.CopyToAsync(datei, abbruch);
+        }
+        else File.Copy(angebot.Quelle, zip);
+
+        if (angebot.Pruefsumme is { } soll)
+        {
+            string ist;
+            await using (var s = File.OpenRead(zip))
+                ist = Convert.ToHexString(await SHA256.HashDataAsync(s, abbruch));
+            if (!ist.Equals(soll, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Die heruntergeladene Datei ist beschädigt oder verändert (Prüfsumme stimmt nicht). Update abgebrochen.");
+        }
+
+        string ausgepackt = Path.Combine(Arbeitsordner, "neu");
+        ZipFile.ExtractToDirectory(zip, ausgepackt);
+        string? dll = Directory.GetFiles(ausgepackt, "Wochenplaner.dll", SearchOption.AllDirectories).FirstOrDefault();
+        if (dll == null) throw new InvalidDataException("In der Zip steckt kein Planer (Wochenplaner.dll fehlt).");
+        return Path.GetDirectoryName(dll)!;
+    }
+
+    /// <summary>
+    /// Inhalt des Hilfsskripts: warten, bis der Planer zu ist, Dateien kopieren, neu starten.
+    /// Einstellungen, Ansicht und Datenbanken im Programmordner bleiben, wie sie sind.
+    /// </summary>
+    public static string SkriptText(int prozessId, string neu, string programmordner, string startDatei, string? startArgument)
+    {
+        string start = startArgument == null ? $"\"{startDatei}\"" : $"\"{startDatei}\" \"{startArgument}\"";
+        return string.Join("\r\n",
+            "@echo off",
+            "chcp 65001 >nul",
+            "echo Septimotus wird aktualisiert ...",
+            ":warten",
+            $"tasklist /FI \"PID eq {prozessId}\" | find \"{prozessId}\" >nul && (timeout /t 1 /nobreak >nul & goto warten)",
+            $"robocopy \"{neu.TrimEnd('\\')}\" \"{programmordner.TrimEnd('\\')}\" /E /R:5 /W:1 /XF planer.einstellungen.json planer.ansicht.json *.db *.db-wal *.db-shm /NFL /NDL /NJH /NJS /NP >nul",
+            // Fehler: Merker schreiben, der Planer meldet es beim nächsten Start (FehlgeschlagenMelden)
+            $"if errorlevel 8 echo fehlgeschlagen> \"{Path.Combine(Arbeitsordner, Fehlermerker)}\"",
+            $"start \"\" {start}",
+            "") ;
+    }
+
+    private const string Fehlermerker = "fehlgeschlagen.txt";
+
+    /// <summary>
+    /// Ist das letzte Update beim Kopieren gescheitert? Gibt dann true zurück und löscht den Merker
+    /// (einmal melden reicht). Danach läuft einfach die alte Version weiter.
+    /// </summary>
+    public static bool LetztesFehlgeschlagen()
+    {
+        try
+        {
+            string merker = Path.Combine(Arbeitsordner, Fehlermerker);
+            if (!File.Exists(merker)) return false;
+            File.Delete(merker);
+            return true;
+        }
+        catch { return false; }
+    }
+
+    /// <summary>Hilfsskript schreiben und starten. Danach muss sich der Planer selbst beenden.</summary>
+    public static void Starten(string neu)
+    {
+        string startDatei = Environment.ProcessPath ?? throw new InvalidOperationException("Programmpfad unbekannt.");
+        // Mit "dotnet Wochenplaner.dll" gestartet: so auch wieder starten
+        string? argument = Path.GetFileNameWithoutExtension(startDatei).Equals("dotnet", StringComparison.OrdinalIgnoreCase)
+            ? Path.Combine(Programmordner, "Wochenplaner.dll") : null;
+        string skript = Path.Combine(Arbeitsordner, "aktualisieren.cmd");
+        File.WriteAllText(skript, SkriptText(Environment.ProcessId, neu, Programmordner, startDatei, argument));
+        Process.Start(new ProcessStartInfo("cmd.exe", $"/c \"{skript}\"")
+        {
+            UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Arbeitsordner
+        });
+    }
+}
