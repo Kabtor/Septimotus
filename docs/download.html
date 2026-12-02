@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Download – Septimotus</title>
+<meta name="description" content="Septimotus herunterladen: fertige Version oder Quellcode, Systemvoraussetzungen und Start in wenigen Schritten.">
+
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="index.html"><img src="logo.svg" alt="">Septimotus</a>
+    <button class="menu-btn" aria-expanded="false" aria-controls="hauptmenue">Menü</button>
+    <nav class="links" id="hauptmenue" aria-label="Hauptmenü"><a href="index.html">Start</a><a href="funktionen.html">Funktionen</a><a href="designs.html">Designs</a><a href="anleitung.html">Anleitung</a><a href="download.html" class="aktiv" aria-current="page">Download</a><a href="faq.html">FAQ</a><a href="https://github.com/Kabtor/Septimotus">GitHub</a></nav>
+  </div>
+</header>
+<main>
+<section class="pagehead"><div class="wrap"><h1>Download</h1><p>Septimotus ist kostenlos und quelloffen. Hier stehen Programm, Quellcode und Systemvoraussetzungen bereit.</p></div></section>
+
+<section style="padding-top:24px">
+  <div class="wrap">
+    <div class="dl">
+      <div class="card">
+        <h3><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg></span>Fertige Version</h3>
+        <p>Zum Entpacken und direkten Starten. Neue Versionen erscheinen auf der Release-Seite bei GitHub, jeweils mit einer Liste der Änderungen.</p>
+        <a class="btn primary" href="https://github.com/Kabtor/Septimotus/releases/latest">Neueste Version</a>
+        <p class="small">Solange keine fertige Version veröffentlicht ist, steht der Quellcode bereit.</p>
+      </div>
+      <div class="card">
+        <h3><span class="ico gold"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6l-6 6 6 6M16 6l6 6-6 6"/></svg></span>Quellcode</h3>
+        <p>Immer der neueste Stand, mit Tests und Beispiel-Plugin. Gestartet wird mit <code>dotnet run</code>.</p>
+        <a class="btn" href="https://github.com/Kabtor/Septimotus/archive/refs/heads/main.zip">Quellcode als ZIP</a>
+        <p class="small">Oder mit Git: <code>git clone https://github.com/Kabtor/Septimotus.git</code></p>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="alt">
+  <div class="wrap split" style="align-items:start">
+    <div>
+      <h2>Systemvoraussetzungen</h2>
+      <table class="tech">
+        <tr><td>Betriebssystem</td><td>Windows 10 oder 11</td></tr>
+        <tr><td>Zum Starten</td><td><a href="https://dotnet.microsoft.com/download/dotnet/9.0">.NET 9 Desktop Runtime</a> (fertige Version) oder <a href="https://dotnet.microsoft.com/download/dotnet/9.0">.NET 9 SDK</a> (Quellcode)</td></tr>
+        <tr><td>Adminrechte</td><td>nicht nötig für Septimotus selbst</td></tr>
+        <tr><td>Datenbank</td><td>nichts extra: SQLite ist eingebaut. Optional Microsoft SQL Server.</td></tr>
+        <tr><td>Optional</td><td>klassisches Outlook für Termine und Urlaubsmails</td></tr>
+      </table>
+    </div>
+    <div>
+      <h2>Starten aus dem Quellcode</h2>
+      <ol class="doc" style="padding-left:20px;color:var(--muted)">
+        <li>.NET 9 SDK installieren.</li>
+        <li>ZIP-Datei herunterladen und entpacken.</li>
+        <li>Den Ordner <code>Planer\WochenplanerApp</code> öffnen, in die Adresszeile des Explorers <code>cmd</code> tippen und Enter drücken.</li>
+        <li>In der Eingabeaufforderung eingeben:<pre><code>dotnet run</code></pre></li>
+        <li>Im Startfenster „Beispieldatenbank zum Ausprobieren“ wählen.</li>
+      </ol>
+      <p class="small">Mehr dazu in der <a href="anleitung.html">Anleitung</a>.</p>
+    </div>
+  </div>
+</section>
+<section>
+  <div class="wrap">
+    <h2>Aktualisieren und entfernen</h2>
+    <ul class="check">
+      <li><b>Aktualisieren:</b> neue Version entpacken und den bisherigen Programmordner ersetzen. Datenbank und persönliche Einstellungen bleiben erhalten, da sie außerhalb des Programmordners liegen.</li>
+      <li><b>Datenbank:</b> benötigt eine neue Version zusätzliche Spalten, ergänzt sie diese beim Start automatisch.</li>
+      <li><b>Entfernen:</b> Programmordner löschen. Septimotus nimmt keine Einträge im System vor.</li>
+    </ul>
+    <div class="hint"><b>Empfehlung:</b> Vor jedem Update eine Sicherung der Datenbank anlegen.</div>
+  </div>
+</section>
+</main>
+<footer>
+  <div class="wrap">
+    <a class="brand" href="index.html"><img src="logo.svg" alt="" width="24" height="24">Septimotus</a>
+    <span>Freie Software unter MIT-Lizenz</span>
+    <div class="right">
+      <a href="https://github.com/Kabtor/Septimotus">GitHub</a>
+      <a href="download.html">Download</a>
+      <a href="impressum.html">Impressum</a>
+      <a href="datenschutz.html">Datenschutz</a>
+    </div>
+  </div>
+</footer>
+<script>
+// Menü auf dem Handy auf- und zuklappen
+(function () {
+  var k = document.querySelector('.menu-btn'), n = document.getElementById('hauptmenue');
+  if (k) k.addEventListener('click', function () {
+    var offen = n.classList.toggle('offen');
+    k.setAttribute('aria-expanded', offen ? 'true' : 'false');
+  });
+  // Design der Planvorschau umschalten
+  var demo = document.getElementById('demo');
+  if (!demo) return;
+  var knoepfe = demo.querySelectorAll('.theme-btn');
+  knoepfe.forEach(function (b) {
+    b.addEventListener('click', function () {
+      demo.setAttribute('data-theme', b.dataset.t);
+      knoepfe.forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+    });
+  });
+})();
+</script>
+</body>
+</html>

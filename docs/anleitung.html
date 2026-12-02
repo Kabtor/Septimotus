@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anleitung – Septimotus</title>
+<meta name="description" content="Anleitung für Septimotus: erster Start, Beispieldatenbank, eigene Datenbank, Grunddaten, die erste Woche, gemeinsam nutzen, Tastenkürzel.">
+
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="index.html"><img src="logo.svg" alt="">Septimotus</a>
+    <button class="menu-btn" aria-expanded="false" aria-controls="hauptmenue">Menü</button>
+    <nav class="links" id="hauptmenue" aria-label="Hauptmenü"><a href="index.html">Start</a><a href="funktionen.html">Funktionen</a><a href="designs.html">Designs</a><a href="anleitung.html" class="aktiv" aria-current="page">Anleitung</a><a href="download.html">Download</a><a href="faq.html">FAQ</a><a href="https://github.com/Kabtor/Septimotus">GitHub</a></nav>
+  </div>
+</header>
+<main>
+<section class="pagehead"><div class="wrap"><h1>Anleitung</h1><p>Vom ersten Start bis zum gemeinsamen Planen im Team, Schritt für Schritt.</p></div></section>
+<div class="wrap layout"><nav class="toc" aria-label="Auf dieser Seite"><p class="t">Auf dieser Seite</p><a href="#start">Erster Start</a><a href="#beispiel">Beispieldatenbank</a><a href="#eigene">Eigene Datenbank</a><a href="#grunddaten">Grunddaten anlegen</a><a href="#planen">Die erste Woche</a><a href="#gemeinsam">Gemeinsam nutzen</a><a href="#teilen">Einstellungen teilen</a><a href="#tasten">Tastenkürzel</a><a href="#doppelklick">Doppelklicks</a><a href="#probleme">Fehlerbehebung</a></nav><div class="doc">
+<h2 id="start">1. Erster Start</h2>
+<p>Beim ersten Start öffnet sich das <b>Startfenster</b>. Dort wird die Datenbank gewählt:</p>
+<ul>
+<li><b>Beispieldatenbank zum Ausprobieren</b>: erfundene Leute, Fahrzeuge und drei Wochen Einträge</li>
+<li><b>Neue, leere Datenbank</b> für das eigene Team</li>
+<li><b>Vorhandene Datenbank öffnen</b>, zum Beispiel auf einem Netzlaufwerk</li>
+<li><b>SQL Server</b> verbinden</li>
+</ul>
+<p>Die Auswahl wird gespeichert und lässt sich später in den Grunddaten über „Andere Datenbank“ ändern.</p>
+
+<h2 id="beispiel">2. Die Beispieldatenbank</h2>
+<p>Die Beispieldatenbank enthält zwölf fiktive Personen an drei Standorten (Nordhafen, Südtal, Westbrück), sechs Fahrzeuge und Einträge für diese und die nächsten zwei Wochen. Der anlegende Nutzer erhält die Rollen Steuerer und Administrator. Die Anmeldung erfolgt über das Windows-Benutzerkonto.</p>
+<div class="hint"><b>Erste Schritte:</b> Ein Fahrzeug zwei Personen am selben Tag zuweisen und die Warnung prüfen. Einen Eintrag am Namen auf einen anderen Tag verschieben. Mit <kbd>Strg+Z</kbd> alles zurücknehmen.</div>
+
+<h2 id="eigene">3. Eine eigene Datenbank anlegen</h2>
+<p>Im Startfenster „Neue Datenbank“ wählen. Abgefragt werden Abteilung, erster Standort und der eigene Name. Der anlegende Nutzer erhält die Rollen Steuerer und Administrator.</p>
+<p>Der Speicherort richtet sich nach dem Nutzerkreis:</p>
+<table class="t">
+<tr><th>Nutzerkreis</th><th>Empfohlener Speicherort</th></tr>
+<tr><td>Einzelplatz</td><td>lokal, etwa im Ordner Dokumente</td></tr>
+<tr><td>kleines Team</td><td>eine SQLite-Datei auf einem gemeinsamen Netzlaufwerk</td></tr>
+<tr><td>größeres Team</td><td>Microsoft SQL Server</td></tr>
+</table>
+<div class="hint gelb"><b>Keine Cloud-Synchronisation:</b> Synchronisierte Ordner (OneDrive, Dropbox und ähnliche) sind für eine gemeinsam genutzte Datenbank ungeeignet.</div>
+
+<h2 id="grunddaten">4. Grunddaten anlegen</h2>
+<p>Zahnrad › <b>Grunddaten</b>. Links steht eine Liste mit Suchfeld, rechts das Formular. Empfohlene Reihenfolge:</p>
+<ol style="padding-left:20px;color:var(--muted)">
+<li><b>Standorte und Gruppen</b>: Gliederung und Farben des Plans</li>
+<li><b>Rollen und Rechte</b>: Berechtigungen für Planen, Stammdatenpflege und Lesen</li>
+<li><b>Mitarbeiter</b>: Name, Standort, Rolle, Führerschein, Qualifikationen, Windows-Anmeldename</li>
+<li><b>Fahrzeuge</b>: Bezeichnung, Kennzeichen, Führerscheinklasse, nötige Fähigkeit</li>
+<li><b>Anhänger und Geräte</b>, sofern benötigt</li>
+<li><b>Org-Werte</b>: Mitarbeit, Abwesend, Kurs und weitere Werte mit Farben</li>
+</ol>
+<p>Der <b>Windows-Anmeldename</b> beim Mitarbeiter ist wichtig: Darüber ordnet Septimotus den angemeldeten Nutzer und seine Rechte zu.</p>
+
+<h2 id="planen">5. Die erste Woche planen</h2>
+<ul>
+<li>In die Zeile einer Person bei <b>Tätigkeit</b> klicken und schreiben. <kbd>Enter</kbd> speichert.</li>
+<li><b>Fahrzeug</b> anklicken, die Auswahlliste öffnet sich. Fahrzeuge des eigenen Standorts stehen oben, schon verplante sind markiert.</li>
+<li>Zweiter Auftrag am selben Tag: <b>Doppelklick auf den Namen</b> legt eine weitere Zeile an.</li>
+<li>Wiederkehrende Termine: Zeile markieren, <kbd>Strg+S</kbd> für einen <b>Serientermin</b>.</li>
+<li>Wochenwechsel mit <kbd>Strg+Bild↓</kbd> und <kbd>Strg+Bild↑</kbd>, zurück zu heute mit <kbd>Strg+H</kbd>.</li>
+</ul>
+
+<h2 id="gemeinsam">6. Gemeinsam nutzen</h2>
+<h3>SQLite auf einem Netzlaufwerk</h3>
+<p>Die Datenbankdatei liegt auf einem Laufwerk mit Schreibrechten für alle Nutzer. Jeder Nutzer wählt sie im Startfenster unter „Vorhandene Datenbank“. Geeignet für kleine Teams.</p>
+<h3>Microsoft SQL Server</h3>
+<p>Für größere Teams oder Organisationen mit bestehender SQL-Server-Infrastruktur. Im Startfenster Server und Datenbank angeben. Eine vorhandene SQLite-Datenbank lässt sich per Knopf auf den SQL Server umziehen. Die Skripte zum Anlegen liegen im Quellcode unter <code>Daten/Schema</code>.</p>
+
+<h2 id="teilen">7. Einstellungen teilen</h2>
+<p>Für die Einrichtung weiterer Arbeitsplätze gibt es in den Grunddaten <b>Einstellungen exportieren</b>. Die Datei (<code>.planeinstellungen</code>) enthält den Ort der Datenbank, die Einstellungen und die Erweiterungen. Weitere Nutzer öffnen sie beim ersten Start, die Einrichtung ist damit abgeschlossen.</p>
+
+<h2 id="tasten">8. Tastenkürzel</h2>
+<table class="t">
+<tr><th>Taste</th><th>Wirkung</th></tr>
+<tr><td><kbd>Strg+Bild↓</kbd> / <kbd>Strg+Bild↑</kbd></td><td>Woche vor / zurück</td></tr>
+<tr><td><kbd>Strg+H</kbd></td><td>heute</td></tr>
+<tr><td><kbd>F5</kbd></td><td>neu laden</td></tr>
+<tr><td><kbd>Strg+N</kbd></td><td>weiteres Fenster</td></tr>
+<tr><td><kbd>Strg+F</kbd>, <kbd>F3</kbd></td><td>suchen, weitersuchen</td></tr>
+<tr><td><kbd>Strg+S</kbd></td><td>Serientermin</td></tr>
+<tr><td><kbd>Strg+Z</kbd> / <kbd>Strg+Y</kbd></td><td>rückgängig / wiederholen</td></tr>
+<tr><td><kbd>Strg+C</kbd> / <kbd>Strg+V</kbd></td><td>kopieren / Text einfügen</td></tr>
+<tr><td><kbd>Strg+K</kbd></td><td>Link bearbeiten oder einfügen</td></tr>
+<tr><td><kbd>Strg+Umschalt+F</kbd> / <kbd>K</kbd> / <kbd>U</kbd></td><td>fett / kursiv / unterstrichen</td></tr>
+<tr><td><kbd>F2</kbd></td><td>Zelle bearbeiten</td></tr>
+<tr><td><kbd>Alt+Enter</kbd></td><td>Zeilenumbruch in der Zelle</td></tr>
+<tr><td><kbd>Entf</kbd></td><td>Zellen leeren, auf dem Namen: Eintrag löschen</td></tr>
+<tr><td><kbd>Strg+Mausrad</kbd>, <kbd>Strg+0</kbd></td><td>zoomen, zurück auf 100 %</td></tr>
+<tr><td><kbd>Umschalt+Mausrad</kbd></td><td>seitlich scrollen</td></tr>
+</table>
+
+<h2 id="doppelklick">9. Doppelklicks</h2>
+<table class="t">
+<tr><th>Wo</th><th>Wirkung</th></tr>
+<tr><td>Spalte vor dem Namen</td><td>Dienst an / aus</td></tr>
+<tr><td>Name</td><td>weitere Zeile für die Person</td></tr>
+<tr><td>Personalnummer</td><td>Skill Tree der Person</td></tr>
+<tr><td>Eingetragen von (leer)</td><td>eigener Name und Uhrzeit</td></tr>
+<tr><td>Produkt</td><td>Auftragsordner öffnen</td></tr>
+<tr><td>Auftragsnummer</td><td>Auftrag nachschlagen</td></tr>
+<tr><td>Ort oder Auftrag (leer)</td><td>Link-Fenster</td></tr>
+<tr><td>beantragter Urlaub</td><td>genehmigen oder ablehnen</td></tr>
+</table>
+
+<h2 id="probleme">10. Fehlerbehebung</h2>
+<ul>
+<li><b>Fehlerprotokoll:</b> Septimotus schreibt Fehler in <code>%LOCALAPPDATA%\Wochenplaner\fehler.log</code>. Die Datei sollte einer Fehlermeldung beiliegen.</li>
+<li><b>Datenbank nicht erreichbar:</b> ein roter Hinweis erscheint, das Programm verbindet sich selbstständig neu.</li>
+<li><b>Fehlermeldungen und Anregungen</b> bitte als <a href="https://github.com/Kabtor/Septimotus/issues">Issue auf GitHub</a>.</li>
+</ul>
+</div></div>
+</main>
+<footer>
+  <div class="wrap">
+    <a class="brand" href="index.html"><img src="logo.svg" alt="" width="24" height="24">Septimotus</a>
+    <span>Freie Software unter MIT-Lizenz</span>
+    <div class="right">
+      <a href="https://github.com/Kabtor/Septimotus">GitHub</a>
+      <a href="download.html">Download</a>
+      <a href="impressum.html">Impressum</a>
+      <a href="datenschutz.html">Datenschutz</a>
+    </div>
+  </div>
+</footer>
+<script>
+// Menü auf dem Handy auf- und zuklappen
+(function () {
+  var k = document.querySelector('.menu-btn'), n = document.getElementById('hauptmenue');
+  if (k) k.addEventListener('click', function () {
+    var offen = n.classList.toggle('offen');
+    k.setAttribute('aria-expanded', offen ? 'true' : 'false');
+  });
+  // Design der Planvorschau umschalten
+  var demo = document.getElementById('demo');
+  if (!demo) return;
+  var knoepfe = demo.querySelectorAll('.theme-btn');
+  knoepfe.forEach(function (b) {
+    b.addEventListener('click', function () {
+      demo.setAttribute('data-theme', b.dataset.t);
+      knoepfe.forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+    });
+  });
+})();
+</script>
+</body>
+</html>

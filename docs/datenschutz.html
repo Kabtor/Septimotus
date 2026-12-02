@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Datenschutz – Septimotus</title>
+<meta name="description" content="Datenschutzhinweise der Website von Septimotus.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="index.html"><img src="logo.svg" alt="">Septimotus</a>
+    <button class="menu-btn" aria-expanded="false" aria-controls="hauptmenue">Menü</button>
+    <nav class="links" id="hauptmenue" aria-label="Hauptmenü"><a href="index.html">Start</a><a href="funktionen.html">Funktionen</a><a href="designs.html">Designs</a><a href="anleitung.html">Anleitung</a><a href="download.html">Download</a><a href="faq.html">FAQ</a><a href="https://github.com/Kabtor/Septimotus">GitHub</a></nav>
+  </div>
+</header>
+<main>
+<div class="wrap legal">
+<h1>Datenschutz</h1>
+<p>Diese Website setzt keine Cookies, nutzt keine Statistik- oder Werbedienste und lädt keine Schriften oder Skripte von fremden Servern. Personenbezogene Daten fallen nur beim Hosting an, wie unten beschrieben.</p>
+<h2>Verantwortlich</h2>
+<p>Verantwortlich im Sinne der Datenschutz-Grundverordnung (DSGVO) ist die im <a href="impressum.html">Impressum</a> genannte Person.</p>
+<h2>Hosting bei GitHub Pages</h2>
+<p>Diese Website wird über GitHub Pages bereitgestellt, einen Dienst der GitHub, Inc. (USA), einer Tochtergesellschaft der Microsoft Corporation. Beim Aufruf verarbeitet GitHub technisch notwendige Daten, insbesondere IP-Adresse, Datum und Uhrzeit des Aufrufs, die aufgerufene Seite und Angaben zum Browser. GitHub nutzt diese Daten zur Auslieferung der Website und zum Schutz vor Missbrauch. Der Betreiber dieser Website hat keinen Zugriff auf diese Daten.</p>
+<p>Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO, das berechtigte Interesse an einer sicheren und zuverlässigen Bereitstellung der Projektseite. Dabei können Daten in die USA übermittelt werden. GitHub ist nach dem EU-US Data Privacy Framework zertifiziert.</p>
+<h2>Links zu GitHub und anderen Seiten</h2>
+<p>Downloads und Quellcode liegen bei GitHub (GitHub, Inc., USA). Mit dem Aufruf dieser Links wird diese Website verlassen. Dort gelten die Datenschutzbestimmungen des jeweiligen Anbieters, für GitHub die <a href="https://docs.github.com/de/site-policy/privacy-policies/github-general-privacy-statement">Datenschutzerklärung von GitHub</a>.</p>
+<h2>Kontakt per E-Mail</h2>
+<p>Angaben aus E-Mail-Anfragen werden ausschließlich zur Bearbeitung der Anfrage verwendet und nicht weitergegeben (Art. 6 Abs. 1 lit. f DSGVO).</p>
+<h2>Das Programm selbst</h2>
+<p>Septimotus überträgt keine Daten an den Betreiber dieser Website oder an Dritte. Alle Planungsdaten liegen in der Datenbank, die der Nutzer selbst auswählt.</p>
+<h2>Ihre Rechte</h2>
+<p>Sie haben das Recht auf Auskunft, Berichtigung, Löschung und Einschränkung der Verarbeitung Ihrer Daten sowie ein Widerspruchsrecht (Art. 15 bis 21 DSGVO). Zudem besteht ein Beschwerderecht bei einer Datenschutz-Aufsichtsbehörde.</p>
+<p class="small">Stand: Dezember 2026</p>
+</div>
+</main>
+<footer>
+  <div class="wrap">
+    <a class="brand" href="index.html"><img src="logo.svg" alt="" width="24" height="24">Septimotus</a>
+    <span>Freie Software unter MIT-Lizenz</span>
+    <div class="right">
+      <a href="https://github.com/Kabtor/Septimotus">GitHub</a>
+      <a href="download.html">Download</a>
+      <a href="impressum.html">Impressum</a>
+      <a href="datenschutz.html">Datenschutz</a>
+    </div>
+  </div>
+</footer>
+<script>
+// Menü auf dem Handy auf- und zuklappen
+(function () {
+  var k = document.querySelector('.menu-btn'), n = document.getElementById('hauptmenue');
+  if (k) k.addEventListener('click', function () {
+    var offen = n.classList.toggle('offen');
+    k.setAttribute('aria-expanded', offen ? 'true' : 'false');
+  });
+  // Design der Planvorschau umschalten
+  var demo = document.getElementById('demo');
+  if (!demo) return;
+  var knoepfe = demo.querySelectorAll('.theme-btn');
+  knoepfe.forEach(function (b) {
+    b.addEventListener('click', function () {
+      demo.setAttribute('data-theme', b.dataset.t);
+      knoepfe.forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+    });
+  });
+})();
+</script>
+</body>
+</html>

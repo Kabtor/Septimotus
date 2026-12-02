@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Häufige Fragen – Septimotus</title>
+<meta name="description" content="Häufige Fragen zum Wochenplaner Septimotus: Kosten, Voraussetzungen, Datenbank, Datenschutz und Mitmachen.">
+
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="index.html"><img src="logo.svg" alt="">Septimotus</a>
+    <button class="menu-btn" aria-expanded="false" aria-controls="hauptmenue">Menü</button>
+    <nav class="links" id="hauptmenue" aria-label="Hauptmenü"><a href="index.html">Start</a><a href="funktionen.html">Funktionen</a><a href="designs.html">Designs</a><a href="anleitung.html">Anleitung</a><a href="download.html">Download</a><a href="faq.html" class="aktiv" aria-current="page">FAQ</a><a href="https://github.com/Kabtor/Septimotus">GitHub</a></nav>
+  </div>
+</header>
+<main>
+<section class="pagehead"><div class="wrap"><h1>Häufige Fragen</h1><p>Antworten auf häufig gestellte Fragen.</p></div></section>
+<section style="padding-top:24px"><div class="wrap" style="max-width:860px"><details><summary>Was kostet Septimotus?</summary><p>Nichts. Septimotus steht unter der MIT-Lizenz und darf frei genutzt, verändert und weitergegeben werden, auch kommerziell.</p></details><details><summary>Woher kommt der Name?</summary><p>Der Name leitet sich von der Zahl Sieben ab: sieben Tage, eine Woche.</p></details><details><summary>Für wen ist Septimotus gedacht?</summary><p>Für Teams mit wöchentlicher Einsatzplanung, etwa in Montage, Handwerk, Service und Technik, überall dort, wo Personal, Fahrzeuge und Geräte zu koordinieren sind.</p></details><details><summary>Wird ein Server benötigt?</summary><p>Nein. Eine SQLite-Datei genügt, lokal oder auf einem Netzlaufwerk. Für größere Teams empfiehlt sich Microsoft SQL Server.</p></details><details><summary>Sind Administratorrechte nötig?</summary><p>Für Septimotus selbst nicht. Voraussetzung ist lediglich .NET 9 von Microsoft.</p></details><details><summary>Gibt es eine Version für Mac, Linux oder das Handy?</summary><p>Nein. Die Oberfläche basiert auf WPF und läuft ausschließlich unter Windows. Laptops und Tablets mit Windows und Touchbedienung werden unterstützt.</p></details><details><summary>Warum eine Desktop-Anwendung und keine Website?</summary><p>Geschwindigkeit und Bedienkomfort haben Vorrang: Drag &amp; Drop zwischen Fenstern, Tastenkürzel, mehrere Bildschirme und der direkte Zugriff auf Auftragsordner sind als Desktop-Anwendung deutlich besser umsetzbar.</p></details><details><summary>Lassen sich bestehende Planungstabellen übernehmen?</summary><p>Eine fertige Importfunktion gibt es noch nicht. Da das Datenbankmodell offen dokumentiert ist, ist eine Übernahme per Skript möglich.</p></details><details><summary>Wo liegen die Daten?</summary><p>Ausschließlich in der selbst gewählten Datenbank. Septimotus überträgt keine Daten ins Internet.</p></details><details><summary>Wie zuverlässig ist der Mehrbenutzerbetrieb?</summary><p>Jede Änderung läuft in einer Transaktion mit Versionsprüfung. Bei gleichzeitiger Änderung desselben Eintrags wird nichts überschrieben, der zweite Nutzer erhält einen Hinweis.</p></details><details><summary>Ist eine Mitarbeit möglich?</summary><p>Ja. Fehlermeldungen und Anregungen bitte als <a href="https://github.com/Kabtor/Septimotus/issues">Issue auf GitHub</a>, Änderungen am Code als Pull Request. Der Quellcode ist auf Deutsch kommentiert.</p></details></div></section>
+</main>
+<footer>
+  <div class="wrap">
+    <a class="brand" href="index.html"><img src="logo.svg" alt="" width="24" height="24">Septimotus</a>
+    <span>Freie Software unter MIT-Lizenz</span>
+    <div class="right">
+      <a href="https://github.com/Kabtor/Septimotus">GitHub</a>
+      <a href="download.html">Download</a>
+      <a href="impressum.html">Impressum</a>
+      <a href="datenschutz.html">Datenschutz</a>
+    </div>
+  </div>
+</footer>
+<script>
+// Menü auf dem Handy auf- und zuklappen
+(function () {
+  var k = document.querySelector('.menu-btn'), n = document.getElementById('hauptmenue');
+  if (k) k.addEventListener('click', function () {
+    var offen = n.classList.toggle('offen');
+    k.setAttribute('aria-expanded', offen ? 'true' : 'false');
+  });
+  // Design der Planvorschau umschalten
+  var demo = document.getElementById('demo');
+  if (!demo) return;
+  var knoepfe = demo.querySelectorAll('.theme-btn');
+  knoepfe.forEach(function (b) {
+    b.addEventListener('click', function () {
+      demo.setAttribute('data-theme', b.dataset.t);
+      knoepfe.forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+    });
+  });
+})();
+</script>
+</body>
+</html>
