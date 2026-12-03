@@ -140,17 +140,20 @@ public partial class HauptFenster
     // -----------------------------------------------------------------
     private const bool BenutzerWechselEingebaut = true;
     private bool _istAdmin;
-    private bool BenutzerWechselErlaubt => BenutzerWechselEingebaut && _istAdmin;
+    /// <summary>1.274: Recht 'stresstest' (ab Werk Steuerer, Hilfssteuerer, Administrator): Strg + X zeigt nur Stresstest und Messprotokoll.</summary>
+    private bool _darfStresstest;
+    private bool BenutzerWechselErlaubt => BenutzerWechselEingebaut && (_istAdmin || _darfStresstest);
 
     /// <summary>Hat der echte Windows-Benutzer (nicht der Eintrag "Benutzer" in der json) das Recht 'benutzer_wechseln'?</summary>
     private void AdminPruefen()
     {
         try
         {
-            _istAdmin = _db != null && _db.SucheBenutzer(_windowsBenutzer, null) is { } echt
-                        && _db.HatRecht(echt.Id, "benutzer_wechseln");
+            var echt = _db?.SucheBenutzer(_windowsBenutzer, null);
+            _istAdmin = echt != null && _db!.HatRecht(echt.Value.Id, "benutzer_wechseln");
+            _darfStresstest = echt != null && _db!.HatRecht(echt.Value.Id, "stresstest");
         }
-        catch (Exception stillerFehler) { _istAdmin = false; Fehlerprotokoll.Schreiben(stillerFehler); }
+        catch (Exception stillerFehler) { _istAdmin = false; _darfStresstest = false; Fehlerprotokoll.Schreiben(stillerFehler); }
     }
     // Testadresse für Urlaubsmails: 1.183 nicht mehr hier im Code (Prüfbericht N1), sondern
     // "TestMailAdresse" in planer.einstellungen.json bzw. im Strg + X-Fenster (planer.ansicht.json).
@@ -167,7 +170,7 @@ public partial class HauptFenster
                          MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
-        var fenster = new BenutzerWechsel(alle, _benutzer?.Id, UrlaubMail.Modus, UrlaubMail.TestAdresse) { Owner = this };
+        var fenster = new BenutzerWechsel(alle, _benutzer?.Id, UrlaubMail.Modus, UrlaubMail.TestAdresse, nurMessen: !_istAdmin) { Owner = this };
         FensterGroesse.Anpassen(fenster, BlindFaktor);
         bool angemeldet = fenster.ShowDialog() == true;
         // Die Mail-Einstellung gilt auch ohne Anmelden (Knopf "Schließen")
@@ -482,6 +485,42 @@ public partial class HauptFenster
     // =================================================================
 
     /// <summary>
+    /// 1.280 (Wunsch 03.12.2026): Zwei tippen gleichzeitig in dieselbe leere Zeile. Wer zuerst Enter
+    /// drückt, legt einen Eintrag an; der zweite würde einen weiteren anlegen. Vorher nachsehen, ob
+    /// es für diese Person (bzw. Infozeile) an dem Tag einen Eintrag gibt, der beim Laden noch nicht
+    /// da war, und dann fragen. true = trotzdem anlegen.
+    /// VBA-Vergleich: vor dem Schreiben prüfen, ob die Zelle inzwischen gefüllt ist (If Not IsEmpty ...).
+    /// </summary>
+    private bool NeuTrotzFremdemEintrag(PlanZeile zeile)
+    {
+        if (_db == null) return true;
+        try
+        {
+            if (!_db.GleichzeitigFragen) return true;   // in den Grunddaten abgeschaltet
+            bool info = zeile.Art == Zeilenart.Info;
+            var bekannt = _alleZeilen.Where(z => z.EinsatzId != null).Select(z => z.EinsatzId!.Value).ToHashSet();
+            var neu = _db.LadeEinsaetze(zeile.Datum, zeile.Datum)
+                         .Where(e => e.Datum == zeile.Datum && !bekannt.Contains(e.Id)
+                                     && (info ? e.MitarbeiterId == null && e.StandortId == zeile.StandortId
+                                              : e.MitarbeiterId == zeile.MitarbeiterId))
+                         .ToList();
+            if (neu.Count == 0) return true;
+            var f = neu[^1];
+            string inhalt = new[] { f.Taetigkeit, f.AuftragNr, f.Ort, f.Hinweis }
+                                .FirstOrDefault(t => !string.IsNullOrWhiteSpace(t)) ?? "(ohne Text)";
+            var antwort = Meldung.Show(
+                $"{f.EingetragenVon ?? "Jemand"} hat hier gerade auch einen Eintrag angelegt:\n\n„{inhalt}“\n\n" +
+                "Deinen trotzdem als zweiten Eintrag anlegen?\n\n" +
+                "Ja = beide Einträge stehen da.\nNein = deiner wird verworfen, der Plan wird neu geladen.",
+                "Gleichzeitig eingetragen", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (antwort == MessageBoxResult.Yes) return true;
+            NeuLaden();
+            return false;
+        }
+        catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); return true; }   // im Zweifel speichern
+    }
+
+    /// <summary>
     /// Schreibt Werte in die Datenbank. Hat die Zeile schon einen Eintrag, wird
     /// er geändert, sonst neu angelegt. Danach: Rückgängig merken, Plan auffrischen.
     /// </summary>
@@ -529,6 +568,8 @@ public partial class HauptFenster
             {
                 // Leere Zeile: neuer Eintrag. Nur leere Werte? Dann gibt es nichts zu speichern.
                 if (werte.All(w => w.Wert == null)) return null;
+                // 1.280: Hat ein Kollege hier inzwischen auch etwas eingetragen? Dann fragen statt still zwei Einträge.
+                if (!NeuTrotzFremdemEintrag(zeile)) return null;
                 bool info = zeile.Art == Zeilenart.Info;
                 var e = HandlungAusfuehren(h => h.Neu(zeile.Datum, info ? null : zeile.MitarbeiterId,
                                                       info ? zeile.StandortId : null, werte));
@@ -552,7 +593,7 @@ public partial class HauptFenster
         }
         catch (Exception fehler)
         {
-            Meldung.Show("Speichern hat nicht geklappt:\n\n" + fehler.Message,
+            Meldung.Show("Speichern hat nicht geklappt:\n\n" + Fehlerprotokoll.Verstaendlich(fehler),
                             "Wochenplaner", MessageBoxButton.OK, MessageBoxImage.Warning);
             return null;
         }
@@ -890,6 +931,9 @@ public partial class HauptFenster
             .GroupBy(c => (PlanZeile)c.Item)
             .ToList();
         if (jeZeile.Count == 0) return;
+        // 1.281: Bearbeitet ein Kollege gerade eine dieser Zeilen, nicht leeren
+        if (jeZeile.FirstOrDefault(g => WerBearbeitet(g.Key.EinsatzId) != null) is { } belegt
+            && GesperrtWeilBearbeitet(belegt.Key.EinsatzId, "Leeren")) return;
 
         // 1.185: alle Zeilen in EINER Transaktion, jede mit Versionsprüfung (alles oder nichts)
         int geleert = 0;
@@ -946,6 +990,7 @@ public partial class HauptFenster
             return;
         }
 
+        if (GesperrtWeilBearbeitet(id, "Löschen")) return;   // 1.281
         if (Meldung.Show($"Den Eintrag von {zeile.Name} am {Datumshilfe.Anzeige(zeile.Datum)} löschen?\n\n" +
                             "(Mit Strg + Z kannst du das zurücknehmen.)",
                             "Eintrag löschen?", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
@@ -960,7 +1005,7 @@ public partial class HauptFenster
         }
         catch (Exception fehler)
         {
-            Meldung.Show("Löschen hat nicht geklappt:\n\n" + fehler.Message, "Wochenplaner",
+            Meldung.Show("Löschen hat nicht geklappt:\n\n" + Fehlerprotokoll.Verstaendlich(fehler), "Wochenplaner",
                             MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         NeuLaden();
@@ -996,7 +1041,7 @@ public partial class HauptFenster
         {
             // Hat es nicht geklappt (z. B. jemand anderes hat inzwischen gelöscht), ist die Kette unterbrochen
             _wiederholen.Clear();
-            Meldung.Show((zurueck ? "Zurücknehmen" : "Wiederholen") + " hat nicht geklappt:\n\n" + fehler.Message,
+            Meldung.Show((zurueck ? "Zurücknehmen" : "Wiederholen") + " hat nicht geklappt:\n\n" + Fehlerprotokoll.Verstaendlich(fehler),
                             "Wochenplaner", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         RueckgaengigKnoepfeSetzen();

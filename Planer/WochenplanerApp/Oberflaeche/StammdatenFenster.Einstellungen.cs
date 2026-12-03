@@ -41,6 +41,7 @@ public partial class StammdatenFenster
         ["abteilung_bezeichnung"] = "Abteilung (oben in der Leiste)", ["logo_datei"] = "Logo (Datei, oben in der Leiste)",
         ["sta_kurztexte"] = "STA-Kurztexte", ["auftragsordner_bereiche"] = "Auftragsordner (Bereiche)",
         ["live_mitlesen"] = "Live mitlesen, was andere tippen",
+        ["gleichzeitig_fragen"] = "Nachfragen, wenn ein Kollege gleichzeitig in dieselbe leere Zeile eingetragen hat",
         ["team_qualifikation"] = "Team: Qualifikation", ["team_name"] = "Team: Name",
         ["auftragsordner_tiefe"] = "Ordnertiefe für die Suche", ["auftragsordner_min_ziffern"] = "Auftragsnummer ab Ziffern",
     };
@@ -58,7 +59,7 @@ public partial class StammdatenFenster
     /// </summary>
     private static readonly HashSet<string> JaNeinEinstellungen = new(StringComparer.OrdinalIgnoreCase)
     {
-        "live_mitlesen"
+        "live_mitlesen", "gleichzeitig_fragen"
     };
 
     private static string Thema(string schluessel) => schluessel.ToLowerInvariant() switch
@@ -78,7 +79,9 @@ public partial class StammdatenFenster
         // Namen der Infozeilen haben unten ein eigenes Feld mit ＋ und ✕ (InfozeilenNamenBauen)
         || schluessel.StartsWith("info_titel_", StringComparison.OrdinalIgnoreCase)
         || schluessel.Equals("testdaten_ab_id", StringComparison.OrdinalIgnoreCase)
-        || schluessel.Equals("grunddaten_stand", StringComparison.OrdinalIgnoreCase);   // nur fürs Programm (PlanerDatenbank.Grunddaten.cs)
+        || schluessel.Equals("grunddaten_stand", StringComparison.OrdinalIgnoreCase)   // nur fürs Programm (PlanerDatenbank.Grunddaten.cs)
+        // 1.276: Logo legt ein Plugin fest (Firmen-Branding), dann gibt es hier nichts einzustellen
+        || (schluessel.Equals("logo_datei", StringComparison.OrdinalIgnoreCase) && DesignPakete.LogoFest);
 
     private static string Anzeigename(string schluessel)
     {
@@ -137,6 +140,8 @@ public partial class StammdatenFenster
             inhalt.Children.Add(formular.Gitter);
         }
 
+        // Haken bei den Qualifikationen (weiter unten) speichern sofort beim Anklicken, nicht mit "Speichern"
+        bool qualiSchonGespeichert = false;
         knoepfe.Children.Add(Knopf("Speichern", () =>
         {
             var geaendert = felder.Where(p => (Wert(p.Value.Feld) ?? "") != (p.Value.Alt ?? "")).ToList();
@@ -155,6 +160,12 @@ public partial class StammdatenFenster
                     feld.Text = Datumshilfe.FuerDatenbank(d);   // in der Datenbank steht JJJJ-MM-TT
                 }
             }
+            if (geaendert.Count == 0 && qualiSchonGespeichert)
+            {
+                Meldung.Show(this, "Die Haken bei den Qualifikationen sind schon gespeichert (das geht sofort beim Anklicken).\n\n" +
+                                   "Sonst wurde nichts geändert.", "Einstellungen", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
             if (geaendert.Count == 0) { Meldung.Show(this, "Es wurde nichts geändert.", "Einstellungen", MessageBoxButton.OK, MessageBoxImage.Information); return; }
             if (!Sicher(() => _db.EinstellungenSpeichern(geaendert.Select(p => (p.Key, Wert(p.Value.Feld)))))) return;
             foreach (var (schluessel, (feld, _)) in geaendert) felder[schluessel] = (feld, Wert(feld));
@@ -171,7 +182,8 @@ public partial class StammdatenFenster
         // ---- Qualifikationen --------------------------------------------
         inhalt.Children.Add(Ueberschrift("Qualifikationen"));
         inhalt.Children.Add(Hinweis("Fähigkeiten, die man bei Mitarbeitern anhaken kann (und die Fahrzeuge/Geräte verlangen können). " +
-                                    "Haken weg = nicht mehr zur Auswahl; wer sie hat, behält sie."));
+                                    "Haken weg = nicht mehr zur Auswahl; wer sie hat, behält sie. ✎ = umbenennen, ✕ = löschen (nur wenn nirgends benutzt). " +
+                                    "Alles hier wird sofort gespeichert (ohne „Speichern“)."));
         var qualiGitter = new UniformGrid { Columns = 2 };
         void QualisFuellen()
         {
@@ -180,10 +192,49 @@ public partial class StammdatenFenster
             foreach (var q in Sicher(() => _db.LadeQualifikationWahl(auchInaktive: true)) ?? new())
             {
                 var h = Haken(q.Text, aktiv.Contains(q.Id));
-                h.Margin = new Thickness(0, 1, 10, 1);
-                h.Click += (_, _) => { if (Sicher(() => _db.QualifikationAktiv(q.Id, h.IsChecked == true))) Gespeichert(); };
-                qualiGitter.Children.Add(h);
+                h.Margin = new Thickness(0, 1, 6, 1);
+                h.VerticalAlignment = VerticalAlignment.Center;
+                h.Click += (_, _) => { if (Sicher(() => _db.QualifikationAktiv(q.Id, h.IsChecked == true))) { Gespeichert(); qualiSchonGespeichert = true; } };
+                // 1.282: Umbenennen und Löschen (Löschen nur, wenn sie niemand hat und nichts sie verlangt)
+                var umbenennen = Knopf("✎", () => QualiUmbenennen(q), "Umbenennen (wer sie hat, behält sie)");
+                var loeschen = Knopf("✕", () => QualiLoeschen(q), "Löschen (nur wenn sie nirgends benutzt wird, sonst Haken weg)");
+                foreach (var k in new[] { umbenennen, loeschen }) { k.Padding = new Thickness(5, 0, 5, 0); k.Margin = new Thickness(2, 1, 0, 1); }
+                var zeile = new DockPanel { Margin = new Thickness(0, 0, 14, 0) };
+                DockPanel.SetDock(loeschen, Dock.Right);
+                DockPanel.SetDock(umbenennen, Dock.Right);
+                zeile.Children.Add(loeschen);
+                zeile.Children.Add(umbenennen);
+                zeile.Children.Add(h);
+                qualiGitter.Children.Add(zeile);
             }
+        }
+        void QualiUmbenennen(Stammwahl q)
+        {
+            var name = Eingabe.Frage(this, $"Neuer Name für „{q.Text}“:", "Qualifikation umbenennen", q.Text, 100);
+            if (string.IsNullOrWhiteSpace(name) || name.Trim() == q.Text) return;
+            if (!Sicher(() => _db.QualifikationUmbenennen(q.Id, name))) return;
+            // Team-Qualifikation zieht in der Datenbank mit; das Feld oben ebenfalls, sonst stünde dort noch der alte Name
+            if (felder.TryGetValue("team_qualifikation", out var t) && string.Equals((t.Alt ?? "").Trim(), q.Text, StringComparison.OrdinalIgnoreCase))
+            {
+                t.Feld.Text = name.Trim();
+                felder["team_qualifikation"] = (t.Feld, name.Trim());
+            }
+            Gespeichert();
+            QualisFuellen();
+        }
+        void QualiLoeschen(Stammwahl q)
+        {
+            var wo = Sicher(() => _db.QualifikationBenutzt(q.Id));
+            if (wo == null) return;
+            if (wo.Count > 0)
+            {
+                Meldung.Show(this, $"„{q.Text}“ kann nicht gelöscht werden, sie wird noch benutzt:\n\n• " + string.Join("\n• ", wo) +
+                                   "\n\nStattdessen den Haken wegnehmen: dann steht sie nicht mehr zur Auswahl, wer sie hat, behält sie.",
+                             "Qualifikation löschen", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            if (!Frage($"„{q.Text}“ endgültig löschen?\n\nSie wird nirgends benutzt. Plugins, die sie beim Namen suchen, finden sie danach nicht mehr.")) return;
+            if (Sicher(() => _db.QualifikationLoeschen(q.Id))) { Gespeichert(); QualisFuellen(); }
         }
         QualisFuellen();
         var neueQuali = Knopf("Neue Qualifikation …", () =>

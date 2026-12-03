@@ -51,10 +51,14 @@ public class BenutzerWechsel : Window
     /// <summary>1.175: true = Datenbank wurde umgestellt, der Planer muss neu starten.</summary>
     public bool DatenbankGewechselt { get; private set; }
 
-    public BenutzerWechsel(List<MitarbeiterDaten> mitarbeiter, int? jetzt, string mailModus, string testAdresse)
+    /// <param name="nurMessen">
+    /// 1.274: true = nur Stresstest und Messprotokoll zeigen (Recht 'stresstest' ohne 'benutzer_wechseln',
+    /// z. B. Steuerer und Hilfssteuerer). Benutzerliste, Mail und Datenbank-Umschalter bleiben dann weg.
+    /// </param>
+    public BenutzerWechsel(List<MitarbeiterDaten> mitarbeiter, int? jetzt, string mailModus, string testAdresse, bool nurMessen = false)
     {
         MailModus = mailModus;
-        Title = "Benutzer wechseln (nur zum Testen)";
+        Title = nurMessen ? "Stresstest und Messprotokoll" : "Benutzer wechseln (nur zum Testen)";
         Width = 420;
         SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize;
@@ -71,6 +75,11 @@ public class BenutzerWechsel : Window
                            .OrderBy(m => m.Anzeigename, StringComparer.CurrentCultureIgnoreCase).ToList();
 
         var inhalt = new StackPanel { Margin = new Thickness(14) };
+        // 1.274: Ohne Recht 'benutzer_wechseln' landen Liste, Mail und Datenbank in einem Panel,
+        // das nicht angezeigt wird (die Felder gibt es trotzdem, damit der übrige Code gleich bleibt).
+        var nurAdmin = new StackPanel();
+        var ganz = inhalt;
+        if (nurMessen) inhalt = nurAdmin;
         inhalt.Children.Add(new TextBlock
         {
             Text = "Als wer möchtest du angemeldet sein? Gilt bis zum Schließen des Programms. " +
@@ -119,6 +128,7 @@ public class BenutzerWechsel : Window
 
         // ---- 1.175: Datenbank Lokal / Testdatenbank ----------------------
         DatenbankBereich(inhalt, schrift, leise, knopfStil);
+        inhalt = ganz;
         // ---- 1.210: Messprotokoll (warum hängt der Rechner?) ---------------
         MessprotokollBereich(inhalt, schrift, leise, knopfStil);
 
@@ -129,7 +139,8 @@ public class BenutzerWechsel : Window
         var abbrechen = new Button { Content = "Schließen", Style = knopfStil, IsCancel = true, MinWidth = 90,
                                      ToolTip = "Ohne Benutzerwechsel schließen (die Mail-Einstellung gilt trotzdem)",
                                      Margin = new Thickness(8, 0, 0, 0) };
-        knoepfe.Children.Add(ok);
+        if (!nurMessen) knoepfe.Children.Add(ok);
+        else abbrechen.ToolTip = null;
         knoepfe.Children.Add(abbrechen);
         inhalt.Children.Add(knoepfe);
         Content = inhalt;
@@ -138,7 +149,7 @@ public class BenutzerWechsel : Window
         // Der jetzige Benutzer ist vorgewählt
         _liste.SelectedItem = _liste.Items.OfType<ListBoxItem>().FirstOrDefault(i => (i.Tag as MitarbeiterDaten)?.Id == jetzt);
         if (_liste.SelectedItem != null) _liste.ScrollIntoView(_liste.SelectedItem);
-        Loaded += (_, _) => _filter.Focus();
+        if (!nurMessen) Loaded += (_, _) => _filter.Focus();
     }
 
     /// <summary>Liste nach dem Suchtext füllen. Anzeige: "Name   (Rollen)".</summary>

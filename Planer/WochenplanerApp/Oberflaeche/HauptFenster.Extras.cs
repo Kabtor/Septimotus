@@ -215,7 +215,7 @@ public partial class HauptFenster
         }
         catch (Exception fehler)
         {
-            Meldung.Show("Hervorheben hat nicht geklappt:\n\n" + fehler.Message, "Wochenplaner",
+            Meldung.Show("Hervorheben hat nicht geklappt:\n\n" + Fehlerprotokoll.Verstaendlich(fehler), "Wochenplaner",
                             MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         NeuLaden();

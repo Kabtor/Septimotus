@@ -305,10 +305,11 @@ public partial class StammdatenFenster
                 var vorhanden = id is int r ? Sicher(() => _db.LadeRollenRechte(r)) ?? new() : new HashSet<string> { "lesen" };
                 // 1.269: Rechte der Rolle Administrator und die Admin-Rechte ändert nur ein Administrator
                 bool adminRolle = vorhanden.Overlaps(AdminRechte);
+                bool darfAdmin = DarfAdmin();   // einmal fragen, nicht für jeden Haken
                 foreach (var (code, beschreibung) in rechte)
                 {
                     var h = Haken(code, vorhanden.Contains(code), beschreibung);
-                    h.IsEnabled = _darfRollen && (DarfAdmin() || (!adminRolle && !AdminRechte.Contains(code)));
+                    h.IsEnabled = _darfRollen && (darfAdmin || (!adminRolle && !AdminRechte.Contains(code)));
                     if (beschreibung != null) h.Content = $"{code}:  {beschreibung}";
                     haken[code] = h;
                     teil.Children.Add(h);

@@ -2,7 +2,7 @@
 //  HauptFenster.Ausruestung.cs – Anhänger und Geräte zum Fahrzeug planen
 //  und das Fenster "Grunddaten" öffnen
 // =====================================================================
-//  Rechtsklick auf einen Eintrag › "Anhänger / Gerät dazu": Untermenü mit
+//  Rechtsklick auf einen Eintrag › "Geräte zu Fahrzeug hinzufügen/entfernen" (bis 1.280 "Anhänger / Gerät dazu"): Untermenü mit
 //  allen Anhängern und Geräten aus den Stammdaten. Ein Klick hängt es an
 //  das Fahrzeug des Eintrags oder nimmt es wieder ab (Haken = dran).
 //  Im Plan steht es dann unter dem Fahrzeug ("+ Anhänger ...").
@@ -187,7 +187,7 @@ public partial class HauptFenster
         if (ZeileAmCursor is { } z) SkillTreeZeigen(z);
     }
 
-    /// <summary>Rechtsklick: Untermenü "Anhänger / Gerät dazu" füllen.</summary>
+    /// <summary>Rechtsklick: Untermenü "Geräte zu Fahrzeug hinzufügen/entfernen" füllen.</summary>
     private void AusruestungMenue(PlanZeile zeile, bool bearbeitbar)
     {
         MenueAusruestung.Items.Clear();

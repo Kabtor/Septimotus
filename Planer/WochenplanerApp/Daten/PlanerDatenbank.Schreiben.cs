@@ -84,8 +84,12 @@ public partial class PlanerDatenbank
     };
 
     /// <summary>Ist ein Text zu lang für seine Spalte? Dann Ausnahme mit verständlichem Text.</summary>
-    private static void LaengenPruefen(IEnumerable<(string Spalte, object? Wert)> werte)
+    private static void LaengenPruefen((string Spalte, object? Wert)[] werte)
     {
+        // 1.281: Auftragsnummer ohne Leerzeichen am Rand speichern (der Auftragspool sucht genau danach)
+        for (int i = 0; i < werte.Length; i++)
+            if (werte[i].Spalte == "auftrag_nr" && werte[i].Wert is string nr && nr != nr.Trim())
+                werte[i] = (werte[i].Spalte, nr.Trim());
         foreach (var (spalte, wert) in werte)
             if (wert is string text && Hoechstlaengen.TryGetValue(spalte, out int hoechstens) && text.Length > hoechstens)
             {
@@ -149,6 +153,9 @@ public partial class PlanerDatenbank
     {
         get
         {
+            // 1.279: In der Sitzungsdatei (<db>_anwesend.db) gibt es keine Einsätze; vorher stand bei
+            // jedem Start "no such table: einsatz" im Fehlerprotokoll (harmlos).
+            if (_inSitzungsdatei.Value) return false;
             try { return SpaltenVon("einsatz").Contains("version") && SpaltenVon("aenderung").Count > 0; }
             catch (Exception fehler) { Fehlerprotokoll.Schreiben(fehler); return false; }
         }
@@ -763,6 +770,8 @@ public partial class PlanerDatenbank
          "Diese Rollen bekommen beim Programmstart alle Rechte der Rolle Steuerer (mit ; getrennt, leer = keine)."),
         ("live_mitlesen", "ja",
          "Mehrnutzer: Text, den andere gerade tippen, live grau in ihrer Zelle zeigen (ja/nein). Bei Leistungsproblemen auf nein stellen."),
+        ("gleichzeitig_fragen", "ja",
+         "Mehrnutzer: Hat ein Kollege gleichzeitig in dieselbe leere Zeile eingetragen, vor dem Anlegen eines zweiten Eintrags fragen (ja/nein)."),
         ("geraetekalender_tage_zurueck", "14",
          "Gerätekalender: so viele Tage vor heute werden noch abgeglichen (ältere bleiben, wie sie sind)."),
         ("geraetekalender", "",
@@ -945,6 +954,18 @@ public partial class PlanerDatenbank
         neu.Add(IstSqlite
             ? "CREATE INDEX IF NOT EXISTS ix_einsatz_outlook ON einsatz (outlook_id) WHERE outlook_id IS NOT NULL"
             : "IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ix_einsatz_outlook') CREATE INDEX ix_einsatz_outlook ON einsatz (outlook_id) WHERE outlook_id IS NOT NULL");
+        // 1.281: Auftragspool zählt und sucht Einträge nach Auftragsnummer. Ohne Index liest die Datenbank dafür
+        // jedes Mal alle Einträge (übers Netzlaufwerk langsam). Beim ersten Mal Leerzeichen am Rand entfernen,
+        // damit die Suche ohne TRIM auskommt (TRIM würde den Index wieder ausschalten).
+        bool auftragIndexDa = false;
+        Abfrage(IstSqlite ? "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'ix_einsatz_auftrag'"
+                          : "SELECT COUNT(*) FROM sys.indexes WHERE name = 'ix_einsatz_auftrag'",
+                r => auftragIndexDa = Convert.ToInt32(r.GetValue(0)) > 0);
+        if (!auftragIndexDa)
+        {
+            neu.Add("UPDATE einsatz SET auftrag_nr = LTRIM(RTRIM(auftrag_nr)) WHERE auftrag_nr <> LTRIM(RTRIM(auftrag_nr))");
+            neu.Add("CREATE INDEX ix_einsatz_auftrag ON einsatz (auftrag_nr, datum)");
+        }
         // 1.268: Recht 'benutzer_wechseln' (Strg + X), nur für die Rolle Administrator.
         // Gleichzeitig (einmal, Wunsch 02.12.2026): Plugins und Designs für alle nur noch Administratoren,
         // die Steuerer verlieren das Recht 'erweiterungen'.
@@ -955,6 +976,15 @@ public partial class PlanerDatenbank
             neu.Add("INSERT INTO recht (code, beschreibung) VALUES ('benutzer_wechseln', 'Zum Testen als andere Person angemeldet sein (Strg + X)')");
             neu.Add("INSERT INTO rolle_recht (rolle_id, recht_code) SELECT id, 'benutzer_wechseln' FROM rolle WHERE name = 'Administrator'");
             neu.Add("DELETE FROM rolle_recht WHERE recht_code = 'erweiterungen' AND rolle_id IN (SELECT id FROM rolle WHERE name <> 'Administrator')");
+        }
+        // 1.274: Recht 'stresstest' (Strg + X nur mit Stresstest und Messprotokoll), ab Werk für
+        // Steuerer, Hilfssteuerer und Administrator (Wunsch 03.12.2026). Weitere Rollen in den Grunddaten.
+        bool stressDa = false;
+        Abfrage("SELECT COUNT(*) FROM recht WHERE code = 'stresstest'", r => stressDa = Convert.ToInt32(r.GetValue(0)) > 0);
+        if (!stressDa)
+        {
+            neu.Add("INSERT INTO recht (code, beschreibung) VALUES ('stresstest', 'Stresstest und Messprotokoll (Strg + X)')");
+            neu.Add("INSERT INTO rolle_recht (rolle_id, recht_code) SELECT id, 'stresstest' FROM rolle WHERE name IN ('Steuerer', 'Hilfssteuerer', 'Administrator')");
         }
         // Neue Einstellungen (Tabelle einstellung) nachtragen, wenn der Schlüssel noch fehlt.
         // Ein Wert, den jemand schon geändert hat, bleibt so, wie er ist.

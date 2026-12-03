@@ -841,7 +841,7 @@
                               InputGestureText="Strg+K" Click="Menue_Link"/>
                     <!-- nur bei Infozeilen: Name umschalten (Einträge kommen aus der Tabelle einstellung) -->
                     <!-- Anhänger und Geräte an das Fahrzeug hängen (HauptFenster.Ausruestung.cs) -->
-                    <MenuItem x:Name="MenueAusruestung" Header="Anhänger / Gerät dazu"/>
+                    <MenuItem x:Name="MenueAusruestung" Header="Geräte zu Fahrzeug hinzufügen/entfernen"/>
                     <MenuItem x:Name="MenueInfoTitel" Header="Name der Infozeile"/>
                     <!-- Nur sichtbar, wenn Spalte B bei sehr schmalem Fenster ausgeblendet ist
                          (HauptFenster.Schmal.cs). Sonst geht das per Doppelklick auf B. -->

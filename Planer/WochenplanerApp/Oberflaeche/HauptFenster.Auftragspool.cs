@@ -550,7 +550,7 @@ public partial class HauptFenster
             {
                 int angelegt = 0;
                 try { angelegt = klick(fenster); }
-                catch (Exception fehler) { Fehlerprotokoll.Schreiben("Pool-Knopf (Plugin)", fehler); Hinweis("Das hat nicht geklappt:\n\n" + fehler.Message); }
+                catch (Exception fehler) { Fehlerprotokoll.Schreiben("Pool-Knopf (Plugin)", fehler); Hinweis("Das hat nicht geklappt:\n\n" + Fehlerprotokoll.Verstaendlich(fehler)); }
                 Laden(angelegt > 0 ? $"{angelegt} neue Aufträge angelegt." : null);
             };
 

@@ -340,7 +340,14 @@ public partial class PlanerDatenbank
                 befehl.CommandText = "COMMIT";   // nur gelesen: gibt die Lesesperre frei
                 befehl.ExecuteNonQuery();
             }
-            catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
+            catch (Exception stillerFehler)
+            {
+                // 1.281: Die Verbindung darf mit offener Lesesperre nicht im Vorrat (Pool) landen,
+                // sonst hält sie die Sperre fest und niemand kann mehr speichern (SQLite Error 5).
+                Fehlerprotokoll.Schreiben(stillerFehler);
+                try { using var zurueck = verbindung.CreateCommand(); zurueck.CommandText = "ROLLBACK"; zurueck.ExecuteNonQuery(); } catch { }
+                SqliteConnection.ClearPool((SqliteConnection)verbindung);
+            }
             verbindung.Dispose();
         }
     }

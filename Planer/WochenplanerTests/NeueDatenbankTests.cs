@@ -38,6 +38,7 @@ public class NeueDatenbankTests
             Assert.IsTrue(db.HatRecht(ich.Value.Id, "urlaub"), "Steuerer-Recht");
             Assert.IsTrue(db.HatRecht(ich.Value.Id, "benutzer_wechseln"), "Ersteller ist Administrator (Strg + X)");
             Assert.IsTrue(db.HatRecht(ich.Value.Id, "erweiterungen"), "Ersteller darf Plugins/Designs für alle");
+            Assert.IsTrue(db.HatRecht(ich.Value.Id, "stresstest"), "Ersteller darf Stresstest");
             Assert.IsTrue(db.GibtEsAdministrator(), "es gibt einen Administrator");
 
             // Eine Woche laden und einen Eintrag schreiben

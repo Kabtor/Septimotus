@@ -423,7 +423,7 @@ public partial class PlanerDatenbank
             LEFT JOIN mitarbeiter m ON m.id = e.mitarbeiter_id
             LEFT JOIN standort s ON s.id = e.standort_id
             LEFT JOIN erledigt_status es ON es.id = e.status_id
-            WHERE e.datum IS NOT NULL AND TRIM(e.auftrag_nr) IN ({liste})
+            WHERE e.auftrag_nr IN ({liste}) AND e.datum IS NOT NULL   -- 1.281: ohne TRIM, sonst hilft der Index nicht
             ORDER BY e.datum, e.id
             """, r =>
             {

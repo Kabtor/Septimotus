@@ -24,24 +24,38 @@ public partial class StammdatenFenster
     internal const string AdminRolle = "Administrator";
     /// <summary>Rechte, die nur ein Administrator einer Rolle geben oder nehmen darf.</summary>
     internal static readonly string[] AdminRechte = { "benutzer_wechseln", "erweiterungen" };
-    private bool? _darfAdmin;
     /// <summary>
     /// Darf die Rolle Administrator und die Admin-Rechte ändern: wer selbst das Recht 'erweiterungen'
     /// hat, oder (nur solange es noch keinen Administrator gibt) wer Rollen vergeben darf.
+    /// 1.283: nicht mehr für die ganze Fensterzeit gemerkt (ein einziger Lesefehler, z. B. „Datenbank gesperrt“,
+    /// hat sonst bis zum Schließen „nein“ ergeben). Der Grund für ein Nein steht in AdminGrund.
     /// </summary>
     private bool DarfAdmin()
     {
-        if (_darfAdmin is { } schon) return schon;
-        bool ja = false;
+        AdminGrund = "";
+        if (BenutzerId is not int b) { AdminGrund = "Das Programm weiß nicht, wer angemeldet ist (Windows-Kennung keiner Person zugeordnet)."; return false; }
+        if (!_darfRollen) { AdminGrund = "Du hast das Recht „rollen_vergeben“ nicht (wird beim Start des Planers geladen)."; return false; }
         try
         {
-            ja = BenutzerId is int b && _darfRollen
-                 && (_db.HatRecht(b, "erweiterungen") || !_db.GibtEsAdministrator());
+            if (_db.HatRecht(b, "erweiterungen")) return true;
+            if (!_db.GibtEsAdministrator()) return true;
+            string wer = Sicher(() => _db.LadeMitarbeiterStamm().FirstOrDefault(m => m.Id == b)?.Anzeigename) ?? "?";
+            AdminGrund = $"Angemeldet als „{wer}“ (Id {b}). Diese Person hat heute keine Rolle mit dem Recht „erweiterungen“ " +
+                         "(Reiter „Rollen und Rechte“ › Administrator).";
         }
-        catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
-        _darfAdmin = ja;
-        return ja;
+        catch (Exception fehler)
+        {
+            AdminGrund = "Die Rechte konnten gerade nicht gelesen werden: " + Fehlerprotokoll.Verstaendlich(fehler);
+        }
+        return false;
     }
+
+    /// <summary>Warum DarfAdmin() zuletzt „nein“ gesagt hat (für die Meldung).</summary>
+    private string AdminGrund { get; set; } = "";
+
+    /// <summary>Meldungstext, wenn jemand ohne Admin-Recht die Rolle Administrator vergeben will.</summary>
+    private string NurAdminText() => "Die Rolle „Administrator“ darf nur ein Administrator vergeben." +
+                                     (AdminGrund.Length > 0 ? "\n\n" + AdminGrund : "");
 
     /// <summary>Ist das eine Admin-Rolle (hat sie ein Admin-Recht)? Dann ändert sie nur ein Administrator.</summary>
     private bool IstAdminRolle(int rolleId)

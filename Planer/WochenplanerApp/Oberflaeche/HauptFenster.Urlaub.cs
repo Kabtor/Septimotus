@@ -260,7 +260,7 @@ public partial class HauptFenster
         }
         catch (Exception fehler)
         {
-            Meldung.Show("Das hat nicht geklappt:\n\n" + fehler.Message, "Urlaub", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Meldung.Show("Das hat nicht geklappt:\n\n" + Fehlerprotokoll.Verstaendlich(fehler), "Urlaub", MessageBoxButton.OK, MessageBoxImage.Warning);
             return false;
         }
     }

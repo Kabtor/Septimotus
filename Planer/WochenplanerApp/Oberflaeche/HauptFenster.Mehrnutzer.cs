@@ -72,7 +72,39 @@ public partial class HauptFenster
         catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); return null; }
     }
 
-    private bool TipptGerade => Keyboard.FocusedElement is TextBox t && IstInPlan(t);
+    /// <summary>
+    /// Wird gerade in einer Zelle des Plans getippt? 1.279: Auch das Feld mit Formatierung
+    /// (RichEditor, z. B. Tätigkeit) zählt, nicht nur ein einfaches Textfeld. Vorher galt dort
+    /// "tippt nicht": kein ✎ bei den anderen, kein Live-Text, und ein Auffrischen nach einer
+    /// fremden Änderung warf den gerade getippten Text still weg.
+    /// VBA-Vergleich: If Application.Interactive And "Zelle im Bearbeitungsmodus" Then ...
+    /// </summary>
+    private bool TipptGerade => Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase t && IstInPlan(t);
+
+    /// <summary>1.279: Text im gerade bearbeiteten Feld (einfaches Textfeld oder Feld mit Formatierung).</summary>
+    private static string? EingabeText() => Keyboard.FocusedElement switch
+    {
+        TextBox t => t.Text,
+        RichTextBox r => new System.Windows.Documents.TextRange(r.Document.ContentStart, r.Document.ContentEnd).Text.TrimEnd('\r', '\n'),
+        _ => null
+    };
+
+    /// <summary>
+    /// 1.281 (Wunsch 03.12.2026): Wer bearbeitet gerade diesen Eintrag (tippt in einer seiner Zellen)?
+    /// null = niemand. Löschen, Leeren und Verschieben werden dann gesperrt, sonst wäre sein Text
+    /// beim Speichern weg oder landete an der falschen Stelle. Stand: höchstens ein paar Sekunden alt.
+    /// </summary>
+    private string? WerBearbeitet(int? einsatzId) =>
+        einsatzId == null ? null : _andere.FirstOrDefault(a => a.Bearbeitet && a.EinsatzId == einsatzId)?.Name;
+
+    /// <summary>1.281: Meldung "X bearbeitet den Eintrag gerade". true = gesperrt (nichts tun).</summary>
+    private bool GesperrtWeilBearbeitet(int? einsatzId, string was)
+    {
+        if (WerBearbeitet(einsatzId) is not { } wer) return false;
+        Meldung.Show($"{wer} bearbeitet diesen Eintrag gerade.\n\n{was} geht erst, wenn dort fertig getippt ist (Enter oder Esc).",
+                     "Gerade in Arbeit", MessageBoxButton.OK, MessageBoxImage.Information);
+        return true;
+    }
 
     private bool IstInPlan(DependencyObject d)
     {
@@ -115,7 +147,7 @@ public partial class HauptFenster
             string? feld = (Plan.CurrentCell.Column as PlanSpalte)?.Feld;
             bool tippt = TipptGerade;
             // 1.241: der Text, der gerade in der Zelle getippt wird (nur mit Live mitlesen)
-            string? entwurf = live && tippt ? (Keyboard.FocusedElement as TextBox)?.Text : null;
+            string? entwurf = live && tippt ? EingabeText() : null;
             bool hatZelle = z != null && z.Art != Zeilenart.Tageskopf && !z.IstOutlook && feld != null;
             meldung = hatZelle ? $"{z!.Datum}|{z.EinsatzId}|{z.MitarbeiterId}|{z.StandortId}|{feld}|{tippt}|{entwurf}" : "keine";
             if (meldung != _letzteMeldung || DateTime.Now - _gemeldetUm > TimeSpan.FromSeconds(9))

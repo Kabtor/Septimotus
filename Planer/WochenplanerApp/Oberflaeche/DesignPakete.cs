@@ -259,6 +259,27 @@ public static class DesignPakete
         return bild;
     }
 
+    /// <summary>
+    /// 1.275: Logo, das ein Plugin mitbringt (WPF-Pfadangabe). Seit 1.276 hat es Vorrang vor allem
+    /// anderen (Designpaket, eigenes Bild, "kein Logo"): So legt eine Firma ihr Branding per Plugin fest.
+    /// VBA-Vergleich: ein Add-In setzt beim Laden eine öffentliche Variable.
+    /// </summary>
+    public static string? LogoVonPlugin { get; set; }
+
+    /// <summary>true = ein Plugin legt das Logo fest, niemand kann es in den Einstellungen ändern.</summary>
+    public static bool LogoFest => !string.IsNullOrWhiteSpace(LogoVonPlugin);
+
+    /// <summary>Logo für die Leiste: erst vom Plugin, sonst aus einem Designpaket, sonst null.</summary>
+    public static Geometry? Logo()
+    {
+        if (LogoFest)
+        {
+            try { var g = Geometry.Parse(LogoVonPlugin); g.Freeze(); return g; }
+            catch (Exception f) { Fehlerprotokoll.Schreiben(new InvalidDataException("Logo aus einem Plugin ist kaputt.", f)); }
+        }
+        return Form("Logo");
+    }
+
     /// <summary>Form aus einem Paket (z. B. "Logo", "search"). null = kein Paket hat sie.</summary>
     public static Geometry? Form(string name)
     {

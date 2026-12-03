@@ -58,7 +58,7 @@ public class NetzlaufwerkTests
             Assert.AreEqual(da, e.TestSqliteDatei);
             string text = File.ReadAllText(json);
             StringAssert.Contains(text, "\"Testdatenbank\": true");
-            StringAssert.Contains(text, "\"NetzlaufwerkVorgabe\": 2");
+            StringAssert.Contains(text, "\"NetzlaufwerkVorgabe\": 3");
 
             // Später "Lokal" gewählt: bleibt lokal
             var spaeter = new Einstellungen { Ordner = ordner, NetzlaufwerkVorgabe = 1, Testdatenbank = false, TestSqliteDatei = "x.db" };

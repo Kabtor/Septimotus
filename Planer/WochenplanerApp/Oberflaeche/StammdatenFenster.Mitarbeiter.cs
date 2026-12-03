@@ -73,6 +73,7 @@ public partial class StammdatenFenster
 
         // ---- Zeiträume ------------------------------------------------
         var standortListe = new StackPanel();
+        Button? versetzenKnopf = null;   // heißt "Standort hinzufügen …", solange die Person keinen hat
         var rollenListe = new StackPanel();
         var qualiHaken = new Dictionary<int, CheckBox>();
         var qualiStufe = new Dictionary<int, TextBox>();
@@ -110,8 +111,13 @@ public partial class StammdatenFenster
             var beenden = Knopf("Ende …", () => ZeitraumBeenden(z, standort), "Letzten Tag eintragen (leer = wieder unbefristet)");
             var loeschen = Knopf("Löschen", () =>
             {
+                // Letzter Standort bzw. letzte Rolle weg = die Person steht nirgends mehr im Plan (auch nicht in alten Wochen)
+                bool letzter = aktuell is { } p && (standort ? (Sicher(() => _db.LadeStandortZeitraeume(p.Id)) ?? new()).Count
+                                                             : (Sicher(() => _db.LadeRollenZeitraeume(p.Id)) ?? new()).Count) == 1;
                 if (!Frage($"„{z.Name}  {z.ZeitText}“ löschen?\n\nNur für Fehleinträge. Wer wechselt, wird besser versetzt bzw. die Rolle beendet, " +
-                           "damit alte Wochen richtig bleiben.")) return;
+                           "damit alte Wochen richtig bleiben." +
+                           (letzter ? $"\n\nAchtung: Das ist {(standort ? "der einzige Standort" : "die einzige Rolle")}. Danach steht die Person " +
+                                      "nirgends mehr im Plan, auch nicht in alten Wochen." : ""))) return;
                 if (Sicher(() => _db.ZeitraumLoeschen(standort, z.Id))) { Gespeichert(); ZeitraeumeFuellen(); }
             });
             beenden.Margin = loeschen.Margin = new Thickness(6, 0, 0, 0);
@@ -133,7 +139,8 @@ public partial class StammdatenFenster
             if (aktuell == null) return;
             var st = Sicher(() => _db.LadeStandortZeitraeume(aktuell.Id)) ?? new();
             var ro = Sicher(() => _db.LadeRollenZeitraeume(aktuell.Id)) ?? new();
-            if (st.Count == 0) standortListe.Children.Add(Hinweis("Kein Standort: die Person steht nirgends im Plan."));
+            if (st.Count == 0) standortListe.Children.Add(Hinweis("Kein Standort: die Person steht nirgends im Plan. Mit „Standort hinzufügen …“ wieder einen geben."));
+            if (versetzenKnopf != null) versetzenKnopf.Content = st.Count == 0 ? "Standort hinzufügen …" : "Versetzen ab …";
             foreach (var z in st) standortListe.Children.Add(ZeitraumZeile(z, true));
             if (ro.Count == 0) rollenListe.Children.Add(Hinweis("Keine Rolle: die Person steht nirgends im Plan."));
             foreach (var z in ro) rollenListe.Children.Add(ZeitraumZeile(z, false));
@@ -246,7 +253,7 @@ public partial class StammdatenFenster
                     if (r.Text is "Steuerer" or "Ausbilder" or AdminRolle && !_darfRollen)
                         throw new InvalidOperationException("Die Rolle „" + r.Text + "“ darf nur vergeben, wer das Recht „Rollen vergeben“ hat.");
                     if ((r.Text == AdminRolle || IstAdminRolle(r.Id)) && !DarfAdmin())
-                        throw new InvalidOperationException("Die Rolle „Administrator“ darf nur ein Administrator vergeben.");
+                        throw new InvalidOperationException(NurAdminText());
                     id = _db.MitarbeiterAnlegen(daten, s.Id, r.Id);
                 }
                 else _db.MitarbeiterAendern(daten);
@@ -314,8 +321,9 @@ public partial class StammdatenFenster
         bestehend.Children.Add(Ueberschrift("Standort"));
         bestehend.Children.Add(standortListe);
         var standortKnoepfe = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
-        standortKnoepfe.Children.Add(Knopf("Versetzen ab …", () => { if (aktuell is { } d && Versetzen(d, standorte)) { ZeitraeumeFuellen(); Fuellen(d.Id); } },
-            "Dauerhaft an einen anderen Standort. Bis zum Vortag gilt der alte."));
+        versetzenKnopf = Knopf("Versetzen ab …", () => { if (aktuell is { } d && Versetzen(d, standorte)) { ZeitraeumeFuellen(); Fuellen(d.Id); } },
+            "Dauerhaft an einen anderen Standort. Bis zum Vortag gilt der alte. Ohne Standort: einen Standort geben.");
+        standortKnoepfe.Children.Add(versetzenKnopf);
         standortKnoepfe.Children.Add(Knopf("Vorübergehend abordnen …", () => { if (aktuell is { } d && Abordnen(d, standorte)) { ZeitraeumeFuellen(); Fuellen(d.Id); } },
             "Für einen Zeitraum an einem anderen Standort, danach wieder am Stammstandort"));
         bestehend.Children.Add(standortKnoepfe);
@@ -356,6 +364,8 @@ public partial class StammdatenFenster
 
     private bool Versetzen(MitarbeiterDaten d, List<Stammwahl> standorte)
     {
+        // 1.281: Person ohne jeden Standort (z. B. versehentlich gelöscht): Standort geben, ab Eintritt (leer = schon immer)
+        if ((Sicher(() => _db.LadeStandortZeitraeume(d.Id)) ?? new()).Count == 0) return StandortGeben(d, standorte);
         var ziel = Liste(standorte.Where(s => s.Text != d.Standort).Cast<object>());
         if (ziel.Items.Count > 0) ziel.SelectedIndex = 0;
         var ab = Textfeld(Datumshilfe.Anzeige(_heute()));
@@ -370,6 +380,26 @@ public partial class StammdatenFenster
                         return null;
                     }, "Versetzen")) return false;
         if (!Sicher(() => _db.Versetzen(d.Id, ((Stammwahl)ziel.SelectedItem).Id, tag))) return false;
+        Gespeichert();
+        return true;
+    }
+
+    private bool StandortGeben(MitarbeiterDaten d, List<Stammwahl> standorte)
+    {
+        var ziel = Liste(standorte.Cast<object>());
+        if (ziel.Items.Count > 0) ziel.SelectedIndex = 0;
+        var ab = Textfeld(d.Eintritt is { } e ? Datumshilfe.Anzeige(e) : "");
+        DateOnly? tag = null;
+        if (!Dialog("Standort hinzufügen", $"{d.Anzeigename} hat keinen Standort und steht deshalb nirgends im Plan. " +
+                                           "„Ab“ leer = schon immer (dann stimmen auch alte Wochen wieder).",
+                    new (string, FrameworkElement)[] { ("Standort", ziel), ("Ab (erster Tag)", Datumsfeld(ab)) },
+                    () =>
+                    {
+                        if (ziel.SelectedItem == null) return "Bitte einen Standort wählen.";
+                        tag = DatumVon(ab, "Ab");
+                        return null;
+                    }, "Hinzufügen")) return false;
+        if (!Sicher(() => _db.StandortGeben(d.Id, ((Stammwahl)ziel.SelectedItem).Id, tag))) return false;
         Gespeichert();
         return true;
     }
@@ -414,7 +444,7 @@ public partial class StammdatenFenster
                     }, "Hinzufügen")) return false;
         if (((Stammwahl)rolle.SelectedItem) is var gewaehlt && (gewaehlt.Text == AdminRolle || IstAdminRolle(gewaehlt.Id)) && !DarfAdmin())
         {
-            Meldung.Show(this, "Die Rolle „Administrator“ darf nur ein Administrator vergeben.", "Grunddaten", MessageBoxButton.OK, MessageBoxImage.Information);
+            Meldung.Show(this, NurAdminText(), "Grunddaten", MessageBoxButton.OK, MessageBoxImage.Information);
             return false;
         }
         if (!Sicher(() => _db.RolleHinzufuegen(d.Id, ((Stammwahl)rolle.SelectedItem).Id, a, b, Wert(bemerkung)))) return false;

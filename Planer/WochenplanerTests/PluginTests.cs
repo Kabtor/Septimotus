@@ -93,6 +93,9 @@ public class PluginDatenbankTests
         Assert.IsFalse(t.Db.HatRecht(Testdatenbank.Monteur, "erweiterungen"), "Monteur nicht");
         // 1.268: Strg + X nur für Administratoren, Steuerer haben es nicht
         Assert.IsFalse(t.Db.HatRecht(Testdatenbank.Steuerer, "benutzer_wechseln"), "Steuerer kein Strg + X");
+        // 1.274: Stresstest/Messprotokoll für Steuerer, nicht für Monteure
+        Assert.IsTrue(t.Db.HatRecht(Testdatenbank.Steuerer, "stresstest"), "Steuerer darf Stresstest");
+        Assert.IsFalse(t.Db.HatRecht(Testdatenbank.Monteur, "stresstest"), "Monteur kein Stresstest");
         Assert.IsFalse(t.Db.GibtEsAdministrator(), "noch kein Administrator: der erste darf von einem Steuerer kommen");
         t.Db.SchemaErgaenzen();   // zweimal geht
     }

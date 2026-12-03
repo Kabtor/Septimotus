@@ -249,9 +249,10 @@ public partial class HauptFenster
     private void LogoUndAbteilungLaden()
     {
         if (_db == null) return;
-        // 1.268: kein Logo mehr im Programm; ein Designpaket kann eines mitbringen (Form "Logo")
+        // 1.268: kein Logo mehr im Programm; ein Designpaket kann eines mitbringen (Form "Logo"),
+        // seit 1.275 auch ein Plugin (DesignPakete.LogoVonPlugin, seit 1.276 mit Vorrang)
         DesignPakete.Laden(_db);
-        LeisteLogoForm.Data = DesignPakete.Form("Logo");
+        LeisteLogoForm.Data = DesignPakete.Logo();
         try
         {
             var w = _db.LadeEinstellungswerte();
@@ -259,6 +260,8 @@ public partial class HauptFenster
             string datei = (w.GetValueOrDefault("logo_datei") ?? "").Trim();
             _logoAus = w.ContainsKey("logo_datei") && datei.Length == 0;
             LeisteLogo.Source = null;
+            // 1.276: Logo vom Plugin ist fest (Firmen-Branding): eigenes Bild und "kein Logo" gelten dann nicht
+            if (DesignPakete.LogoFest) { _logoAus = false; datei = ""; }
             if (datei.Length > 0)
             {
                 if (!System.IO.Path.IsPathRooted(datei)) datei = System.IO.Path.Combine(_db.BilderOrdner(), datei);

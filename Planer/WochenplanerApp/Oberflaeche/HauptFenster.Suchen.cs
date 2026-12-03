@@ -63,7 +63,7 @@ public partial class HauptFenster
         try { return _db!.Suchen(a, vertraulicheZeigen: _darfUrlaub); }
         catch (Exception fehler)
         {
-            Meldung.Show("Die Suche hat nicht geklappt:\n\n" + fehler.Message, "Suchen", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Meldung.Show("Die Suche hat nicht geklappt:\n\n" + Fehlerprotokoll.Verstaendlich(fehler), "Suchen", MessageBoxButton.OK, MessageBoxImage.Warning);
             return new();
         }
     }
@@ -249,7 +249,7 @@ public partial class HauptFenster
         }
         catch (Exception fehler)
         {
-            Meldung.Show("Ersetzen hat nicht geklappt:\n\n" + fehler.Message, "Ersetzen", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Meldung.Show("Ersetzen hat nicht geklappt:\n\n" + Fehlerprotokoll.Verstaendlich(fehler), "Ersetzen", MessageBoxButton.OK, MessageBoxImage.Warning);
             return null;
         }
     }

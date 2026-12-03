@@ -27,7 +27,12 @@ public partial class HauptFenster
         PluginLader.Laden(_db);
         if (PluginLader.Alle.Count == 0) return;
         string vorher = Erweiterungen.Dienst.Name + Erweiterungen.Dienst.Kurz;
+        string? logoVorher = DesignPakete.LogoVonPlugin;
         PluginLader.Starten(new Kontext(this));
+        // 1.275: Plugin bringt ein Logo mit -> Leiste in allen Fenstern neu (das Logo kam vorher schon dran)
+        if (DesignPakete.LogoVonPlugin != logoVorher)
+            foreach (var f in Application.Current.Windows.OfType<HauptFenster>())
+                f.LogoUndAbteilungLaden();
         // Hat ein Plugin die Tagesmarkierung umbenannt: Spaltenkopf und Buchstaben in allen Fenstern neu
         if (Erweiterungen.Dienst.Name + Erweiterungen.Dienst.Kurz != vorher)
             foreach (var f in Application.Current.Windows.OfType<HauptFenster>())

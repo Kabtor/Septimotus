@@ -23,6 +23,7 @@ INSERT INTO einstellung (schluessel, wert, beschreibung) VALUES
     (N'team_name',            N'',   N'So heißt das Team in Urlaubssperre und Serien (leer = Name der Qualifikation).'),
     (N'haken_mitnehmen',      N'',   N'Haken unten rechts, die einen anderen mitnehmen, z. B. NOR=Team (Haken=Haken, mit ; getrennt). Leer = keiner.'),
     (N'live_mitlesen',        N'ja', N'Mehrnutzer: Text, den andere gerade tippen, live grau in ihrer Zelle zeigen (ja/nein).'),
+    (N'gleichzeitig_fragen',  N'ja', N'Mehrnutzer: Hat ein Kollege gleichzeitig in dieselbe leere Zeile eingetragen, vor dem Anlegen eines zweiten Eintrags fragen (ja/nein).'),
     (N'farbe_montag',         N'#7030A0', N'Farbe des Wochentags im Tageskopf.'),
     (N'farbe_dienstag',       N'#C55A11', N'Farbe des Wochentags im Tageskopf.'),
     (N'farbe_mittwoch',       N'#4BBD89', N'Farbe des Wochentags im Tageskopf.'),
@@ -46,7 +47,8 @@ INSERT INTO recht (code, beschreibung) VALUES
     (N'alle_abteilungen', N'Pläne aller Abteilungen ansehen'),
     (N'urlaub',           N'Urlaubsanträge sehen, genehmigen und ablehnen, Urlaubssperren eintragen'),
     (N'erweiterungen',    N'Plugins und Designs für alle einspielen, freigeben und entfernen'),
-    (N'benutzer_wechseln',N'Zum Testen als andere Person angemeldet sein (Strg + X)');
+    (N'benutzer_wechseln',N'Zum Testen als andere Person angemeldet sein (Strg + X)'),
+    (N'stresstest',       N'Stresstest und Messprotokoll (Strg + X)');
 
 INSERT INTO rolle (name, plangruppe_id, prioritaet, farbe_hintergrund, erscheint_im_plan, sortierung) VALUES
     (N'Steuerer',      (SELECT id FROM plangruppe WHERE name = N'Steuerung'), 10, NULL, 1, 10),
@@ -66,7 +68,9 @@ JOIN (SELECT N'Steuerer' AS rolle, N'lesen' AS code UNION ALL
       SELECT N'Steuerer',      N'urlaub'          UNION ALL
       SELECT N'Hilfssteuerer', N'lesen'           UNION ALL
       SELECT N'Hilfssteuerer', N'planen'          UNION ALL
+      SELECT N'Steuerer',      N'stresstest'      UNION ALL
       SELECT N'Hilfssteuerer', N'serien'          UNION ALL
+      SELECT N'Hilfssteuerer', N'stresstest'      UNION ALL
       SELECT N'Monteur',       N'lesen'           UNION ALL
       SELECT N'Leser',         N'lesen'           UNION ALL
       SELECT N'Administrator', N'lesen'           UNION ALL
@@ -77,6 +81,7 @@ JOIN (SELECT N'Steuerer' AS rolle, N'lesen' AS code UNION ALL
       SELECT N'Administrator', N'urlaub'          UNION ALL
       SELECT N'Administrator', N'erweiterungen'   UNION ALL
       SELECT N'Administrator', N'benutzer_wechseln' UNION ALL
+      SELECT N'Administrator', N'stresstest'      UNION ALL
       SELECT N'Administrator', N'alle_abteilungen') x ON x.rolle = r.name;
 
 INSERT INTO org (kuerzel, beschreibung, farbe_hintergrund, farbe_schrift, fett, ist_abwesend, ist_av, sortierung,

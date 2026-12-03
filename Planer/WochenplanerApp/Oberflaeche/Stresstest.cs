@@ -29,7 +29,7 @@
 //  VBA-Vergleich: wie ein Makro mit Application.OnTime, das immer wieder
 //  zufällig Zellen füllt, die Zeit misst und am Ende alles zurückstellt.
 //
-//  ABSCHALTEN vor der Verteilung: hängt am Strg + X-Fenster (nur mit Recht benutzer_wechseln).
+//  ABSCHALTEN vor der Verteilung: hängt am Strg + X-Fenster (Recht benutzer_wechseln oder seit 1.274 stresstest).
 // =====================================================================
 using System.Diagnostics;
 using System.IO;

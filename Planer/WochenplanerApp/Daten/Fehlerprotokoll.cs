@@ -20,6 +20,25 @@ namespace Wochenplaner.Daten;
 
 public static class Fehlerprotokoll
 {
+    /// <summary>
+    /// 1.281: Fehlertext für eine Meldung. "SQLite Error 5" (Datenbank gesperrt) versteht niemand;
+    /// dann ein verständlicher Satz, und der Fehler kommt mit Aufrufer ins Protokoll.
+    /// VBA-Vergleich: Select Case Err.Number ... Case 5: MsgBox "Datei ist gerade gesperrt".
+    /// </summary>
+    public static string Verstaendlich(Exception fehler, [CallerMemberName] string methode = "", [CallerFilePath] string datei = "",
+                                       [CallerLineNumber] int zeile = 0)
+    {
+        if (fehler is Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 5 or 6 })
+        {
+            Schreiben(fehler, methode, datei, zeile);
+            return "Die Datenbank ist gerade gesperrt: Ein anderer Rechner (oder ein anderes Planer-Fenster) " +
+                   "schreibt gerade oder hängt. Bitte in ein paar Sekunden noch einmal versuchen.\n\n" +
+                   "Bleibt es dabei: auf allen Rechnern den Planer schließen (auch Stresstest), im Task-Manager " +
+                   "nachsehen, ob noch einer läuft, dann neu starten.\n\n(" + fehler.Message + ")";
+        }
+        return fehler.Message;
+    }
+
     private static readonly object _sperre = new();
     /// <summary>Schon geschriebene Fehler (Stelle + Meldung): jeder nur einmal pro Programmstart,
     /// sonst füllt ein Fehler, der alle 3 Sekunden kommt, die Datei.</summary>

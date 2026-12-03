@@ -151,6 +151,20 @@ public partial class PlanerDatenbank
         }
     }
     private bool _live = true;
+
+    /// <summary>1.280: Einstellung "gleichzeitig_fragen" (ja/nein, Standard ja), siehe HauptFenster.NeuTrotzFremdemEintrag.</summary>
+    public bool GleichzeitigFragen
+    {
+        get
+        {
+            try
+            {
+                return !LadeEinstellungswerte().TryGetValue("gleichzeitig_fragen", out var w)
+                       || !((w ?? "").Trim().ToLowerInvariant() is "nein" or "0" or "aus" or "false");
+            }
+            catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); return true; }
+        }
+    }
     private DateTime _liveGelesen = DateTime.MinValue;
 
     /// <summary>Eigene Position melden (Zeile anlegen oder aktualisieren).</summary>

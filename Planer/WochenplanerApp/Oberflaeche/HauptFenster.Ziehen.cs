@@ -213,6 +213,7 @@ public partial class HauptFenster
         int? standort = ziel.Art == Zeilenart.Info ? ziel.StandortId : null;
         // Auf die eigene Zeile zurückgelassen: nichts tun
         if (ziel.EinsatzId == d.EinsatzId) return false;
+        if (GesperrtWeilBearbeitet(d.EinsatzId, "Verschieben")) return false;   // 1.281
 
         int? ich = _benutzer?.Id;
 

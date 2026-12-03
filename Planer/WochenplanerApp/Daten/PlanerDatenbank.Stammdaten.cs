@@ -648,6 +648,11 @@ public partial class PlanerDatenbank
                             ("@m", mitarbeiterId), ("@s", standortId), ("@ab", abText));
     });
 
+    /// <summary>1.281: Stammstandort für eine Person ohne jeden Standort (von = null: schon immer).</summary>
+    public void StandortGeben(int mitarbeiterId, int standortId, DateOnly? von) => Schreiben(s =>
+        s.Ausfuehren("INSERT INTO mitarbeiter_standort (mitarbeiter_id, standort_id, gueltig_von, gueltig_bis, prioritaet) VALUES (@m, @s, @von, NULL, 9)",
+                     ("@m", mitarbeiterId), ("@s", standortId), ("@von", Db(von))));
+
     /// <summary>Vorübergehend an einem anderen Standort (z. B. Aushilfe): gilt in diesem Zeitraum vor dem Stammstandort.</summary>
     public void Abordnen(int mitarbeiterId, int standortId, DateOnly von, DateOnly bis) => Schreiben(s =>
         s.Ausfuehren("INSERT INTO mitarbeiter_standort (mitarbeiter_id, standort_id, gueltig_von, gueltig_bis, prioritaet) VALUES (@m, @s, @von, @bis, 1)",
@@ -751,4 +756,57 @@ public partial class PlanerDatenbank
 
     public void QualifikationAktiv(int id, bool aktiv) => Schreiben(s =>
         s.Ausfuehren("UPDATE qualifikation SET aktiv = @a WHERE id = @id", ("@a", aktiv ? 1 : 0), ("@id", id)));
+
+    /// <summary>
+    /// 1.282: Qualifikation umbenennen. Wer sie hat, behält sie (verknüpft ist über die Id, nicht den Namen).
+    /// Ist sie die Team-Qualifikation (Einstellung team_qualifikation, dort steht der Name), zieht die Einstellung mit.
+    /// </summary>
+    public void QualifikationUmbenennen(int id, string neuerName) => Schreiben(s =>
+    {
+        string neu = (neuerName ?? "").Trim();
+        if (neu.Length == 0) throw new InvalidOperationException("Bitte einen Namen eintragen.");
+        if (neu.Length > 100) throw new InvalidOperationException("Der Name ist zu lang (höchstens 100 Zeichen).");
+        if (Convert.ToInt32(s.Wert("SELECT COUNT(*) FROM qualifikation WHERE LOWER(name) = LOWER(@n) AND id <> @id", ("@n", neu), ("@id", id))) > 0)
+            throw new InvalidOperationException($"„{neu}“ gibt es schon.");
+        string alt = Convert.ToString(s.Wert("SELECT name FROM qualifikation WHERE id = @id", ("@id", id))) ?? "";
+        s.Ausfuehren("UPDATE qualifikation SET name = @n WHERE id = @id", ("@n", neu), ("@id", id));
+        s.Ausfuehren("UPDATE einstellung SET wert = @n WHERE schluessel = 'team_qualifikation' AND LOWER(LTRIM(RTRIM(wert))) = LOWER(@alt)",
+                     ("@n", neu), ("@alt", alt));
+        return 0;
+    });
+
+    /// <summary>
+    /// 1.282: Wo wird die Qualifikation benutzt? Leer = kann gelöscht werden.
+    /// VBA-Vergleich: vor dem Löschen einer Zeile mit ZÄHLENWENN in allen Blättern nachsehen.
+    /// </summary>
+    public List<string> QualifikationBenutzt(int id)
+    {
+        var wo = new List<string>();
+        void Zaehle(string tabelle, string spalte, string text)
+        {
+            if (!SpaltenVon(tabelle).Contains(spalte)) return;   // ältere Datenbank ohne diese Spalte
+            int n = 0;
+            Abfrage($"SELECT COUNT(*) FROM {tabelle} WHERE {spalte} = @id", r => n = Convert.ToInt32(r.GetValue(0)), ("@id", id));
+            if (n > 0) wo.Add($"{n} {text}");
+        }
+        Zaehle("mitarbeiter_qualifikation", "qualifikation_id", "Mitarbeiter haben sie");
+        Zaehle("fahrzeug", "benoetigte_qualifikation_id", "Fahrzeug(e) verlangen sie");
+        Zaehle("ausruestung", "benoetigte_qualifikation_id", "Anhänger/Gerät(e) verlangen sie");
+        if (HatUrlaub) Zaehle("urlaubssperre", "qualifikation_id", "Urlaubssperre(n) gelten für sie");
+        string name = "";
+        Abfrage("SELECT name FROM qualifikation WHERE id = @id", r => name = Convert.ToString(r.GetValue(0)) ?? "", ("@id", id));
+        if (TeamQualifikation is { } team && string.Equals(team, name.Trim(), StringComparison.OrdinalIgnoreCase))
+            wo.Add("sie ist die Team-Qualifikation (Einstellung „team_qualifikation“)");
+        return wo;
+    }
+
+    /// <summary>1.282: Qualifikation endgültig löschen, nur wenn sie nirgends benutzt wird (sonst Haken weg = ausblenden).</summary>
+    public void QualifikationLoeschen(int id)
+    {
+        var wo = QualifikationBenutzt(id);
+        if (wo.Count > 0)
+            throw new InvalidOperationException("Löschen geht nicht, sie wird noch benutzt:\n\n• " + string.Join("\n• ", wo) +
+                                                "\n\nStattdessen den Haken wegnehmen: dann steht sie nicht mehr zur Auswahl.");
+        Schreiben(s => s.Ausfuehren("DELETE FROM qualifikation WHERE id = @id", ("@id", id)));
+    }
 }

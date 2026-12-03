@@ -50,9 +50,45 @@ public class Einstellungen
     /// </summary>
     public string NetzlaufwerkVorschlaege { get; set; } = "";
 
+    /// <summary>
+    /// 1.277: Datei mit Vorgaben einer Firma, die mit jedem Update mitkommt (anders als
+    /// planer.einstellungen.json, die eine Installation nie überschreibt). Steht ein Wert in der
+    /// Einstellungsdatei NICHT, gilt der aus dieser Datei. Heute: NetzlaufwerkVorschlaege.
+    /// VBA-Vergleich: eine zweite Mappe mit Standardwerten, die man bei jedem Update austauscht.
+    /// </summary>
+    public const string VorgabenDateiname = "planer.vorgaben.json";
+
+    /// <summary>1.277: Fehlende Werte aus planer.vorgaben.json übernehmen (neben der Einstellungsdatei oder dem Programm).</summary>
+    private void FirmenVorgabenLesen(string einstellungsText)
+    {
+        try
+        {
+            // Nur was in der eigenen Datei fehlt; wer "NetzlaufwerkVorschlaege": "" einträgt, schaltet es bewusst aus
+            if (einstellungsText.Contains("\"NetzlaufwerkVorschlaege\"", StringComparison.OrdinalIgnoreCase)) return;
+            foreach (var ordner in new[] { Ordner, AppContext.BaseDirectory })
+            {
+                string pfad = Path.Combine(ordner, VorgabenDateiname);
+                if (!File.Exists(pfad)) continue;
+                var vorgaben = JsonSerializer.Deserialize<Einstellungen>(File.ReadAllText(pfad),
+                    new JsonSerializerOptions { ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+                if (vorgaben != null && !string.IsNullOrWhiteSpace(vorgaben.NetzlaufwerkVorschlaege))
+                    NetzlaufwerkVorschlaege = vorgaben.NetzlaufwerkVorschlaege;
+                return;
+            }
+        }
+        catch (Exception fehler) { Fehlerprotokoll.Schreiben("Firmenvorgaben lesen", fehler); }
+    }
+
     /// <summary>Die Vorschläge als Liste (leere Teile weggelassen).</summary>
     private List<string> Vorschlaege() =>
         NetzlaufwerkVorschlaege.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+
+    /// <summary>1.278: Gibt es den Ordner dieser Datei (Netzlaufwerk erreichbar)?</summary>
+    private static bool OrdnerDa(string pfad)
+    {
+        try { return pfad.Trim().Length > 0 && Directory.Exists(Path.GetDirectoryName(pfad.Trim())); }
+        catch { return false; }
+    }
 
     /// <summary>
     /// 1.235: Den ersten Vorschlag nehmen, dessen Ordner es gibt (z. B. Laufwerk S:), sonst den
@@ -185,6 +221,7 @@ public class Einstellungen
                 var einstellungen = JsonSerializer.Deserialize<Einstellungen>(text, optionen)
                                     ?? new Einstellungen();
                 einstellungen.Ordner = kandidat;
+                einstellungen.FirmenVorgabenLesen(text);
                 einstellungen.NetzlaufwerkVorgeben();
                 return einstellungen;
             }
@@ -222,22 +259,25 @@ public class Einstellungen
     /// </summary>
     public void NetzlaufwerkVorgeben()
     {
-        if (NetzlaufwerkVorgabe >= 2 || !Datenbanktyp.Equals("SQLite", StringComparison.OrdinalIgnoreCase)) return;
+        if (NetzlaufwerkVorgabe >= 3 || !Datenbanktyp.Equals("SQLite", StringComparison.OrdinalIgnoreCase)) return;
         // 1.270: ohne Vorschläge in der json-Datei gibt es nichts vorzugeben
         if (Vorschlaege().Count == 0) return;
         bool erstesMal = NetzlaufwerkVorgabe < 1;
         // 1.235: Wer schon einen der Vorschläge hat, bekommt den besten (z. B. S: statt langem Pfad).
         // "Lokal" oder ein eigener Pfad bleiben unangetastet.
+        // 1.278 (Merker 3): Ein Pfad, dessen Ordner es nicht gibt, wird ersetzt, wenn ein Vorschlag
+        // erreichbar ist (1.277 hatte kurz einen falschen Ordner vorgegeben).
         bool pfadNeu = erstesMal || string.IsNullOrWhiteSpace(TestSqliteDatei)
-                       || Vorschlaege().Any(v => v.Equals(TestSqliteDatei.Trim(), StringComparison.OrdinalIgnoreCase));
+                       || Vorschlaege().Any(v => v.Equals(TestSqliteDatei.Trim(), StringComparison.OrdinalIgnoreCase))
+                       || (!OrdnerDa(TestSqliteDatei) && Vorschlaege().Any(OrdnerDa));
         if (erstesMal) Testdatenbank = true;
         if (pfadNeu) TestSqliteDatei = BesterNetzpfad();
-        NetzlaufwerkVorgabe = 2;
+        NetzlaufwerkVorgabe = 3;
         try
         {
             if (pfadNeu) WertSpeichern("TestSqliteDatei", System.Text.Json.JsonSerializer.Serialize(TestSqliteDatei));
             if (erstesMal) WertSpeichern("Testdatenbank", "true");
-            WertSpeichern("NetzlaufwerkVorgabe", "2");
+            WertSpeichern("NetzlaufwerkVorgabe", "3");
         }
         catch (Exception fehler)
         {
@@ -339,7 +379,7 @@ public class Einstellungen
             var neu = new Einstellungen
             {
                 SqliteDatei = pfad, NurLesen = false, Arbeitskopie = false,
-                Testdatenbank = false, TestSqliteDatei = "", NetzlaufwerkVorgabe = 2
+                Testdatenbank = false, TestSqliteDatei = "", NetzlaufwerkVorgabe = 3
             };
             var optionen = new JsonSerializerOptions { WriteIndented = true };
             File.WriteAllText(Path.Combine(Fehlerprotokoll.Ordner, Dateiname), JsonSerializer.Serialize(new
@@ -354,7 +394,7 @@ public class Einstellungen
         vorhanden.WertSpeichern("NurLesen", "false");
         vorhanden.WertSpeichern("Arbeitskopie", "false");
         vorhanden.WertSpeichern("Testdatenbank", "false");
-        vorhanden.WertSpeichern("NetzlaufwerkVorgabe", "2");
+        vorhanden.WertSpeichern("NetzlaufwerkVorgabe", "3");
     }
 
     /// <summary>
@@ -372,7 +412,7 @@ public class Einstellungen
             File.WriteAllText(Path.Combine(Fehlerprotokoll.Ordner, Dateiname), JsonSerializer.Serialize(new
             {
                 Datenbanktyp = "SqlServer", SqliteDatei = "", SqlServerVerbindung = verbindungstext, AbteilungId = 1,
-                NurLesen = false, Arbeitskopie = false, Testdatenbank = false, NetzlaufwerkVorgabe = 2,
+                NurLesen = false, Arbeitskopie = false, Testdatenbank = false, NetzlaufwerkVorgabe = 3,
                 Benutzer = "", Bedienungshilfen = "automatisch"
             }, new JsonSerializerOptions { WriteIndented = true }));
             return;
@@ -381,7 +421,7 @@ public class Einstellungen
         vorhanden.WertSpeichern("SqlServerVerbindung", JsonSerializer.Serialize(verbindungstext));
         vorhanden.WertSpeichern("NurLesen", "false");
         vorhanden.WertSpeichern("Testdatenbank", "false");
-        vorhanden.WertSpeichern("NetzlaufwerkVorgabe", "2");
+        vorhanden.WertSpeichern("NetzlaufwerkVorgabe", "3");
     }
 
     /// <summary>
