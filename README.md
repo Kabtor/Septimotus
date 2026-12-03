@@ -6,6 +6,8 @@ richtigen Datenbank im Hintergrund, mehreren gleichzeitigen Nutzern und
 Warnungen, bevor etwas schiefgeht (Fahrzeug doppelt belegt, Führerschein oder
 Qualifikation fehlt, Person abwesend).
 
+**Website:** https://kabtor.github.io/Septimotus/
+
 Desktop-Programm für Windows (WPF, .NET 9), Oberfläche auf Deutsch.
 
 ## Was es kann
