@@ -34,8 +34,16 @@ Fertige Pakete für Windows 10/11 (64 Bit) gibt es unter
 
 | Datei | Für wen |
 |---|---|
+| `Septimotus-<Version>-Setup.exe` | Installationsprogramm, .NET ist eingebaut – der einfachste Weg |
 | `Septimotus-<Version>-win-x64.zip` | .NET ist eingebaut, auf dem Rechner muss nichts installiert sein (größer) |
 | `Septimotus-<Version>-win-x64-klein.zip` | braucht die [.NET Desktop Runtime 9](https://dotnet.microsoft.com/download/dotnet/9.0) (kleiner) |
+
+**Mit Setup.exe:** herunterladen, doppelklicken, den Schritten folgen. Das
+Programm kommt nach `%LOCALAPPDATA%\Programs\Septimotus`, Administratorrechte
+sind nicht nötig. Aktualisieren: neue Setup.exe ausführen. Entfernen: Windows-
+Einstellungen › Apps › Installierte Apps › Septimotus.
+
+**Mit Zip:**
 
 1. Zip entpacken.
 2. Im Ordner `Septimotus` die Datei `Septimotus_installieren.bat` doppelklicken.
@@ -47,7 +55,7 @@ Fertige Pakete für Windows 10/11 (64 Bit) gibt es unter
    Entfernen: `Septimotus_entfernen.bat` im Programmordner.
 
 **Warnung „Der Computer wurde durch Windows geschützt“:** Die Programmdateien
-sind nicht digital signiert (ein Zertifikat dafür kostet Geld). Windows
+und die Setup.exe sind nicht digital signiert (ein Zertifikat dafür kostet Geld). Windows
 SmartScreen warnt deshalb bei Programmen aus dem Internet, die es noch nicht
 kennt. Wer dem Download vertraut, klickt auf „Weitere Informationen“ und
 „Trotzdem ausführen“, oder vor dem Entpacken: Zip rechts anklicken ›
