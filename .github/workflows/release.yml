@@ -61,6 +61,84 @@ jobs:
           dotnet publish $projekt @gemeinsam --self-contained false -p:RollForward=LatestMajor -o ausgabe/klein/Septimotus/Programm
           if ($LASTEXITCODE -ne 0) { throw 'Bauen (ohne .NET) fehlgeschlagen' }
 
+      # Lizenztexte aller mitgelieferten Fremdteile beilegen (.NET, NuGet-Pakete).
+      # Quelle: die Datei Wochenplaner.deps.json im Ausgabeordner listet genau,
+      # was ausgeliefert wird; die Texte kommen aus dem NuGet-Zwischenspeicher.
+      - name: Lizenzen beilegen
+        shell: pwsh
+        run: |
+          $cache = ((dotnet nuget locals global-packages --list) -replace '^global-packages:\s*','').Trim()
+          $apache = (Invoke-WebRequest 'https://www.apache.org/licenses/LICENSE-2.0.txt' -UseBasicParsing).Content
+          $mit = @'
+          MIT License
+
+          {0}
+
+          Permission is hereby granted, free of charge, to any person obtaining a copy
+          of this software and associated documentation files (the "Software"), to deal
+          in the Software without restriction, including without limitation the rights
+          to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+          copies of the Software, and to permit persons to whom the Software is
+          furnished to do so, subject to the following conditions:
+
+          The above copyright notice and this permission notice shall be included in all
+          copies or substantial portions of the Software.
+
+          THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+          IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+          FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+          AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+          LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+          OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+          SOFTWARE.
+          '@
+
+          # Version der .NET-Laufzeit aus dem großen Paket (das kleine nutzt dieselbe für die Startdatei)
+          $grossDeps = Get-Content 'ausgabe/gross/Septimotus/Programm/Wochenplaner.deps.json' -Raw | ConvertFrom-Json
+          $netVersion = ($grossDeps.libraries.PSObject.Properties.Name | Where-Object { $_ -like 'runtimepack.Microsoft.NETCore.App.Runtime.*' } | Select-Object -First 1).Split('/')[1]
+          if (-not $netVersion) { throw '.NET-Version nicht gefunden' }
+
+          foreach ($art in 'gross','klein') {
+            $ziel = "ausgabe/$art/Septimotus/Lizenzen"
+            New-Item -ItemType Directory -Force $ziel | Out-Null
+            $deps = Get-Content "ausgabe/$art/Septimotus/Programm/Wochenplaner.deps.json" -Raw | ConvertFrom-Json
+
+            # Liste: Name, Version, Ordner im Zwischenspeicher
+            $teile = @()
+            foreach ($p in $deps.libraries.PSObject.Properties) {
+              $name, $ver = $p.Name -split '/', 2
+              if ($p.Value.type -eq 'package') { $teile += [pscustomobject]@{ Name = $name; Version = $ver } }
+              elseif ($p.Value.type -eq 'runtimepack') { $teile += [pscustomobject]@{ Name = ($name -replace '^runtimepack\.',''); Version = $ver } }
+            }
+            # Startdatei Wochenplaner.exe stammt in beiden Paketen aus dem .NET-Host-Paket
+            $teile += [pscustomobject]@{ Name = 'Microsoft.NETCore.App.Host.win-x64'; Version = $netVersion }
+
+            $uebersicht = @("Mitgelieferte Fremdteile in Septimotus $env:VERSION", "Name | Version | Lizenz | Copyright", '')
+            foreach ($t in $teile) {
+              $quelle = Join-Path $cache ("{0}/{1}" -f $t.Name.ToLowerInvariant(), $t.Version)
+              if (-not (Test-Path $quelle)) { throw "Paketordner fehlt: $quelle" }
+              $nuspec = [xml](Get-Content (Get-ChildItem $quelle -Filter *.nuspec | Select-Object -First 1).FullName -Raw)
+              $meta = $nuspec.package.metadata
+              $lizenz = if ($meta.license -is [string]) { $meta.license }
+                        elseif ($meta.license -and $meta.license.type -eq 'file') { 'eigene Lizenz (Text im Ordner)' }
+                        elseif ($meta.license) { $meta.license.'#text' } else { $meta.licenseUrl }
+              $copyright = if ($meta.copyright) { $meta.copyright } else { $meta.authors }
+              $ordner = Join-Path $ziel $t.Name
+              New-Item -ItemType Directory -Force $ordner | Out-Null
+              $dateien = Get-ChildItem $quelle -File | Where-Object { $_.Name -match '^(LICENSE|THIRD-PARTY-NOTICES)' }
+              if ($dateien) { $dateien | Copy-Item -Destination $ordner }
+              elseif ($lizenz -eq 'MIT') { ($mit -f $copyright) | Set-Content (Join-Path $ordner 'LICENSE.txt') -Encoding utf8 }
+              elseif ($lizenz -eq 'Apache-2.0') { "$copyright`r`n`r`n$apache" | Set-Content (Join-Path $ordner 'LICENSE.txt') -Encoding utf8 }
+              else { throw "Kein Lizenztext für $($t.Name) ($lizenz)" }
+              $uebersicht += "$($t.Name) | $($t.Version) | $lizenz | $copyright"
+            }
+            $uebersicht += ''
+            $uebersicht += 'e_sqlite3.dll (aus SQLitePCLRaw.lib.e_sqlite3) enthält SQLite, das gemeinfrei ist (public domain, https://sqlite.org/copyright.html).'
+            $uebersicht += 'Die Lizenztexte stehen in den Unterordnern. Septimotus selbst steht unter der MIT-Lizenz (Datei LICENSE).'
+            $uebersicht | Set-Content (Join-Path $ziel 'DRITTANBIETER.txt') -Encoding utf8
+            Write-Host "$art : $($teile.Count) Fremdteile"
+          }
+
       - name: Zips packen
         shell: pwsh
         run: |

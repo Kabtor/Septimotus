@@ -26,3 +26,4 @@ Warnung von Windows ("Der Computer wurde durch Windows geschuetzt")
   das Programm auch selbst bauen (siehe README).
 
 Lizenz: MIT (Datei LICENSE)
+Mitgelieferte Fremdteile (.NET, SQLite usw.) und ihre Lizenzen: Ordner Lizenzen, Übersicht in DRITTANBIETER.txt
