@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Code signing policy – Septimotus</title>
+<meta name="description" content="Code signing policy von Septimotus: wer baut, prüft und freigibt.">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css?v=20261203085139">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="index.html"><img src="logo.svg" alt="">Septimotus</a>
+    <nav class="links" aria-label="Seitenbereiche">
+      <a href="index.html#funktionen">Funktionen</a>
+      <a href="index.html#bedienung">Bedienung</a>
+      <a href="index.html#designs">Designs</a>
+      <a href="index.html#start">Loslegen</a>
+      <a href="index.html#technik">Technik</a>
+      <a href="https://github.com/Kabtor/Septimotus">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<div class="wrap legal">
+<h1>Code signing policy</h1>
+<p><strong>Free code signing provided by <a href="https://signpath.io">SignPath.io</a>, certificate by <a href="https://signpath.org">SignPath Foundation</a>.</strong></p>
+<p>Stand: Die Signierung ist bei der SignPath Foundation beantragt. Bis zur Zusage sind die Programmdateien und die Setup.exe noch nicht signiert; Windows zeigt dann beim ersten Start „Unbekannter Herausgeber“.</p>
+<h2>Was signiert wird</h2>
+<p>Signiert werden nur Dateien, die aus dem Quellcode in <a href="https://github.com/Kabtor/Septimotus">github.com/Kabtor/Septimotus</a> gebaut werden: die Setup.exe und die Programmdateien in den Release-Paketen. Gebaut wird ausschließlich vom öffentlichen Ablauf <a href="https://github.com/Kabtor/Septimotus/blob/main/.github/workflows/release.yml">„Release bauen“</a> (GitHub Actions). Nichts wird von Hand gebaut oder nachträglich hinzugefügt. Mitgelieferte fremde Teile sind die .NET-Laufzeit und Pakete von Microsoft (MIT-Lizenz); ihre Lizenztexte liegen jedem Release bei.</p>
+<h2>Rollen im Team</h2>
+<table class="tech">
+<tr><th>Rolle</th><th>Aufgabe</th><th>Mitglieder</th></tr>
+<tr><td>Autoren (Committer)</td><td>dürfen Quellcode ohne weitere Prüfung ändern</td><td><a href="https://github.com/Kabtor">Kabtor</a></td></tr>
+<tr><td>Prüfer (Reviewer)</td><td>prüfen jede Änderung von außen (Pull Requests), bevor sie übernommen wird</td><td><a href="https://github.com/Kabtor">Kabtor</a></td></tr>
+<tr><td>Freigeber (Approver)</td><td>geben jede einzelne Signierung von Hand frei</td><td><a href="https://github.com/Kabtor">Kabtor</a></td></tr>
+</table>
+<p>Alle Mitglieder nutzen eine Zwei-Faktor-Anmeldung bei GitHub und SignPath.</p>
+<h2>Datenschutz</h2>
+<p>Septimotus sendet keine Planungsdaten an Dritte. Die einzige Verbindung ins Internet ist die abschaltbare Suche nach neuen Versionen bei GitHub. Einzelheiten stehen in der <a href="datenschutz.html">Datenschutzerklärung</a>.</p>
+<h2>Fehler oder Missbrauch melden</h2>
+<p>Verdacht auf eine manipulierte oder falsch signierte Datei bitte als <a href="https://github.com/Kabtor/Septimotus/issues">Issue auf GitHub</a> melden.</p>
+</div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <a class="brand" href="index.html"><img src="logo.svg" alt="" width="24" height="24">Septimotus</a>
+    <span>Freie Software unter MIT-Lizenz</span>
+    <div class="right">
+      <a href="https://github.com/Kabtor/Septimotus">GitHub</a>
+      <a href="https://github.com/Kabtor/Septimotus/releases">Releases</a>
+      <a href="https://github.com/Kabtor/Septimotus/blob/main/LICENSE">Lizenz</a>
+      <a href="impressum.html">Impressum</a>
+      <a href="datenschutz.html">Datenschutz</a>
+      <a href="code-signing.html">Code signing policy</a>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>

@@ -26,6 +26,7 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 LicenseFile={#Quelle}\LICENSE
+InfoBeforeFile=DATENSCHUTZ.txt
 SetupIconFile=..\Planer\WochenplanerApp\Bilder\wochenplaner.ico
 UninstallDisplayIcon={app}\Programm\Wochenplaner.exe
 UninstallDisplayName=Septimotus

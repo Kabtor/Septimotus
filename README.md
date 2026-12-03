@@ -57,7 +57,8 @@ Einstellungen › Apps › Installierte Apps › Septimotus.
    Entfernen: `Septimotus_entfernen.bat` im Programmordner.
 
 **Warnung „Der Computer wurde durch Windows geschützt“:** Die Programmdateien
-und die Setup.exe sind nicht digital signiert (ein Zertifikat dafür kostet Geld). Windows
+und die Setup.exe sind noch nicht digital signiert (beantragt, siehe
+[Code signing policy](https://kabtor.github.io/Septimotus/code-signing.html)). Windows
 SmartScreen warnt deshalb bei Programmen aus dem Internet, die es noch nicht
 kennt. Wer dem Download vertraut, klickt auf „Weitere Informationen“ und
 „Trotzdem ausführen“, oder vor dem Entpacken: Zip rechts anklicken ›
@@ -136,3 +137,19 @@ Ein Tag wie `v1.273` hochladen (oder unter Actions › „Release bauen“ von H
 starten). GitHub Actions führt die Tests aus, baut beide Pakete und legt das
 Release „Septimotus 1.273“ an. Die Versionsnummer im Programm kommt dabei aus
 dem Tag.
+
+## Datenschutz
+
+Septimotus sendet keine Planungsdaten an Dritte. Einzige Verbindung ins Internet
+ist die Suche nach neuen Versionen bei GitHub (api.github.com) beim Start; GitHub
+sieht dabei die IP-Adresse. Beim ersten Start fragt das Programm, ob es das darf,
+abschalten geht jederzeit über Zahnrad › „Beim Start nach neuen Versionen suchen“.
+Ausführlich: [Datenschutz](https://kabtor.github.io/Septimotus/datenschutz.html).
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://signpath.io), certificate by
+[SignPath Foundation](https://signpath.org) (beantragt). Signiert wird nur, was der
+öffentliche Ablauf „Release bauen“ aus diesem Repository baut. Rollen (Autor,
+Prüfer, Freigeber): [Kabtor](https://github.com/Kabtor). Details:
+[Code signing policy](https://kabtor.github.io/Septimotus/code-signing.html).

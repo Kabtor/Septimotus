@@ -14,6 +14,55 @@ namespace Wochenplaner.Oberflaeche;
 
 public partial class HauptFenster
 {
+    /// <summary>
+    /// 1.284 (Datenschutz): Darf der Planer im Internet nachsehen? Beim allerersten Mal fragen. Eine Quelle im
+    /// Internet (github:) erfährt dabei die IP-Adresse des Rechners, wie bei jedem Aufruf einer Webseite;
+    /// sonst wird nichts gesendet. Ein Ordner im Netz braucht keine Frage.
+    /// </summary>
+    private bool UpdateSuchenErlaubt(Einstellungen einst)
+    {
+        if (!einst.UpdateSuchen) return false;
+        if (einst.UpdateHinweis || !einst.UpdateQuelle.StartsWith("github:", StringComparison.OrdinalIgnoreCase)) return true;
+        bool ja = Meldung.Show(this,
+            "Soll der Planer beim Start auf GitHub nachsehen, ob es eine neue Version gibt?\n\n" +
+            "Dabei erfährt GitHub (Microsoft) die IP-Adresse dieses Rechners, wie bei jedem Aufruf einer Webseite. " +
+            "Sonst wird nichts gesendet, keine Daten aus dem Plan. Installiert wird nie ohne Rückfrage.\n\n" +
+            "Ändern geht jederzeit: Zahnrad › „Beim Start nach neuen Versionen suchen“.",
+            "Nach Updates suchen?", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+        try
+        {
+            einst.WertSpeichern("UpdateSuchen", ja ? "true" : "false");
+            einst.WertSpeichern("UpdateHinweis", "true");
+        }
+        catch (Exception f) { Fehlerprotokoll.Schreiben("Update-Hinweis", f); }
+        return ja;
+    }
+
+    /// <summary>Zahnrad-Menü: Haken „Beim Start nach neuen Versionen suchen“ (nur wenn eine Update-Quelle eingestellt ist).</summary>
+    private void UpdatePunktAnhaengen(System.Windows.Controls.ContextMenu menue)
+    {
+        Einstellungen einst;
+        try { einst = Einstellungen.Laden(); } catch { return; }
+        if (string.IsNullOrWhiteSpace(einst.UpdateQuelle)) return;
+        var punkt = new System.Windows.Controls.MenuItem
+        {
+            Header = "Beim Start nach neuen Versionen suchen", IsCheckable = true, IsChecked = einst.UpdateSuchen,
+            ToolTip = "Fragt beim Start bei der Update-Quelle nach (" + einst.UpdateQuelle + "). Installiert wird nie ohne Rückfrage.",
+        };
+        punkt.Click += (_, _) =>
+        {
+            try
+            {
+                einst.WertSpeichern("UpdateSuchen", punkt.IsChecked ? "true" : "false");
+                einst.WertSpeichern("UpdateHinweis", "true");
+                Statuszeile.Text = punkt.IsChecked ? "Der Planer sucht beim nächsten Start nach neuen Versionen."
+                                                   : "Der Planer sucht nicht mehr nach neuen Versionen.";
+            }
+            catch (Exception f) { Fehlerprotokoll.Schreiben("Update-Haken", f); Statuszeile.Text = "Konnte nicht gespeichert werden: " + f.Message; }
+        };
+        menue.Items.Add(punkt);
+    }
+
     /// <summary>Nach dem Start im Hintergrund nachsehen (App.xaml.cs). Der Planer ist währenddessen ganz normal bedienbar.</summary>
     public async void UpdatePruefen()
     {
@@ -22,7 +71,9 @@ public partial class HauptFenster
             if (Aktualisierung.LetztesFehlgeschlagen())
                 Statuszeile.Text = "Das letzte Update konnte nicht kopiert werden (Datei gesperrt?). Es läuft die bisherige Version.";
 
-            string quelle = Einstellungen.Laden().UpdateQuelle;
+            var einst = Einstellungen.Laden();
+            string quelle = einst.UpdateQuelle;
+            if (string.IsNullOrWhiteSpace(quelle) || !UpdateSuchenErlaubt(einst)) return;
             var angebot = await Aktualisierung.SuchenAsync(quelle);
             if (angebot == null) return;
 

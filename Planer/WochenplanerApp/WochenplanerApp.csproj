@@ -18,13 +18,15 @@
     <Nullable>enable</Nullable>
     <RootNamespace>Wochenplaner</RootNamespace>
     <AssemblyName>Wochenplaner</AssemblyName>
+    <Product>Septimotus</Product>
+    <AssemblyTitle>Septimotus</AssemblyTitle>
     <!--
       Versionsnummer des Planers. Steht unten rechts in der Statusleiste,
       damit man sieht, welchen Stand ein Kollege hat. Bei jedem neuen
       Stand (jeder Update-Zip) die zweite Zahl um 1 erhöhen und das Datum
       unten bei "Stand" anpassen. 1.18 = Runde 18 der Entwicklung.
     -->
-    <Version>1.283</Version>
+    <Version>1.284</Version>
     <!--
       Keine Wochenplaner.exe erzeugen. Auf den Firmenrechnern sind .exe-Dateien
       gesperrt; "dotnet run" startet das Programm dann über dotnet selbst

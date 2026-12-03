@@ -25,5 +25,14 @@ Warnung von Windows ("Der Computer wurde durch Windows geschuetzt")
   Den Quellcode gibt es auf https://github.com/Kabtor/Septimotus, man kann
   das Programm auch selbst bauen (siehe README).
 
+Datenschutz
+  Septimotus sendet keine Planungsdaten an Dritte. Einzige Verbindung ins
+  Internet: beim Start die Frage bei GitHub (api.github.com), ob es eine
+  neuere Version gibt (GitHub sieht dabei die IP-Adresse). Beim ersten Start
+  fragt das Programm, ob es das darf. Abschalten: Zahnrad > "Beim Start nach
+  neuen Versionen suchen". Mehr: https://kabtor.github.io/Septimotus/datenschutz.html
+
+Code signing policy: https://kabtor.github.io/Septimotus/code-signing.html
+
 Lizenz: MIT (Datei LICENSE)
 Mitgelieferte Fremdteile (.NET, SQLite usw.) und ihre Lizenzen: Ordner Lizenzen, Übersicht in DRITTANBIETER.txt

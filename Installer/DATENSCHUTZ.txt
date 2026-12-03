@@ -1,0 +1,14 @@
+﻿Datenschutz bei Septimotus
+
+Septimotus sendet keine Planungsdaten, Namen oder Kennungen an Dritte.
+Alle Daten liegen in der Datenbank, die Sie beim ersten Start selbst wählen.
+
+Einzige Verbindung ins Internet: Beim Start fragt Septimotus bei GitHub
+(api.github.com) nach, ob es eine neuere Version gibt. Dabei verarbeitet
+GitHub die IP-Adresse dieses Rechners sowie Datum und Uhrzeit, wie bei
+jedem Aufruf einer Webseite. Installiert wird nur nach Rückfrage.
+
+Beim ersten Start fragt das Programm, ob es nachsehen darf. Abschalten
+geht jederzeit: Zahnrad > "Beim Start nach neuen Versionen suchen".
+
+Ausführlich: https://kabtor.github.io/Septimotus/datenschutz.html

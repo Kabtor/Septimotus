@@ -126,6 +126,13 @@ public class Einstellungen
     /// </summary>
     public string UpdateQuelle { get; set; } = Aktualisierung.Vorgabe;
 
+    /// <summary>
+    /// 1.284: Beim Start nach neuen Versionen suchen (Haken im Zahnrad-Menü). false = es geht gar keine Anfrage
+    /// ins Internet. UpdateHinweis = der Nutzer wurde beim ersten Mal gefragt (Datenschutz: vorher Bescheid geben).
+    /// </summary>
+    public bool UpdateSuchen { get; set; } = true;
+    public bool UpdateHinweis { get; set; } = false;
+
     /// <summary>1.175: true = mit TestSqliteDatei arbeiten statt mit SqliteDatei.</summary>
     public bool Testdatenbank { get; set; } = false;
 

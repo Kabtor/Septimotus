@@ -57,6 +57,7 @@ public partial class HauptFenster
         Punkt("Auftragspool …", AuftragspoolZeigen, _db != null);
         menue.Items.Add(new Separator());
         Punkt("Zoom auf 100 %", () => SetzeZoom(100));
+        UpdatePunktAnhaengen(menue);   // 1.284: Haken „nach neuen Versionen suchen“ (HauptFenster.Aktualisierung.cs)
         PluginPunkteAnhaengen(menue);   // 1.256: Punkte aus Plugins (HauptFenster.Erweiterungen.cs)
 
         menue.IsOpen = true;
