@@ -111,8 +111,11 @@ jobs:
               if ($p.Value.type -eq 'package') { $teile += [pscustomobject]@{ Name = $name; Version = $ver } }
               elseif ($p.Value.type -eq 'runtimepack') { $teile += [pscustomobject]@{ Name = ($name -replace '^runtimepack\.',''); Version = $ver } }
             }
-            # Startdatei Wochenplaner.exe stammt in beiden Paketen aus dem .NET-Host-Paket
-            $teile += [pscustomobject]@{ Name = 'Microsoft.NETCore.App.Host.win-x64'; Version = $netVersion }
+            # Die Startdatei Wochenplaner.exe ist ein Teil von .NET. Das große Paket führt .NET schon auf,
+            # das kleine bekommt dieselben .NET-Lizenztexte (aus dem Laufzeit-Paket, das der große Build geladen hat).
+            if (-not ($teile | Where-Object Name -eq 'Microsoft.NETCore.App.Runtime.win-x64')) {
+              $teile += [pscustomobject]@{ Name = 'Microsoft.NETCore.App.Runtime.win-x64'; Version = $netVersion }
+            }
 
             $uebersicht = @("Mitgelieferte Fremdteile in Septimotus $env:VERSION", "Name | Version | Lizenz | Copyright", '')
             foreach ($t in $teile) {
