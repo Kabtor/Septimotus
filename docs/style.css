@@ -146,3 +146,78 @@ footer .right{margin-left:auto;display:flex;gap:20px;flex-wrap:wrap}
 
 .tech td{overflow-wrap:anywhere}
 @media (max-width:520px){.tech td:first-child{white-space:normal;width:30%}}
+
+/* ===== Nachbildung des Planer-Hauptfensters ===== */
+.pw{--leiste:#2D2D30;--lrand:#1E1E1E;--lschrift:#F0F0F0;--lleise:#B0B0B0;--knopf:#3E3E42;--krand:#55555A;--feld:#252526;
+  --kopf:#3E3E42;--kschrift:#F0F0F0;--linie:#D8D8D8;--mo:#7030A0;--di:#C55A11;--tagschrift:#FFF;--status:#1E1E1E;--sschrift:#B0B0B0;
+  --kwakt:#305496;--kwheute:#ED7D31;--g0:#EDEDED;--g1:#DDEBF7;--g2:#FCE4D6;--g3:#E2EFDA;--doppelt:#FF8A8A;--plan:#FFFFFF;--schrift:#000;
+  --font:"Segoe UI",system-ui,sans-serif;--fs:11.5px;--rund:3px;--pille:0;--titel:#1F1F1F;--tschrift:#E8E8E8;--weg:#8497B0;
+  border:1px solid #000;border-radius:8px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.5);background:var(--plan);font-family:var(--font);max-width:100%}
+.pw-titel{background:var(--titel);color:var(--tschrift);font-size:12px;padding:7px 10px;display:flex;align-items:center;gap:8px}
+.pw-ico{width:14px;height:14px;border-radius:3px;background:linear-gradient(#2ec4b6 0 50%,#f4b942 50%)}
+.pw-fk{margin-left:auto;display:flex;gap:18px;opacity:.8}.pw-fk i{font-style:normal}
+.pw-leiste{background:var(--leiste);border-bottom:1px solid var(--lrand);padding:7px 9px;display:flex;align-items:center;gap:5px;white-space:nowrap;overflow:hidden;font-size:11.5px;color:var(--lschrift)}
+.pw .k{background:var(--knopf);border:1px solid var(--krand);color:var(--lschrift);border-radius:var(--rund);padding:3px 8px;line-height:1.3}
+.pw .sp{width:12px;flex:none}
+.pw .lb{color:var(--lschrift)}.pw .leise{color:var(--lleise);margin-left:6px}
+.pw .feld{background:#fff;color:#000;border:1px solid #888;padding:2px 6px;min-width:70px}
+.pw .kwgross{font-size:16px;margin-left:2px}
+.pw .abt{margin-left:26px;font-weight:600;font-size:13px}
+.pw .rechts{margin-left:auto}
+.pw-plan{overflow-x:auto;background:var(--plan)}
+table.pt{border-collapse:collapse;table-layout:fixed;width:100%;min-width:1040px;font-size:var(--fs);color:var(--schrift)}
+.pt th{background:var(--kopf);color:var(--kschrift);font-weight:400;padding:4px 2px;border-right:1px solid var(--linie);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pt td{border-right:1px solid var(--linie);border-bottom:1px solid var(--linie);padding:2px 4px;height:21px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+.pt td.c{text-align:center}
+.pt td.rand{background:var(--mo);border-right:0;border-bottom:0;padding:0}
+.pt tr.di td.rand{background:var(--di)}
+.pt tr.tag td{background:var(--mo);color:var(--tagschrift);font-size:16px;height:34px;border-bottom:1px solid rgba(0,0,0,.35);box-shadow:inset 0 1px rgba(255,255,255,.35)}
+.pt tr.di td{background:var(--di)}
+.pt tr.tag .tn{display:inline-block;width:128px;text-align:right;margin-right:12px}
+.pt tr.g0 td:not(.rand){background:var(--g0)}.pt tr.g1 td:not(.rand){background:var(--g1)}.pt tr.g2 td:not(.rand){background:var(--g2)}.pt tr.g3 td:not(.rand){background:var(--g3)}
+.pt tr.info td.nm{font-weight:700;color:#1F3864}
+.pt tr.info td:not(.rand){filter:brightness(.96)}
+.pt td.nm.av{font-weight:700}
+.pt td.nm.weg{color:var(--weg)}
+.pt td.porg{text-align:center;background:var(--o)!important;color:var(--of)}
+.pt td.porg span{display:inline}
+.pt td.pfz{text-align:center;white-space:normal;line-height:1.15}
+.pt td.pfz.doppelt{background:var(--doppelt)!important}
+.pt .von{font-size:10px;line-height:1.05;display:inline-block}
+.pt .von small{font-size:9px;opacity:.8}
+.pt .erl{display:inline-block;min-width:28px;background:var(--o);color:var(--of);font-weight:700}
+.pw-unten{background:var(--leiste);border-top:1px solid var(--lrand);padding:6px 9px;display:flex;align-items:center;gap:8px;white-space:nowrap;overflow:hidden;font-size:11px;color:var(--lschrift)}
+.pw .kws{display:flex;gap:4px;overflow:hidden;flex:1;min-width:0}
+.pw .kw{background:var(--knopf);border:1px solid var(--krand);border-radius:var(--rund);padding:3px 7px;min-width:44px;text-align:center}
+.pw .kw.akt{background:var(--kwakt);border-color:var(--kwakt);color:#fff}
+.pw .kw.heute{outline:2px solid var(--kwheute);outline-offset:-2px}
+.pw .haken{color:var(--lschrift)}
+.pw-status{background:var(--status);color:var(--sschrift);font-size:10.5px;padding:3px 9px;display:flex;gap:10px;white-space:nowrap;overflow:hidden}
+.pw-status .r{margin-left:auto}
+.pw .demo-foot{background:#0b1218;color:#dfe8ef;border-top:1px solid #263746}
+@media (max-width:900px){.pw .haken{display:none}}
+
+/* Pillen-Designs (Salbei, Nordlicht): Org/Fahrzeug als weiche Knöpfe */
+.pw[data-theme="salbei"] .pt td.porg,.pw[data-theme="nordlicht"] .pt td.porg{background:transparent!important;padding:2px 4px}
+.pw[data-theme="salbei"] .pt td.porg span,.pw[data-theme="nordlicht"] .pt td.porg span{display:block;background:var(--o);border-radius:10px;line-height:17px;box-shadow:inset 0 -1px rgba(0,0,0,.15)}
+
+/* Old Robert: wie die alte Tabelle */
+.pw[data-theme="old"]{--leiste:#4E4E4E;--lrand:#424242;--lschrift:#FFF;--lleise:#D0D0D0;--knopf:#5C5C5C;--krand:#707070;--kopf:#A6A6A6;--kschrift:#000;--linie:#000;
+  --di:#C55A11;--status:#424242;--sschrift:#D0D0D0;--kwakt:#217346;--kwheute:#5BC98C;--font:Calibri,Carlito,"Segoe UI",sans-serif;--fs:13px;--rund:4px;--titel:#4E4E4E;--tschrift:#fff}
+.pw[data-theme="old"] .pt th{font-weight:700}
+.pw[data-theme="old"] .pt tr.tag td{box-shadow:none;font-size:20px}
+/* Dunkel modern */
+.pw[data-theme="modern"]{--leiste:#121417;--lrand:#0A0B0D;--lschrift:#F2F4F7;--lleise:#9AA3AF;--knopf:#1F2329;--krand:#2E343C;--kopf:#1F2329;--kschrift:#FFF;--linie:#E5E7EB;
+  --mo:#6366F1;--di:#F97316;--status:#0A0B0D;--sschrift:#9AA3AF;--kwakt:#22D3EE;--kwheute:#FACC15;--doppelt:#FECDD3;--rund:6px;--titel:#0A0B0D;
+  --g0:#F1F2F4;--g1:#E6EEF9;--g2:#FDEDE3;--g3:#E8F4EC}
+.pw[data-theme="modern"] .kw.akt{color:#000}
+/* Salbei */
+.pw[data-theme="salbei"]{--leiste:#EFEBE3;--lrand:#D9D2C5;--lschrift:#2F3A33;--lleise:#6B756D;--knopf:#FAF8F4;--krand:#D2CABC;--kopf:#E6E0D5;--kschrift:#2F3A33;--linie:#E3DDD2;
+  --mo:#5E8A6E;--di:#B5714F;--status:#D9D2C5;--sschrift:#4B554D;--kwakt:#5E8A6E;--kwheute:#C9774F;--doppelt:#F3C3B5;--rund:10px;--titel:#E7E2D8;--tschrift:#2F3A33;
+  --g0:#F4F1EC;--g1:#E9EEF0;--g2:#F6ECE4;--g3:#EAF0E7;--font:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif}
+.pw[data-theme="salbei"] .feld{border-color:#D2CABC}
+/* Nordlicht */
+.pw[data-theme="nordlicht"]{--leiste:#1B2333;--lrand:#121826;--lschrift:#E8EEF6;--lleise:#94A3B8;--knopf:#243047;--krand:#33415C;--kopf:#1F2A3D;--kschrift:#CFFAFE;--linie:#DCE3EC;
+  --mo:#0F766E;--di:#3B5BA9;--status:#121826;--sschrift:#94A3B8;--kwakt:#0F766E;--kwheute:#A78BFA;--doppelt:#FBC4CF;--rund:10px;--titel:#121826;
+  --g0:#EEF1F6;--g1:#E3ECF7;--g2:#ECE7F6;--g3:#E2F2EF;--font:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif}
+.pw[data-theme="nordlicht"] .pt th{background:linear-gradient(#2E3F5E,#1B2333)}

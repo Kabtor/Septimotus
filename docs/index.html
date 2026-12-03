@@ -40,35 +40,55 @@
     </div>
 
     <div>
-      <div class="demo" id="demo" data-theme="dunkel">
-        <div class="demo-bar"><div class="dots"><i></i><i></i><i></i></div><b>Septimotus</b> · Beispielabteilung<span class="kw">KW 49 · 30.11. – 06.12.</span></div>
-        <div class="demo-scroll">
-        <table class="plan" aria-label="Beispiel einer Planansicht mit erfundenen Daten">
-          <thead><tr><th>Name</th><th>Org</th><th>Fahrzeug</th><th>Tätigkeit</th><th>Ort</th><th>Zeit</th><th>Erledigt</th></tr></thead>
-          <tbody>
-            <tr class="day"><td colspan="7">Montag, 30.11.</td></tr>
-            <tr class="grp"><td colspan="7">Nordhafen</td></tr>
-            <tr><td class="name">Anna Berger</td><td><span class="pill av">AV</span></td><td><span class="fz">Kranwagen 1</span></td><td>Mast tauschen</td><td>Lindenau</td><td>07:00</td><td class="ok">✓</td></tr>
-            <tr><td class="name">Ben Fischer</td><td>Mitarbeit</td><td><span class="fz">Kranwagen 1</span></td><td>Mast tauschen</td><td>Lindenau</td><td>07:00</td><td class="ok">✓</td></tr>
-            <tr><td class="name">Clara Hofmann</td><td><span class="pill av">AV</span></td><td><span class="fz">Transporter 2</span></td><td>Hausanschluss legen</td><td>Ahornfeld</td><td></td><td></td></tr>
-            <tr><td class="name">David Kranich</td><td><span class="pill ab">Abwesend</span></td><td></td><td></td><td></td><td></td><td></td></tr>
-            <tr class="grp"><td colspan="7">Südtal</td></tr>
-            <tr><td class="name">Eva Lang</td><td><span class="pill av">AV</span></td><td class="warn"><span class="fz">Kranwagen 3</span></td><td>Kabelmuffe setzen</td><td>Erlenbach</td><td>06:30</td><td></td></tr>
-            <tr><td class="name">Felix Meier</td><td><span class="pill av">AV</span></td><td class="warn"><span class="fz">Kranwagen 3</span></td><td>Störung beheben</td><td>Kieselberg</td><td></td><td></td></tr>
-            <tr><td class="name">Greta Neumann</td><td><span class="pill ku">Kurs</span></td><td></td><td>Schulung</td><td>Moosdorf</td><td>08:00</td><td></td></tr>
-          </tbody>
-        </table>
-        </div>
-        <div class="demo-foot" role="group" aria-label="Design wählen">
-          <span class="lbl">Design:</span>
-          <button class="theme-btn" data-t="dunkel" aria-pressed="true">Dunkel</button>
-          <button class="theme-btn" data-t="tabelle" aria-pressed="false">Klassische Tabelle</button>
-          <button class="theme-btn" data-t="salbei" aria-pressed="false">Salbei</button>
-          <button class="theme-btn" data-t="nordlicht" aria-pressed="false">Nordlicht</button>
-          <button class="theme-btn" data-t="blaupause" aria-pressed="false">Blaupause</button>
-        </div>
-      </div>
-      <p class="demo-note">Nachgebildete Vorschau mit fiktiven Namen aus der Beispieldatenbank. Das rot markierte Fahrzeug zeigt eine erkannte Doppelbelegung.</p>
+      <div class="pw" id="demo" data-theme="robert">
+  <div class="pw-titel"><span class="pw-ico"></span>Septimotus – Beispiel<span class="pw-fk"><i>–</i><i>▢</i><i>✕</i></span></div>
+  <div class="pw-leiste">
+    <span class="k">↶</span><span class="k">↷</span><span class="sp"></span>
+    <span class="k">◀&nbsp; Woche zurück</span><span class="k">Heute</span><span class="k">Woche vor &nbsp;▶</span><span class="sp"></span>
+    <span class="lb">Datum:</span><span class="feld">01.12.2026</span><span class="k">📅</span><span class="sp"></span>
+    <span class="k">Serie</span><span class="k">Urlaub</span><span class="k">⌕</span><span class="sp"></span>
+    <b class="kwgross">KW 49</b><span class="lb leise">30.11. – 06.12.2026</span>
+    <span class="abt">Beispiel</span>
+    <span class="k rechts">＋ Fenster</span>
+  </div>
+  <div class="pw-plan">
+  <table class="pt">
+    <colgroup><col style="width:12px"><col style="width:20px"><col style="width:112px"><col style="width:26px"><col style="width:70px"><col style="width:48px"><col style="width:104px"><col style="width:150px"><col style="width:86px"><col style="width:100px"><col style="width:46px"><col style="width:70px"><col style="width:52px"><col style="width:96px"><col style="width:58px"><col style="width:90px"></colgroup>
+    <thead><tr><th></th><th>D</th><th>Name</th><th>ID</th><th>Org</th><th>Gruppe</th><th>Fahrzeug</th><th>Tätigkeit</th><th>Ort</th><th>Hinweis</th><th>Zeit</th><th>Auftrag</th><th>Produkt</th><th>Eingetragen von</th><th>Erledigt</th><th>Gründe</th></tr></thead>
+    <tbody>
+      <tr class="tag"><td class="rand"></td><td colspan="15"><b class="tn">Montag</b><b>30.11.2026</b></td></tr>
+<tr class="g0"><td class="rand"></td><td class="d"></td><td class="nm av">Erika Muster</td><td class="c">1</td><td class="porg" style="--o:#00B050;--of:#000"><span>AV</span></td><td class="c"></td><td class="pfz"></td><td>Tagesplanung</td><td class="c">Büro</td><td></td><td></td><td></td><td></td><td class="c"></td><td class="c"></td><td></td></tr>
+<tr class="g1 info"><td class="rand"></td><td></td><td class="nm">Nordhafen</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+<tr class="g1"><td class="rand"></td><td class="d"></td><td class="nm av">Anna Berger</td><td class="c">2</td><td class="porg" style="--o:#00B050;--of:#000"><span>AV</span></td><td class="c"></td><td class="pfz"><span>Kranwagen 1</span></td><td>Mast tauschen</td><td class="c">Lindenau</td><td></td><td>07:00</td><td></td><td></td><td class="c"><span class="von">Erika Muster<br><small>27.11. 14:02</small></span></td><td class="c"><span class="erl" style="--o:#00B050;--of:#FFF">✓</span></td><td></td></tr>
+<tr class="g1"><td class="rand"></td><td class="d"></td><td class="nm">Ben Fischer</td><td class="c">3</td><td class="porg" style="--o:#92D050;--of:#000"><span>Mitarbeit</span></td><td class="c">2</td><td class="pfz"></td><td></td><td class="c"></td><td></td><td></td><td></td><td></td><td class="c"></td><td class="c"></td><td></td></tr>
+<tr class="g1"><td class="rand"></td><td class="d"></td><td class="nm av">Clara Hofmann</td><td class="c">4</td><td class="porg" style="--o:#00B050;--of:#000"><span>AV</span></td><td class="c"></td><td class="pfz"><span>Transporter 2</span></td><td>Hausanschluss legen</td><td class="c">Ahornfeld</td><td></td><td></td><td></td><td></td><td class="c"><span class="von">Erika Muster<br><small>27.11. 14:05</small></span></td><td class="c"></td><td></td></tr>
+<tr class="g1 wegz"><td class="rand"></td><td class="d"></td><td class="nm weg">David Kranich</td><td class="c">5</td><td class="porg" style="--o:#305496;--of:#FFF"><span>Abwesend</span></td><td class="c"></td><td class="pfz"></td><td></td><td class="c"></td><td></td><td></td><td></td><td></td><td class="c"></td><td class="c"></td><td></td></tr>
+<tr class="g2 info"><td class="rand"></td><td></td><td class="nm">Südtal</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+<tr class="g2"><td class="rand"></td><td class="d"></td><td class="nm av">Eva Lang</td><td class="c">6</td><td class="porg" style="--o:#00B050;--of:#000"><span>AV</span></td><td class="c"></td><td class="pfz doppelt"><span>Kranwagen 3</span></td><td>Kabelmuffe setzen</td><td class="c">Erlenbach</td><td></td><td>06:30</td><td></td><td></td><td class="c"><span class="von">Erika Muster<br><small>26.11. 09:41</small></span></td><td class="c"></td><td></td></tr>
+<tr class="g2"><td class="rand"></td><td class="d"></td><td class="nm">Felix Meier</td><td class="c">7</td><td class="porg" style="--o:#92D050;--of:#000"><span>Mitarbeit</span></td><td class="c">6</td><td class="pfz"></td><td></td><td class="c"></td><td></td><td></td><td></td><td></td><td class="c"></td><td class="c"></td><td></td></tr>
+<tr class="g2"><td class="rand"></td><td class="d"></td><td class="nm av">Greta Neumann</td><td class="c">8</td><td class="porg" style="--o:#00B050;--of:#000"><span>AV</span></td><td class="c"></td><td class="pfz doppelt"><span>Kranwagen 3</span></td><td>Störung beheben</td><td class="c">Kieselberg</td><td></td><td></td><td></td><td></td><td class="c"><span class="von">Erika Muster<br><small>30.11. 07:12</small></span></td><td class="c"></td><td></td></tr>
+<tr class="g2"><td class="rand"></td><td class="d"></td><td class="nm">Hannes Otto</td><td class="c">9</td><td class="porg" style="--o:#FFFF00;--of:#000"><span>Schulung</span></td><td class="c"></td><td class="pfz"></td><td>Erste-Hilfe-Kurs</td><td class="c"></td><td></td><td>08:00</td><td></td><td></td><td class="c"></td><td class="c"></td><td></td></tr>
+<tr class="g3 info"><td class="rand"></td><td></td><td class="nm">Westbrück</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+<tr class="g3"><td class="rand"></td><td class="d"></td><td class="nm av">Ida Peters</td><td class="c">10</td><td class="porg" style="--o:#00B050;--of:#000"><span>AV</span></td><td class="c"></td><td class="pfz"><span>Transporter 5</span></td><td>Zählerwechsel</td><td class="c">Tannheide</td><td></td><td></td><td></td><td></td><td class="c"><span class="von">Erika Muster<br><small>27.11. 15:30</small></span></td><td class="c"><span class="erl" style="--o:#FFFF00;--of:#000">o</span></td><td></td></tr>
+<tr class="g3"><td class="rand"></td><td class="d"></td><td class="nm">Theo Richter</td><td class="c">11</td><td class="porg" style="--o:#92D050;--of:#000"><span>Mitarbeit</span></td><td class="c">10</td><td class="pfz"></td><td></td><td class="c"></td><td></td><td></td><td></td><td></td><td class="c"></td><td class="c"></td><td></td></tr>
+<tr class="g3"><td class="rand"></td><td class="d"></td><td class="nm av">Lea Schulz</td><td class="c">12</td><td class="porg" style="--o:#00B050;--of:#000"><span>AV</span></td><td class="c"></td><td class="pfz"><span>Pritsche 6</span></td><td>Station reinigen</td><td class="c">Moosdorf</td><td></td><td></td><td></td><td></td><td class="c"><span class="von">Erika Muster<br><small>27.11. 15:33</small></span></td><td class="c"></td><td></td></tr>
+<tr class="g3"><td class="rand"></td><td class="d"></td><td class="nm">Max Vogel</td><td class="c">13</td><td class="porg" style="--o:#92D050;--of:#000"><span>Mitarbeit</span></td><td class="c">12</td><td class="pfz"></td><td></td><td class="c"></td><td></td><td></td><td></td><td></td><td class="c"></td><td class="c"></td><td></td></tr>
+      <tr class="tag di"><td class="rand"></td><td colspan="15"><b class="tn">Dienstag</b><b>01.12.2026</b></td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="pw-unten"><span class="k">Liste ▾</span><span class="kws"><span class="kw">KW 45</span><span class="kw">KW 46</span><span class="kw">KW 47</span><span class="kw">KW 48</span><span class="kw akt heute">KW 49</span><span class="kw">KW 50</span><span class="kw">KW 51</span><span class="kw">KW 52</span><span class="kw">KW 53</span><span class="kw">KW 54</span><span class="kw">KW 55</span><span class="kw">KW 56</span><span class="kw">KW 57</span><span class="kw">KW 58</span><span class="kw">KW 59</span></span><span class="haken">☑ Steuerung&nbsp; ☑ Nordhafen&nbsp; ☑ Südtal&nbsp; ☑ Westbrück</span><span class="k">⚙</span></div>
+  <div class="pw-status"><span>Bereit · 58 Einträge · 0,18 s · Angemeldet als Erika Muster · beispiel.db</span><span class="r">1.272&nbsp;&nbsp;&nbsp;100 %</span></div>
+  <div class="demo-foot" role="group" aria-label="Design wählen">
+    <span class="lbl">Design:</span>
+    <button class="theme-btn" data-t="robert" aria-pressed="true">Robert Reloaded (Standard)</button>
+    <button class="theme-btn" data-t="old" aria-pressed="false">Old Robert</button>
+    <button class="theme-btn" data-t="modern" aria-pressed="false">Dunkel modern</button>
+    <button class="theme-btn" data-t="salbei" aria-pressed="false">Salbei</button>
+    <button class="theme-btn" data-t="nordlicht" aria-pressed="false">Nordlicht</button>
+  </div>
+</div>
+      <p class="demo-note">Nachbildung des Hauptfensters mit der mitgelieferten Beispieldatenbank (fiktive Namen). Die rote Fahrzeugzelle zeigt eine erkannte Doppelbelegung. Die Designs sind unten umschaltbar und dem Programm nachempfunden.</p>
     </div>
   </div>
 </section>
