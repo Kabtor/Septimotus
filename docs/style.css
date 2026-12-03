@@ -242,3 +242,19 @@ table.pt{border-collapse:collapse;table-layout:fixed;width:100%;min-width:1040px
 .pw[data-theme="blaupause"] .pt td.porg,.pw[data-theme="blaupause"] .pt td.pfz{padding:2px 3px}
 .pw[data-theme="blaupause"] .pt td.porg span,.pw[data-theme="blaupause"] .pt td.pfz span{display:block;background:var(--o,#fff);border:1px solid #173A6B;line-height:17px}
 .pw[data-theme="blaupause"] .pt td.pfz.doppelt span{background:var(--doppelt)}
+/* Tiefsee */
+.pw[data-theme="tiefsee"]{--leiste:#0F2A33;--lrand:#0A1D24;--lschrift:#E6F2F2;--lleise:#8FB3B5;--knopf:#163A45;--krand:#24525F;--kopf:#123440;--kschrift:#BFF3EE;--linie:#D3E2E4;
+  --mo:#0E7C86;--di:#1F5F8B;--status:#0A1D24;--sschrift:#8FB3B5;--kwakt:#0E7C86;--kwheute:#E0705C;--doppelt:#FFC9BF;--rund:8px;--titel:#0A1D24;--tschrift:#E6F2F2;
+  --g0:#EEF3F4;--g1:#E1EEF2;--g2:#F4E9E6;--g3:#E3F1EE}
+.pw[data-theme="tiefsee"] .k,.pw[data-theme="tiefsee"] .kw{border-bottom-width:2px}
+.pw[data-theme="tiefsee"] .pt th{background:linear-gradient(#1F5563,#0F2A33)}
+.pw[data-theme="tiefsee"] .pt tr.tag td{box-shadow:inset 0 1px rgba(255,255,255,.35),inset 0 -2px rgba(0,0,0,.3)}
+.pw[data-theme="tiefsee"] .pt td.porg,.pw[data-theme="tiefsee"] .pt td.pfz.doppelt{background:transparent!important}
+.pw[data-theme="tiefsee"] .pt td.porg,.pw[data-theme="tiefsee"] .pt td.pfz{padding:2px 3px}
+.pw[data-theme="tiefsee"] .pt td.porg span,.pw[data-theme="tiefsee"] .pt td.pfz span{display:block;background:var(--o,#fff);border:1px solid #7FB8BD;border-radius:6px;line-height:17px;box-shadow:inset 0 1px rgba(255,255,255,.5),inset 0 -2px rgba(0,0,0,.18)}
+.pw[data-theme="tiefsee"] .pt td.pfz.doppelt span{background:var(--doppelt)}
+/* Blaupause: Mast im Hintergrund, Isolator-Notiz unten rechts */
+.pw-plan{position:relative}
+.pt{position:relative;z-index:1}
+.pw[data-theme="blaupause"] .pw-plan::before{content:"";position:absolute;inset:56px 60px 20px 60px;background:url("blaupause_mast.png") center/contain no-repeat;z-index:0;pointer-events:none}
+.pw[data-theme="blaupause"] .pw-plan::after{content:"";position:absolute;right:10px;bottom:6px;width:110px;height:163px;background:url("blaupause_notiz.png") right bottom/contain no-repeat;z-index:2;pointer-events:none}
