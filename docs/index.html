@@ -3,12 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Septimotus – Wochenplaner für Arbeitsteams</title>
-<meta name="description" content="Septimotus ist ein freier Wochenplaner für Windows (Open Source): Mitarbeiter, Fahrzeuge und Geräte per Drag &amp; Drop einplanen. Die Woche im Griff und flexibel bei jeder Änderung, mit Datenbank und mehreren Nutzern.">
+<title>Septimotus – kostenloser Wochenplaner für Einsatz- und Personalplanung</title>
+<meta name="description" content="Kostenloser Wochenplaner für Windows: Einsatzplanung, Personalplanung und Fahrzeugplanung per Drag &amp; Drop. Open Source, Alternative zur Excel-Tabelle, mit Datenbank und mehreren Nutzern.">
 <link rel="canonical" href="https://kabtor.github.io/Septimotus/">
-<meta property="og:title" content="Septimotus – freier Wochenplaner für Windows">
+<meta property="og:title" content="Septimotus – kostenloser Wochenplaner für Windows">
 <meta property="og:description" content="Die Woche im Griff. Flexibel bleiben, egal was kommt.">
 <meta property="og:type" content="website">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Septimotus",
+"description":"Kostenloser Wochenplaner für Windows: Einsatzplanung, Personalplanung und Fahrzeugplanung per Drag & Drop, mit Datenbank und mehreren Nutzern.",
+"applicationCategory":"BusinessApplication","operatingSystem":"Windows 10, Windows 11","inLanguage":"de",
+"license":"https://opensource.org/licenses/MIT","isAccessibleForFree":true,
+"offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"},
+"downloadUrl":"https://github.com/Kabtor/Septimotus/releases","url":"https://septimotus.de/",
+"author":{"@type":"Person","name":"Kabtor"}}
+</script>
 <meta property="og:url" content="https://kabtor.github.io/Septimotus/">
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css?v=20261203085139">
@@ -24,6 +33,7 @@
       <a href="#designs">Designs</a>
       <a href="#start">Loslegen</a>
       <a href="#technik">Technik</a>
+      <a href="https://septimotus.de/">septimotus.de</a>
       <a href="https://github.com/Kabtor/Septimotus">GitHub</a>
     </nav>
   </div>
@@ -34,9 +44,9 @@
 <section class="hero">
   <div class="wrap grid">
     <div>
-      <span class="eyebrow">Frei &amp; quelloffen · MIT-Lizenz · Windows</span>
+      <span class="eyebrow">Kostenlos · Open Source · Windows</span>
       <h1>Die Woche im Griff.<br><span class="hl">Flexibel bleiben, egal was kommt.</span></h1>
-      <p class="lead">Septimotus ist ein Wochenplaner für Arbeitsteams: Wer arbeitet wann, wo, mit welchem Fahrzeug und welchem Gerät? Die Bedienung ist so direkt wie in einer Tabelle, die Daten liegen in einer echten Datenbank. Mehrere Nutzer planen gleichzeitig, und Planungsfehler fallen schon beim Eintragen auf.</p>
+      <p class="lead">Septimotus ist ein kostenloser Wochenplaner für die Einsatz- und Personalplanung von Arbeitsteams: Wer arbeitet wann, wo, mit welchem Fahrzeug und welchem Gerät? Die Bedienung ist so direkt wie in einer Tabelle, die Daten liegen in einer echten Datenbank. Mehrere Nutzer planen gleichzeitig, und Planungsfehler fallen schon beim Eintragen auf.</p>
       <div class="buttons">
         <a class="btn primary" href="#start">Ausprobieren</a>
         <a class="btn" href="https://github.com/Kabtor/Septimotus">Quellcode auf GitHub</a>
@@ -103,8 +113,8 @@
 <!-- ============ Funktionen ============ -->
 <section id="funktionen" class="alt">
   <div class="wrap">
-    <h2>Alles, was eine Wochenplanung braucht</h2>
-    <p class="sub">Entstanden als Ablösung einer umfangreichen Planungstabelle mit viel Makro-Code. Der Anspruch: mindestens denselben Funktionsumfang bieten, dabei aber stabil, schnell und für mehrere Nutzer gleichzeitig.</p>
+    <h2>Alles, was Einsatz- und Personalplanung braucht</h2>
+    <p class="sub">Entstanden als Ablösung einer umfangreichen Excel-Planungstabelle mit viel Makro-Code (<a href="https://septimotus.de/einsatzplanung-statt-excel.html">Vergleich: Einsatzplanung statt Excel</a>). Der Anspruch: mindestens denselben Funktionsumfang bieten, dabei aber stabil, schnell und für mehrere Nutzer gleichzeitig.</p>
     <div class="cards">
       <div class="card"><h3><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg></span>Wochenansicht</h3><p>Tage untereinander, je Person eine Zeile. Spalten für Org, Fahrzeug, Anhänger/Geräte, Tätigkeit, Ort, Zeit, Auftrag und mehr. Gruppiert nach Standort und Rolle.</p></div>
       <div class="card"><h3><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><circle cx="17" cy="9" r="2.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M15 14.6c2.8-.4 5.2 1.3 6 4.4"/></svg></span>Mehrere Nutzer</h3><p>Gemeinsame Datenbank mit Schutz beim gleichzeitigen Ändern. Sichtbar ist, wer gerade in welcher Woche arbeitet, und alle Fenster aktualisieren sich selbst.</p></div>
@@ -244,6 +254,7 @@
     <div>
       <h2>Häufige Fragen</h2>
       <p class="sub" style="margin-bottom:20px">&nbsp;</p>
+      <details><summary>Was kostet Septimotus?</summary><p>Nichts. Septimotus ist kostenlos, auch für Firmen: ohne Abo, ohne Werbung, ohne Registrierung und ohne Nutzerbegrenzung. Die MIT-Lizenz erlaubt freies Nutzen, Ändern und Weitergeben.</p></details>
       <details><summary>Woher kommt der Name?</summary><p>Septimotus ist ein bewusst gebildeter Kunstname aus den lateinischen Begriffen <i>septimana</i> für Woche und <i>motus</i> für Bewegung, Veränderung oder Verschiebung. Sinngemäß steht der Name für „Die Woche in Bewegung“.</p><p>Damit beschreibt er die zentrale Aufgabe des Programms: die Einsatzplanung von Monteuren sowie die Zuordnung von Fahrzeugen und Geräten innerhalb einer Woche. Ressourcen werden geplant, verschoben, neu zugeordnet und an veränderte Anforderungen angepasst. Der Name verbindet so den zeitlichen Rahmen der Woche mit der dynamischen Einsatz- und Ressourcenplanung.</p></details>
       <details><summary>Wird ein Server benötigt?</summary><p>Nein. Für den Anfang genügt eine SQLite-Datei, auch gemeinsam auf einem Netzlaufwerk. Für größere Teams ist Microsoft SQL Server die robustere Wahl.</p></details>
       <details><summary>Läuft es ohne Administratorrechte?</summary><p>Ja. Septimotus installiert sich in den eigenen Benutzerordner und benötigt keine Administratorrechte.</p></details>

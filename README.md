@@ -1,12 +1,12 @@
 # Septimotus
 
-Ein Wochenplaner für Arbeitsteams: wer arbeitet wann, wo, mit welchem Fahrzeug
-und welchem Gerät. Gedacht als Ersatz für große Planungs-Tabellen, mit einer
+Ein kostenloser Wochenplaner für die Einsatz- und Personalplanung von Arbeitsteams: wer arbeitet wann, wo, mit welchem Fahrzeug
+und welchem Gerät. Gedacht als Alternative zu großen Excel-Planungstabellen, mit einer
 richtigen Datenbank im Hintergrund, mehreren gleichzeitigen Nutzern und
 Warnungen, bevor etwas schiefgeht (Fahrzeug doppelt belegt, Führerschein oder
 Qualifikation fehlt, Person abwesend).
 
-**Website:** https://kabtor.github.io/Septimotus/
+**Website:** https://septimotus.de/ · Projektseite auf GitHub: https://kabtor.github.io/Septimotus/
 
 Desktop-Programm für Windows (WPF, .NET 9), Oberfläche auf Deutsch.
 
