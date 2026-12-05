@@ -13,21 +13,12 @@ public class AdminRechteTests
     {
         using var t = new Testdatenbank();
         if (t.SqlServerVerbindung != null) { Assert.Inconclusive("nur SQLite-Lauf"); return; }
-        using (var v = new SqliteConnection($"Data Source={t.Datei};Pooling=False"))
-        {
-            v.Open();
-            using var c = v.CreateCommand();
-            c.CommandText = "DELETE FROM rolle_recht WHERE recht_code IN ('erweiterungen','benutzer_wechseln'); DELETE FROM recht WHERE code = 'erweiterungen'";
-            c.ExecuteNonQuery();
-        }
+        // Über t.Sql/t.Wert (mit journal_mode PERSIST wie der Planer): eine eigene rohe Verbindung scheiterte
+        // auf dem Windows-Rechner von GitHub mit "disk I/O error", weil der Planer die Datei noch offen hat.
+        t.Sql("DELETE FROM rolle_recht WHERE recht_code IN ('erweiterungen','benutzer_wechseln'); DELETE FROM recht WHERE code = 'erweiterungen'");
         t.Oeffnen().SchemaErgaenzen();
-        using (var v = new SqliteConnection($"Data Source={t.Datei};Pooling=False"))
-        {
-            v.Open();
-            using var c = v.CreateCommand();
-            c.CommandText = "SELECT COUNT(*) FROM rolle_recht rr JOIN rolle r ON r.id = rr.rolle_id " +
-                            "WHERE r.name = 'Administrator' AND rr.recht_code IN ('erweiterungen','benutzer_wechseln','stresstest')";
-            Assert.AreEqual(3L, (long)c.ExecuteScalar()!);
-        }
+        var anzahl = t.Wert("SELECT COUNT(*) FROM rolle_recht rr JOIN rolle r ON r.id = rr.rolle_id " +
+                            "WHERE r.name = 'Administrator' AND rr.recht_code IN ('erweiterungen','benutzer_wechseln','stresstest')");
+        Assert.AreEqual(3L, Convert.ToInt64(anzahl));
     }
 }
