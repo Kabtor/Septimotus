@@ -68,7 +68,7 @@ public partial class HauptFenster
         catch (Exception f)
         {
             Fehlerprotokoll.Schreiben("Verlauf laden", f);
-            Statuszeile.Text = BenutzerText() + "Die Änderungen konnten nicht geladen werden: " + f.Message;
+            Statuszeile.Text = BenutzerText() + "Die Änderungen konnten nicht geladen werden: " + Fehlerprotokoll.VerstaendlichKurz(f);
             return;
         }
         var schrift = (Brush)Application.Current.FindResource("LeisteSchrift");

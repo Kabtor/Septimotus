@@ -183,13 +183,13 @@ public partial class HauptFenster
             if (Meldung.Show(this, $"Die Abteilung „{name.Trim()}“ ist angelegt. Sie fängt leer an: Standorte, Mitarbeiter und " +
                                    "Fahrzeuge legst du dort in den Grunddaten an. Rollen, Orgs, Qualifikationen und Einstellungen " +
                                    "gelten für alle Abteilungen.\n\nJetzt in die neue Abteilung umschalten?",
-                             "Neue Abteilung", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                             "Neue Abteilung", MessageBoxButton.YesNo, MessageBoxImage.Question, new[] { "Umschalten", "Hier bleiben" }) == MessageBoxResult.Yes)
                 AbteilungUmschalten(id);
         }
         catch (Exception f)
         {
             Fehlerprotokoll.Schreiben("Neue Abteilung", f);
-            Meldung.Show(this, "Das hat nicht geklappt:\n\n" + f.Message, "Neue Abteilung", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Meldung.Show(this, "Das hat nicht geklappt:\n\n" + Fehlerprotokoll.Verstaendlich(f), "Neue Abteilung", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 

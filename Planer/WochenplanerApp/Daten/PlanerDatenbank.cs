@@ -853,7 +853,7 @@ public partial class PlanerDatenbank
                 int id = Zahl(r, "einsatz_id")!.Value;
                 string was = $"{Text(r, "art")} „{Text(r, "ausruestung")}“";
                 string name = Text(r, "name") ?? "";
-                if (JaNein(r, "falsches_fahrzeug")) Dazu(id, $"{was} passt laut Stammdaten nicht an dieses Fahrzeug.");
+                if (JaNein(r, "falsches_fahrzeug")) Dazu(id, $"{was} passt laut Grunddaten nicht an dieses Fahrzeug.");
                 if (JaNein(r, "fehlt_fahrerlaubnis")) Dazu(id, $"Mitarbeiter {name} hat nicht die Fahrerlaubnis für {was}.");
                 if (Text(r, "fehlende_qualifikation") is { } q) Dazu(id, $"Mitarbeiter {name} verfügt nicht über „{q}“ für {was}.");
                 if (JaNein(r, "nicht_verfuegbar")

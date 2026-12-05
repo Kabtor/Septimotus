@@ -123,6 +123,7 @@ public partial class HauptFenster : Window
         {
             BildschirmBeobachten();   // Bildschirm gedreht/umgesteckt: Fenster neu einpassen (HauptFenster.Bildschirm.cs)
             MausZoomEinrichten();   // Strg + Mausrad über Leisten = Blindfisch, Strg + Radklick = 100 %
+            SeitenTastenEinrichten();   // 1.365: seitliche Maustasten = Rückgängig/Wiederholen (HauptFenster.Touch.cs)
             AutoRollenEinrichten(); // 1.195: Rad-Klick = Steuerkreuz, rollen in alle Richtungen (HauptFenster.AutoRollen.cs)
             LeistenTouchEinrichten();   // zwei Finger über Knöpfen/Leisten = Blindfisch (HauptFenster.Touch.cs)
             TouchEinrichten();   // Finger: zwei Finger zoomen, lange drücken = Menü (HauptFenster.Touch.cs)
@@ -259,7 +260,7 @@ public partial class HauptFenster : Window
         }
         catch (Exception fehler)
         {
-            Meldung.Show("Die Woche konnte nicht geladen werden:\n\n" + fehler.Message,
+            Meldung.Show("Die Woche konnte nicht geladen werden:\n\n" + Fehlerprotokoll.Verstaendlich(fehler),
                             "Wochenplaner", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally
@@ -419,6 +420,7 @@ public partial class HauptFenster : Window
     {
         if (_andere.Count > 0) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, AndereZeichnen);   // 1.174
         ZeilenRahmenSetzen();   // Rahmen um die aktuelle Zeile mitscrollen (HauptFenster.Extras.cs)
+        EintragLeuchtenSetzen();   // 1.371 (Wunsch 05.12.2026): Leuchten nach "Im Plan zeigen" mitscrollen (HauptFenster.EintragZeigen.cs)
         TagRandPlanen();        // senkrechtes Datum am Rand (Old Robert, HauptFenster.TagRand.cs)
         if (e.ViewportHeightChange != 0 || e.ViewportWidthChange != 0 || e.ExtentWidthChange != 0) MaskottchenSetzen();
         if (e.ViewportWidthChange != 0) FuellerAnpassen();   // Füllspalte bis zum Rand (HauptFenster.Ansicht.cs)
@@ -845,7 +847,7 @@ public partial class HauptFenster : Window
             }
             catch (Exception fehler)
             {
-                Meldung.Show("Der Ordner konnte nicht geöffnet werden:\n\n" + fehler.Message, "Wochenplaner",
+                Meldung.Show("Der Ordner konnte nicht geöffnet werden:\n\n" + Fehlerprotokoll.Verstaendlich(fehler), "Wochenplaner",
                                 MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             return;
@@ -854,8 +856,8 @@ public partial class HauptFenster : Window
         string text = ordner.Count == 0
             ? "Der Link passt zu keinem OneDrive-Ordner (Tabelle einstellung, onedrive_sharepoint_…)."
             : "Der Ordner wurde weder am Ursprungsort noch bei den fertigen Aufträgen gefunden:\n\n" + string.Join("\n", ordner);
-        var antwort = Meldung.Show(text + "\n\nStattdessen den Link im Browser öffnen?", "Wochenplaner",
-                                      MessageBoxButton.YesNo, MessageBoxImage.Question);
+        var antwort = Meldung.Show(null, text + "\n\nStattdessen den Link im Browser öffnen?", "Wochenplaner",
+                                      MessageBoxButton.YesNo, MessageBoxImage.Question, new[] { "Im Browser öffnen", "Abbrechen" });
         if (antwort == MessageBoxResult.Yes
             && Uri.TryCreate(zeile.AuftragLink.Trim(), UriKind.Absolute, out var uri)
             && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp))
@@ -1066,12 +1068,12 @@ public partial class HauptFenster : Window
             {
                 // 1.234: Lokale Testdatenbank fehlt (z. B. bei Kollegen): selbst eine .db auswählen lassen
                 Wochenplaner.Daten.Fehlerprotokoll.Schreiben("Testdatenbank anlegen", fehler);
-                var antwort = Meldung.Show(
+                var antwort = Meldung.Show(null, 
                     "Auf dem Netzlaufwerk gibt es die gemeinsame Testdatenbank noch nicht:\n\n" +
                     einstellungen.SqliteDateiVollstaendig() + "\n\n" +
                     "Zum Hineinkopieren wurde hier keine Testdatenbank gefunden:\n" + einstellungen.LokaleSqliteDatei() + "\n\n" +
-                    "Ja = eine Datenbankdatei (.db) zum Kopieren auswählen\nNein = diesmal mit der lokalen Datenbank arbeiten",
-                    "Wochenplaner", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                    "Eine Datenbankdatei (.db) zum Kopieren auswählen oder diesmal mit der lokalen Datenbank arbeiten?",
+                    "Wochenplaner", MessageBoxButton.YesNo, MessageBoxImage.Warning, new[] { "Datei auswählen …", "Lokal arbeiten" });
                 if (antwort == MessageBoxResult.Yes)
                 {
                     var dialog = new Microsoft.Win32.OpenFileDialog
@@ -1089,7 +1091,7 @@ public partial class HauptFenster : Window
                 Wochenplaner.Daten.Fehlerprotokoll.Schreiben("Testdatenbank anlegen", fehler);
                 var antwort = Meldung.Show(
                     "Die gemeinsame Testdatenbank auf dem Netzlaufwerk ist nicht erreichbar:\n\n" +
-                    einstellungen.SqliteDateiVollstaendig() + "\n\n" + fehler.Message + "\n\n" +
+                    einstellungen.SqliteDateiVollstaendig() + "\n\n" + Fehlerprotokoll.Verstaendlich(fehler) + "\n\n" +
                     "OK = noch einmal versuchen\nAbbrechen = diesmal mit der lokalen Datenbank arbeiten",
                     "Wochenplaner", MessageBoxButton.OKCancel, MessageBoxImage.Warning);
                 if (antwort == MessageBoxResult.OK) continue;

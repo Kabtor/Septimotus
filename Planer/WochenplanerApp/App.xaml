@@ -8,6 +8,8 @@
 <Application x:Class="Wochenplaner.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:o="clr-namespace:Wochenplaner.Oberflaeche"
+             xmlns:sys="clr-namespace:System;assembly=mscorlib"
              Startup="Start"
              ShutdownMode="OnMainWindowClose"
              DispatcherUnhandledException="UnerwarteterFehler">
@@ -45,6 +47,10 @@
         <SolidColorBrush x:Key="KnopfSchrift"      Color="#F0F0F0"/>
         <SolidColorBrush x:Key="FlaecheHintergrund" Color="#3E3E42"/>
         <CornerRadius x:Key="KnopfRundung">3</CornerRadius>
+        <SolidColorBrush x:Key="PlanSchrift" Color="#000000"/>
+        <!-- Abgeschrägte Ecken und Leuchten der Knöpfe (Rahmenstil, Leuchten.cs) -->
+        <sys:Double x:Key="KnopfSchraeg">0</sys:Double>
+        <x:Null x:Key="KnopfLeuchten"/>
         <!-- 1.97: Knopfformen je Rahmenstil (Rahmenfarben.Anwenden) -->
         <Thickness x:Key="KnopfRandDicke">1</Thickness>
         <Thickness x:Key="KnopfPolster">10,4</Thickness>
@@ -69,12 +75,13 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Rahmen" Background="{TemplateBinding Background}"
+                        <o:SchraegRahmen x:Name="Rahmen" Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
+                                Ecke="{DynamicResource KnopfSchraeg}" Effect="{DynamicResource KnopfLeuchten}"
                                 CornerRadius="{DynamicResource KnopfRundung}" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="{DynamicResource KnopfTextH}" VerticalAlignment="{DynamicResource KnopfTextV}"/>
-                        </Border>
+                        </o:SchraegRahmen>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Rahmen" Property="Opacity" Value="0.85"/>
@@ -285,6 +292,13 @@
              Ohne Schlüssel (x:Key) = gilt für ALLE Menüs im Programm. Eigene Vorlagen,
              weil Windows die Menüs sonst immer hellgrau zeichnet (Wunsch 28.11.2026).
              VBA-Vergleich: wie ein eigenes Farbschema für alle Kontextmenüs. -->
+        <!-- Hinweise (Tooltips) wachsen im Blindfischmodus mit: HinweisZoom setzt das
+             aktive Planerfenster (HauptFenster.Modus.cs, HinweisZoomSetzen). -->
+        <ScaleTransform x:Key="HinweisZoom" ScaleX="1" ScaleY="1"/>
+        <Style TargetType="ToolTip">
+            <Setter Property="LayoutTransform" Value="{DynamicResource HinweisZoom}"/>
+        </Style>
+
         <Style TargetType="ContextMenu">
             <!-- Schrift fest setzen: sonst erbt das Menü die Schrift des Knopfs, an dem es hängt
                  (beim Zahnrad die Symbolschrift, dann stehen nur Kästchen da) -->

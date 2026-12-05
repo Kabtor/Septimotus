@@ -175,11 +175,15 @@ public partial class StammdatenFenster : Window
     }
 
     private void Fehler(Exception f) =>
-        Meldung.Show(this, f is InvalidOperationException ? f.Message : "Das hat nicht geklappt:\n\n" + f.Message,
+        Meldung.Show(this, f is InvalidOperationException ? Fehlerprotokoll.Verstaendlich(f) : "Das hat nicht geklappt:\n\n" + Fehlerprotokoll.Verstaendlich(f),
                      "Grunddaten", MessageBoxButton.OK, MessageBoxImage.Warning);
 
     private bool Frage(string text, string titel = "Grunddaten") =>
         Meldung.Show(this, text, titel, MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+
+    /// <summary>Frage mit sprechendem Knopf statt "Ja", z. B. FrageMit("Endgültig löschen", …); rechts steht "Abbrechen".</summary>
+    private bool FrageMit(string tat, string text, string titel = "Grunddaten") =>
+        Meldung.Show(this, text, titel, MessageBoxButton.YesNo, MessageBoxImage.Question, new[] { tat, "Abbrechen" }) == MessageBoxResult.Yes;
 
     private void Gespeichert()
     {
@@ -214,11 +218,17 @@ public partial class StammdatenFenster : Window
 
     private Button Knopf(string text, Action aktion, string? tipp = null)
     {
-        var k = new Button { Content = text, Style = _knopfStil, Margin = new Thickness(0, 0, 8, 6), ToolTip = tipp,
-                             Padding = new Thickness(12, 5, 12, 5), FontSize = 13 };
+        var k = new Button { Content = text, Style = _knopfStil, Margin = new Thickness(0, 0, 8, 6), ToolTip = tipp };
+        Knoepfe.Normal(k);
         k.Click += (_, _) => aktion();
         return k;
     }
+
+    /// <summary>Hauptknopf (Speichern): wie Knopf, aber in der Hauptknopf-Farbe.</summary>
+    private Button HauptKnopf(string text, Action aktion, string? tipp = null) => Knoepfe.Haupt(Knopf(text, aktion, tipp));
+
+    /// <summary>Knopf für Schritte ohne Zurück (Endgültig löschen): rot.</summary>
+    private Button GefahrKnopf(string text, Action aktion, string? tipp = null) => Knoepfe.Gefahr(Knopf(text, aktion, tipp));
 
     private TextBlock Hinweis(string text, double groesse = 12) => new()
     {
@@ -430,13 +440,15 @@ public partial class StammdatenFenster : Window
 
         bool ok = false;
         var knoepfe = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
-        var okKnopf = new Button { Content = okText, Style = _knopfStil, IsDefault = true, Padding = new Thickness(16, 5, 16, 5), Margin = new Thickness(0, 0, 8, 0) };
-        var abbrechen = new Button { Content = "Abbrechen", Style = _knopfStil, IsCancel = true, Padding = new Thickness(16, 5, 16, 5) };
+        var okKnopf = new Button { Content = okText, Style = _knopfStil, IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
+        Knoepfe.Haupt(okKnopf);
+        var abbrechen = new Button { Content = "Abbrechen", Style = _knopfStil, IsCancel = true };
+        Knoepfe.Normal(abbrechen);
         okKnopf.Click += (_, _) =>
         {
             string? fehler;
             try { fehler = pruefen?.Invoke(); }
-            catch (Exception f) { fehler = f.Message; }
+            catch (Exception f) { fehler = Fehlerprotokoll.VerstaendlichKurz(f); }
             if (fehler != null) { Meldung.Show(fenster, fehler, titel, MessageBoxButton.OK, MessageBoxImage.Warning); return; }
             ok = true;
             fenster.Close();

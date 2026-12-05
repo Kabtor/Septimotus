@@ -86,7 +86,7 @@ public partial class HauptFenster
             LadenAus();
             _auffrischStand = null;   // 1.254: nächster Takt versucht es noch einmal
             if (nummer == _auffrischNummer && _angezeigterMontag == montag)
-                Statuszeile.Text = "Gemerkter Stand angezeigt, Auffrischen ging nicht: " + f.Message;
+                Statuszeile.Text = "Gemerkter Stand angezeigt, Auffrischen ging nicht: " + Fehlerprotokoll.VerstaendlichKurz(f);
             return;
         }
         LadenAus();
@@ -176,7 +176,7 @@ public partial class HauptFenster
         }
         catch (Exception f)
         {
-            if (nummer == _ladeNummer) Statuszeile.Text = "Die Woche konnte nicht geladen werden: " + f.Message;
+            if (nummer == _ladeNummer) Statuszeile.Text = "Die Woche konnte nicht geladen werden: " + Fehlerprotokoll.VerstaendlichKurz(f);
         }
         finally
         {

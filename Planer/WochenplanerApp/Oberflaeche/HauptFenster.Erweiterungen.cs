@@ -60,7 +60,7 @@ public partial class HauptFenster
                 catch (Exception f)
                 {
                     Fehlerprotokoll.Schreiben("Plugin-Menüpunkt " + text, f);
-                    Meldung.Show("Der Menüpunkt „" + text + "“ eines Plugins hat einen Fehler gemeldet:\n\n" + f.Message,
+                    Meldung.Show("Der Menüpunkt „" + text + "“ eines Plugins hat einen Fehler gemeldet:\n\n" + Fehlerprotokoll.Verstaendlich(f),
                                  "Wochenplaner", MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
             };

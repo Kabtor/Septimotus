@@ -139,6 +139,19 @@ public static class DesignPakete
         if (db == null || (_geladen && !neu)) return;
         _geladen = true;
         _letzteDb = db;
+        // Reihenfolge für alle (Grunddaten › Erweiterungen › Reihenfolge festlegen)
+        try
+        {
+            var werte = db.LadeEinstellungswerte();
+            // In Stücken gespeichert (design_reihenfolge_1, _2 ...), weil ein Wert höchstens 400 Zeichen hat
+            string[] Folge(string schluessel) => string.Join("|", Enumerable.Range(1, FolgeStuecke)
+                    .Select(i => werte.TryGetValue($"{schluessel}_{i}", out var w) ? w : null)
+                    .Where(w => !string.IsNullOrWhiteSpace(w)))
+                .Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            KomplettFolge = Folge("design_reihenfolge");
+            RahmenFolge = Folge("rahmen_reihenfolge");
+        }
+        catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
         var pakete = new List<DesignPaket>();
         try
         {
@@ -159,6 +172,34 @@ public static class DesignPakete
     }
 
     private static PlanerDatenbank? _letzteDb;
+
+    /// <summary>Höchstens so viele Stücke je Reihenfolge (je bis 380 Zeichen).</summary>
+    private const int FolgeStuecke = 20;
+
+    /// <summary>
+    /// Reihenfolge als Einstellungen zum Speichern: Namen mit "|" getrennt, in Stücke bis 380 Zeichen
+    /// geteilt (die Spalte wert fasst 400). Übrige Stücke werden geleert. namen = null: alles leeren.
+    /// </summary>
+    public static List<(string Schluessel, string? Wert)> FolgeWerte(string schluessel, IReadOnlyList<string>? namen)
+    {
+        var stuecke = new List<string>();
+        var jetzt = new System.Text.StringBuilder();
+        foreach (var n in namen ?? Array.Empty<string>())
+        {
+            if (jetzt.Length > 0 && jetzt.Length + 1 + n.Length > 380) { stuecke.Add(jetzt.ToString()); jetzt.Clear(); }
+            if (jetzt.Length > 0) jetzt.Append('|');
+            jetzt.Append(n);
+        }
+        if (jetzt.Length > 0) stuecke.Add(jetzt.ToString());
+        if (stuecke.Count > FolgeStuecke) throw new InvalidOperationException("Zu viele Designs für die Reihenfolge.");
+        return Enumerable.Range(1, FolgeStuecke)
+            .Select(i => ($"{schluessel}_{i}", i <= stuecke.Count ? stuecke[i - 1] : (string?)null)).ToList();
+    }
+
+    /// <summary>Vom Admin festgelegte Reihenfolge der Komplett-Designs (leer = ab Werk).</summary>
+    public static string[] KomplettFolge { get; private set; } = Array.Empty<string>();
+    /// <summary>Vom Admin festgelegte Reihenfolge der Rahmen und Knöpfe (leer = ab Werk).</summary>
+    public static string[] RahmenFolge { get; private set; } = Array.Empty<string>();
 
     /// <summary>Nach Hinzufügen/Entfernen eines eigenen Designs: alles neu laden (gilt sofort).</summary>
     public static void NeuLaden() => Laden(_letzteDb, neu: true);
@@ -347,6 +388,7 @@ public static class DesignPakete
             var neu = r with
             {
                 ZweitLogo = BildMitnehmen(p, r.ZweitLogo),
+                Banner = BildMitnehmen(p, r.Banner),
                 Maskottchen = BildMitnehmen(p, r.Maskottchen == null ? null : Eckbild.Eingebaut + r.Maskottchen) is { } m
                               ? m[Eckbild.Eingebaut.Length..] : null
             };

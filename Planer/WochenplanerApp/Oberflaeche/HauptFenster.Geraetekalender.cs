@@ -43,7 +43,7 @@ public partial class HauptFenster
             kalender = PlanerDatenbank.GeraeteKalenderAus(
                 _db.LadeEinstellungswerte().TryGetValue("geraetekalender", out var w) ? w : null);
         }
-        catch (Exception f) { _geraeteStand = "Gerätekalender: Einstellung nicht lesbar: " + f.Message; return ziele; }
+        catch (Exception f) { _geraeteStand = "Gerätekalender: Einstellung nicht lesbar: " + Fehlerprotokoll.VerstaendlichKurz(f); return ziele; }
         if (kalender.Count == 0) { _geraeteStand = "Gerätekalender: Einstellung „geraetekalender“ ist leer."; return ziele; }
         var fehlt = new List<string>();
         foreach (var (adresse, fahrzeug) in kalender)

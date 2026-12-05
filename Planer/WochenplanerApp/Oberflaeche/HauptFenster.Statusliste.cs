@@ -88,9 +88,11 @@ public partial class HauptFenster
     {
         if (_statusFenster != null) { _statusFenster.Activate(); return; }
 
-        var meldungen = new ListBox { BorderThickness = new Thickness(0) };
+        var meldungen = new ListBox { BorderThickness = new Thickness(0), Background = Brushes.Transparent };
+        meldungen.SetResourceReference(ForegroundProperty, "LeisteSchrift");
         ScrollViewer.SetHorizontalScrollBarVisibility(meldungen, ScrollBarVisibility.Disabled);
-        var personen = new ListBox { BorderThickness = new Thickness(0), Cursor = Cursors.Hand };
+        var personen = new ListBox { BorderThickness = new Thickness(0), Cursor = Cursors.Hand, Background = Brushes.Transparent };
+        personen.SetResourceReference(ForegroundProperty, "LeisteSchrift");
         ScrollViewer.SetHorizontalScrollBarVisibility(personen, ScrollBarVisibility.Disabled);
         var personenKopf = new TextBlock { FontWeight = FontWeights.Bold, Margin = new Thickness(0, 0, 0, 6) };
 
@@ -102,7 +104,8 @@ public partial class HauptFenster
             g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             g.Children.Add(kopf);
             Grid.SetRow(liste, 1); g.Children.Add(liste);
-            var h = new TextBlock { Text = hinweis, Foreground = Brushes.Gray, FontSize = 11, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap };
+            var h = new TextBlock { Text = hinweis, FontSize = 11, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap };
+            h.SetResourceReference(TextBlock.ForegroundProperty, "LeisteSchriftLeise");
             Grid.SetRow(h, 2); g.Children.Add(h);
             return g;
         }
@@ -115,7 +118,8 @@ public partial class HauptFenster
                            meldungen, "Strg + C kopiert die markierte Meldung.");
         var rechts = Spalte(personenKopf, personen, "Klick auf eine Person: zur Zelle springen, in der sie gerade steht.");
         Grid.SetColumn(links, 0); Grid.SetColumn(rechts, 2);
-        var trenner = new GridSplitter { Width = 4, HorizontalAlignment = HorizontalAlignment.Center, Background = Brushes.LightGray };
+        var trenner = new GridSplitter { Width = 4, HorizontalAlignment = HorizontalAlignment.Center };
+        trenner.SetResourceReference(BackgroundProperty, "LeisteRand");
         Grid.SetColumn(trenner, 1);
         raster.Children.Add(links); raster.Children.Add(trenner); raster.Children.Add(rechts);
 
@@ -128,6 +132,9 @@ public partial class HauptFenster
             Content = raster,
             ShowInTaskbar = false,
         };
+        fenster.SetResourceReference(BackgroundProperty, "LeisteHintergrund");
+        fenster.SetResourceReference(ForegroundProperty, "LeisteSchrift");
+        fenster.SourceInitialized += (_, _) => DunkleTitelleiste.Anwenden(fenster);
         _statusFenster = fenster;
 
         int gezeigteMeldungen = -1;
@@ -170,7 +177,8 @@ public partial class HauptFenster
                 bool eigene = PlanerDatenbank.IstEigeneSitzung(a, eigenerAnfang, eigenerName);
                 var punkt = new Ellipse { Width = 12, Height = 12, Fill = farben[a.Schluessel], Margin = new Thickness(0, 3, 8, 0), VerticalAlignment = VerticalAlignment.Top };
                 var name = new TextBlock { FontWeight = FontWeights.SemiBold, Text = a.Name + (eigenes ? "  (du, dieses Fenster)" : eigene ? "  (du, anderes Fenster)" : "") };
-                var wo = new TextBlock { Text = WoText(a), Foreground = Brushes.DimGray, TextWrapping = TextWrapping.Wrap };
+                var wo = new TextBlock { Text = WoText(a), TextWrapping = TextWrapping.Wrap };
+                wo.SetResourceReference(TextBlock.ForegroundProperty, "LeisteSchriftLeise");
                 var text = new StackPanel(); text.Children.Add(name); text.Children.Add(wo);
                 var reihe = new DockPanel(); DockPanel.SetDock(punkt, Dock.Left); reihe.Children.Add(punkt); reihe.Children.Add(text);
                 var eintrag = new ListBoxItem { Content = reihe, Tag = a, Padding = new Thickness(2, 4, 2, 4) };

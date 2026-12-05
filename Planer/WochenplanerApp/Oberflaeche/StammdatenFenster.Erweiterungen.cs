@@ -140,7 +140,7 @@ public partial class StammdatenFenster
         if (darf)
             zeile.Children.Add(Knopf("Entfernen …", () =>
             {
-                if (!Frage($"„{e.Name}“ ganz aus der Datenbank entfernen?\n\nBei allen fehlt es dann ab dem nächsten Start. " +
+                if (!FrageMit("Entfernen", $"„{e.Name}“ ganz aus der Datenbank entfernen?\n\nBei allen fehlt es dann ab dem nächsten Start. " +
                            "Nur sperren geht auch über den Haken.", "Erweiterungen")) return;
                 if (Sicher(() => _db.ErweiterungEntfernen(e.Id))) { Gespeichert(); ErweiterungenNeuBauen(); }
             }));
@@ -172,7 +172,7 @@ public partial class StammdatenFenster
         }
         catch (Exception f)
         {
-            Fehler(new InvalidOperationException("Diese Datei lässt sich nicht als Plugin laden:\n\n" + f.Message));
+            Fehler(new InvalidOperationException("Diese Datei lässt sich nicht als Plugin laden:\n\n" + Fehlerprotokoll.Verstaendlich(f)));
             return false;
         }
         if (angaben is not { } a)
@@ -183,7 +183,7 @@ public partial class StammdatenFenster
         string datei = Path.GetFileName(dialog.FileName);
         bool ersetzt = _db.LadeErweiterungen("plugin").Any(x => x.DateiName.Equals(datei, StringComparison.OrdinalIgnoreCase));
         string summe = PlanerDatenbank.Pruefsumme(inhalt);
-        if (!Frage($"{a.Name}, Version {a.Version}\nHerausgeber: {a.Herausgeber}\n{a.Beschreibung}\n\n" +
+        if (!FrageMit("Hinzufügen", $"{a.Name}, Version {a.Version}\nHerausgeber: {a.Herausgeber}\n{a.Beschreibung}\n\n" +
                    $"Datei: {datei}\nPrüfsumme: {summe[..16]}…\n\n" +
                    (ersetzt ? "Ein Plugin mit diesem Dateinamen gibt es schon. Es wird durch diese Version ersetzt.\n\n" : "") +
                    "Ein Plugin ist Programmcode und läuft bei allen, die den Planer starten. " +
@@ -223,7 +223,7 @@ public partial class StammdatenFenster
         };
         if (dialog.ShowDialog(this) != true) return;
         string ziel = Path.Combine(PluginLader.HauptOrdner, Path.GetFileName(dialog.FileName));
-        if (File.Exists(ziel) && !Frage($"„{Path.GetFileName(ziel)}“ gibt es im Plugin-Ordner schon. Ersetzen?", "Erweiterungen"))
+        if (File.Exists(ziel) && !FrageMit("Ersetzen", $"„{Path.GetFileName(ziel)}“ gibt es im Plugin-Ordner schon. Ersetzen?", "Erweiterungen"))
             return;
         try
         {

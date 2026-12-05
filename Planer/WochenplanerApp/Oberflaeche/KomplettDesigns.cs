@@ -73,12 +73,13 @@ public static class KomplettDesigns
 
     /// <summary>Alle Komplett-Designs: die festen unten plus die 25 Farbschemata (1.122).
     /// Als Eigenschaft, weil Felder in Textreihenfolge angelegt werden.</summary>
-    public static KomplettDesign[] Alle => _alle ??= Rahmenfarben.Reihenfolge(DesignPakete.MitPaketen(Feste.Concat(Kreativ).Concat(Modern).Concat(Farbschemata.Komplett()), DesignPakete.Komplett, k => k.Name), k => k.Name, new[]
+    public static KomplettDesign[] Alle => _alle ??= Rahmenfarben.Reihenfolge(AbWerk, k => k.Name, DesignPakete.KomplettFolge);
+    private static KomplettDesign[] AbWerk => Rahmenfarben.Reihenfolge(DesignPakete.MitPaketen(Feste.Concat(Kreativ).Concat(Modern).Concat(Farbschemata.Komplett()), DesignPakete.Komplett, k => k.Name), k => k.Name, new[]
     {
         "Robert Reloaded", "Old Robert",
         "Cupertino", "Cupertino dunkel", "Win 3.11", "Klötzchenwelt", "Jump & Run",
-        "Vice Sunset", "Matrix", "Zero Day", "Cyberpunk", "Waldboden", "Toskana", "Myrte Nacht",
-        "Bento", "Redaktion", "Glas", "Glas Robert", "Glas Kante", "Blaupause", "Knete", "DOS", "Regenbogen", "Maulwurf", "TeleText",
+        "Vice Sunset", "Matrix", "Zero Day", "Cyberpunk", "Cyberpunk Neon", "Schwarz-Rot-Gold", "Bayern", "Waldboden", "Toskana", "Myrte Nacht",
+        "Bento", "Redaktion", "Glas", "Glas Robert", "Glas Kante", "Blaupause", "Knete", "DOS", "Regenbogen", "Maulwurf", "Maulwurf dunkel", "TeleText", "Netzplan", "Warnfarben", "Kabelfarben", "Baustelle",
         "Nordlicht", "Salbei", "Soft UI", "Tiefsee", "Kupfer & Schiefer"
     });
     private static KomplettDesign[]? _alle;
@@ -171,17 +172,34 @@ public static class KomplettDesigns
 
 
 
-        new("Schwarz-Rot-Gold", "WM-Stimmung, aber ruhig: Anthrazit und Grau, dazu Schwarz, Rot und Gold als Akzente",
+        new("Schwarz-Rot-Gold", "Wie die Fahne: Tage in Schwarz mit wehendem Fahnenband, goldener Tagesrahmen, Wochenende rot, helle Zeilen",
             new EigenesDesign
             {
                 Rahmen = "Schwarz-Rot-Gold", Grunddesign = "Standard", Schrift = "Bahnschrift",
-                Kopf = "#DD0000", KopfSchrift = "#FFFFFF", KopfStreifen = new() { "#000000", "#DD0000", "#FFCE00" }, Linie = "#C8C8C8",
-                Markierung = "#FFE680", MeStrich = "#DD0000", AktiveZeile = "#DD0000", OhneAv = "#FFCE00",
+                PlanHintergrund = new() { "#FFFFFF" },
+                Kopf = "#1A1A1A", KopfSchrift = "#FFFFFF", KopfStreifen = new() { "#000000", "#DD0000", "#FFCE00" }, Linie = "#E2E2E2",
+                OhneLinieRechts = new() { "IdNummer", "Org", "Gruppe", "Fahrzeug" },
+                Markierung = "#FFF0B3", MeStrich = "#DD0000", MeBreite = 2, AktiveZeile = "#000000", AktiveBreite = 2, OhneAv = "#FF8C00",
                 ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRand = "#FFCE00", ZellKnopfRundung = 3, ZellKnopfDicke = 2, OrgPassend = true,
-                Farben = new(Tage("#1A1A1A", "#C00000", "#8A6D00", "#262626", "#DD0000", "#5A5A5A", "#000000", "#DD0000", "#FFB3B3"))
+                TagBlockRahmen = 3, TagBlockFarbe = "#FFCE00", TagAbstand = 10, TagKopfMuster = "Flagge:#000000,#DD0000,#FFCE00",
+                Farben = new(Tage("#1A1A1A", "#1A1A1A", "#1A1A1A", "#1A1A1A", "#1A1A1A", "#B00000", "#B00000", "#DD0000", "#FFB3B3"))
                          { ["farbe_tag_schrift"] = "#FFFFFF" }
             },
-            new TonRegel { Toene = new double[] { 0, 48 }, Faktor = 0.85 }),
+            new TonRegel { Toene = new double[] { 0, 48 }, Faktor = 0.45 }),
+
+        new("Bayern", "Weiß-blau: Tage in Bayernblau mit Rauten, weißer Plan mit feinen Linien, Rauten-Banner oben",
+            new EigenesDesign
+            {
+                Rahmen = "Bayern", Grunddesign = "Standard", Schrift = "Segoe UI",
+                PlanHintergrund = new() { "#FFFFFF" },
+                Kopf = "#003C71", KopfSchrift = "#FFFFFF", Linie = "#DCE8F4", OhneLinieRechts = AlleFelder,
+                Markierung = "#D6E8F7", MeStrich = "#C8102E", MeBreite = 2, AktiveZeile = "#003C71", AktiveBreite = 2, OhneAv = "#F28C00",
+                ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRundung = 4, OrgPassend = true,
+                TagBlockRahmen = 2, TagBlockFarbe = "#0066B3", TagAbstand = 8, TagKopfMuster = "Rauten:#0066B3",
+                Farben = new(Tage("#0066B3", "#0066B3", "#0066B3", "#0066B3", "#0066B3", "#003C71", "#003C71", "#C8102E", "#F7C6CE"))
+                         { ["farbe_tag_schrift"] = "#FFFFFF" }
+            },
+            new TonRegel { Toene = new double[] { 205 }, Faktor = 0.4 }),
 
     };
 
@@ -359,6 +377,72 @@ public static class KomplettDesigns
                 Markierung = "#FFE066", MeStrich = "#0050B3", MeBreite = 2, AktiveZeile = "#0050B3", AktiveBreite = 2, OhneAv = "#C25E00",
                 Farben = new(Tage("#26323D", "#26323D", "#26323D", "#26323D", "#26323D", "#55606B", "#55606B", "#0050B3", "#D93025"))
                          { ["farbe_tag_schrift"] = "#FFFFFF" }
+            },
+            new TonRegel { Faktor = 0.35 }),
+
+        new("Netzplan", "Wie ein Schaltplan: Papierweiß, Linien und Knoten in Netzblau, Tage als Sammelschiene mit dünnem Rahmen",
+            new EigenesDesign
+            {
+                Rahmen = "Netzplan", Grunddesign = "Standard", Schrift = "Segoe UI",
+                PlanHintergrund = new() { "#F4F7FB" }, Kopf = "#DCE6F2", KopfSchrift = "#1F3A5F", Linie = "#C9D6E6",
+                ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRundung = 2, OrgPassend = true,
+                Markierung = "#CFE0F5", MeStrich = "#C0392B", AktiveZeile = "#1F3A5F", OhneAv = "#E67E22",
+                TagBlockRahmen = 2, TagBlockFarbe = "#1F3A5F", TagKopfMuster = "Schiene:#1F3A5F", TagAbstand = 8,
+                Farben = new(Tage("#FFFFFF", "#FFFFFF", "#FFFFFF", "#FFFFFF", "#FFFFFF", "#E6ECF4", "#E6ECF4", "#C0392B", "#C0392B"))
+                         { ["farbe_tag_schrift"] = "#1F3A5F" }
+            },
+            new TonRegel { Faktor = 0.5 }),
+
+        new("Warnfarben", "Farben der Sicherheitszeichen: Gelb-Schwarz mit Warnstreifen, Rot und Grün auf Anthrazit, schräge Ecken",
+            new EigenesDesign
+            {
+                Rahmen = "Warnfarben", Grunddesign = "Standard", Schrift = "Bahnschrift",
+                PlanHintergrund = new() { "#2B2B2B" }, DunkleZeilen = "#333333", PlanSchrift = "#F2F2F2",
+                Kopf = "#1A1A1A", KopfSchrift = "#FFD100", Linie = "#444444",
+                Markierung = "#5A4A00", MeStrich = "#2ECC71", MeBreite = 2, AktiveZeile = "#FFD100", OhneAv = "#FF7A00",
+                TagBlockRahmen = 2, TagBlockSchraeg = 10, TagKopfMuster = "Streifen:#1A1A1A", TagAbstand = 8,
+                Farben = new(Tage("#FFD100", "#FFD100", "#FFD100", "#FFD100", "#FFD100", "#E0B800", "#E0B800", "#E30613", "#E30613"))
+                         { ["farbe_tag_schrift"] = "#1A1A1A" }
+            },
+            new TonRegel { Toene = new double[] { 50, 140, 0, 210 }, Faktor = 1.3 }),
+
+        new("Kabelfarben", "Tage in den Aderfarben Braun, Schwarz, Grau, Blau, Grün; runde Rahmen, Org und Fahrzeug als runde Adern",
+            new EigenesDesign
+            {
+                Rahmen = "Kabelfarben", Grunddesign = "Standard", Schrift = "Segoe UI",
+                PlanHintergrund = new() { "#EFEDEA" }, ZeilenNeutral = "#FAF9F7",
+                Kopf = "#5A5A5A", KopfSchrift = "#FFFFFF", Linie = "#DDD8D2",
+                ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRundung = 12, OrgPassend = true,
+                Markierung = "#FFE9A8", MeStrich = "#2F6DB5", MeBreite = 2, AktiveZeile = "#3B2A1A", OhneAv = "#E67E22",
+                TagBlockRahmen = 4, TagBlockRundung = 14, TagAbstand = 8,
+                Farben = new(Tage("#8B5A2B", "#1E1E1E", "#7A7A7A", "#2F6DB5", "#3E8E41", "#6E6259", "#6E6259", "#C0392B", "#C0392B"))
+                         { ["farbe_tag_schrift"] = "#FFFFFF" }
+            },
+            new TonRegel { Toene = new double[] { 25, 210, 120, 0 }, Faktor = 0.6 }),
+
+        new("Baustelle", "Asphaltgrau mit gelber Baustellenmarkierung als Tagesrahmen und rot-weißen Absperrbaken",
+            new EigenesDesign
+            {
+                Rahmen = "Baustelle", Grunddesign = "Standard", Schrift = "Bahnschrift",
+                PlanHintergrund = new() { "#2E2E2E" }, DunkleZeilen = "#3A3A3A", PlanSchrift = "#EDEDED",
+                Kopf = "#262626", KopfSchrift = "#F5C400", Linie = "#4A4A4A",
+                Markierung = "#5A4A00", MeStrich = "#FFFFFF", MeBreite = 2, AktiveZeile = "#4FC3F7", OhneAv = "#FF8A00",
+                TagBlockRahmen = 4, TagBlockFarbe = "#F5C400", TagKopfMuster = "Baken:#E30613", TagAbstand = 10,
+                Farben = new(Tage("#FFFFFF", "#FFFFFF", "#FFFFFF", "#FFFFFF", "#FFFFFF", "#D9D9D9", "#D9D9D9", "#E30613", "#E30613"))
+                         { ["farbe_tag_schrift"] = "#1A1A1A" }
+            },
+            new TonRegel { Toene = new double[] { 48, 0, 200 }, Faktor = 1.2 }),
+
+        new("Maulwurf dunkel", "Für schlechtes Sehen, dunkel: große, klare Schrift (Verdana), höhere Zeilen, helle Schrift auf dunklem Grund, breite Markierungen",
+            new EigenesDesign
+            {
+                Rahmen = "Maulwurf dunkel", Grunddesign = "Standard", Schrift = "Verdana", Groesse = 17,
+                ZeilenMindesthoehe = 30, KopfHoehe = 38, KopfGroesse = 16, TagKopfGroesse = 30,
+                PlanHintergrund = new() { "#121212" }, DunkleZeilen = "#1C1C1C", PlanSchrift = "#F2F2F2",
+                Kopf = "#000000", KopfSchrift = "#FFFFFF", Linie = "#5A5A5A",
+                Markierung = "#5C4A00", MeStrich = "#FFD600", MeBreite = 2, AktiveZeile = "#66B3FF", AktiveBreite = 2, OhneAv = "#FF9E40",
+                Farben = new(Tage("#A9C1D6", "#A9C1D6", "#A9C1D6", "#A9C1D6", "#A9C1D6", "#CFCFCF", "#CFCFCF", "#FF8A80", "#FF5252"))
+                         { ["farbe_tag_schrift"] = "#000000" }
             },
             new TonRegel { Faktor = 0.35 }),
 

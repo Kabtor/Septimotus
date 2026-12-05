@@ -191,7 +191,12 @@ public static class Wochenplan
                 if (vorTag != null)
                     zeilen[i] = kopf with { VorTagFarbe = vorTag.TagFarbe, VorTagLang = vorTag.TagLang, VorTagSchrift = vorTag.TagSchrift };
                 vorTag = kopf;
+                // Die Zeile davor ist die letzte des Vortags
+                if (i > 0 && zeilen[i - 1].Art != Zeilenart.Tageskopf)
+                    zeilen[i - 1] = zeilen[i - 1] with { TagLetzte = true };
             }
+        if (zeilen.Count > 0 && zeilen[^1].Art != Zeilenart.Tageskopf)
+            zeilen[^1] = zeilen[^1] with { TagLetzte = true };
 
         uhr.Stop();
         return new WochenplanErgebnis(montag, zeilen, einsaetze.Count, uhr.Elapsed, daten.Art);

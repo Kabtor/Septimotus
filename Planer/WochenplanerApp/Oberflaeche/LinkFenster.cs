@@ -95,9 +95,10 @@ public class LinkFenster : Window
             };
         }
 
-        var ok = new Button { Content = "OK", IsDefault = true, Style = knopfStil, Padding = new Thickness(18, 5, 18, 5) };
-        var abbrechen = new Button { Content = "Abbrechen", IsCancel = true, Style = knopfStil,
-                                     Padding = new Thickness(14, 5, 14, 5), Margin = new Thickness(8, 0, 0, 0) };
+        var ok = new Button { Content = "OK", IsDefault = true, Style = knopfStil };
+        Knoepfe.Haupt(ok);
+        var abbrechen = new Button { Content = "Abbrechen", IsCancel = true, Style = knopfStil, Margin = new Thickness(8, 0, 0, 0) };
+        Knoepfe.Normal(abbrechen);
         ok.Click += (_, _) => Uebernehmen();
         var knoepfe = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
                                        Margin = new Thickness(0, 14, 0, 0) };

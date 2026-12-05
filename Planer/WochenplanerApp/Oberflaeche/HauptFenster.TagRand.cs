@@ -43,6 +43,7 @@ public partial class HauptFenster
 
     private void TagRandZeichnen()
     {
+        TagBlockZeichnen();
         TagRandEbene.Children.Clear();
         if (Wirksam?.TagSenkrecht != true || _schmal)
         {
@@ -122,11 +123,97 @@ public partial class HauptFenster
             {
                 Width = breite, Height = bis - von, ClipToBounds = true, Child = text,
                 Background = Farbumwandler.Pinsel(z.TagFarbe) ?? Brushes.Gray,
-                BorderBrush = Brushes.Black, BorderThickness = new Thickness(0, 0, 1, 0)
+                BorderBrush = Brushes.Black, BorderThickness = new Thickness(0, 0, 2, 0)
             };
             Canvas.SetLeft(feld, links);
             Canvas.SetTop(feld, von);
             TagRandEbene.Children.Add(feld);
+        }
+    }
+
+    /// <summary>
+    /// Rahmen in der Tagesfarbe um jeden Tag, von der Tagesüberschrift bis zur letzten Zeile
+    /// (Designs mit TagBlockRahmen), auf Wunsch mit abgeschrägten Ecken und Leuchten.
+    /// </summary>
+    private void TagBlockZeichnen()
+    {
+        TagBlockEbene.Children.Clear();
+        var e = Wirksam;
+        if (e == null || e.TagBlockRahmen <= 0 || _schmal)
+        {
+            TagBlockEbene.Visibility = Visibility.Collapsed;
+            return;
+        }
+        TagBlockEbene.Visibility = Visibility.Visible;
+        _zeilenFlaeche ??= SucheKind<DataGridRowsPresenter>(Plan);
+        if (_zeilenFlaeche == null) return;
+
+        double oben = Spaltenkopfhoehe();
+        _waagrechteLeiste ??= SucheLeiste(Plan, Orientation.Horizontal);
+        double unten = Plan.ActualHeight - (_waagrechteLeiste is { IsVisible: true } l ? l.ActualHeight : 0);
+        if (unten <= oben) return;
+        TagBlockEbene.Clip = new RectangleGeometry(new Rect(0, oben, TagBlockEbene.ActualWidth, unten - oben));
+
+        // Je Tag: erster und letzter Index in der Liste, diesmal mit Tagesüberschrift
+        var bereich = new Dictionary<DateOnly, (int Von, int Bis)>();
+        for (int i = 0; i < Plan.Items.Count; i++)
+            if (Plan.Items[i] is PlanZeile p)
+                bereich[p.Datum] = bereich.TryGetValue(p.Datum, out var b) ? (b.Von, i) : (i, i);
+
+        var tage = new Dictionary<DateOnly, (double Oben, double Unten, int ErsterIdx, int LetzterIdx, string? Farbe)>();
+        double summe = 0, x0 = double.NaN; int anzahl = 0;
+        foreach (var zeile in _zeilenFlaeche.Children.OfType<DataGridRow>())
+        {
+            if (!zeile.IsVisible || zeile.Item is not PlanZeile z) continue;
+            summe += zeile.ActualHeight; anzahl++;
+            int idx = Plan.ItemContainerGenerator.IndexFromContainer(zeile);
+            var punkt = zeile.TranslatePoint(new Point(0, 0), TagBlockEbene);
+            if (double.IsNaN(x0)) x0 = punkt.X;
+            double y2 = punkt.Y + zeile.ActualHeight;
+            double y = punkt.Y + (z.Art == Zeilenart.Tageskopf ? Math.Max(0, e.TagAbstand) : 0);   // Abstand über dem Tag gehört nicht dazu
+            tage[z.Datum] = tage.TryGetValue(z.Datum, out var t)
+                ? (Math.Min(t.Oben, y), Math.Max(t.Unten, y2), Math.Min(t.ErsterIdx, idx), Math.Max(t.LetzterIdx, idx), t.Farbe ?? z.TagFarbe)
+                : (y, y2, idx, idx, z.TagFarbe);
+        }
+        if (double.IsNaN(x0)) return;
+        double mittel = anzahl > 0 ? summe / anzahl : 22;
+        double breite = Plan.Columns.Where(s => s != SpalteFueller && s.Visibility == Visibility.Visible).Sum(s => s.ActualWidth);
+        double dicke = e.TagBlockRahmen;
+
+        foreach (var (datum, (o, u, erster, letzter, tagesfarbe)) in tage)
+        {
+            string? farbe = e.TagBlockFarbe ?? tagesfarbe;
+            double von = o, bis = u;
+            if (bereich.TryGetValue(datum, out var g) && erster >= 0)
+            {
+                von -= Math.Max(0, erster - g.Von) * mittel;
+                bis += Math.Max(0, g.Bis - letzter) * mittel;
+            }
+            if (bis - von < dicke * 2 || breite < dicke * 2) continue;
+            var flaeche = new Rect(x0 + dicke / 2, von + dicke / 2, breite - dicke, bis - von - dicke);
+            Geometry form = e.TagBlockRundung > 0 ? new RectangleGeometry(flaeche, e.TagBlockRundung, e.TagBlockRundung)
+                                                  : Leuchten.Form(flaeche, e.TagBlockSchraeg);
+            if (e.TagBlockRundung > 0 || e.TagBlockSchraeg > 0)
+            {
+                // Ecken außerhalb der Rundung/Schräge in der Planfarbe zudecken, sonst sieht man dort
+                // weiter die eckige Tageszeile und den Farbstreifen.
+                var aussen = new Rect(x0, von, breite, bis - von);
+                Geometry innen = e.TagBlockRundung > 0
+                    ? new RectangleGeometry(aussen, e.TagBlockRundung + dicke / 2, e.TagBlockRundung + dicke / 2)
+                    : Leuchten.Form(aussen, e.TagBlockSchraeg + dicke * 0.41);
+                TagBlockEbene.Children.Add(new System.Windows.Shapes.Path
+                {
+                    Data = new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(aussen), innen),
+                    Fill = Farbumwandler.Pinsel(e.DunkleZeilen ?? e.PlanHintergrund?.FirstOrDefault()) ?? Plan.Background ?? Brushes.White
+                });
+            }
+            TagBlockEbene.Children.Add(new System.Windows.Shapes.Path
+            {
+                Data = form,
+                Stroke = Farbumwandler.Pinsel(farbe) ?? Brushes.Gray,
+                StrokeThickness = dicke,
+                Effect = e.Leuchten > 0 ? Leuchten.Effekt(farbe, e.Leuchten * 1.5) : null
+            });
         }
     }
 
@@ -533,6 +620,20 @@ public partial class HauptFenster
                 st.Setters.Add(new Setter(Border.BorderThicknessProperty, linie));
                 // 1.215 (Wunsch, Glas): nur bei dicker Linie. Bei "ohne Linie" behält die erhöhte Infozeile
                 // ihren 3D-Rand (Licht oben, Schatten unten) aus HauptFenster.xaml, der hat rechts ohnehin keine Linie.
+                if (istOhne && !istDick)
+                {
+                    // Letzte Zeile des Tages und (bei flachen Designs) Infozeilen: auch dort keine Linie rechts
+                    double unten = Resources["LetzteZeileDicke"] is Thickness letzte ? letzte.Bottom : linie.Bottom;
+                    var tl = new DataTrigger { Binding = new System.Windows.Data.Binding("TagLetzte"), Value = true };
+                    tl.Setters.Add(new Setter(Border.BorderThicknessProperty, new Thickness(0, 0, 0, unten)));
+                    st.Triggers.Add(tl);
+                    if (w?.Flach == true)
+                    {
+                        var te = new DataTrigger { Binding = new System.Windows.Data.Binding("Erhoeht"), Value = true };
+                        te.Setters.Add(new Setter(Border.BorderThicknessProperty, linie));
+                        st.Triggers.Add(te);
+                    }
+                }
                 if (istDick)
                 {
                     var t = new DataTrigger { Binding = new System.Windows.Data.Binding("Erhoeht"), Value = true };

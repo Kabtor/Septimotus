@@ -150,6 +150,30 @@ public sealed class EigenesDesign
     /// <summary>1.96: aus welchem Komplett-Design diese Werte geladen wurden (null = keins).</summary>
     public string? Vorlage { get; set; }
 
+    /// <summary>Rahmen in der Tagesfarbe um jeden Tag (Dicke in Pixel, 0 = keiner).</summary>
+    public double TagBlockRahmen { get; set; }
+    /// <summary>Farbe des Tagesrahmens (null = Tagesfarbe).</summary>
+    public string? TagBlockFarbe { get; set; }
+    /// <summary>Abgeschrägte Ecken am Tagesrahmen (Pixel, 0 = eckig).</summary>
+    public double TagBlockSchraeg { get; set; }
+    /// <summary>
+    /// Dunkle Zeilen (Neon-Designs): alle Zeilen in dieser Farbe, die Farben von Plangruppe, Org und
+    /// Fahrzeug werden zur Schriftfarbe. null = aus.
+    /// </summary>
+    public string? DunkleZeilen { get; set; }
+    /// <summary>Schrift im Plan, wo der Inhalt keine eigene Farbe hat (null = schwarz).</summary>
+    public string? PlanSchrift { get; set; }
+    /// <summary>Runde Ecken am Tagesrahmen (Pixel, 0 = eckig).</summary>
+    public double TagBlockRundung { get; set; }
+    /// <summary>Neon-Leuchten an Tagesrahmen, aktiver Zeile, Me-Strich und Orange (Stärke, 0 = aus).</summary>
+    public double Leuchten { get; set; }
+    /// <summary>Farbe, in der die Tagesüberschrift leuchtet (null = kein Leuchten am Text).</summary>
+    public string? TagKopfLeuchten { get; set; }
+    /// <summary>Muster rechts in der Tageszeile: "Streifen:#Farbe", "Baken:#Farbe" oder "Schiene:#Farbe". null = keins.</summary>
+    public string? TagKopfMuster { get; set; }
+    /// <summary>"///" hinter dem Datum in der Tagesüberschrift.</summary>
+    public bool TagKopfStriche { get; set; }
+
     public EigenesDesign Kopie() =>
         JsonSerializer.Deserialize<EigenesDesign>(JsonSerializer.Serialize(this)) ?? new EigenesDesign();
 }
@@ -217,6 +241,7 @@ public partial class HauptFenster
         Resources["MeStrichFarbe"] = Farbumwandler.Pinsel(e?.MeStrich ?? "#E00000");
         OhneAvFarbeAnpassen();
         ZeilenRahmen.Background = null;   // 1.225: nur DOS färbt die ganze Zeile
+        LeuchtenSetzen();
         if (e == null) { FremdFarbeSetzen(); return; }
         if (e.Markierung != null) Resources["MarkierFarbe"] = Farbumwandler.Pinsel(e.Markierung);
         Resources["MeStrichHoehe"] = MeBreiten[Math.Clamp(e.MeBreite, 0, 2)] + _kontrast;
@@ -233,6 +258,25 @@ public partial class HauptFenster
             if (e.AktiveZeile == null) ZeilenRahmen.BorderThickness = new Thickness(0);
         }
         FremdFarbeSetzen();
+        LeuchtenSetzen();
+    }
+
+    /// <summary>Neon-Leuchten der Markierungen in ihrer eigenen Farbe (nur wenn das Design es will).</summary>
+    private void LeuchtenSetzen()
+    {
+        var e = Wirksam;
+        double staerke = e?.Leuchten ?? 0;
+        string? Farbe(string schluessel) => Resources[schluessel] is System.Windows.Media.SolidColorBrush b ? b.Color.ToString() : null;
+        Resources["MeLeuchten"] = Leuchten.Effekt(staerke > 0 ? Farbe("MeStrichFarbe") : null, staerke);
+        Resources["OhneAvLeuchten"] = Leuchten.Effekt(staerke > 0 ? Farbe("OhneAvFarbe") : null, staerke);
+        ZeilenRahmen.Effect = staerke > 0 && ZeilenRahmen.BorderBrush is System.Windows.Media.SolidColorBrush z
+            ? Leuchten.Effekt(z.Color.ToString(), staerke * 1.5) : null;
+        Resources["TagKopfLeuchten"] = Leuchten.Effekt(e?.TagKopfLeuchten, Math.Max(6, staerke));
+        Resources["TagKopfStriche"] = e?.TagKopfStriche == true ? Visibility.Visible : Visibility.Collapsed;
+        var muster = Leuchten.Muster(e?.TagKopfMuster);
+        Resources["TagKopfMuster"] = muster.Pinsel;
+        Resources["TagKopfMusterBreite"] = muster.Breite;
+        Resources["PlanSchrift"] = Farbumwandler.Pinsel(e?.PlanSchrift) ?? System.Windows.Media.Brushes.Black;
     }
 
     /// <summary>
@@ -255,8 +299,11 @@ public partial class HauptFenster
     private string? _zeilenGrund;
 
     /// <summary>Rahmen "ohne AV": Farbe aus dem Design, aber gut sichtbar auf der häufigsten Zeilenfarbe.</summary>
-    private void OhneAvFarbeAnpassen() =>
+    private void OhneAvFarbeAnpassen()
+    {
         Resources["OhneAvFarbe"] = Farbumwandler.Pinsel(GutSichtbar(Wirksam?.OhneAv ?? "#FF8C00", _zeilenGrund));
+        if ((Wirksam?.Leuchten ?? 0) > 0) LeuchtenSetzen();
+    }
 
     /// <summary>
     /// 1.292 (Wunsch 04.12.2026): Bei manchen Designs fiel das Orange (ohne AV, andere Abteilung) auf
@@ -299,16 +346,21 @@ public partial class HauptFenster
     internal static string AktiveZeileFarbe(EigenesDesign e, string standard, string leiste)
     {
         string me = e.MeStrich ?? "#E00000";
-        string?[] kandidaten =
-        {
-            e.AktiveZeile ?? standard,
-            e.Kopf == null ? null : Abdunkeln(e.Kopf, 90), e.Kopf == null ? null : Abdunkeln(e.Kopf, 50),
-            Abdunkeln(leiste, 90), "#1F3864", "#000000"
-        };
+        // Dunkle Zeilen (Neon-Designs): die aktive Zeile muss hell sein, sonst sieht man sie nicht
+        bool dunkel = e.DunkleZeilen != null;
+        string?[] kandidaten = dunkel
+            ? new[] { e.AktiveZeile ?? standard, "#FFFFFF", "#00E5FF", "#FFE066" }
+            : new[]
+            {
+                e.AktiveZeile ?? standard,
+                e.Kopf == null ? null : Abdunkeln(e.Kopf, 90), e.Kopf == null ? null : Abdunkeln(e.Kopf, 50),
+                Abdunkeln(leiste, 90), "#1F3864", "#000000"
+            };
         foreach (var k in kandidaten)
-            if (k != null && LiesRgb(k) is { } f && Farbabstand(f, LiesRgb(me) ?? (224, 0, 0)) >= 200 && Helligkeit(f) <= 110)
+            if (k != null && LiesRgb(k) is { } f && Farbabstand(f, LiesRgb(me) ?? (224, 0, 0)) >= 200
+                && (dunkel ? Helligkeit(f) >= 110 : Helligkeit(f) <= 110))
                 return k;
-        return "#000000";
+        return dunkel ? "#FFFFFF" : "#000000";
     }
 
     private static (int R, int G, int B)? LiesRgb(string hex)
@@ -378,7 +430,7 @@ public partial class HauptFenster
         if (IsLoaded) Rahmenfarben.Titelleiste(this);
         RahmenNeuFaerben();
         EckbildSetzen();   // 1.110: Maskottchen dieses Fensters, nicht das eines anderen
-        LeisteAnpassen();  // 1.129: zweites Logo je Rahmenstil
+        LeisteAnpassen();  // 1.129: zweites Logo je Rahmenstil, Bannerbild
         if (!speichern || _meineDaten == null) return;
         _meineDaten.Rahmen = _rahmen;
         AnsichtDateiSchreiben(this);

@@ -189,7 +189,7 @@ public partial class HauptFenster
                                                                Margin = new Thickness(16) };
             _myPlaner = new MyPlaner(this, person.Value, name);
         }
-        _myPlaner.PlanGeladen(_angezeigterMontag, _alleZeilen);
+        _myPlaner.PlanGeladen(_angezeigterMontag, MitEchtenFarben(_alleZeilen));
         return _myPlaner;
     }
 
@@ -235,11 +235,11 @@ public partial class HauptFenster
     internal string MyLadeSchluessel() => SpeicherSchluessel();
 
     /// <summary>Geladene Woche wie im Plan aufbereiten (Design-Farben); im Fenster-Thread aufrufen.</summary>
-    internal List<PlanZeile> MyAufbereiten(List<PlanZeile> zeilen) => DesignZeilen(zeilen);
+    internal List<PlanZeile> MyAufbereiten(List<PlanZeile> zeilen) => DesignZeilen(zeilen, fuerMyPlaner: true);
 
     /// <summary>Schon einmal im Plan geladene Woche (sofort da, wird danach frisch geladen).</summary>
     internal List<PlanZeile>? MyGemerkteWoche(DateOnly montag) =>
-        GemerkteWoche(montag) is { } e ? DesignZeilen(e.Zeilen) : null;
+        GemerkteWoche(montag) is { } e ? DesignZeilen(e.Zeilen, fuerMyPlaner: true) : null;
 
     /// <summary>Die KW-Leiste und der Plan sollen dieselbe Woche zeigen (Tag/Woche im My-Planer).</summary>
     internal void MyZeigeWoche(DateOnly tag)
@@ -247,8 +247,10 @@ public partial class HauptFenster
         if (Datumshilfe.Montag(tag) != _angezeigterMontag) ZeigeWoche(tag, imHintergrund: true);
     }
 
-    internal void MyRueckgaengig() => Rueckgaengig();
-    internal void MyWiederholen() => Wiederholen();
+    // 1.368 (Meldung 05.12.2026): Schritt für den My-Planer (ohne Wochenwechsel im versteckten Plan).
+    // Rückgabe: Tag der Änderung, damit der My-Planer nur diese Woche zuerst frisch holt (null = nichts getan).
+    internal DateOnly? MyRueckgaengig() => Schritt(_rueckgaengig, _wiederholen, zurueck: true, fuerMyPlaner: true);
+    internal DateOnly? MyWiederholen() => Schritt(_wiederholen, _rueckgaengig, zurueck: false, fuerMyPlaner: true);
 
     /// <summary>Mausrad seitlich gekippt, während der My-Planer zu sehen ist (true = erledigt).</summary>
     private bool MyGekippt(int weite)
@@ -280,11 +282,11 @@ public partial class HauptFenster
     {
         if (_db == null) return;
         List<PlanZeile> woche;
-        try { woche = Datumshilfe.Montag(tag) == _angezeigterMontag ? _alleZeilen : Wochenplan.Laden(_db, tag, null, UrlaubSichtJetzt, EigeneFarben).Zeilen; }
+        try { woche = Datumshilfe.Montag(tag) == _angezeigterMontag ? MitEchtenFarben(_alleZeilen) : Wochenplan.Laden(_db, tag, null, UrlaubSichtJetzt, EigeneFarben).Zeilen; }
         catch (Exception f)
         {
             Fehlerprotokoll.Schreiben("My-Planer Woche laden", f);
-            Meldung.Show(this, "Die Woche konnte nicht geladen werden:\n\n" + f.Message, "My-Planer", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Meldung.Show(this, "Die Woche konnte nicht geladen werden:\n\n" + Fehlerprotokoll.Verstaendlich(f), "My-Planer", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
@@ -342,14 +344,25 @@ public partial class HauptFenster
                 if (p?.EinsatzId is int eid) geraeteDran = _db.LadeEinsatzAusruestung(eid).ToHashSet();
             }
             catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
+        // 1.371 (Wunsch 05.12.2026): Team oben in der Kopfleiste und Produkt mit Auftragsordner (wie Doppelklick im Plan)
+        int termin = p?.EinsatzId ?? 0;
         var fenster = new TerminFenster(muster.Name, tag, p, _orgs, gruppen, FahrzeugAuswahl(muster, woche), orgFarben,
-                                        vorgabeTaetigkeit, vorgabeZeit, nurAnsehen, geraete, geraeteDran, p != null ? _erledigt : null) { Owner = this };
+                                        vorgabeTaetigkeit, vorgabeZeit, nurAnsehen, geraete, geraeteDran, p != null ? _erledigt : null,
+                                        personId, av => MyTeamAm(woche, tag, av, termin),
+                                        link => AuftragsordnerOeffnen(muster with { AuftragLink = link })) { Owner = this };
         FensterGroesse.Anpassen(fenster, BlindFaktor);
         fenster.Fertig += f =>
         {
-            if (f.ImPlanZeigen) { ZumTag(tag); Activate(); return; }
+            // 1.371 (Wunsch 05.12.2026): zeilengenau zum Eintrag und ihn kurz leicht hervorheben (statt Anfang des Tages)
+            // 1.371 (Wunsch 05.12.2026): "Tag" = Tagesansicht im My-Planer (bei der Person des Termins)
+            // 1.375 (Wunsch 05.12.2026): Beide Sprünge speichern vorher, was im Fenster geändert wurde.
+            // Darum wird der Sprung nur gemerkt und erst nach dem Speichern ausgeführt.
+            // VBA-Vergleich: erst ActiveWorkbook.Save, dann Sheets("Tag").Activate.
+            Action? danach = f.ImPlanZeigen ? () => { ZumEintrag(tag, p?.EinsatzId); Activate(); }
+                           : f.TagZeigen ? () => { MyTagZeigen(tag, personId); Activate(); }
+                           : null;
             if (f.Loeschen && p != null) { EintragLoeschen(p); geaendert(tag); return; }
-            if (f.Werte.Count == 0 && f.GeraeteAenderungen.Count == 0) return;
+            if (f.Werte.Count == 0 && f.GeraeteAenderungen.Count == 0) { danach?.Invoke(); return; }
             var zeile = p ?? frei!;
             // Wie im Plan: wer einem Team zugeteilt wird und noch keine Org hat, bekommt "Mitarbeit"
             if (f.Werte.Any(w => w.Spalte == "av_mitarbeiter_id" && w.Wert != null) && !f.Werte.Any(w => w.Spalte == "org_id")
@@ -369,6 +382,7 @@ public partial class HauptFenster
                         AusruestungUmschalten(zeile with { EinsatzId = neuId, Version = null }, neuId, a, dran);
             }
             geaendert(tag);
+            danach?.Invoke();
         };
         // Solange das Fenster offen ist, sehen die Kollegen "✎ Name" an diesem Termin (HauptFenster.Mehrnutzer.cs)
         if (p != null && !nurAnsehen)
@@ -377,6 +391,45 @@ public partial class HauptFenster
             fenster.Closed += (_, _) => { if (ReferenceEquals(_myOffenerTermin, p)) _myOffenerTermin = null; };
         }
         fenster.Show();   // nicht modal (Wunsch: andere Fenster bleiben bedienbar)
+    }
+
+    /// <summary>
+    /// 1.371 (Wunsch 05.12.2026): Wer gehört an "tag" zum Team (AV-Gruppe) von "avId", mit welchen Fahrzeugen?
+    /// Für die Kopfleiste im Terminfenster. Der Termin, der gerade im Fenster offen ist (ohneEinsatz), fehlt:
+    /// den setzt das Fenster mit seiner aktuellen Auswahl dazu. Abwesende (Urlaub/Krank ...) und Urlaubsanträge
+    /// kommen nicht in die Liste, so verrät die Anzeige nichts, was nur das Recht "urlaub" sehen darf.
+    /// VBA-Vergleich: AutoFilter auf Datum und Spalte "Gruppe", dann die sichtbaren Namen einsammeln.
+    /// </summary>
+    private static List<TeamMitglied> MyTeamAm(IEnumerable<PlanZeile> woche, DateOnly tag, int avId, int ohneEinsatz)
+    {
+        var zeilen = woche.Where(z => z.Datum == tag && z.MitarbeiterId != null && z.EinsatzId != null && z.EinsatzId != ohneEinsatz
+                                      && !z.IstOutlook && !z.Abwesend && z.UrlaubsantragId == null && !z.UrlaubBeantragt
+                                      && (z.AvMitarbeiterId == avId || (z.MitarbeiterId == avId && z.IstAv)))
+                          .ToList();
+        return zeilen.GroupBy(z => z.MitarbeiterId!.Value)
+                     .Select(g => new TeamMitglied(
+                         g.Key, g.First().Name, g.Key == avId,
+                         g.Where(z => !string.IsNullOrWhiteSpace(z.Fahrzeug))
+                          .Select(z =>
+                          {
+                              // Plan-Text: erste Zeile Fahrzeug, darunter "+ Gerät" je Anhänger/Gerät
+                              var teile = z.Fahrzeug!.Split('\n').Select(t => t.Trim()).Where(t => t.Length > 0).ToList();
+                              IReadOnlyList<string> geraete = teile.Skip(1).Select(t => t.TrimStart('+').Trim()).ToList();
+                              return (teile.FirstOrDefault() ?? "", geraete);
+                          })
+                          .Where(x => x.Item1.Length > 0)
+                          .ToList()))
+                     .ToList();
+    }
+
+    /// <summary>
+    /// 1.371 (Wunsch 05.12.2026): Knopf "Tag" im Terminfenster: My-Planer zeigen (falls inzwischen der Plan
+    /// zu sehen ist) und dort in die Tagesansicht dieses Tages wechseln.
+    /// </summary>
+    private void MyTagZeigen(DateOnly tag, int personId)
+    {
+        if (_sicht != "MyPlaner") SichtSetzen("MyPlaner");
+        _myPlaner?.TagZeigen(tag, personId);
     }
 
     /// <summary>Termin, dessen Terminfenster gerade offen ist (zum Melden an die Kollegen).</summary>
@@ -420,7 +473,7 @@ public partial class HauptFenster
             {
                 // 1.348 (Anwender 05.12.2026): wie die Liste im Plan: Strich = schon verplant, ✖ = andere Abteilung,
                 // Hintergrund in Standortfarbe, rot = nicht verfügbar. Belegung aus der Woche des Termins.
-                var woche = Datumshilfe.Montag(z.Datum) == _angezeigterMontag || _db == null ? _alleZeilen
+                var woche = Datumshilfe.Montag(z.Datum) == _angezeigterMontag || _db == null ? MitEchtenFarben(_alleZeilen)
                             : Wochenplan.Laden(_db, z.Datum, null, UrlaubSichtJetzt, EigeneFarben).Zeilen;
                 foreach (var f in FahrzeugAuswahl(z, woche))
                 {
@@ -436,7 +489,7 @@ public partial class HauptFenster
                     fahrzeug.Items.Add(punkt);
                 }
             }
-            catch (Exception f) { fahrzeug.Items.Add(new MenuItem { Header = "Fehler: " + f.Message, IsEnabled = false }); }
+            catch (Exception f) { fahrzeug.Items.Add(new MenuItem { Header = "Fehler: " + Fehlerprotokoll.VerstaendlichKurz(f), IsEnabled = false }); }
         }
         menue.Items.Add(fahrzeug);
 
@@ -468,14 +521,14 @@ public partial class HauptFenster
         menue.Items.Add(status);
 
         // Anhänger/Geräte: wie "Geräte zu Fahrzeug" im Plan (braucht ein Fahrzeug)
-        var geraete = new MenuItem { Header = "Anhänger / Geräte" };
+        var geraete = new MenuItem { Header = "Anhänger/Geräte" };
         AusruestungMenue(z, darf, geraete);
         geraete.SubmenuClosed += (_, _) => geaendert(z.Datum);
         menue.Items.Add(geraete);
 
         menue.Items.Add(new Separator());
         var zeigen = new MenuItem { Header = "Im Plan zeigen" };
-        zeigen.Click += (_, _) => ZumTag(z.Datum);
+        zeigen.Click += (_, _) => ZumEintrag(z.Datum, z.EinsatzId);   // 1.371 (Wunsch 05.12.2026): zeilengenau, wie im Terminfenster
         menue.Items.Add(zeigen);
         var loeschen = new MenuItem { Header = "Löschen", IsEnabled = darf };
         loeschen.Click += (_, _) => { EintragLoeschen(z); geaendert(z.Datum); };
@@ -534,7 +587,7 @@ public partial class HauptFenster
         }
         catch (Exception f)
         {
-            Meldung.Show(this, "Verschieben hat nicht geklappt (es wurde nichts geändert):\n\n" + f.Message, "My-Planer",
+            Meldung.Show(this, "Verschieben hat nicht geklappt (es wurde nichts geändert):\n\n" + Fehlerprotokoll.Verstaendlich(f), "My-Planer",
                          MessageBoxButton.OK, MessageBoxImage.Warning);
             NeuLaden();
             return false;

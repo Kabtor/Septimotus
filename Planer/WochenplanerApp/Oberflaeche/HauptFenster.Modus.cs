@@ -155,14 +155,6 @@ public partial class HauptFenster
             return punkt;
         }
 
-        // 1.294 (Wunsch): Me-Modus wieder ganz oben
-        var me = Punkt("Me-Modus: nur meine Gruppe", _meModus, () => { _meModus = !_meModus; ModusGeaendert(); },
-                       _benutzer == null
-                           ? "Geht nur, wenn dein Windows-Benutzer einem Mitarbeiter zugeordnet ist"
-                           : "Nur du, dein AV und die anderen, die ihm zugeteilt sind (je Tag)",
-                       erlaubt: _benutzer != null);
-        me.FontWeight = FontWeights.SemiBold;
-        menue.Items.Add(new Separator());
         Punkt("Listenmodus", _sicht == null && _sortierung == Sortierung.Liste, () => { _sicht = null; _sortierung = Sortierung.Liste; ModusGeaendert(); },
               "Der normale Plan: Standorte und Gruppen in fester Reihenfolge");
         Punkt("Gruppenmodus", _sicht == null && _sortierung == Sortierung.Gruppen, () => { _sicht = null; _sortierung = Sortierung.Gruppen; ModusGeaendert(); },
@@ -181,7 +173,7 @@ public partial class HauptFenster
         // 1.146 (Wunsch): andere Darstellungen zum Ausprobieren (HauptFenster.Sichten.cs), nur ansehen
         menue.Items.Add(new Separator());
         // 1.294 (Wunsch): My-Planer (Kalender wie Outlook) als Modus, über Horizontal
-        var my = Punkt("My-Planer: Kalender (beta)", _sicht == "MyPlaner", () => SichtSetzen(_sicht == "MyPlaner" ? null : "MyPlaner"),
+        var my = Punkt("My-Planer", _sicht == "MyPlaner", () => SichtSetzen(_sicht == "MyPlaner" ? null : "MyPlaner"),
                        MyPlanerMoeglich ? "Meine Termine als Kalender: Monat, Woche, Tag; Termine ziehen, länger/kürzer ziehen"
                                         : "Geht nur, wenn dein Windows-Benutzer einem Mitarbeiter zugeordnet ist",
                        erlaubt: MyPlanerMoeglich);
@@ -193,18 +185,15 @@ public partial class HauptFenster
         Punkt("Fahrzeug-Woche (beta)", _sicht == "Fahrzeuge", () => SichtSetzen(_sicht == "Fahrzeuge" ? null : "Fahrzeuge"),
               "Jedes Fahrzeug eine Zeile: wer hat es an welchem Tag");
 
+        // Me-Modus ist ein Filter, kein eigener Modus: als Haken unter den Ansichten.
+        // Er wirkt in Liste, Gruppen und den Sichten. Blindfisch steht im Rechtsklickmenü (A-Knöpfe).
         menue.Items.Add(new Separator());
-        var blind = new MenuItem { Header = "Blindfischmodus" + (_blindStufe > 0 ? $" (Stufe {_blindStufe})" : "") };
-        blind.ToolTip = "Macht Leisten, Menüs und Statuszeile größer (das, was Strg + Mausrad nicht mit vergrößert)";
-        string[] stufen = { "Aus", "Stufe 1", "Stufe 2", "Stufe 3" };
-        for (int i = 0; i < stufen.Length; i++)
-        {
-            int stufe = i;
-            var punkt = new MenuItem { Header = stufen[i], IsCheckable = true, IsChecked = _blindStufe == i };
-            punkt.Click += (_, _) => { BlindfischSetzen(stufe); AnsichtSpeichern(); };
-            blind.Items.Add(punkt);
-        }
-        menue.Items.Add(blind);
+        var me = Punkt("Me-Modus – nur meine Gruppe", _meModus, () => { _meModus = !_meModus; ModusGeaendert(); },
+                       _benutzer == null
+                           ? "Geht nur, wenn dein Windows-Benutzer einem Mitarbeiter zugeordnet ist"
+                           : "Nur du, dein AV und die anderen, die ihm zugeteilt sind (je Tag)",
+                       erlaubt: _benutzer != null);
+        me.FontWeight = FontWeights.SemiBold;
 
         menue.IsOpen = true;
     }
@@ -226,8 +215,8 @@ public partial class HauptFenster
             Sortierung.Abc => _abcAbwaerts ? "Z–A" : "A–Z",
             _ => "Liste"
         };
-        if (_meModus && _benutzer != null) text = "Me · " + text;
-        if (SichtName is { } sn) text = sn + " (beta)";   // 1.146
+        if (SichtName is { } sn) text = _sicht == "MyPlaner" ? sn : sn + " (beta)";   // 1.146
+        if (_meModus && _benutzer != null) text += " 👤";   // Me-Modus an: Personen-Zeichen statt eigenem Knopf
         KnopfModus.Content = text + " ▾";
     }
 
@@ -249,6 +238,7 @@ public partial class HauptFenster
         Statusleiste.LayoutTransform = gross;
         _myPlaner?.LeisteZoomen();
         if (Plan.ContextMenu != null) MenueGroesse(Plan.ContextMenu);
+        HinweisZoomSetzen();
         SetzeZoom(_zoomProzent);   // Bildlaufleisten neu (sie bekommen den Faktor mit)
         Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
         {
@@ -256,6 +246,17 @@ public partial class HauptFenster
             UntereLeisteAnpassen();
             FuellerAnpassen();
         });
+    }
+
+    /// <summary>
+    /// Hinweise (Tooltips) gibt es nur einmal fürs ganze Programm, darum gilt die Stufe
+    /// des Fensters, das gerade vorne ist (auch beim Wechsel zwischen Fenstern).
+    /// Jedes Mal eine neue ScaleTransform, weil eine Ressource sonst eingefroren sein kann.
+    /// </summary>
+    private void HinweisZoomSetzen()
+    {
+        if (Application.Current is not { } app) return;
+        app.Resources["HinweisZoom"] = _blindStufe == 0 ? Transform.Identity : new ScaleTransform(BlindFaktor, BlindFaktor);
     }
 
     /// <summary>Ein Menü im Blindfischmodus größer zeichnen (bei Stufe 0 normal).</summary>

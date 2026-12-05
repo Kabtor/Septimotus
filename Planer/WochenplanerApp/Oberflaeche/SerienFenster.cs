@@ -246,11 +246,11 @@ public class SerienFenster : Window
         // =============================================================
         _vorschau = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 13, Foreground = Schrift,
                                     Margin = new Thickness(2, 12, 2, 0) };
-        var abbrechen = new Button { Content = "Abbrechen", IsCancel = true, Style = knopfStil,
-                                     Padding = new Thickness(22, 7, 22, 7) };
+        var abbrechen = new Button { Content = "Abbrechen", IsCancel = true, Style = knopfStil };
+        Knoepfe.Normal(abbrechen);
         abbrechen.Click += (_, _) => Close();   // nicht modal: IsCancel allein schließt nicht (Esc löst diesen Klick aus)
-        _ok = new Button { Content = "Termine eintragen", IsDefault = true, Style = knopfStil,
-                           Padding = new Thickness(18, 7, 18, 7), Margin = new Thickness(14, 0, 0, 0) };
+        _ok = new Button { Content = "Termine eintragen", IsDefault = true, Style = knopfStil, Margin = new Thickness(14, 0, 0, 0) };
+        Knoepfe.Haupt(_ok);
         _ok.Click += (_, _) => Uebernehmen();
         var knoepfe = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
                                        Margin = new Thickness(0, 14, 0, 0) };
@@ -489,9 +489,9 @@ public class SerienFenster : Window
 
         int gesamt = Tage.Count * ziele.Count;
         if (gesamt > 100 &&
-            Meldung.Show($"Die Serie ergibt {gesamt} Einträge" + (ziele.Count > 1 ? $" ({ziele.Count} Personen)" : "") +
+            Meldung.Show(null, $"Die Serie ergibt {gesamt} Einträge" + (ziele.Count > 1 ? $" ({ziele.Count} Personen)" : "") +
                          ". Wirklich eintragen?", "Serientermin",
-                            MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                            MessageBoxButton.YesNo, MessageBoxImage.Question, new[] { $"{gesamt} Einträge anlegen", "Abbrechen" }) != MessageBoxResult.Yes)
             return;
 
         Ziele = ziele;
@@ -558,8 +558,9 @@ public class SerienFenster : Window
             Background = Rahmenfarben.Pinsel("FeldHintergrund"), Padding = new Thickness(4)
         };
 
-        var leeren = new Button { Content = "Keinen", Style = knopfStil, Padding = new Thickness(10, 3, 10, 3),
+        var leeren = new Button { Content = "Keinen", Style = knopfStil,
                                   Margin = new Thickness(8, 0, 0, 0), Focusable = false, ToolTip = "Alle Haken entfernen" };
+        Knoepfe.Klein(leeren);
         leeren.Click += (_, _) => Anhaken(_gewaehlt.ToList(), false);
         _anzahl.Foreground = SchriftLeise;
 

@@ -217,7 +217,10 @@ public partial class MyPlaner : DockPanel
             // bauen (das ruckelte stark), sondern erst, wenn 0,3 Sekunden Ruhe ist.
             if (_art == Art.Planung && e.WidthChanged && Math.Abs(e.NewSize.Width - _planBreiteGebaut) > 20) { PlanungSpaeterBauen(); return; }
             if (!e.HeightChanged || Math.Abs(e.NewSize.Height - e.PreviousSize.Height) <= 20) return;
-            NeuEinpassen();
+            // 1.365 (Wunsch 05.12.2026): Zoomen mit zwei Fingern / Strg + Mausrad war hakelig, weil Tag, Woche,
+            // 3 Wochen und Monat bei JEDEM Zoomschritt komplett neu gebaut wurden. Jetzt wie bei der Planungsansicht
+            // (1.313) erst, wenn 0,3 Sekunden Ruhe ist. VBA-Vergleich: Application.OnTime statt bei jedem Ereignis rechnen.
+            EinpassenSpaeter();
         };
         // Klick in den Kalender: Tastatur zum Kalender (für Strg+Z, Tippen ...). NICHT bei Klicks in die
         // Knopfleiste oder in die aufgeklappte Personenliste, sonst klappt die Liste sofort wieder zu
@@ -260,6 +263,7 @@ public partial class MyPlaner : DockPanel
         _ladeSchluessel = schluessel;
         _wochen[montag] = zeilen.Where(z => !z.IstOutlook).ToList();
         _veraltet.Remove(montag);
+        _ausGemerkt.Remove(montag);   // 1.368
         if (!_gebaut)
         {
             _gebaut = true;
@@ -297,7 +301,10 @@ public partial class MyPlaner : DockPanel
             k.Click += (_, _) => klick();
             return k;
         }
-        var leiste = new DockPanel { LastChildFill = true };
+        // 1.365 (Wunsch 05.12.2026): durchsichtiger Hintergrund, damit auch die Lücken zwischen den Knöpfen zur
+        // Leiste gehören. Ohne Hintergrund "traf" man dort die Kalenderfläche dahinter, und Strg + Mausrad oder
+        // zwei Finger zoomten den Plan statt die Blindfischstufe zu ändern.
+        var leiste = new DockPanel { LastChildFill = true, Background = Brushes.Transparent };
         var links = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 0, 0, 0) };
         foreach (var (art, text, tipp) in new[]
                  {
@@ -434,6 +441,25 @@ public partial class MyPlaner : DockPanel
     /// <summary>Leiste neu anordnen (z. B. wenn der Arbeitswoche-Knopf erscheint oder verschwindet).</summary>
     private Action? _leisteAnordnen;
 
+    // 1.365 (Wunsch 05.12.2026): Neu einpassen nach Größenänderung erst nach 0,3 s Ruhe (siehe SizeChanged)
+    private DispatcherTimer? _einpassTimer;
+    private void EinpassenSpaeter()
+    {
+        if (_einpassTimer == null)
+        {
+            _einpassTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+            _einpassTimer.Tick += (_, _) =>
+            {
+                _einpassTimer!.Stop();
+                // nicht mitten im Ziehen eines Termins umbauen, dann später noch einmal
+                if (_zug != null || _balkenZug != null) { _einpassTimer.Start(); return; }
+                NeuEinpassen();
+            };
+        }
+        _einpassTimer.Stop();
+        _einpassTimer.Start();
+    }
+
     /// <summary>Nach Größenänderung den Kalender wieder genau einpassen.</summary>
     private void NeuEinpassen()
     {
@@ -452,6 +478,22 @@ public partial class MyPlaner : DockPanel
     /// <summary>1.331: Liegt diese Stelle in der Knopfleiste (Tag, Woche ...)? Dann zoomen zwei Finger die Knöpfe.</summary>
     internal bool InLeiste(DependencyObject? d) =>
         _leiste != null && d is System.Windows.Media.Visual v && (v == _leiste || v.IsDescendantOf(_leiste));
+
+    /// <summary>
+    /// 1.365 (Wunsch 05.12.2026): Liegt der Punkt (in Koordinaten von "bezug") innerhalb der Knopfleiste?
+    /// Zählt nach der Lage statt nach dem getroffenen Element, so gehören auch Ränder und Lücken dazu.
+    /// VBA-Vergleich: prüfen, ob X/Y innerhalb von .Left/.Top/.Width/.Height eines Rahmens liegt.
+    /// </summary>
+    internal bool InLeiste(Visual bezug, Point p)
+    {
+        if (_leiste is not { IsVisible: true } l) return false;
+        try
+        {
+            var q = bezug.TransformToVisual(l).Transform(p);
+            return q.X >= 0 && q.Y >= 0 && q.X <= l.ActualWidth && q.Y <= l.ActualHeight;
+        }
+        catch (InvalidOperationException) { return false; }   // nicht im selben Fenster
+    }
 
     internal void LeisteZoomen()
     {
@@ -495,6 +537,24 @@ public partial class MyPlaner : DockPanel
         Merken();
         if (art is Art.Tag or Art.Woche or Art.Planung) _plan.MyZeigeWoche(_anker);   // KW-Leiste zeigt dieselbe Woche
         Zeigen(zuAnker: true);
+    }
+
+    /// <summary>
+    /// 1.371 (Wunsch 05.12.2026): Knopf "Tag" im Terminfenster: Tagesansicht dieses Tages. Gehört der Termin
+    /// einer anderen Person (Planungsansicht) und darf man andere ansehen, wird oben diese Person gewählt,
+    /// sonst stünde der Termin gar nicht in der Tagesansicht. VBA-Vergleich: Sheets("Tag").Activate mit Datum.
+    /// </summary>
+    internal void TagZeigen(DateOnly tag, int personId)
+    {
+        if (personId != _personId && _personWahl?.ItemsSource is IEnumerable<PersonWahl> personen
+            && personen.FirstOrDefault(p => p.Id == personId) is { } wahl)
+        {
+            _personId = wahl.Id; _personName = wahl.Name;
+            _personWahl.SelectedItem = wahl;   // zeichnet neu (SelectionChanged)
+        }
+        _gewaehlt = tag;
+        _anker = tag;
+        ArtSetzen(Art.Tag);
     }
 
     private void ZuHeute()
@@ -552,16 +612,46 @@ public partial class MyPlaner : DockPanel
         _streckung = neu;
         double? oben = _roller?.VerticalOffset;
         Zeigen(zuAnker: false);
-        if (oben is double o) NachAufbau(() => _roller?.ScrollToVerticalOffset(o * verhaeltnis));
+        if (oben is double o) NachAufbau(() => _roller?.ScrollToVerticalOffset(o * verhaeltnis), sofort: true);   // 1.368
         Merken();
     }
 
     /// <summary>Mausrad seitlich gekippt (vom Hauptfenster): Strg = strecken, sonst seitlich rollen.</summary>
     public void Gekippt(int weite)
     {
-        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) Strecken(weite > 0 ? 1.1 : 1 / 1.1);
-        else _roller?.ScrollToHorizontalOffset(_roller.HorizontalOffset + weite / 2.0);
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) { Strecken(weite > 0 ? 1.1 : 1 / 1.1); return; }
+        if (_art == Art.Planung || _roller == null)
+        {
+            // Planungsansicht: Zeitstrahl ist breiter als das Fenster, also seitlich rollen
+            _roller?.ScrollToHorizontalOffset(_roller.HorizontalOffset + weite / 2.0);
+            return;
+        }
+
+        // 1.358 (Wunsch 05.12.2026): Tag, Woche, 3 Wochen, Monat passen ganz ins Fenster, seitliches
+        // Rollen tat dort nichts. Jetzt blättert Kippen wie die Pfeiltasten: Tag/Woche einen Tag bzw.
+        // eine Woche, Monat/3 Wochen eine Woche (wie Pfeil runter/hoch). Rechts = vor, links = zurück.
+        // Windows schickt beim Festhalten viele kleine Meldungen hintereinander. Darum erst bei einer
+        // vollen Raste (120) einen Schritt und höchstens alle 250 ms, sonst rast es durch die Wochen.
+        // VBA-Vergleich: wie ein Zähler in einem OnTime-Makro, das erst ab einem Schwellwert reagiert.
+        if (Math.Sign(weite) != Math.Sign(_kippSumme)) _kippSumme = 0;   // Richtung gewechselt: neu zählen
+        _kippSumme += weite;
+        if (Math.Abs(_kippSumme) < 120 || (DateTime.Now - _kippZuletzt).TotalMilliseconds < 250) return;
+        int richtung = Math.Sign(_kippSumme);
+        _kippSumme = 0;
+        _kippZuletzt = DateTime.Now;
+
+        if (Gitter)
+        {
+            double ziel = _roller.VerticalOffset + richtung * ZeilenHoehe;
+            _roller.ScrollToVerticalOffset(Math.Round(Math.Max(0, ziel) / ZeilenHoehe) * ZeilenHoehe);
+        }
+        else Blaettern(richtung);
     }
+
+    /// <summary>Gesammelte Kipp-Weite seit dem letzten Schritt (120 = eine Raste).</summary>
+    private int _kippSumme;
+    /// <summary>Wann Kippen zuletzt geblättert hat.</summary>
+    private DateTime _kippZuletzt;
 
     // =================================================================
     //  Scrollen mit gedrücktem Mausrad (Wunsch 04.12.2026, wie in Excel/Browser)
@@ -668,6 +758,79 @@ public partial class MyPlaner : DockPanel
         else foreach (var m in offen) WocheNeuZeichnen(m);
     }
 
+    // ---- Mitrollen beim Ziehen eines Termins (1.365) ------------------------
+    // Wunsch 05.12.2026: Zieht man einen Termin (Maus oder Finger) an den oberen oder unteren Rand des sichtbaren
+    // Bereichs (in der Planungsansicht auch links/rechts), rollt das Bild weich mit: je näher am Rand (oder schon
+    // darüber hinaus), desto schneller. Wie beim Mausrad-Rollen bei jedem gezeichneten Bild um Tempo × Zeit.
+    // Nach jedem Stück Rollen wird das Ziel (Tag, Uhrzeit, Person) unter dem Finger neu bestimmt.
+    // VBA-Vergleich: wie Excel, das beim Ziehen einer Markierung über den Fensterrand von selbst weiterrollt.
+    private const double ZiehRand = 48;      // so nah am Rand beginnt das Mitrollen (Pixel)
+    private const double ZiehTempo = 900;    // Pixel pro Sekunde, wenn man genau am Rand ist
+    private readonly System.Diagnostics.Stopwatch _ziehUhr = new();
+    private bool _ziehAngemeldet, _ziehGerollt;
+    private ScrollViewer? _ziehRoller;
+    private double _ziehX, _ziehY;
+
+    private bool ZiehtGerade => _zug is { Laeuft: true } || _balkenZug is { Laeuft: true };
+
+    private void ZiehRollenStarten()
+    {
+        if (_ziehAngemeldet) return;
+        _ziehAngemeldet = true;
+        _ziehRoller = null;
+        _ziehGerollt = false;
+        _ziehUhr.Restart();
+        CompositionTarget.Rendering += ZiehRollen;
+    }
+
+    private void ZiehRollenStopp()
+    {
+        if (!_ziehAngemeldet) return;
+        CompositionTarget.Rendering -= ZiehRollen;
+        _ziehAngemeldet = false;
+        _ziehUhr.Stop();
+    }
+
+    private void ZiehRollen(object? sender, EventArgs e)
+    {
+        if (!ZiehtGerade) { ZiehRollenStopp(); return; }
+        double sek = Math.Min(_ziehUhr.Elapsed.TotalSeconds, 0.1);   // nach einem Hänger kein Riesensprung
+        _ziehUhr.Restart();
+        // Im letzten Bild gerollt: unter der Maus liegt jetzt etwas anderes, also das Ziel nachführen
+        if (_ziehGerollt)
+        {
+            _ziehGerollt = false;
+            if (_zug is { Laeuft: true }) ZugZeigen();
+            else if (_balkenZug is { Laeuft: true } bz) BalkenZugZeigen(bz, false);
+        }
+        var r = _roller;
+        if (r == null || !r.IsVisible || r.ViewportHeight <= 0) return;
+        var p = Mouse.GetPosition(r);
+        double rand = Math.Min(ZiehRand, Math.Min(r.ViewportWidth, r.ViewportHeight) / 4);
+        // Stärke 0 bis 1,5: 0 = außerhalb der Randzone, 1 = genau am Rand, darüber hinaus bis 1,5
+        double Staerke(double abstand) => abstand >= rand ? 0 : Math.Min(1.5, (rand - abstand) / rand);
+        double hoch = Staerke(p.Y), runter = Staerke(r.ViewportHeight - p.Y);
+        // Tag/Woche: über dem Stundenraster liegt die Ganztägig-Zeile, dorthin zieht man absichtlich (kein Rollen)
+        if (!Gitter && _art != Art.Planung && p.Y < 0) hoch = 0;
+        double links = Staerke(p.X), rechts = Staerke(r.ViewportWidth - p.X);
+        double dy = r.ScrollableHeight > 0 ? (runter - hoch) * ZiehTempo * sek : 0;
+        double dx = r.ScrollableWidth > 0 ? (rechts - links) * ZiehTempo * sek : 0;
+        // Wunschstelle mit Kommastellen mitzählen (sonst verschluckt das Runden langsames Rollen, wie bei MitteRollen)
+        if (_ziehRoller != r || Math.Abs(r.HorizontalOffset - _ziehX) > 2 + 3 * Math.Abs(dx)) _ziehX = r.HorizontalOffset;
+        if (_ziehRoller != r || Math.Abs(r.VerticalOffset - _ziehY) > 2 + 3 * Math.Abs(dy)) _ziehY = r.VerticalOffset;
+        _ziehRoller = r;
+        if (dy != 0)
+        {
+            double y = Math.Clamp(_ziehY + dy, 0, Math.Max(0, r.ScrollableHeight));
+            if (Math.Abs(y - _ziehY) > 0.001) { _ziehY = y; r.ScrollToVerticalOffset(y); _ziehGerollt = true; }
+        }
+        if (dx != 0)
+        {
+            double x = Math.Clamp(_ziehX + dx, 0, Math.Max(0, r.ScrollableWidth));
+            if (Math.Abs(x - _ziehX) > 0.001) { _ziehX = x; r.ScrollToHorizontalOffset(x); _ziehGerollt = true; }
+        }
+    }
+
     // ---- Weich rollen (Pfeiltasten), 1.331 ---------------------------------
     // Ziel merken und bei jedem gezeichneten Bild ein Stück (ein Viertel des Rests) näher heran.
     // Weitere Tastendrücke verschieben nur das Ziel. VBA-Vergleich: eine Schleife mit DoEvents, die
@@ -728,13 +891,46 @@ public partial class MyPlaner : DockPanel
         _sanftRoller = null;
     }
 
+    /// <summary>
+    /// 1.365 (Wunsch 05.12.2026): Seitliche Maustasten vom Hauptfenster: zurück = Rückgängig (wie Strg + Z),
+    /// vor = Wiederholen (wie Strg + Y). Nicht beim Tippen in einem Feld und nicht mitten im Ziehen.
+    /// </summary>
+    internal bool SeitenTaste(bool vor)
+    {
+        if (Keyboard.FocusedElement is TextBox || _zug != null || _balkenZug != null) return false;
+        RueckgaengigSchritt(vor);
+        return true;
+    }
+
+    /// <summary>
+    /// 1.368 (Meldung 05.12.2026): Rückgängig (vor = false) bzw. Wiederholen (vor = true), ruhig. Vorher wurden ALLE
+    /// Wochen auf einmal veraltet erklärt und der versteckte Plan wechselte zur Woche der Änderung: der My-Planer
+    /// sprang, baute je eintreffender Woche neu auf und zeigte dabei jedes Mal kurz die Vorwoche. Jetzt kommt die
+    /// Woche der Änderung zuerst; die anderen sichtbaren Wochen werden nur zur Sicherheit nachgeholt (ein Verschieben
+    /// kann zwei Wochen betreffen) und nur neu gezeichnet, wenn sich darin wirklich etwas geändert hat.
+    /// VBA-Vergleich: nach dem Rückgängig nur das betroffene Blatt neu berechnen, Application.ScreenUpdating bleibt ruhig.
+    /// </summary>
+    internal void RueckgaengigSchritt(bool vor)
+    {
+        if (_zug != null) ZugAbbrechen();
+        if ((vor ? _plan.MyWiederholen() : _plan.MyRueckgaengig()) is not DateOnly tag) return;
+        var montag = Datumshilfe.Montag(tag);
+        // Was gerade noch lädt, wurde VOR dem Schritt gelesen: zählt nicht, wird gleich noch einmal geholt
+        foreach (var m in _laeuft) _verlangt[m] = _verlangt.GetValueOrDefault(m) + 1;
+        // Lag die Änderung in der Woche des Plans, hat der Plan sie eben frisch geliefert (PlanGeladen)
+        bool schonFrisch = montag == _planMontag && !_veraltet.Contains(montag) && !_laeuft.Contains(montag);
+        if (!schonFrisch) WocheVeraltet(montag);   // zuerst, vorne in der Schlange
+        foreach (var m in _wochen.Keys) if (m != montag) _veraltet.Add(m);
+        Sicherstellen(SichtbareWochen());           // hinten anstellen, nicht vor die Woche der Änderung
+    }
+
     private void Taste(object sender, KeyEventArgs e)
     {
         bool strg = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
         bool imText = Keyboard.FocusedElement is TextBox;
         if (e.Key == Key.Escape && _zug != null) { ZugAbbrechen(); e.Handled = true; }
-        else if (strg && e.Key == Key.Z && !imText) { _plan.MyRueckgaengig(); AllesVeraltet(); e.Handled = true; }
-        else if (strg && e.Key == Key.Y && !imText) { _plan.MyWiederholen(); AllesVeraltet(); e.Handled = true; }
+        else if (strg && e.Key == Key.Z && !imText) { RueckgaengigSchritt(vor: false); e.Handled = true; }   // 1.368
+        else if (strg && e.Key == Key.Y && !imText) { RueckgaengigSchritt(vor: true); e.Handled = true; }
         // Strg + 0: Streckung zurück auf normal (Planungsansicht: Tagesbreite ab Werk)
         else if (strg && !imText && (e.Key == Key.D0 || e.Key == Key.NumPad0))
         {
@@ -872,12 +1068,6 @@ public partial class MyPlaner : DockPanel
         Sicherstellen(new[] { montag }, vorne: true);
     }
 
-    private void AllesVeraltet()
-    {
-        foreach (var m in _wochen.Keys) _veraltet.Add(m);
-        Sicherstellen(SichtbareWochen(), vorne: true);
-    }
-
     // =================================================================
     //  Daten: eine Woche nach der anderen im Hintergrund, sichtbare zuerst
     // =================================================================
@@ -891,7 +1081,7 @@ public partial class MyPlaner : DockPanel
             bool fehlt = !_wochen.ContainsKey(m);
             if (!fehlt && !_veraltet.Contains(m)) continue;
             // Schon einmal im Plan geladen? Dann sofort zeigen und trotzdem frisch holen
-            if (fehlt && _plan.MyGemerkteWoche(m) is { } gemerkt) { _wochen[m] = gemerkt; _veraltet.Add(m); }
+            if (fehlt && _plan.MyGemerkteWoche(m) is { } gemerkt) { _wochen[m] = gemerkt; _veraltet.Add(m); _ausGemerkt.Add(m); }
             if (_laeuft.Contains(m)) continue;
             if (_schlange.Contains(m))
             {
@@ -931,11 +1121,28 @@ public partial class MyPlaner : DockPanel
             _laeuft.Remove(m);
             if (t.Status == TaskStatus.RanToCompletion)
             {
-                _wochen[m] = _plan.MyAufbereiten(t.Result).Where(z => !z.IstOutlook).ToList();
+                var neu = _plan.MyAufbereiten(t.Result).Where(z => !z.IstOutlook).ToList();
                 // Wurde während des Ladens gespeichert, sind diese Daten schon wieder alt: gleich noch einmal
-                if (_verlangt.GetValueOrDefault(m) == stand) { _veraltet.Remove(m); WocheFrisch(m); }
-                else Sicherstellen(new[] { m }, vorne: true);
-                WocheNeuZeichnen(m);
+                if (_verlangt.GetValueOrDefault(m) == stand)
+                {
+                    // 1.368 (Meldung 05.12.2026): Nur neu zeichnen, wenn sich wirklich etwas geändert hat (oder bisher nur
+                    // der gemerkte Stand bzw. gar nichts gezeigt war, oder ein blasser Termin jetzt frei wird). Vorher
+                    // baute jede nachgeladene Woche die ganze Ansicht neu auf, auch wenn alles gleich war.
+                    // VBA-Vergleich: vor dem Schreiben vergleichen, ob sich der Zellwert überhaupt ändert.
+                    bool warGemerkt = _ausGemerkt.Remove(m);
+                    bool gleich = !warGemerkt && _wochen.TryGetValue(m, out var alt) && alt.SequenceEqual(neu);
+                    _wochen[m] = neu;
+                    _veraltet.Remove(m);
+                    bool frei = WocheFrisch(m);
+                    if (!gleich || frei) WocheNeuZeichnen(m);
+                }
+                else
+                {
+                    // 1.368: Die alten Daten NICHT zeigen, wenn schon etwas da ist (sonst sprang z. B. ein eben
+                    // zurückgenommener oder gezogener Termin kurz an die alte Stelle und dann wieder zurück)
+                    if (!_wochen.ContainsKey(m)) { _wochen[m] = neu; WocheNeuZeichnen(m); }
+                    Sicherstellen(new[] { m }, vorne: true);
+                }
             }
             else
             {
@@ -966,8 +1173,31 @@ public partial class MyPlaner : DockPanel
             if (_gewaehlt is DateOnly g && _tagRahmen.ContainsKey(g)) TagWaehlen(g);
             return;
         }
-        if (Datumshilfe.Montag(_anker) == montag || (_art == Art.Planung && PlanungWochen().Contains(montag))) Neuzeichnen();
+        if (Datumshilfe.Montag(_anker) == montag || (_art == Art.Planung && PlanungWochen().Contains(montag))) NeuzeichnenGesammelt();
     }
+
+    /// <summary>
+    /// 1.368 (Meldung 05.12.2026): Kommen mehrere Wochen kurz nacheinander (Planungsansicht: drei bis viele Wochen
+    /// gleichzeitig geladen), wird nur EINMAL neu aufgebaut statt je Woche. Läuft nach dem Zeichnen und nach dem
+    /// Zurechtrücken des Bildlaufs (Priorität "Hintergrund"). VBA-Vergleich: ScreenUpdating aus, alle Blätter
+    /// füllen, am Ende einmal zeichnen.
+    /// </summary>
+    private void NeuzeichnenGesammelt()
+    {
+        if (_neuzeichnenGeplant) return;
+        _neuzeichnenGeplant = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+        {
+            _neuzeichnenGeplant = false;
+            if (_zug != null || Gitter) return;   // wie bisher: nicht mitten im Ziehen; Monat zeichnet je Reihe selbst
+            if (_mitteLaeuft) { _nachDemRollen.Add(Datumshilfe.Montag(_anker)); return; }
+            Neuzeichnen();
+        });
+    }
+    private bool _neuzeichnenGeplant;
+
+    /// <summary>1.368: Wochen, die bisher nur mit dem gemerkten Stand aus dem Plan gezeigt sind.</summary>
+    private readonly HashSet<DateOnly> _ausGemerkt = new();
 
     /// <summary>Montage der Wochen, die gerade im Bild sind (Monat) bzw. die gezeigte Woche.</summary>
     private List<DateOnly> SichtbareWochen()
@@ -1001,7 +1231,7 @@ public partial class MyPlaner : DockPanel
                     UrlaubsantragId = null, UrlaubBeantragt = false, FremdeAbteilung = null,
                     Org = "Outlook", OrgFarbe = "#0078D4", OrgSchrift = "#FFFFFF",
                     Taetigkeit = betreff, Ort = ort == "" ? null : ort, Zeit = zeit, Hinweis = null,
-                    Fahrzeug = null, FahrzeugFarbe = null, FahrzeugSchrift = null, Auftrag = null
+                    Fahrzeug = null, FahrzeugFarbe = null, FahrzeugSchrift = null, Auftrag = null, Produkt = null
                 });
             }
         }
@@ -1053,7 +1283,8 @@ public partial class MyPlaner : DockPanel
 
     private void Neuzeichnen()
     {
-        double? oben = _roller?.VerticalOffset, seite = _roller?.HorizontalOffset;
+        // 1.368: Wartet ein eben gebauter Bildlauf noch auf seine Stelle, zählt diese (der neue steht noch auf 0)
+        double? oben = _wartendOben ?? _roller?.VerticalOffset, seite = _wartendSeite ?? _roller?.HorizontalOffset;
         // Planungsansicht: Die Zahl der Wochen kann sich ändern (Fensterbreite), also den Tag links merken statt der Pixel
         if (_art == Art.Planung && _roller != null && _tagBreite > 0 && _planTage.Length > 0)
         {
@@ -1067,21 +1298,40 @@ public partial class MyPlaner : DockPanel
             }
         }
         Zeigen(zuAnker: false);
+        (_wartendOben, _wartendSeite) = (oben, seite);
         NachAufbau(() =>
         {
             if (oben is double o) _roller?.ScrollToVerticalOffset(o);
             if (seite is double s) _roller?.ScrollToHorizontalOffset(s);
-        });
+        }, sofort: true);
     }
 
-    private void NachAufbau(Action aktion)
+    /// <summary>1.368: Bildlauf, den Neuzeichnen gerade herstellt (bis "Loaded" durch ist; Zeigen löscht ihn).</summary>
+    private double? _wartendOben, _wartendSeite;
+
+    /// <summary>
+    /// Nach dem Neuaufbau den Bildlauf zurechtrücken. 1.368 (Meldung 05.12.2026): sofort = true stellt den Bildlauf
+    /// schon VOR dem ersten Zeichnen ein (WPF erledigt das im selben Layout-Durchgang). Vorher kam er erst mit
+    /// "Loaded", also NACH dem ersten Bild: die neue Fläche stand ein Bild lang ganz links/oben (Planungsansicht:
+    /// die Vorwoche) und sprang dann zurück. Bei mehreren nachgeladenen Wochen blitzte das mehrmals hin und her.
+    /// Zur Sicherheit läuft die Aktion bei "Loaded" noch einmal (dann ändert sie nichts mehr).
+    /// VBA-Vergleich: ScrollRow/ScrollColumn setzen, solange ScreenUpdating noch aus ist.
+    /// </summary>
+    private void NachAufbau(Action aktion, bool sofort = false)
     {
         _bautGerade = true;
-        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => { aktion(); _bautGerade = false; });
+        if (sofort) aktion();
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+        {
+            aktion();
+            _bautGerade = false;
+            _wartendOben = _wartendSeite = null;
+        });
     }
 
     private void Zeigen(bool zuAnker)
     {
+        _wartendOben = _wartendSeite = null;   // 1.368: neuer Aufbau, ein älteres Ziel gilt nicht mehr
         _schnell = null;
         _roller = null;
         _flaeche.Children.Clear();
@@ -1092,6 +1342,7 @@ public partial class MyPlaner : DockPanel
         _monatKopf = null;
         _kartenJeEintrag.Clear();
         _umrandet.Clear();
+        _ganzNeu = null;   // 1.377: gehört zur alten Tag-/Wochenansicht
         ArtKnoepfeMarkieren();
         switch (_art)
         {
@@ -1233,7 +1484,7 @@ public partial class MyPlaner : DockPanel
     /// Ein Termin als Kärtchen: oben die Org (kräftig), fett die Tätigkeit, darunter Ort und Hinweis,
     /// unten das Fahrzeug als Leiste. klein = Monatsansicht. raster = Tag/Woche mit Uhrzeit (Ränder ziehbar).
     /// </summary>
-    private Border Karte(PlanZeile z, bool klein, bool raster = false)
+    private Border Karte(PlanZeile z, bool klein, bool raster = false, GanzKarte? ganz = null)
     {
         var schrift = new SolidColorBrush(Color.FromRgb(0x1A, 0x1A, 0x1A));
         var karte = new Border
@@ -1253,6 +1504,7 @@ public partial class MyPlaner : DockPanel
             };
             SetDock(org, Dock.Top);
             dock.Children.Add(org);
+            if (ganz != null) { ganz.Org = org; ganz.OrgText = org.Child as TextBlock; }
         }
         if (!string.IsNullOrWhiteSpace(z.Fahrzeug))
         {
@@ -1270,6 +1522,7 @@ public partial class MyPlaner : DockPanel
             };
             SetDock(fz, Dock.Bottom);
             dock.Children.Add(fz);
+            if (ganz != null) ganz.Fahrzeug = fz;
         }
         var mitte = new StackPanel { Margin = new Thickness(4, 1, 4, 1) };
         TextBlock Text(string? t, bool fett, double groesse, double deckkraft = 1)
@@ -1283,9 +1536,46 @@ public partial class MyPlaner : DockPanel
             if (z.FremdeAbteilung != null) tb.FontStyle = FontStyles.Italic;
             return tb;
         }
-        if (!string.IsNullOrWhiteSpace(z.Taetigkeit)) mitte.Children.Add(Text(z.Taetigkeit, true, klein ? 11.5 : 13));
-        if (!string.IsNullOrWhiteSpace(z.Ort)) mitte.Children.Add(Text(z.Ort, false, klein ? 10.5 : 12));
-        if (!klein && !string.IsNullOrWhiteSpace(z.Hinweis)) mitte.Children.Add(Text(z.Hinweis, false, 11, 0.75));
+        TextBlock? taetigkeit = null, ort = null, hinweis = null;
+        if (!string.IsNullOrWhiteSpace(z.Taetigkeit)) mitte.Children.Add(taetigkeit = Text(z.Taetigkeit, true, klein ? 11.5 : 13));
+        if (!string.IsNullOrWhiteSpace(z.Ort)) mitte.Children.Add(ort = Text(z.Ort, false, klein ? 10.5 : 12));
+        if (!klein && !string.IsNullOrWhiteSpace(z.Hinweis)) mitte.Children.Add(hinweis = Text(z.Hinweis, false, 11, 0.75));
+        if (ganz != null)
+        {
+            // 1.377 (Wunsch 05.12.2026): Karte in der Ganztägig-Zeile. Alle Teile werden EINMAL gebaut und
+            // gemerkt; je nach Platz blendet GanzStufeSetzen sie ein oder aus (kein Neubau beim Ziehen).
+            // Dazu kommen Auftrag/Produkt (nur bei viel Platz) und eine einzeilige Kurzform (bei sehr wenig Platz).
+            ganz.Karte = karte;
+            ganz.Mitte = mitte;
+            ganz.Taetigkeit = taetigkeit;
+            ganz.Ort = ort;
+            ganz.Hinweis = hinweis;
+            var extra = string.Join(" · ", new[] { ("Auftrag", z.Auftrag), ("Produkt", z.Produkt) }
+                .Where(x => !string.IsNullOrWhiteSpace(x.Item2)).Select(x => $"{x.Item1}: {x.Item2!.Trim().Replace("\n", ", ")}"));
+            if (extra.Length > 0) mitte.Children.Add(ganz.Extra = Text(extra, false, 11, 0.75));
+            // Kurzform: Org-Kürzel als kleines Schild in der Org-Farbe, daneben die Tätigkeit (gekürzt)
+            var kurz = new DockPanel { LastChildFill = true, Margin = new Thickness(2, 1, 4, 1), IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+            if (!string.IsNullOrWhiteSpace(z.Org))
+            {
+                var schild = new Border
+                {
+                    Background = Deckend(z.OrgFarbe, "#D9D9D9"), CornerRadius = new CornerRadius(2), Padding = new Thickness(3, 0, 3, 0),
+                    Margin = new Thickness(0, 0, 4, 0), MaxWidth = 70, VerticalAlignment = VerticalAlignment.Center,
+                    Child = new TextBlock { Text = ErsteZeile(z.Org), FontSize = 11, FontWeight = FontWeights.Bold, Foreground = Pinsel(z.OrgSchrift, "#000000"),
+                                            TextTrimming = TextTrimming.CharacterEllipsis }
+                };
+                SetDock(schild, Dock.Left);
+                kurz.Children.Add(schild);
+                ganz.KurzOrg = schild;
+            }
+            var kurzText = Text(ErsteZeile(string.IsNullOrWhiteSpace(z.Taetigkeit) ? z.Ort : z.Taetigkeit), true, 12);
+            kurzText.TextWrapping = TextWrapping.NoWrap;
+            kurzText.VerticalAlignment = VerticalAlignment.Center;
+            kurz.Children.Add(kurzText);
+            SetDock(kurz, Dock.Top);
+            dock.Children.Insert(0, kurz);
+            ganz.Kurz = kurz;
+        }
         dock.Children.Add(mitte);
         karte.Child = dock;
         KarteZiehbar(karte, z, raster);
@@ -1425,6 +1715,7 @@ public partial class MyPlaner : DockPanel
         void Dazu(string name, string? wert) { if (!string.IsNullOrWhiteSpace(wert)) teile.Add($"{name}: {wert.Trim()}"); }
         Dazu("Org", ErsteZeile(z.Org)); Dazu("Tätigkeit", z.Taetigkeit); Dazu("Ort", z.Ort); Dazu("Hinweis", z.Hinweis);
         Dazu("Zeit", z.Zeit); Dazu("Fahrzeug", z.Fahrzeug?.Replace("\n", ", ")); Dazu("Auftrag", z.Auftrag);
+        Dazu("Produkt", z.Produkt);   // 1.377 (Wunsch 05.12.2026): steht jetzt auch auf großen Ganztägig-Karten
         teile.Add(z.IstOutlook ? "Outlook-Termin (nur du siehst ihn). Doppelklick: in den Plan eintragen"
                                : "Doppelklick: bearbeiten · ziehen: verschieben");
         return string.Join("\n", teile);
@@ -1452,7 +1743,8 @@ public partial class MyPlaner : DockPanel
             if (_art != Art.Planung) TagWaehlen(z.Datum);
             if (!Ziehbar(z)) return;
             var inKarte = e.GetPosition(karte);
-            int modus = !raster ? 0 : inKarte.Y < 6 ? 1 : inKarte.Y > karte.ActualHeight - 6 ? 2 : 0;
+            double griff = Griff(e, karte.ActualHeight);   // 1.365: mit dem Finger breiter
+            int modus = !raster ? 0 : inKarte.Y < griff ? 1 : inKarte.Y > karte.ActualHeight - griff ? 2 : 0;
             var sp = Zeitspanne(z.Zeit);
             _zug = new Zug
             {
@@ -1468,8 +1760,8 @@ public partial class MyPlaner : DockPanel
                 // Mauszeiger: an den Rändern im Stundenraster "länger/kürzer ziehen"
                 if (raster && Ziehbar(z))
                 {
-                    double y = e.GetPosition(karte).Y;
-                    karte.Cursor = y < 6 || y > karte.ActualHeight - 6 ? Cursors.SizeNS : Cursors.SizeAll;
+                    double y = e.GetPosition(karte).Y, griff = Griff(e, karte.ActualHeight);
+                    karte.Cursor = y < griff || y > karte.ActualHeight - griff ? Cursors.SizeNS : Cursors.SizeAll;
                 }
                 return;
             }
@@ -1478,6 +1770,7 @@ public partial class MyPlaner : DockPanel
             if (!_zug.Laeuft && (p - _zug.Start).Length < 5) return;
             _zug.Laeuft = true;
             ZugZeigen();
+            ZiehRollenStarten();   // 1.365: am Rand mitrollen
         };
         karte.MouseLeftButtonUp += (_, e) =>
         {
@@ -1518,6 +1811,15 @@ public partial class MyPlaner : DockPanel
     }
 
     private static TimeSpan Runden(double stunden) => TimeSpan.FromMinutes(Math.Round(stunden * 4) * 15);
+
+    // 1.365 (Wunsch 05.12.2026): Mit dem Finger traf man den Rand zum Länger/kürzer-Ziehen kaum (6 Pixel), dann kam
+    // sofort "verschieben". Jetzt ist der Griff mit Finger/Stift 18 Pixel breit, mit der Maus 8 (vorher 6 bzw. 7),
+    // höchstens ein Drittel des Termins, damit in der Mitte noch Platz zum Verschieben bleibt.
+    // Finger und Stift erkennt man daran, dass das Mausereignis ein StylusDevice mitbringt.
+    // VBA-Vergleich: wie eine größere Toleranz beim Prüfen, ob X nahe am Rand eines Shapes liegt.
+    private const double GriffMaus = 8, GriffFinger = 18;
+    private static double Griff(MouseEventArgs e, double groesse) =>
+        Math.Min(e.StylusDevice != null ? GriffFinger : GriffMaus, Math.Max(4, groesse / 3));
 
     private void ZugZeigen()
     {
@@ -1687,10 +1989,13 @@ public partial class MyPlaner : DockPanel
     }
 
     /// <summary>Frische Daten einer Woche sind da: Einträge, die nur darauf gewartet haben, wieder freigeben.</summary>
-    private void WocheFrisch(DateOnly montag)
+    /// <returns>1.368: true = ein Eintrag ist frei geworden (muss nicht mehr blass gezeichnet werden).</returns>
+    private bool WocheFrisch(DateOnly montag)
     {
+        bool frei = false;
         foreach (var id in _speichert.Keys.ToList())
-            if (_speichert[id].Remove(montag) && _speichert[id].Count == 0) _speichert.Remove(id);
+            if (_speichert[id].Remove(montag) && _speichert[id].Count == 0) { _speichert.Remove(id); frei = true; }
+        return frei;
     }
 
     // ---- Monat ---------------------------------------------------------
@@ -1859,6 +2164,9 @@ public partial class MyPlaner : DockPanel
         MonatTitel();
         if (_bautGerade || _roller == null) return;
         if (e.VerticalChange != 0) Sicherstellen(SichtbareWochen(), vorne: true);
+        // 1.365: Während ein Termin gezogen wird (Mitrollen am Rand), nicht umbauen, sonst wäre der gezogene
+        // Termin weg. Weitere Wochen kommen beim nächsten Rollen nach dem Loslassen dazu.
+        if (_zug != null) return;
         double h = ZeilenHoehe;
         if (e.VerticalOffset < h * 2)
         {
@@ -1866,14 +2174,14 @@ public partial class MyPlaner : DockPanel
             _monatErste = _monatErste.AddDays(-7 * 8);
             _monatWochen += 8;
             Zeigen(zuAnker: false);
-            NachAufbau(() => _roller?.ScrollToVerticalOffset(o + 8 * h));
+            NachAufbau(() => _roller?.ScrollToVerticalOffset(o + 8 * h), sofort: true);   // 1.368
         }
         else if (e.ExtentHeight > 0 && e.VerticalOffset + e.ViewportHeight > e.ExtentHeight - h * 2)
         {
             double o = e.VerticalOffset;
             _monatWochen += 8;
             Zeigen(zuAnker: false);
-            NachAufbau(() => _roller?.ScrollToVerticalOffset(o));
+            NachAufbau(() => _roller?.ScrollToVerticalOffset(o), sofort: true);   // 1.368
         }
     }
 
@@ -1965,6 +2273,7 @@ public partial class MyPlaner : DockPanel
         var ganzText = new TextBlock { Text = "ganztägig", FontSize = 10, Opacity = 0.7, Margin = new Thickness(4, 4, 2, 2), TextWrapping = TextWrapping.Wrap };
         ganz.Children.Add(ganzText);
         var mitZeit = new Dictionary<DateOnly, List<(PlanZeile Z, TimeSpan Von, TimeSpan Bis)>>();
+        var ganzZellen = new List<GanzZelle>();   // 1.377: Karten je Tag, die sich dem Platz anpassen
         for (int i = 0; i < tage.Length; i++)
         {
             var tag = tage[i];
@@ -1988,11 +2297,22 @@ public partial class MyPlaner : DockPanel
             RahmenNormal(zelle, tag);
             zelle.MouseLeftButtonDown += (_, e) => { TagWaehlen(tag); if (e.ClickCount == 2) Bearbeiten(tag, null, null, null); };
             var liste = new List<(PlanZeile, TimeSpan, TimeSpan)>();
+            // 1.377 (Wunsch 05.12.2026): Die Karten ohne Uhrzeit liegen in einem eigenen Gitter, damit sie je nach
+            // Platz untereinander ODER nebeneinander stehen können (GanzAnordnen). Das Schnell-Eingabefeld
+            // (Getippt) kommt weiter oben in den Stapel "ohneZeit".
+            var gz = new GanzZelle { Zelle = zelle };
+            ohneZeit.Children.Add(gz.Gitter);
             foreach (var z in Termine(tag))
             {
                 if (Zeitspanne(z.Zeit) is { } sp) liste.Add((z, sp.Von, sp.Bis));
-                else ohneZeit.Children.Add(Karte(z, klein: false));
+                else
+                {
+                    var teile = new GanzKarte();
+                    gz.Gitter.Children.Add(Karte(z, klein: false, ganz: teile));
+                    gz.Karten.Add(teile);
+                }
             }
+            if (gz.Karten.Count > 0) ganzZellen.Add(gz);
             mitZeit[tag] = liste;
             Grid.SetColumn(zelle, i + 1);
             ganz.Children.Add(zelle);
@@ -2010,6 +2330,19 @@ public partial class MyPlaner : DockPanel
                                             HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
                                             MaxHeight = Math.Max(90, ActualHeight / 3 - 30), Focusable = false };
         if (_ganzHoehe > 0) { ganzRoller.MaxHeight = double.PositiveInfinity; ganzRoller.Height = _ganzHoehe; }
+        // 1.377 (Wunsch 05.12.2026): Die Karten richten sich nach dem Platz der Ganztägig-Zeile. Neue Breite einer
+        // Spalte = sofort neu anordnen (so steht es schon beim ersten Anzeigen richtig da). Neue Höhe (Griff ziehen)
+        // = erst nach kurzer Ruhe, damit es beim Ziehen nicht ruckelt (wie EinpassenSpaeter).
+        // VBA-Vergleich: wie Application.OnTime, das beim nächsten Ereignis wieder verschoben wird.
+        double GanzPlatz() => !double.IsNaN(ganzRoller.Height) ? ganzRoller.Height : ganzRoller.MaxHeight;
+        foreach (var gz in ganzZellen)
+            gz.Zelle.SizeChanged += (_, e) =>
+            {
+                if (!e.WidthChanged) return;
+                if (_ganzZieht) GanzSpaeter(); else GanzAnordnen(gz, GanzPlatz());
+            };
+        _ganzNeu = () => { foreach (var gz in ganzZellen) GanzAnordnen(gz, GanzPlatz()); };
+        ganzRoller.SizeChanged += (_, e) => { if (e.HeightChanged) GanzSpaeter(); };
         var obenRoller = new StackPanel();
         obenRoller.Children.Add(MitEcke(kopfRoller, out var kopfEcke));
         obenRoller.Children.Add(MitEcke(ganzRoller, out var ganzEcke));
@@ -2140,7 +2473,7 @@ public partial class MyPlaner : DockPanel
         {
             e.Handled = true;
             if (e.ClickCount == 2) { _ganzHoehe = 0; Merken(); Neuzeichnen(); return; }
-            zieht = true;
+            zieht = _ganzZieht = true;   // 1.377: solange gezogen wird, Karten erst nach kurzer Ruhe neu anordnen
             startY = e.GetPosition(this).Y;
             startHoehe = ganzRoller.ActualHeight;
             griff.CaptureMouse();
@@ -2155,15 +2488,182 @@ public partial class MyPlaner : DockPanel
         griff.MouseLeftButtonUp += (_, e) =>
         {
             if (!zieht) return;
-            zieht = false;
+            zieht = _ganzZieht = false;
             griff.ReleaseMouseCapture();
             _ganzHoehe = Math.Round(ganzRoller.Height);
             Merken();
             Neuzeichnen();   // Stunden wieder ins Bild einpassen
             e.Handled = true;
         };
-        griff.LostMouseCapture += (_, _) => zieht = false;
+        griff.LostMouseCapture += (_, _) => zieht = _ganzZieht = false;
         return griff;
+    }
+
+    // =================================================================
+    //  1.377 (Wunsch 05.12.2026): Ganztägig-Karten passen sich dem Platz an
+    // =================================================================
+    //  Wird die Ganztägig-Zeile mit dem Griff höher gezogen, zeigen die Karten mehr; wird sie niedriger,
+    //  immer weniger. Stufen (gleich für alle Karten eines Tages, damit es fair aussieht):
+    //    0 = eine Zeile: Org-Kürzel als Schild + Tätigkeit (gekürzt)
+    //    1 = Org-Leiste (eine Zeile) + Tätigkeit (eine Zeile)
+    //    2 = Tätigkeit bis zwei Zeilen + Ort
+    //    3 = alles umbrochen, Team in der Org-Leiste ganz, Fahrzeug-Leiste unten, Hinweis bis zwei Zeilen
+    //    4 = Hinweis ganz + Auftrag/Produkt
+    //  Es wird die höchste Stufe genommen, bei der alle Karten des Tages in die Höhe passen. Bei breiten
+    //  Spalten (Tagesansicht) dürfen die Karten dafür auch nebeneinander stehen. Passt selbst Stufe 0 nicht,
+    //  bleibt es wie bisher: Bildlaufleiste in der Ganztägig-Zeile. Der Tooltip zeigt immer alles.
+    //  VBA-Vergleich: wie bei einer Zelle mit "Zeilenumbruch" – je höher die Zeile, desto mehr Text sichtbar,
+    //  nur dass hier ganze Teile ein- und ausgeblendet werden.
+
+    /// <summary>Teile einer Ganztägig-Karte, die je nach Stufe ein- oder ausgeblendet werden.</summary>
+    private sealed class GanzKarte
+    {
+        public Border Karte = null!;
+        public Border? Org, Fahrzeug, KurzOrg;
+        public TextBlock? OrgText, Taetigkeit, Ort, Hinweis, Extra;
+        public StackPanel Mitte = null!;
+        public DockPanel Kurz = null!;
+        public int Stufe = -1;
+    }
+
+    /// <summary>Ein Tag in der Ganztägig-Zeile: seine Karten und zuletzt gerechneter Platz (nicht doppelt rechnen).</summary>
+    private sealed class GanzZelle
+    {
+        public Border Zelle = null!;
+        public Grid Gitter = new();
+        public List<GanzKarte> Karten = new();
+        public double Breite = -1, Hoehe = -1;
+    }
+
+    private const int GanzHoechsteStufe = 4;
+    private const double GanzMindestBreite = 170;   // schmaler soll eine Karte nebeneinander nicht werden
+    private Action? _ganzNeu;
+    private bool _ganzZieht;
+    private DispatcherTimer? _ganzTimer;
+
+    /// <summary>Alle Ganztägig-Karten nach kurzer Ruhe (0,12 s) neu anordnen.</summary>
+    private void GanzSpaeter()
+    {
+        if (_ganzTimer == null)
+        {
+            _ganzTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
+            _ganzTimer.Tick += (_, _) =>
+            {
+                _ganzTimer!.Stop();
+                if (_zug != null) { _ganzTimer.Start(); return; }   // nicht mitten im Ziehen eines Termins
+                _ganzNeu?.Invoke();
+            };
+        }
+        _ganzTimer.Stop();
+        _ganzTimer.Start();
+    }
+
+    /// <summary>Stufe einer Karte setzen (nur ein-/ausblenden und umbrechen, nichts neu bauen).</summary>
+    private static void GanzStufeSetzen(GanzKarte g, int s)
+    {
+        if (g.Stufe == s) return;
+        g.Stufe = s;
+        static Visibility Zeig(bool an) => an ? Visibility.Visible : Visibility.Collapsed;
+        static double Zeilen(TextBlock t, int n) => Math.Ceiling(t.FontSize * t.FontFamily.LineSpacing * n) + 1;
+        g.Kurz.Visibility = Zeig(s == 0);
+        g.Mitte.Visibility = Zeig(s >= 1);
+        if (g.Org != null) g.Org.Visibility = Zeig(s >= 1);
+        if (g.OrgText != null) g.OrgText.TextWrapping = s >= 3 ? TextWrapping.Wrap : TextWrapping.NoWrap;
+        if (g.Taetigkeit is { } t)
+        {
+            t.TextWrapping = s >= 2 ? TextWrapping.Wrap : TextWrapping.NoWrap;
+            // MaxHeight auch bei einer Zeile: Zeilenumbrüche im Text würden sonst trotzdem mehrere Zeilen zeigen
+            t.MaxHeight = s == 1 ? Zeilen(t, 1) : s == 2 ? Zeilen(t, 2) : double.PositiveInfinity;
+        }
+        if (g.Ort is { } o)
+        {
+            o.Visibility = Zeig(s >= 2);
+            o.TextWrapping = s >= 3 ? TextWrapping.Wrap : TextWrapping.NoWrap;
+            o.MaxHeight = s == 2 ? Zeilen(o, 1) : double.PositiveInfinity;
+        }
+        if (g.Hinweis is { } h)
+        {
+            h.Visibility = Zeig(s >= 3);
+            h.MaxHeight = s == 3 ? Zeilen(h, 2) : double.PositiveInfinity;
+        }
+        if (g.Extra is { } x) x.Visibility = Zeig(s >= 4);
+        if (g.Fahrzeug != null) g.Fahrzeug.Visibility = Zeig(s >= 3);
+    }
+
+    /// <summary>
+    /// Karten eines Tages in den Platz (Breite der Spalte, Höhe der Ganztägig-Zeile) einpassen:
+    /// höchste Stufe, bei der alles passt; bei gleicher Stufe lieber weniger Karten nebeneinander.
+    /// </summary>
+    private static void GanzAnordnen(GanzZelle gz, double platzHoehe)
+    {
+        var rand = gz.Zelle.BorderThickness;
+        double breite = Math.Floor(gz.Zelle.ActualWidth - rand.Left - rand.Right - gz.Zelle.Padding.Left - gz.Zelle.Padding.Right);
+        // etwas Luft lassen (Rahmen des gewählten Tags, Rundung), sonst kippt die Bildlaufleiste hin und her
+        double hoehe = Math.Floor(platzHoehe - rand.Top - rand.Bottom - 6);
+        var karten = gz.Karten;
+        int n = karten.Count;
+        if (n == 0 || breite < 20 || double.IsNaN(hoehe)) return;
+        if (Math.Abs(breite - gz.Breite) < 1 && Math.Abs(hoehe - gz.Hoehe) < 1) return;
+        gz.Breite = breite;
+        gz.Hoehe = hoehe;
+
+        // Mögliche Spaltenzahlen (nur solche, die wirklich eine Zeile Karten sparen)
+        int meisteSpalten = Math.Clamp((int)(breite / GanzMindestBreite), 1, n);
+        var spaltenWahl = new List<int>();
+        for (int c = 1, zeilenVorher = -1; c <= meisteSpalten; c++)
+        {
+            int zeilen = (n + c - 1) / c;
+            if (zeilen != zeilenVorher) { spaltenWahl.Add(c); zeilenVorher = zeilen; }
+        }
+        double Gesamthoehe(int spalten)
+        {
+            double w = breite / spalten, summe = 0;
+            for (int i = 0; i < n; i += spalten)
+            {
+                double zeile = 0;
+                for (int j = i; j < Math.Min(n, i + spalten); j++)
+                {
+                    karten[j].Karte.Measure(new Size(w, double.PositiveInfinity));
+                    zeile = Math.Max(zeile, karten[j].Karte.DesiredSize.Height);
+                }
+                summe += zeile;
+            }
+            return summe;
+        }
+        int stufe = 0, spaltenZahl = spaltenWahl[^1];   // passt gar nichts: kleinste Form, möglichst viele nebeneinander
+        bool gefunden = false;
+        // Org-Schild der Kurzform höchstens 40 % der Kartenbreite, damit für die Tätigkeit Platz bleibt
+        void SchildBreite(int spalten) { foreach (var k in karten) if (k.KurzOrg != null) k.KurzOrg.MaxWidth = Math.Max(24, breite / spalten * 0.4); }
+        for (int s = GanzHoechsteStufe; s >= 0 && !gefunden; s--)
+        {
+            foreach (var k in karten) GanzStufeSetzen(k, s);
+            foreach (int c in spaltenWahl)
+            {
+                SchildBreite(c);
+                if (Gesamthoehe(c) <= hoehe) { stufe = s; spaltenZahl = c; gefunden = true; break; }
+            }
+        }
+        SchildBreite(spaltenZahl);
+        foreach (var k in karten) GanzStufeSetzen(k, stufe);
+
+        // Ins Gitter legen: Karte i in Zeile i / Spalten, Spalte i % Spalten (Karten einer Zeile gleich hoch)
+        var g = gz.Gitter;
+        int zeilenZahl = (n + spaltenZahl - 1) / spaltenZahl;
+        if (g.ColumnDefinitions.Count != spaltenZahl)
+        {
+            g.ColumnDefinitions.Clear();
+            for (int c = 0; c < spaltenZahl; c++) g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        }
+        if (g.RowDefinitions.Count != zeilenZahl)
+        {
+            g.RowDefinitions.Clear();
+            for (int r = 0; r < zeilenZahl; r++) g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        }
+        for (int i = 0; i < n; i++)
+        {
+            Grid.SetRow(karten[i].Karte, i / spaltenZahl);
+            Grid.SetColumn(karten[i].Karte, i % spaltenZahl);
+        }
     }
 
     /// <summary>Rechtsklick auf die Uhrzeiten links: gezeigte Stunden wählen (wird gemerkt).</summary>

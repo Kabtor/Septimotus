@@ -84,13 +84,10 @@ public class StartFenster : Window
         if (!OfflineKopie.Vorhanden || OfflineKopie.Stand() is not var (stand, quelle)) return false;
         while (OfflineKopie.Erreichbar(e) == false)
         {
-            var antwort = Meldung.Show(
+            var antwort = Meldung.Show(null, 
                 "Die Datenbank ist gerade nicht erreichbar (kein Netz, kein VPN?).\n\n" +
-                $"Auf diesem Rechner gibt es eine Offline-Kopie vom {stand:ddd dd.MM.yyyy, HH:mm} Uhr.\n\n" +
-                "Ja = die Offline-Kopie NUR ZUM LESEN öffnen\n" +
-                "Nein = noch einmal versuchen\n" +
-                "Abbrechen = trotzdem normal starten",
-                "Wochenplaner – keine Verbindung", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning);
+                $"Auf diesem Rechner gibt es eine Offline-Kopie vom {stand:ddd dd.MM.yyyy, HH:mm} Uhr. Sie lässt sich nur lesen, nicht ändern.",
+                "Wochenplaner – keine Verbindung", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, new[] { "Offline-Kopie lesen", "Nochmal versuchen", "Trotzdem starten" });
             if (antwort == MessageBoxResult.Yes) { OfflineKopie.Modus = true; return true; }
             if (antwort == MessageBoxResult.Cancel) return false;
         }
@@ -162,13 +159,14 @@ public class StartFenster : Window
         _vorname = Feld(_formular, "Dein Vorname", "");
         _nachname = Feld(_formular, "Dein Nachname", "");
         _formular.Children.Add(Text($"Angemeldet wirst du über deine Windows-Kennung „{Environment.UserName}“."));
-        _anlegenKnopf = new Button { Content = "Speicherort wählen und anlegen …", Style = _knopfStil, IsDefault = true,
-                                     Padding = new Thickness(14, 5, 14, 5), HorizontalAlignment = HorizontalAlignment.Left };
+        _anlegenKnopf = new Button { Content = "Speicherort wählen und anlegen …", Style = _knopfStil, IsDefault = true, HorizontalAlignment = HorizontalAlignment.Left };
+        Knoepfe.Haupt(_anlegenKnopf);
         _anlegenKnopf.Click += (_, _) => { if (_neuAufSqlServer) NeuAufSqlServer(); else NeuAnlegen(); };
         _formular.Children.Add(_anlegenKnopf);
 
-        var beenden = new Button { Content = "Beenden", Style = _knopfStil, IsCancel = true, Padding = new Thickness(14, 5, 14, 5),
+        var beenden = new Button { Content = "Beenden", Style = _knopfStil, IsCancel = true,
                                    HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
+        Knoepfe.Normal(beenden);
         alles.Children.Add(beenden);
         Content = alles;
     }
@@ -200,7 +198,8 @@ public class StartFenster : Window
 
     private Button KleinerKnopf(string text, Action klick)
     {
-        var k = new Button { Content = text, Style = _knopfStil, Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(0, 0, 8, 6) };
+        var k = new Button { Content = text, Style = _knopfStil, Margin = new Thickness(0, 0, 8, 6) };
+        Knoepfe.Normal(k);
         k.Click += (_, _) => klick();
         return k;
     }
@@ -281,7 +280,7 @@ public class StartFenster : Window
         catch (Exception f)
         {
             Fehlerprotokoll.Schreiben("Neue Datenbank", f);
-            Hinweis("Das hat nicht geklappt:\n\n" + f.Message, MessageBoxImage.Warning);
+            Hinweis("Das hat nicht geklappt:\n\n" + Fehlerprotokoll.Verstaendlich(f), MessageBoxImage.Warning);
         }
     }
 
@@ -313,7 +312,7 @@ public class StartFenster : Window
         catch (Exception f)
         {
             Fehlerprotokoll.Schreiben("Datenbank öffnen", f);
-            Hinweis("Diese Datei lässt sich nicht als Planer-Datenbank öffnen:\n\n" + f.Message, MessageBoxImage.Warning);
+            Hinweis("Diese Datei lässt sich nicht als Planer-Datenbank öffnen:\n\n" + Fehlerprotokoll.Verstaendlich(f), MessageBoxImage.Warning);
         }
     }
 
@@ -327,7 +326,7 @@ public class StartFenster : Window
         if (dialog.ShowDialog(this) != true) return;
         EinstellungsPaket paket;
         try { paket = EinstellungsPaket.Laden(dialog.FileName); }
-        catch (Exception f) { Hinweis(f.Message, MessageBoxImage.Warning); return; }
+        catch (Exception f) { Hinweis(Fehlerprotokoll.Verstaendlich(f), MessageBoxImage.Warning); return; }
 
         if (paket.Datenbank is { } ort && !ort.Typ.Equals("SQLite", StringComparison.OrdinalIgnoreCase))
         {
@@ -341,7 +340,7 @@ public class StartFenster : Window
             {
                 if (Meldung.Show(this, (paket.Beschreibung is { Length: > 0 } b ? b + "\n\n" : "") +
                                  $"Die Datenbank „{name}“ auf {server} ist erreichbar.\n\nMit dieser Datenbank arbeiten?",
-                                 "Einstellungen importieren", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                                 "Einstellungen importieren", MessageBoxButton.YesNo, MessageBoxImage.Question, new[] { "Damit arbeiten", "Abbrechen" }) == MessageBoxResult.Yes)
                     SqlVerbinden();
                 return;
             }
@@ -354,7 +353,7 @@ public class StartFenster : Window
             // Weg 1: Datenbank ist erreichbar, darin steht schon alles
             if (Meldung.Show(this, (paket.Beschreibung is { Length: > 0 } b ? b + "\n\n" : "") +
                              "Die Datenbank aus der Datei ist erreichbar:\n" + datei + "\n\nMit dieser Datenbank arbeiten?",
-                             "Einstellungen importieren", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                             "Einstellungen importieren", MessageBoxButton.YesNo, MessageBoxImage.Question, new[] { "Damit arbeiten", "Abbrechen" }) == MessageBoxResult.Yes)
                 DateiBenutzen(datei);
             return;
         }
@@ -419,7 +418,7 @@ public class StartFenster : Window
             if (!still)
             {
                 Fehlerprotokoll.Schreiben("SQL Server verbinden", f);
-                Hinweis("Die Verbindung hat nicht geklappt:\n\n" + f.Message +
+                Hinweis("Die Verbindung hat nicht geklappt:\n\n" + Fehlerprotokoll.Verstaendlich(f) +
                         "\n\nStimmen Server und Name? Ist die Datenbank leer, erst „Neu anlegen“ oder „Daten übertragen“.",
                         MessageBoxImage.Warning);
             }
@@ -441,7 +440,7 @@ public class StartFenster : Window
             KennwortMerken();
             DialogResult = true;
         }
-        catch (Exception f) { Hinweis("Speichern in planer.einstellungen.json hat nicht geklappt:\n\n" + f.Message, MessageBoxImage.Warning); }
+        catch (Exception f) { Hinweis("Speichern in planer.einstellungen.json hat nicht geklappt:\n\n" + Fehlerprotokoll.Verstaendlich(f), MessageBoxImage.Warning); }
     }
 
     private void NeuAufSqlServer()
@@ -470,7 +469,7 @@ public class StartFenster : Window
         catch (Exception f)
         {
             Fehlerprotokoll.Schreiben("Neue Datenbank SQL Server", f);
-            Hinweis("Das hat nicht geklappt:\n\n" + f.Message, MessageBoxImage.Warning);
+            Hinweis("Das hat nicht geklappt:\n\n" + Fehlerprotokoll.Verstaendlich(f), MessageBoxImage.Warning);
         }
     }
 
@@ -516,7 +515,7 @@ public class StartFenster : Window
         if (Meldung.Show(this, $"Alle Daten aus\n{dialog.FileName}\nkommen in die neue Datenbank „{_datenbank.Text.Trim()}“ auf {_server.Text.Trim()}.\n\n" +
                          "Die Datei selbst bleibt unverändert. Was danach noch in der Datei eingetragen wird, kommt nicht mit: " +
                          "am besten, wenn gerade niemand plant.\n\nÜbertragen?",
-                         "Daten übertragen", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+                         "Daten übertragen", MessageBoxButton.YesNo, MessageBoxImage.Question, new[] { "Übertragen", "Abbrechen" }) != MessageBoxResult.Yes) return;
         // Das Übertragen läuft im Hintergrund (Task.Run). Vorher lief es im Fenster selbst, dann
         // zeigte Windows "Keine Rückmeldung". Jetzt: Fenster gesperrt, aber lebendig, mit Fortschritt.
         // VBA-Vergleich: wie DoEvents plus Application.StatusBar = "Tabelle 3 von 35 …".
@@ -543,7 +542,7 @@ public class StartFenster : Window
         catch (Exception f)
         {
             Fehlerprotokoll.Schreiben("Daten übertragen", f);
-            Hinweis("Das Übertragen hat nicht geklappt:\n\n" + f.Message, MessageBoxImage.Warning);
+            Hinweis("Das Übertragen hat nicht geklappt:\n\n" + Fehlerprotokoll.Verstaendlich(f), MessageBoxImage.Warning);
         }
         finally
         {
@@ -584,7 +583,7 @@ public class StartFenster : Window
         catch (Exception f)
         {
             Fehlerprotokoll.Schreiben("Datenbank leeren", f);
-            Hinweis("Das Leeren hat nicht geklappt:\n\n" + f.Message, MessageBoxImage.Warning);
+            Hinweis("Das Leeren hat nicht geklappt:\n\n" + Fehlerprotokoll.Verstaendlich(f), MessageBoxImage.Warning);
         }
         finally
         {
@@ -628,7 +627,7 @@ public class StartFenster : Window
         catch (Exception f)
         {
             Fehlerprotokoll.Schreiben("Beispieldatenbank", f);
-            Hinweis("Das hat nicht geklappt:\n\n" + f.Message, MessageBoxImage.Warning);
+            Hinweis("Das hat nicht geklappt:\n\n" + Fehlerprotokoll.Verstaendlich(f), MessageBoxImage.Warning);
         }
     }
 }

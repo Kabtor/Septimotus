@@ -107,7 +107,7 @@ public partial class HauptFenster
         }
         catch (Exception fehler)
         {
-            Meldung.Show("Der Urlaub konnte nicht beantragt werden:\n\n" + fehler.Message, "Urlaub",
+            Meldung.Show("Der Urlaub konnte nicht beantragt werden:\n\n" + Fehlerprotokoll.Verstaendlich(fehler), "Urlaub",
                          MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
@@ -138,7 +138,7 @@ public partial class HauptFenster
         Plan.CommitEdit();
         Urlaubsantrag? antrag;
         try { antrag = _db.LadeUrlaubsantrag(antragId); }
-        catch (Exception fehler) { Meldung.Show(fehler.Message, "Urlaub", MessageBoxButton.OK, MessageBoxImage.Warning); return false; }
+        catch (Exception fehler) { Meldung.Show(Fehlerprotokoll.Verstaendlich(fehler), "Urlaub", MessageBoxButton.OK, MessageBoxImage.Warning); return false; }
         if (antrag == null || antrag.Status != PlanerDatenbank.UrlaubBeantragt)
         {
             Meldung.Show("Über diesen Antrag wurde schon entschieden.", "Urlaub", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -284,6 +284,9 @@ public partial class HauptFenster
             AntragEntscheiden = (id, tag) => UrlaubEntscheiden(id, tag)
         };
         planer.Vergroessern(BlindFaktor);
+        // 1.365 (Wunsch 05.12.2026): Mausrad-Klick = Steuerkreuz-Rollen wie im Plan und im Auftragspool
+        // (HauptFenster.AutoRollen.cs). Seitlich kippen kann der Abwesenheitsplaner selbst.
+        AutoRollenAn(planer, e => planer.RollerUnter(e) is { } roller ? (roller, roller) : (null, null));
         // Beim Schließen: wartende Mails (Person hat noch offene Anträge) jetzt verschicken
         planer.Closed += (_, _) => UrlaubMail.AlleSenden(_db, this);
         planer.Show();
@@ -315,19 +318,20 @@ public partial class HauptFenster
             liste.Children.Clear();
             List<Urlaubssperre> sperren;
             try { sperren = db.LadeUrlaubssperren(Heute(), Heute().AddYears(5)); }
-            catch (Exception f) { liste.Children.Add(new TextBlock { Text = f.Message, Foreground = schrift }); return; }
+            catch (Exception f) { liste.Children.Add(new TextBlock { Text = Fehlerprotokoll.VerstaendlichKurz(f), Foreground = schrift }); return; }
             if (sperren.Count == 0)
                 liste.Children.Add(new TextBlock { Text = "Keine Urlaubssperren ab heute.", Foreground = leise, Margin = new Thickness(0, 4, 0, 4) });
             foreach (var s in sperren)
             {
-                var loeschen = new Button { Content = "Löschen", Style = knopfStil, Padding = new Thickness(10, 3, 10, 3),
+                var loeschen = new Button { Content = "Löschen", Style = knopfStil,
                                             Margin = new Thickness(10, 0, 0, 0) };
+                Knoepfe.Klein(loeschen);
                 loeschen.Click += (_, _) =>
                 {
                     if (Meldung.Show(fenster, "Diese Urlaubssperre löschen?", "Urlaubssperre",
-                                     MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+                                     MessageBoxButton.YesNo, MessageBoxImage.Question, new[] { "Löschen", "Abbrechen" }) != MessageBoxResult.Yes) return;
                     try { db.UrlaubssperreLoeschen(s.Id); }
-                    catch (Exception f) { Meldung.Show(fenster, f.Message, "Urlaubssperre", MessageBoxButton.OK, MessageBoxImage.Warning); }
+                    catch (Exception f) { Meldung.Show(fenster, Fehlerprotokoll.Verstaendlich(f), "Urlaubssperre", MessageBoxButton.OK, MessageBoxImage.Warning); }
                     Fuellen();
                 };
                 // Sperre aus einem Hinweis ("Urlaubssperre" im Text): weg nur, indem man den Hinweis ändert
@@ -380,8 +384,9 @@ public partial class HauptFenster
         var grundTeil = Beschriftet("Grund (sehen alle, z. B. Inventur, Großbaustelle)", grund, 400);
         grundTeil.Margin = new Thickness(0, 8, 10, 0);
 
-        var hinzu = new Button { Content = "Sperre eintragen", Style = knopfStil, Padding = new Thickness(14, 5, 14, 5),
+        var hinzu = new Button { Content = "Sperre eintragen", Style = knopfStil,
                                  HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 10, 0, 0) };
+        Knoepfe.Normal(hinzu);
         hinzu.Click += (_, _) =>
         {
             if (!Datumshilfe.VersucheEingabe(von.Text, Heute(), out var a))
@@ -412,7 +417,7 @@ public partial class HauptFenster
                                           "Die bleiben, bis jemand sie genehmigt oder ablehnt.", "Urlaubssperre",
                                  MessageBoxButton.OK, MessageBoxImage.Information);
             }
-            catch (Exception f) { Meldung.Show(fenster, f.Message, "Urlaubssperre", MessageBoxButton.OK, MessageBoxImage.Warning); }
+            catch (Exception f) { Meldung.Show(fenster, Fehlerprotokoll.Verstaendlich(f), "Urlaubssperre", MessageBoxButton.OK, MessageBoxImage.Warning); }
         };
 
         var alles = new StackPanel { Margin = new Thickness(14) };

@@ -60,6 +60,9 @@ public record PlanZeile
     /// <summary>Nur Tageskopf: Datum und Schriftfarbe des Vortags für die Schlusszeile (1.96).</summary>
     public string? VorTagLang { get; init; }
     public string VorTagSchrift { get; init; } = "#FFFFFF";
+    /// <summary>Letzte Zeile eines Tages (direkt vor dem nächsten Tageskopf oder am Ende der Woche).
+    /// Old Robert zeichnet darunter die Linie dicker, wie den Tagesrahmen im Excel.</summary>
+    public bool TagLetzte { get; init; }
 
     // ---- Wer? ---------------------------------------------------------
     public Zeilenart Art { get; init; }

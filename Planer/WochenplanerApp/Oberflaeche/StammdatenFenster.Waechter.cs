@@ -96,7 +96,7 @@ public partial class StammdatenFenster
         {
             if (!Geaendert) return true;
             var antwort = Meldung.Show(_f, $"Im Reiter „{_name}“ gibt es ungespeicherte Änderungen.\n\nJetzt speichern?",
-                                       "Änderungen speichern?", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+                                       "Änderungen speichern?", MessageBoxButton.YesNoCancel, MessageBoxImage.Question, new[] { "Speichern", "Verwerfen", "Abbrechen" });
             if (antwort == MessageBoxResult.Cancel) return false;
             if (antwort == MessageBoxResult.No) { _geaendert = false; return true; }
             // Ja: den Knopf „Speichern“ des Reiters drücken lassen (gleiche Prüfungen wie von Hand)

@@ -49,7 +49,7 @@ public partial class StammdatenFenster
         var windows = f.Zeile("Windows-Kennung", Textfeld(maxLaenge: 20),
             "z. B. MUSTERE. Damit erkennt das Programm, wer am Rechner sitzt (Rechte, „Eingetragen von“, Urlaub).", 160);
         var email = f.Zeile("E-Mail", Textfeld(maxLaenge: 200),
-            "Dorthin geht die Mail, wenn über einen Urlaubsantrag entschieden ist.", 300);
+            "Dorthin geht die E-Mail, wenn über einen Urlaubsantrag entschieden ist.", 300);
 
         // 1.324 (Wunsch 04.12.2026): Windows-Kennung eingegeben -> Vorname, Nachname und E-Mail aus
         // Outlook/AD holen (nur leere Felder füllen), dann den Anzeigenamen vorschlagen:
@@ -154,7 +154,7 @@ public partial class StammdatenFenster
                 // Letzter Standort bzw. letzte Rolle weg = die Person steht nirgends mehr im Plan (auch nicht in alten Wochen)
                 bool letzter = aktuell is { } p && (standort ? (Sicher(() => _db.LadeStandortZeitraeume(p.Id)) ?? new()).Count
                                                              : (Sicher(() => _db.LadeRollenZeitraeume(p.Id)) ?? new()).Count) == 1;
-                if (!Frage($"„{z.Name}  {z.ZeitText}“ löschen?\n\nNur für Fehleinträge. Wer wechselt, wird besser versetzt bzw. die Rolle beendet, " +
+                if (!FrageMit("Löschen", $"„{z.Name}  {z.ZeitText}“ löschen?\n\nNur für Fehleinträge. Wer wechselt, wird besser versetzt bzw. die Rolle beendet, " +
                            "damit alte Wochen richtig bleiben." +
                            (letzter ? $"\n\nAchtung: Das ist {(standort ? "der einzige Standort" : "die einzige Rolle")}. Danach steht die Person " +
                                       "nirgends mehr im Plan, auch nicht in alten Wochen." : ""))) return;
@@ -283,7 +283,7 @@ public partial class StammdatenFenster
         }
 
         knoepfe.Children.Add(Knopf("＋ Neu", () => { if (!waechter.Fragen()) return; seite.Box.SelectedItem = null; Zeigen(null); anzeigename.Focus(); }, "Neue Person anlegen"));
-        knoepfe.Children.Add(Knopf("Speichern", () =>
+        knoepfe.Children.Add(HauptKnopf("Speichern", () =>
         {
             int id = aktuell?.Id ?? 0;
             bool ok = Sicher(() =>
@@ -338,9 +338,9 @@ public partial class StammdatenFenster
             if (ende is { } x && x < _heute()) seite.AuchAlte.IsChecked = true;
             Fuellen(d.Id);
         }, "Ausgeschieden: letzten Arbeitstag eintragen");
-        kLoeschen = Knopf("Endgültig löschen", () =>
+        kLoeschen = GefahrKnopf("Endgültig löschen", () =>
         {
-            if (aktuell is not { } d || !Frage($"{d.Anzeigename} endgültig löschen? Das geht nicht rückgängig.")) return;
+            if (aktuell is not { } d || !FrageMit("Endgültig löschen", $"{d.Anzeigename} endgültig löschen? Das geht nicht rückgängig.")) return;
             bool ok = false;
             if (!Sicher(() => ok = _db.MitarbeiterLoeschen(d.Id))) return;
             if (!ok)

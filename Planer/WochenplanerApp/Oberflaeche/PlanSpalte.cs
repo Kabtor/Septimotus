@@ -423,10 +423,11 @@ public class PlanSpalte : DataGridTextColumn
         text.TextDecorations = h?.Unterstrichen == true || hatLink ? TextDecorations.Underline : null;
 
         // Schriftfarbe: Hervorhebung > Link-Blau > Grundfarbe > Schwarz
-        text.Foreground = Farbumwandler.Pinsel(h?.Schrift)
-                          ?? (hatLink ? LinkFarbe : null)
-                          ?? Farbumwandler.Pinsel(_pSchrift != null ? _pSchrift.GetValue(z) as string : Schriftfarbe)
-                          ?? Brushes.Black;
+        var schrift = Farbumwandler.Pinsel(h?.Schrift)
+                      ?? (hatLink ? LinkFarbe : null)
+                      ?? Farbumwandler.Pinsel(_pSchrift != null ? _pSchrift.GetValue(z) as string : Schriftfarbe);
+        if (schrift != null) text.Foreground = schrift;
+        else text.SetResourceReference(TextBlock.ForegroundProperty, "PlanSchrift");   // Design (dunkle Zeilen: hell)
 
         // Fett / kursiv, wenn die Hervorhebung ODER das Grundfeld es sagt
         bool fett = h?.Fett == true || (_pFett != null ? _pFett.GetValue(z) is true : ImmerFett);
@@ -456,6 +457,8 @@ public class PlanSpalte : DataGridTextColumn
                 text.FontStretch = schmal ? FontStretches.Condensed : FontStretches.Normal;
                 text.FontSize = Feld == "Name" ? z.InfoNameGroesse ?? text.FontSize : z.InfoIdGroesse ?? text.FontSize;
                 if (Farbumwandler.Pinsel(z.InfoFarbe) is { } infoFarbe) text.Foreground = infoFarbe;
+                // Lagernummer in der Infozeile linksbündig wie im Excel
+                if (Feld == "IdNummer") text.TextAlignment = TextAlignment.Left;
             }
             else if (text.ReadLocalValue(TextBlock.FontFamilyProperty) != DependencyProperty.UnsetValue)
             {
@@ -716,7 +719,7 @@ public class PlanSpalte : DataGridTextColumn
         }
         catch (Exception fehler)
         {
-            Meldung.Show("Der Link konnte nicht geöffnet werden:\n\n" + fehler.Message,
+            Meldung.Show("Der Link konnte nicht geöffnet werden:\n\n" + Fehlerprotokoll.Verstaendlich(fehler),
                             "Wochenplaner", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }

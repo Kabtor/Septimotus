@@ -84,7 +84,7 @@ public class EigeneErweiterungen : StackPanel
                 var p = DesignPakete.Lesen(File.ReadAllBytes(datei));
                 beschreibung = p.Name + "  –  " + string.Join(", ", p.Designs.Select(d => d.Name));
             }
-            catch (Exception f) { beschreibung = Path.GetFileName(datei) + "  –  nicht lesbar: " + f.Message; }
+            catch (Exception f) { beschreibung = Path.GetFileName(datei) + "  –  nicht lesbar: " + Fehlerprotokoll.VerstaendlichKurz(f); }
             Zeile(beschreibung, () => Entfernen(datei, plugin: false));
         }
         Knoepfe(("Design oder Paket hinzufügen …", DesignHinzufuegen), ("Ordner öffnen", () => OrdnerOeffnen(DesignPakete.EigenerOrdner)));
@@ -106,7 +106,7 @@ public class EigeneErweiterungen : StackPanel
             }
             if (Meldung.Show(Besitzer, $"{a.Name}, Version {a.Version}\nHerausgeber: {a.Herausgeber}\n{a.Beschreibung}\n\n" +
                                    "Ein Plugin ist Programmcode und läuft mit deinen Rechten. Nur nehmen, wenn du weißt, woher es kommt.\n\n" +
-                                   "Für dich hinzufügen?", Titel, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                                   "Für dich hinzufügen?", Titel, MessageBoxButton.YesNo, MessageBoxImage.Question, new[] { "Hinzufügen", "Abbrechen" }) != MessageBoxResult.Yes)
                 return;
             Kopieren(dialog.FileName, PluginLader.EigenerOrdner);
             Meldung.Show(Besitzer, $"„{a.Name}“ wird beim nächsten Start geladen (nur bei dir).", Titel, MessageBoxButton.OK, MessageBoxImage.Information);
@@ -134,7 +134,7 @@ public class EigeneErweiterungen : StackPanel
     private void Entfernen(string datei, bool plugin)
     {
         if (Meldung.Show(Besitzer, $"„{Path.GetFileName(datei)}“ entfernen?" + (plugin ? "\n\nDas Plugin läuft noch bis zum nächsten Start." : ""),
-                         Titel, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                         Titel, MessageBoxButton.YesNo, MessageBoxImage.Question, new[] { "Entfernen", "Abbrechen" }) != MessageBoxResult.Yes)
             return;
         try
         {
@@ -151,7 +151,7 @@ public class EigeneErweiterungen : StackPanel
         Directory.CreateDirectory(ordner);
         string ziel = Path.Combine(ordner, Path.GetFileName(quelle));
         if (File.Exists(ziel) && Meldung.Show(Besitzer, $"„{Path.GetFileName(ziel)}“ gibt es schon. Ersetzen?", Titel,
-                                              MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                                              MessageBoxButton.YesNo, MessageBoxImage.Question, new[] { "Ersetzen", "Abbrechen" }) != MessageBoxResult.Yes)
             return;
         File.Copy(quelle, ziel, overwrite: true);
     }
@@ -169,7 +169,7 @@ public class EigeneErweiterungen : StackPanel
     private void Fehler(Exception f)
     {
         Fehlerprotokoll.Schreiben(f);
-        Meldung.Show(Besitzer, f.Message, Titel, MessageBoxButton.OK, MessageBoxImage.Warning);
+        Meldung.Show(Besitzer, Fehlerprotokoll.Verstaendlich(f), Titel, MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
     // ---- Bausteine -------------------------------------------------------
@@ -211,8 +211,9 @@ public class EigeneErweiterungen : StackPanel
 
     private Button Knopf(string text, Action aktion)
     {
-        var k = new Button { Content = text, Margin = new Thickness(0, 0, 6, 0), Padding = new Thickness(10, 3, 10, 3) };
+        var k = new Button { Content = text, Margin = new Thickness(0, 0, 6, 0) };
         k.SetResourceReference(StyleProperty, "DunklerKnopf");
+        global::Wochenplaner.Oberflaeche.Knoepfe.Normal(k);
         k.Click += (_, _) => aktion();
         return k;
     }

@@ -105,14 +105,14 @@ public class BenutzerWechsel : Window
         // ---- Mails nach Urlaubsentscheidung (nur zum Testen) ------------
         inhalt.Children.Add(new TextBlock
         {
-            Text = "Mail an den Antragsteller nach Genehmigen/Ablehnen", Foreground = schrift,
+            Text = "E-Mail an den Antragsteller nach Genehmigen/Ablehnen", Foreground = schrift,
             FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 4)
         });
         _testAdresse = new TextBox { Text = testAdresse, FontSize = 13, Padding = new Thickness(4, 2, 4, 2),
                                      Margin = new Thickness(20, 2, 0, 0), ToolTip = "An diese Adresse gehen die Testmails" };
         foreach (var (modus, text) in new[]
                  {
-                     (UrlaubMail.Aus, "Aus (keine Mail)"),
+                     (UrlaubMail.Aus, "Aus (keine E-Mail)"),
                      (UrlaubMail.Echt, "An den richtigen Empfänger (E-Mail aus den Grunddaten)"),
                      (UrlaubMail.Anzeigen, "Nur den Text zeigen, nichts verschicken"),
                      (UrlaubMail.Test, "An die Testadresse:"),
@@ -135,10 +135,12 @@ public class BenutzerWechsel : Window
         var knoepfe = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
                                        Margin = new Thickness(0, 10, 0, 0) };
         var ok = new Button { Content = "Anmelden", Style = knopfStil, IsDefault = true, MinWidth = 90 };
+        Knoepfe.Haupt(ok);
         ok.Click += (_, _) => Uebernehmen();
         var abbrechen = new Button { Content = "Schließen", Style = knopfStil, IsCancel = true, MinWidth = 90,
-                                     ToolTip = "Ohne Benutzerwechsel schließen (die Mail-Einstellung gilt trotzdem)",
+                                     ToolTip = "Ohne Benutzerwechsel schließen (die E-Mail-Einstellung gilt trotzdem)",
                                      Margin = new Thickness(8, 0, 0, 0) };
+        Knoepfe.Normal(abbrechen);
         if (!nurMessen) knoepfe.Children.Add(ok);
         else abbrechen.ToolTip = null;
         knoepfe.Children.Add(abbrechen);
@@ -192,9 +194,11 @@ public class BenutzerWechsel : Window
 
         var zeile = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(20, 4, 0, 0) };
         var oeffnen = new Button { Content = "Protokoll öffnen", Style = knopfStil, MinWidth = 90 };
+        Knoepfe.Normal(oeffnen);
         oeffnen.Click += (_, _) => Oeffnen(Leistungsprotokoll.Datei);
         var ordner = new Button { Content = "Ordner öffnen", Style = knopfStil, MinWidth = 90, Margin = new Thickness(6, 0, 0, 0),
                                   ToolTip = "Dort liegen leistung.log und fehler.log" };
+        Knoepfe.Normal(ordner);
         ordner.Click += (_, _) => Oeffnen(Fehlerprotokoll.Ordner);
         zeile.Children.Add(oeffnen);
         zeile.Children.Add(ordner);
@@ -202,6 +206,7 @@ public class BenutzerWechsel : Window
         var stress = new Button { Content = "Stresstest …", Style = knopfStil, MinWidth = 90, Margin = new Thickness(6, 0, 0, 0),
                                   ToolTip = "Schreibt zufällig Testeinträge in einen Monat in 6 Monaten und misst die Zeiten.\n" +
                                             "Beim Stoppen wird alles zurückgenommen." };
+        Knoepfe.Normal(stress);
         stress.Click += (_, _) => { StresstestGewuenscht = true; Close(); };
         zeile.Children.Add(stress);
         inhalt.Children.Add(zeile);
@@ -216,7 +221,7 @@ public class BenutzerWechsel : Window
             return;
         }
         try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(pfad) { UseShellExecute = true }); }
-        catch (Exception fehler) { MessageBox.Show(this, fehler.Message, "Messprotokoll"); }
+        catch (Exception fehler) { MessageBox.Show(this, Fehlerprotokoll.Verstaendlich(fehler), "Messprotokoll"); }
     }
 
     /// <summary>
@@ -272,6 +277,7 @@ public class BenutzerWechsel : Window
         var umschalten = new Button { Content = "Datenbank umschalten", Style = knopfStil, MinWidth = 90,
                                       HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0),
                                       ToolTip = "Speichert die Wahl. Der Planer beendet sich, danach einfach neu starten." };
+        Knoepfe.Normal(umschalten);
         umschalten.Click += (_, _) =>
         {
             bool willTest = test.IsChecked == true;
@@ -306,7 +312,7 @@ public class BenutzerWechsel : Window
             }
             catch (Exception f)
             {
-                Meldung.Show("Die Einstellung konnte nicht gespeichert werden:\n\n" + f.Message, "Datenbank umschalten",
+                Meldung.Show("Die Einstellung konnte nicht gespeichert werden:\n\n" + Fehlerprotokoll.Verstaendlich(f), "Datenbank umschalten",
                              MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }

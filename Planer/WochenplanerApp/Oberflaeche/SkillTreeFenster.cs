@@ -119,7 +119,7 @@ public class SkillTreeFenster : Window
                 weg.Click += (_, _) => { if (Speichern(() => db.PrimaererFahrerSetzen(f.Id, null))) FahrzeugeFuellen(); };
                 var teil = new Border
                 {
-                    BorderBrush = Brushes.Gray, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(3),
+                    BorderBrush = (Brush)Application.Current.FindResource("KnopfRand"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(3),
                     Padding = new Thickness(6, 2, 2, 2), Margin = new Thickness(0, 2, 6, 2),
                     Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { new TextBlock { Text = f.Text, Foreground = _schrift, FontSize = 13, VerticalAlignment = VerticalAlignment.Center }, weg } }
                 };
@@ -159,14 +159,15 @@ public class SkillTreeFenster : Window
         stapel.Children.Add(new ScrollViewer { Content = gitter, MaxHeight = 330, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
 
         if (!_darfAendern)
-            stapel.Children.Add(new TextBlock { Text = "Nur ansehen: ändern dürfen Steuerer (Recht „Stammdaten“).", Foreground = _leise,
+            stapel.Children.Add(new TextBlock { Text = "Nur ansehen: ändern dürfen Steuerer (Recht „Grunddaten“).", Foreground = _leise,
                                                 FontSize = 12, Margin = new Thickness(0, 10, 0, 0) });
 
         // ---- Knöpfe -------------------------------------------------------
         var knoepfe = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
         Button Knopf(string text, Action aktion, bool an = true)
         {
-            var k = new Button { Content = text, Style = _knopfStil, Padding = new Thickness(14, 5, 14, 5), Margin = new Thickness(8, 0, 0, 0), IsEnabled = an };
+            var k = new Button { Content = text, Style = _knopfStil, Margin = new Thickness(8, 0, 0, 0), IsEnabled = an };
+            Knoepfe.Normal(k);
             k.Click += (_, _) => aktion();
             knoepfe.Children.Add(k);
             return k;
@@ -185,6 +186,7 @@ public class SkillTreeFenster : Window
             if (ok) Close();
         }, _darfAendern);
         speichern.IsDefault = true;
+        Knoepfe.Haupt(speichern);
         // Eingaben merken (erst nach dem Aufbau, das Füllen selbst zählt nicht)
         Loaded += (_, _) =>
         {
@@ -226,7 +228,7 @@ public class SkillTreeFenster : Window
         try { arbeit(); Geaendert = true; return true; }
         catch (Exception f)
         {
-            Meldung.Show(this, f is InvalidOperationException ? f.Message : "Das hat nicht geklappt:\n\n" + f.Message,
+            Meldung.Show(this, f is InvalidOperationException ? Fehlerprotokoll.Verstaendlich(f) : "Das hat nicht geklappt:\n\n" + Fehlerprotokoll.Verstaendlich(f),
                          "Skill Tree", MessageBoxButton.OK, MessageBoxImage.Warning);
             return false;
         }

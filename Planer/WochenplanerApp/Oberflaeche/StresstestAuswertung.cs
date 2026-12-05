@@ -265,7 +265,7 @@ public class StresstestAuswertung : Window
         }
         catch (Exception fehler)
         {
-            Meldung.Show("Das Bild konnte nicht gespeichert werden:\n\n" + fehler.Message, "Auswertung");
+            Meldung.Show("Das Bild konnte nicht gespeichert werden:\n\n" + Fehlerprotokoll.Verstaendlich(fehler), "Auswertung");
         }
     }
 }

@@ -104,23 +104,23 @@ public static class UrlaubMail
         switch (Modus)
         {
             case Anzeigen:
-                TextZeigen(besitzer, $"Mail an {name} <{email ?? "keine Adresse in den Grunddaten"}> (nur angezeigt, nicht verschickt)",
+                TextZeigen(besitzer, $"E-Mail an {name} <{email ?? "keine Adresse in den Grunddaten"}> (nur angezeigt, nicht verschickt)",
                            betreff, text);
                 break;
             case Test:
                 if (string.IsNullOrWhiteSpace(TestAdresse))
                 {
-                    TextZeigen(besitzer, "Keine Testadresse eingetragen (Strg + X). Die Mail wäre:", betreff, text);
+                    TextZeigen(besitzer, "Keine Testadresse eingetragen (Strg + X). Die E-Mail wäre:", betreff, text);
                     break;
                 }
                 Verschicken(besitzer, TestAdresse.Trim(), "[TEST] " + betreff,
-                            $"(Test: Diese Mail ginge an {name} <{email ?? "keine Adresse in den Grunddaten"}>.)\n\n" + text);
+                            $"(Test: Diese E-Mail ginge an {name} <{email ?? "keine Adresse in den Grunddaten"}>.)\n\n" + text);
                 break;
             default:   // echt
                 if (email == null)
                 {
                     TextZeigen(besitzer, $"Bei {name} ist keine E-Mail-Adresse eingetragen (Grunddaten › Mitarbeiter › E-Mail). " +
-                                         "Die Mail wurde deshalb nicht verschickt:", betreff, text);
+                                         "Die E-Mail wurde deshalb nicht verschickt:", betreff, text);
                     break;
                 }
                 Verschicken(besitzer, email, betreff, text);
@@ -196,11 +196,11 @@ public static class UrlaubMail
             mail.Subject = betreff;
             mail.Body = text;
             mail.Send();
-            if (besitzer is HauptFenster h) h.StatusMelden($"Mail an {an} verschickt: {betreff}");
+            if (besitzer is HauptFenster h) h.StatusMelden($"E-Mail an {an} verschickt: {betreff}");
         }
         catch (Exception fehler)
         {
-            TextZeigen(besitzer, $"Die Mail an {an} konnte nicht verschickt werden ({fehler.Message}). " +
+            TextZeigen(besitzer, $"Die E-Mail an {an} konnte nicht verschickt werden ({Fehlerprotokoll.VerstaendlichKurz(fehler)}). " +
                                  "Hier der Text zum Kopieren:", betreff, text);
         }
     }
@@ -212,7 +212,7 @@ public static class UrlaubMail
         var knopfStil = (Style)Application.Current.FindResource("DunklerKnopf");
         var fenster = new Window
         {
-            Title = "Mail zum Urlaubsantrag", Width = 560, SizeToContent = SizeToContent.Height,
+            Title = "E-Mail zum Urlaubsantrag", Width = 560, SizeToContent = SizeToContent.Height,
             WindowStartupLocation = besitzer != null ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen,
             Owner = besitzer, ShowInTaskbar = false,
             Background = (Brush)Application.Current.FindResource("LeisteHintergrund")
@@ -230,9 +230,11 @@ public static class UrlaubMail
         var knoepfe = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
                                        Margin = new Thickness(0, 10, 0, 0) };
         var kopieren = new Button { Content = "Text kopieren", Style = knopfStil, MinWidth = 110 };
+        Knoepfe.Normal(kopieren);
         kopieren.Click += (_, _) => { try { Clipboard.SetText(text); } catch { /* Zwischenablage belegt */ } };
         var ok = new Button { Content = "OK", Style = knopfStil, MinWidth = 90, IsDefault = true, IsCancel = true,
                               Margin = new Thickness(8, 0, 0, 0) };
+        Knoepfe.Haupt(ok);
         ok.Click += (_, _) => fenster.Close();
         knoepfe.Children.Add(kopieren);
         knoepfe.Children.Add(ok);

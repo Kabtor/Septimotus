@@ -13,6 +13,7 @@
 //  VBA-Vergleich: ein UserForm mit Frames, je Frame ein Thema.
 // =====================================================================
 
+using Wochenplaner.Daten;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
@@ -414,7 +415,7 @@ public sealed class EigenesDesignFenster : Window
                 string ordner = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(_ordner) ?? AppContext.BaseDirectory, "Eckbilder");
                 genommen(Eckbild.Uebernehmen(datei, ordner));
             }
-            catch (Exception ex) { MessageBox.Show(this, "Das Bild konnte nicht übernommen werden:\n" + ex.Message, "Bild"); }
+            catch (Exception ex) { MessageBox.Show(this, "Das Bild konnte nicht übernommen werden:\n" + Fehlerprotokoll.Verstaendlich(ex), "Bild"); }
         }
         flaeche.MouseLeftButtonUp += (_, _) =>
         {
@@ -463,9 +464,10 @@ public sealed class EigenesDesignFenster : Window
         double begrenzt = bereich.MaxHeight;
         if (_aufgeklappt.Contains(schluessel)) bereich.MaxHeight = double.PositiveInfinity;
         // rechts unten neben dem Bereich (Markierung im Screenshot 29.11.2026)
-        var knopf = new Button { Content = double.IsInfinity(bereich.MaxHeight) ? "Weniger ▴" : "Alle ▾", Padding = new Thickness(12, 3, 12, 3), Margin = new Thickness(8, 0, 0, 6),
+        var knopf = new Button { Content = double.IsInfinity(bereich.MaxHeight) ? "Weniger ▴" : "Alle ▾", Margin = new Thickness(8, 0, 0, 6),
                                  VerticalAlignment = VerticalAlignment.Bottom, MinWidth = 80, Cursor = Cursors.Hand,
                                  ToolTip = "Alle auf einmal zeigen (ohne Bildlauf)" };
+        Knoepfe.Klein(knopf);
         knopf.SetResourceReference(StyleProperty, "DunklerKnopf");
         knopf.Click += (_, _) =>
         {
@@ -623,6 +625,7 @@ public sealed class EigenesDesignFenster : Window
     {
         var k = new Button { Content = text, ToolTip = tipp, Margin = new Thickness(0, 0, 6, 0) };
         k.SetResourceReference(StyleProperty, "DunklerKnopf");
+        Knoepfe.Normal(k);
         k.Click += (_, _) => klick();
         return k;
     }
@@ -682,7 +685,7 @@ public sealed class EigenesDesignFenster : Window
         }
         catch (Exception f)
         {
-            Meldung.Show(this, "Die Vorlage konnte nicht geladen werden:\n" + f.Message, "Vorlage", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Meldung.Show(this, "Die Vorlage konnte nicht geladen werden:\n" + Fehlerprotokoll.Verstaendlich(f), "Vorlage", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -697,13 +700,13 @@ public sealed class EigenesDesignFenster : Window
             Directory.CreateDirectory(_ordner);
             string datei = DateiVon(name);
             if (File.Exists(datei) && Meldung.Show(this, $"Die Vorlage „{name}“ gibt es schon. Überschreiben?", "Vorlage speichern",
-                                                   MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+                                                   MessageBoxButton.YesNo, MessageBoxImage.Question, new[] { "Überschreiben", "Abbrechen" }) != MessageBoxResult.Yes) return;
             File.WriteAllText(datei, JsonSerializer.Serialize(_d, JsonOptionen));
             VorlagenFuellen(name);
         }
         catch (Exception f)
         {
-            Meldung.Show(this, "Die Vorlage konnte nicht gespeichert werden:\n" + f.Message, "Vorlage", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Meldung.Show(this, "Die Vorlage konnte nicht gespeichert werden:\n" + Fehlerprotokoll.Verstaendlich(f), "Vorlage", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -745,14 +748,14 @@ public sealed class EigenesDesignFenster : Window
         catch (Exception f)
         {
             Daten.Fehlerprotokoll.Schreiben(f);
-            Meldung.Show(this, "Das Design konnte nicht exportiert werden:\n" + f.Message, "Design exportieren", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Meldung.Show(this, "Das Design konnte nicht exportiert werden:\n" + Fehlerprotokoll.Verstaendlich(f), "Design exportieren", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
     private void VorlageLoeschen()
     {
         if (_vorlagen.SelectedItem is not string name) return;
-        if (Meldung.Show(this, $"Vorlage „{name}“ löschen?", "Vorlage löschen", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        if (Meldung.Show(this, $"Vorlage „{name}“ löschen?", "Vorlage löschen", MessageBoxButton.YesNo, MessageBoxImage.Question, new[] { "Löschen", "Abbrechen" }) != MessageBoxResult.Yes) return;
         try { File.Delete(DateiVon(name)); } catch { }
         VorlagenFuellen();
     }

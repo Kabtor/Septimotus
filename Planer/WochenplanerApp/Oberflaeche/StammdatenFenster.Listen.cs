@@ -188,7 +188,7 @@ public partial class StammdatenFenster
         waechter.Knoepfe = knoepfe;
         waechter.Beobachten(inhalt);
         knoepfe.Children.Add(Knopf("＋ Neu", () => { if (!waechter.Fragen()) return; seite.Box.SelectedItem = null; Zeigen(null); erstesFeld?.Focus(); }));
-        knoepfe.Children.Add(Knopf("Speichern", () =>
+        knoepfe.Children.Add(HauptKnopf("Speichern", () =>
         {
             int id = aktuell == null ? 0 : Convert.ToInt32(aktuell["id"]);
             if (!Sicher(() =>
@@ -212,7 +212,7 @@ public partial class StammdatenFenster
         }, "Steht dann nicht mehr zur Auswahl; alte Einträge behalten den Wert");
         kLoeschen = Knopf("Löschen", () =>
         {
-            if (aktuell == null || !Frage($"„{titel(aktuell)}“ löschen? Das geht nicht rückgängig.")) return;
+            if (aktuell == null || !FrageMit("Endgültig löschen", $"„{titel(aktuell)}“ löschen? Das geht nicht rückgängig.")) return;
             bool ok = false;
             if (!Sicher(() => ok = _db.ListenZeileLoeschen(tabelle, Convert.ToInt32(aktuell["id"])))) return;
             if (!ok)
@@ -284,7 +284,7 @@ public partial class StammdatenFenster
         string wieSteuerer = (Sicher(() => _db.LadeEinstellungswerte()) ?? new()).GetValueOrDefault("rollen_wie_steuerer") ?? "";
 
         return ListenReiter("rolle",
-            "Rollen entscheiden, in welcher Gruppe jemand im Plan steht und was er im Programm darf. " +
+            "Rollen entscheiden, in welcher Gruppe jemand im Plan steht und was die Person im Programm darf. " +
             "Wer welche Rolle hat, steht beim Mitarbeiter (mit Zeitraum)." + (_darfRollen ? "" : " Rechte ändern darf nur, wer das Recht „Rollen vergeben“ hat."),
             new ListenFeld[]
             {
@@ -310,7 +310,7 @@ public partial class StammdatenFenster
                 {
                     var h = Haken(code, vorhanden.Contains(code), beschreibung);
                     h.IsEnabled = _darfRollen && (darfAdmin || (!adminRolle && !AdminRechte.Contains(code)));
-                    if (beschreibung != null) h.Content = $"{code}:  {beschreibung}";
+                    if (beschreibung != null) h.Content = $"{(code == "stammdaten" ? "grunddaten" : code)}:  {beschreibung}";   // Schlüssel in der DB bleibt "stammdaten"
                     haken[code] = h;
                     teil.Children.Add(h);
                 }

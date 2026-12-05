@@ -21,23 +21,73 @@ namespace Wochenplaner.Daten;
 public static class Fehlerprotokoll
 {
     /// <summary>
-    /// 1.281: Fehlertext für eine Meldung. "SQLite Error 5" (Datenbank gesperrt) versteht niemand;
-    /// dann ein verständlicher Satz, und der Fehler kommt mit Aufrufer ins Protokoll.
+    /// Fehlertext für eine Meldung. Technische Texte wie "SQLite Error 5" oder englische
+    /// .NET-Meldungen versteht niemand. Darum steht in der Meldung ein verständlicher Satz,
+    /// der genaue Fehler kommt mit Aufrufer ins Protokoll (fehler.log).
+    /// Eigene Meldungen des Planers (deutscher Text, meist InvalidOperationException)
+    /// gehen unverändert durch, sie sind schon für Menschen geschrieben.
     /// VBA-Vergleich: Select Case Err.Number ... Case 5: MsgBox "Datei ist gerade gesperrt".
     /// </summary>
     public static string Verstaendlich(Exception fehler, [CallerMemberName] string methode = "", [CallerFilePath] string datei = "",
                                        [CallerLineNumber] int zeile = 0)
     {
-        if (fehler is Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 5 or 6 })
+        // Eigene Meldung: so lassen (steht nicht im Protokoll, ist ja kein Programmfehler)
+        if (fehler is InvalidOperationException or InvalidDataException or ArgumentException && IstDeutsch(fehler.Message))
+            return fehler.Message;
+
+        Schreiben(fehler, methode, datei, zeile);
+        string satz = fehler switch
         {
-            Schreiben(fehler, methode, datei, zeile);
-            return "Die Datenbank ist gerade gesperrt: Ein anderer Rechner (oder ein anderes Planer-Fenster) " +
-                   "schreibt gerade oder hängt. Bitte in ein paar Sekunden noch einmal versuchen.\n\n" +
-                   "Bleibt es dabei: auf allen Rechnern den Planer schließen (auch Stresstest), im Task-Manager " +
-                   "nachsehen, ob noch einer läuft, dann neu starten.\n\n(" + fehler.Message + ")";
-        }
-        return fehler.Message;
+            Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 5 or 6 } =>
+                "Die Datenbank ist gerade gesperrt: Ein anderer Rechner (oder ein anderes Planer-Fenster) " +
+                "schreibt gerade oder hängt. Bitte in ein paar Sekunden noch einmal versuchen.\n\n" +
+                "Bleibt es dabei: auf allen Rechnern den Planer schließen, im Task-Manager " +
+                "nachsehen, ob noch einer läuft, dann neu starten.",
+            Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 14 } =>
+                "Die Datenbankdatei lässt sich nicht öffnen. Ist das Netzlaufwerk verbunden und gibt es die Datei noch?",
+            Microsoft.Data.Sqlite.SqliteException =>
+                "Die Datenbank hat den Schritt abgelehnt. Es wurde nichts gespeichert.",
+            Microsoft.Data.SqlClient.SqlException { Number: -2 } or TimeoutException =>
+                "Die Datenbank hat nicht rechtzeitig geantwortet. Bitte gleich noch einmal versuchen.",
+            Microsoft.Data.SqlClient.SqlException { Number: 18456 or 4060 } =>
+                "Die Anmeldung an der Datenbank hat nicht geklappt (Benutzer, Kennwort oder Rechte).",
+            Microsoft.Data.SqlClient.SqlException { Number: 1205 } =>
+                "Die Datenbank war gerade mit einem anderen Rechner beschäftigt. Bitte noch einmal versuchen.",
+            Microsoft.Data.SqlClient.SqlException { Number: 53 or 40 or 10060 or 10061 or 11001 } =>
+                "Der Datenbank-Server ist gerade nicht erreichbar. Netz oder VPN prüfen.",
+            Microsoft.Data.SqlClient.SqlException =>
+                "Die Datenbank hat den Schritt abgelehnt. Es wurde nichts gespeichert.",
+            UnauthorizedAccessException =>
+                "Für diese Datei oder diesen Ordner fehlen die Rechte.",
+            FileNotFoundException or DirectoryNotFoundException =>
+                "Die Datei oder der Ordner wurde nicht gefunden.",
+            IOException =>
+                "Die Datei ist gerade gesperrt oder nicht erreichbar (offen in einem anderen Programm, Netzlaufwerk weg?).",
+            System.Net.Http.HttpRequestException =>
+                "Keine Verbindung ins Internet bzw. zum Server.",
+            _ when IstDeutsch(fehler.Message) => fehler.Message,
+            _ => "Dabei ist ein unerwarteter Fehler passiert."
+        };
+        return satz + "\n\nEinzelheiten stehen im Fehlerprotokoll (fehler.log).";
     }
+
+    /// <summary>
+    /// Wie Verstaendlich, aber eine Zeile ohne den Hinweis aufs Protokoll:
+    /// für Statuszeile, Menüeinträge, Hinweise und Listen, wo kein Platz für Absätze ist.
+    /// </summary>
+    public static string VerstaendlichKurz(Exception fehler, [CallerMemberName] string methode = "", [CallerFilePath] string datei = "",
+                                           [CallerLineNumber] int zeile = 0)
+    {
+        string text = Verstaendlich(fehler, methode, datei, zeile);
+        int ende = text.IndexOf("\n\nEinzelheiten stehen im Fehlerprotokoll", StringComparison.Ordinal);
+        if (ende >= 0) text = text[..ende];
+        return text.Replace("\n\n", " ").Replace("\n", " ");
+    }
+
+    /// <summary>Grobe Prüfung, ob ein Text deutsch ist (dann hat ihn der Planer selbst geschrieben).</summary>
+    private static bool IstDeutsch(string text) =>
+        text.IndexOfAny(new[] { 'ä', 'ö', 'ü', 'Ä', 'Ö', 'Ü', 'ß', '„' }) >= 0
+        || System.Text.RegularExpressions.Regex.IsMatch(text, @"\b(nicht|keine?|der|die|das|ist|bitte|gibt|schon)\b");
 
     private static readonly object _sperre = new();
     /// <summary>Schon geschriebene Fehler (Stelle + Meldung): jeder nur einmal pro Programmstart,

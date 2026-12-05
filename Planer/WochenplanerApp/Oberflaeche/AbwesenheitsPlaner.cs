@@ -15,7 +15,8 @@
 //  * Die Namen bleiben links stehen, wenn man seitlich scrollt
 //    (wie "Fenster fixieren" in Excel). Seitlich scrollen: Mausrad kippen,
 //    Umschalt + Mausrad oder die Bildlaufleiste. Strg + Mausrad = Zoom,
-//    Strg + 0 = wieder 100 %.
+//    Strg + 0 = wieder 100 %. 1.365: Mausrad-Klick = Steuerkreuz, dann
+//    rollt es in alle Richtungen (wie im Plan).
 //  * In der Gruppenzeile steht rechts, wie viele Leute zur Gruppe gehören.
 //  * Beantragter Urlaub ist nur für Steuerer (und den Antragsteller) zu
 //    sehen. Doppelklick darauf (Steuerer): genehmigen oder ablehnen.
@@ -335,6 +336,22 @@ public class AbwesenheitsPlaner : Window
     }
     private ColumnDefinition _namenSpalte = null!;
 
+    /// <summary>
+    /// 1.365 (Wunsch 05.12.2026): Für das Rollen mit dem Mausrad-Klick (Steuerkreuz wie im Plan und im Auftragspool,
+    /// HauptFenster.AutoRollen.cs): Steht die Maus über der Tabelle (Kopf, Namen oder Tage)? Dann rollt der Inhalt,
+    /// Kopf und Namen ziehen von selbst mit. null = nicht über der Tabelle.
+    /// VBA-Vergleich: wie ActiveWindow.SmallScroll auf dem Blatt, über dem die Maus steht.
+    /// </summary>
+    internal ScrollViewer? RollerUnter(MouseEventArgs e)
+    {
+        static bool Drueber(FrameworkElement f, MouseEventArgs m)
+        {
+            var p = m.GetPosition(f);
+            return f.IsVisible && p.X >= 0 && p.Y >= 0 && p.X <= f.ActualWidth && p.Y <= f.ActualHeight;
+        }
+        return Drueber(_inhaltRollen, e) || Drueber(_namenRollen, e) || Drueber(_kopfRollen, e) ? _inhaltRollen : null;
+    }
+
     /// <summary>Vergrößerung setzen (50 % bis 250 %). Die Namensspalte wächst mit.</summary>
     private void ZoomSetzen(double faktor)
     {
@@ -389,7 +406,7 @@ public class AbwesenheitsPlaner : Window
         }
         catch (Exception fehler)
         {
-            Meldung.Show(this, "Die Abwesenheiten konnten nicht geladen werden:\n\n" + fehler.Message, "Abwesenheitsplaner",
+            Meldung.Show(this, "Die Abwesenheiten konnten nicht geladen werden:\n\n" + Fehlerprotokoll.Verstaendlich(fehler), "Abwesenheitsplaner",
                          MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }

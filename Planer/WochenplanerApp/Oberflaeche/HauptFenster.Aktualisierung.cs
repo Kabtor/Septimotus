@@ -28,7 +28,7 @@ public partial class HauptFenster
             "Dabei erfährt GitHub (Microsoft) die IP-Adresse dieses Rechners, wie bei jedem Aufruf einer Webseite. " +
             "Sonst wird nichts gesendet, keine Daten aus dem Plan. Installiert wird nie ohne Rückfrage.\n\n" +
             "Ändern geht jederzeit: Zahnrad › „Beim Start nach neuen Versionen suchen“.",
-            "Nach Updates suchen?", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+            "Nach Updates suchen?", MessageBoxButton.YesNo, MessageBoxImage.Question, new[] { "Ja, nachsehen", "Nein, nie" }) == MessageBoxResult.Yes;
         try
         {
             einst.WertSpeichern("UpdateSuchen", ja ? "true" : "false");
@@ -91,7 +91,7 @@ public partial class HauptFenster
                     "Jetzt aktualisieren? Der Planer schließt sich dafür kurz und startet von selbst neu. " +
                     "Deine Einstellungen und Datenbanken bleiben, wie sie sind.\n\n" +
                     "Ungespeicherte Eingaben vorher speichern.",
-                    "Neue Version", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                    "Neue Version", MessageBoxButton.YesNo, MessageBoxImage.Question, new[] { "Jetzt aktualisieren", "Später" }) != MessageBoxResult.Yes)
             {
                 Statuszeile.Text = $"Neue Version {angebot.Version} verfügbar (beim nächsten Start wird wieder gefragt).";
                 return;
@@ -105,7 +105,7 @@ public partial class HauptFenster
         catch (Exception f)
         {
             Fehlerprotokoll.Schreiben("Update", f);
-            Meldung.Show(this, "Das Update hat nicht geklappt:\n\n" + f.Message + "\n\nDer Planer läuft in der bisherigen Version weiter.",
+            Meldung.Show(this, "Das Update hat nicht geklappt:\n\n" + Fehlerprotokoll.Verstaendlich(f) + "\n\nDer Planer läuft in der bisherigen Version weiter.",
                          "Neue Version", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }

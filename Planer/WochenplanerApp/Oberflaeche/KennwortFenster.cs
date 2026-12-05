@@ -61,9 +61,11 @@ public class KennwortFenster : Window
         alles.Children.Add(_fehler);
 
         var knoepfe = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
-        var ok = new Button { Content = "Anmelden", Style = knopfStil, IsDefault = true, Padding = new Thickness(14, 5, 14, 5), Margin = new Thickness(0, 0, 8, 0) };
+        var ok = new Button { Content = "Anmelden", Style = knopfStil, IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
+        Knoepfe.Haupt(ok);
         ok.Click += (_, _) => Anmelden();
-        var abbrechen = new Button { Content = "Abbrechen", Style = knopfStil, IsCancel = true, Padding = new Thickness(14, 5, 14, 5) };
+        var abbrechen = new Button { Content = "Abbrechen", Style = knopfStil, IsCancel = true };
+        Knoepfe.Normal(abbrechen);
         knoepfe.Children.Add(ok);
         knoepfe.Children.Add(abbrechen);
         alles.Children.Add(knoepfe);
@@ -109,7 +111,7 @@ public class KennwortFenster : Window
         catch (Exception f)
         {
             Fehlerprotokoll.Schreiben("SQL-Anmeldung", f);
-            return "Die Verbindung hat nicht geklappt:\n" + f.Message;
+            return "Die Verbindung hat nicht geklappt:\n" + Fehlerprotokoll.VerstaendlichKurz(f);
         }
     }
 

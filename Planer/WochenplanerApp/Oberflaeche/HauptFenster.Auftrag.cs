@@ -59,7 +59,7 @@ public partial class HauptFenster
         nummer = nummer.Trim();
         Dictionary<string, string?> einst;
         try { einst = _db.LadeEinstellungswerte(); }
-        catch (Exception fehler) { Hinweis("Einstellungen konnten nicht gelesen werden:\n\n" + fehler.Message); return false; }
+        catch (Exception fehler) { Hinweis("Einstellungen konnten nicht gelesen werden:\n\n" + Fehlerprotokoll.Verstaendlich(fehler)); return false; }
 
         string benutzerordner = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         string Pfad(string? wert) => (wert ?? "").Trim().Replace("{USERPROFILE}", benutzerordner, StringComparison.OrdinalIgnoreCase);
@@ -76,7 +76,7 @@ public partial class HauptFenster
         }
         catch (Exception fehler)
         {
-            Hinweis("Beim Nachschlagen ist ein Fehler aufgetreten:\n\n" + fehler.Message);
+            Hinweis("Beim Nachschlagen ist ein Fehler aufgetreten:\n\n" + Fehlerprotokoll.Verstaendlich(fehler));
             return false;
         }
         finally { Mouse.OverrideCursor = null; }

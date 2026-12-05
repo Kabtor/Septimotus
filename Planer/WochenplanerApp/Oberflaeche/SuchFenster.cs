@@ -79,8 +79,9 @@ public class SuchFenster : Window
 
         Button Knopf(string text, string tipp, RoutedEventHandler klick, double links = 6)
         {
-            var k = new Button { Content = text, Style = knopfStil, ToolTip = tipp, Padding = new Thickness(12, 5, 12, 5),
+            var k = new Button { Content = text, Style = knopfStil, ToolTip = tipp,
                                  Margin = new Thickness(0, 4, 6, 4) };
+            Knoepfe.Normal(k);
             k.Click += klick;
             return k;
         }

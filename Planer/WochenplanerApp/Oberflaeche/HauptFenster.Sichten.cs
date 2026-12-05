@@ -127,7 +127,7 @@ public partial class HauptFenster
         }
         catch (Exception f)
         {
-            _sichtEbene.Child = new TextBlock { Text = "Diese Sicht konnte nicht gebaut werden:\n" + f.Message, Margin = new Thickness(12) };
+            _sichtEbene.Child = new TextBlock { Text = "Diese Sicht konnte nicht gebaut werden:\n" + Fehlerprotokoll.VerstaendlichKurz(f), Margin = new Thickness(12) };
         }
     }
 
@@ -839,10 +839,10 @@ public partial class HauptFenster
                 var antwort = Meldung.Show(this,
                     nichtMit +
                     $"Am {zielTag} frei: {namen}.\n\n" +
-                    $"Ja: sie kommen mit auf den {zielTag} (bleiben bei {quelle.Name}).\n" +
-                    (nochAv ? $"Nein: sie bleiben am {altTag} bei {quelle.Name} (dort hat er noch weitere AV-Arbeiten)."
-                            : $"Nein: sie bleiben am {altTag} und stehen dann ohne AV da."),
-                    "Mitarbeiter mitnehmen?", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+                    $"Mitnehmen: sie kommen mit auf den {zielTag} (bleiben bei {quelle.Name}).\n" +
+                    (nochAv ? $"Am alten Tag lassen: sie bleiben am {altTag} bei {quelle.Name} (dort gibt es noch weitere AV-Arbeiten)."
+                            : $"Am alten Tag lassen: sie bleiben am {altTag} und stehen dann ohne AV da."),
+                    "Mitarbeiter mitnehmen?", MessageBoxButton.YesNoCancel, MessageBoxImage.Question, new[] { "Mitnehmen", "Am alten Tag lassen", "Abbrechen" });
                 if (antwort == MessageBoxResult.Cancel) return;
                 if (antwort == MessageBoxResult.Yes) mitnehmen = frei;
             }

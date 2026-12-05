@@ -152,8 +152,8 @@ public partial class HauptFenster
 
         Button Knopf(string text, string tipp)
         {
-            var k = new Button { Content = text, Style = knopfStil, Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(0, 0, 6, 0), ToolTip = tipp };
-            return k;
+            var k = new Button { Content = text, Style = knopfStil, Margin = new Thickness(0, 0, 6, 0), ToolTip = tipp };
+            return Knoepfe.Normal(k);
         }
         TextBlock Leise(string text) => new() { Text = text, Foreground = leise, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 4, 0) };
 
@@ -533,7 +533,7 @@ public partial class HauptFenster
                         catch (Exception fehler)
                         {
                             Fehlerprotokoll.Schreiben("Pool-Quelle " + q.Anzeige, fehler);
-                            meldungen.Add($"{q.Anzeige}: {fehler.Message}");
+                            meldungen.Add($"{q.Anzeige}: {Fehlerprotokoll.VerstaendlichKurz(fehler)}");
                         }
                     }
                 });
@@ -687,7 +687,7 @@ public partial class HauptFenster
             string da = string.Join(" · ", new[] { zeile.Taetigkeit, zeile.Auftrag }.Where(t => !string.IsNullOrWhiteSpace(t)));
             if (Meldung.Show(this, $"Bei {zeile.Name} am {Datumshilfe.Anzeige(zeile.Datum)} steht schon:\n\n{da}\n\n" +
                                    $"Mit Auftrag {a.PlanNummer} überschreiben?", "Auftrag eintragen",
-                             MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return false;
+                             MessageBoxButton.YesNo, MessageBoxImage.Question, new[] { "Überschreiben", "Abbrechen" }) != MessageBoxResult.Yes) return false;
         }
         var einst = _db.LadeEinstellungswerte();
         string benutzer = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);

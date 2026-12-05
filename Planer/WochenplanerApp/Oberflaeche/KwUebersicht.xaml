@@ -14,18 +14,18 @@
         WindowStartupLocation="CenterOwner"
         ResizeMode="CanResizeWithGrip"
         ShowInTaskbar="False"
-        FontFamily="Segoe UI"
         Background="{DynamicResource LeisteHintergrund}"
         Deactivated="Fenster_Deaktiviert" PreviewKeyDown="Fenster_Taste">
     <DockPanel Margin="10">
         <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
-            <Button Content="Abbrechen" Padding="14,5" Style="{StaticResource DunklerKnopf}"
+            <Button Content="Abbrechen" Padding="{DynamicResource FensterKnopfPolster}" FontSize="{DynamicResource FensterKnopfGroesse}" Style="{StaticResource DunklerKnopf}"
                     Click="Abbrechen_Click"/>
         </StackPanel>
         <!-- Die Einträge legt KwUebersicht.xaml.cs an -->
-        <!-- Hellgraue Liste; ein Klick auf eine Zeile springt (PreviewMouseLeftButtonUp),
+        <!-- Liste in den Farben des Designs; ein Klick auf eine Zeile springt (PreviewMouseLeftButtonUp),
              Enter auf der markierten Zeile auch (KeyDown). -->
-        <ListBox x:Name="Liste" FontSize="16" Background="#E8E8E8" BorderBrush="#55555A"
+        <ListBox x:Name="Liste" FontSize="16" Background="{DynamicResource FeldHintergrund}"
+                 Foreground="{DynamicResource LeisteSchrift}" BorderBrush="{DynamicResource LeisteRand}"
                  PreviewMouseLeftButtonUp="Liste_Klick" KeyDown="Liste_KeyDown"/>
     </DockPanel>
 </Window>

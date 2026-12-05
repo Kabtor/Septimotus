@@ -157,10 +157,12 @@ public class FarbAuswahl : Window
         rechts.Children.Add(unterteil);
 
         // ---- unten: OK / Abbrechen ---------------------------------------
-        var ok = new Button { Content = "OK", IsDefault = true, Style = knopfStil, Padding = new Thickness(20, 4, 20, 4) };
+        var ok = new Button { Content = "OK", IsDefault = true, Style = knopfStil };
+        Knoepfe.Haupt(ok);
         ok.Click += (_, _) => { Ergebnis = Hex(); DialogResult = true; };
-        var abbrechen = new Button { Content = "Abbrechen", IsCancel = true, Style = knopfStil, Padding = new Thickness(12, 4, 12, 4),
+        var abbrechen = new Button { Content = "Abbrechen", IsCancel = true, Style = knopfStil,
                                      Margin = new Thickness(8, 0, 0, 0) };
+        Knoepfe.Normal(abbrechen);
         var knoepfe = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
                                        Margin = new Thickness(0, 14, 0, 0) };
         knoepfe.Children.Add(ok);

@@ -247,7 +247,7 @@ public partial class HauptFenster
             }
             catch (Exception fehler)
             {
-                Meldung.Show(this, "Die anderen Termine der Serie konnten nicht gelesen werden:\n\n" + fehler.Message, "Wochenplaner",
+                Meldung.Show(this, "Die anderen Termine der Serie konnten nicht gelesen werden:\n\n" + Fehlerprotokoll.Verstaendlich(fehler), "Wochenplaner",
                              MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
             }
@@ -284,7 +284,7 @@ public partial class HauptFenster
         }
         catch (Exception fehler)
         {
-            Meldung.Show(this, "Verschieben hat nicht geklappt (es wurde nichts verschoben):\n\n" + fehler.Message, "Wochenplaner",
+            Meldung.Show(this, "Verschieben hat nicht geklappt (es wurde nichts verschoben):\n\n" + Fehlerprotokoll.Verstaendlich(fehler), "Wochenplaner",
                          MessageBoxButton.OK, MessageBoxImage.Warning);
             NeuLaden();
             return false;

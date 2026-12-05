@@ -113,6 +113,44 @@ public partial class HauptFenster
         return true;
     }
 
+    /// <summary>
+    /// 1.363 (Wunsch 05.12.2026): Wer schreibt gerade in genau dieser Zelle (gleicher Tag, gleicher Eintrag
+    /// bzw. gleiche leere Zeile, gleiche Spalte)? null = niemand. Liest frisch aus der Datenbank; geht das
+    /// nicht, gilt der Stand der letzten Abfrage. Andere Zellen desselben Eintrags bleiben frei.
+    /// </summary>
+    private string? WerSchreibtInZelle(PlanZeile z, string? feld)
+    {
+        if (_db == null || _db.NurLesen || feld == null || z.Art == Zeilenart.Tageskopf) return null;
+        List<FremdeSitzung> alle;
+        try
+        {
+            if (!_db.HatSitzung) return null;
+            using var messung = Leistungsprotokoll.Messen("Zelle frei?");
+            alle = _db.AnwesendeSitzungen();
+        }
+        catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); alle = _andere; }
+        string anfang = EigenerAnfang, name = _benutzer?.Name ?? Environment.UserName;
+        return alle.FirstOrDefault(a => a.Bearbeitet && !PlanerDatenbank.IstEigeneSitzung(a, anfang, name)
+                                        && GleicheZelle(a, z, feld))?.Name;
+    }
+
+    /// <summary>1.363: Meldet die Sitzung a dieselbe Zelle? Leere Zeilen über Person bzw. Standort (Infozeile).</summary>
+    private static bool GleicheZelle(FremdeSitzung a, PlanZeile z, string feld) =>
+        a.Datum == z.Datum && string.Equals(a.Feld, feld, StringComparison.OrdinalIgnoreCase)
+        && (z.EinsatzId != null
+            ? a.EinsatzId == z.EinsatzId
+            : a.EinsatzId == null && (z.Art == Zeilenart.Info ? a.ZeileStandortId == z.StandortId
+                                                                : a.ZeileMitarbeiterId == z.MitarbeiterId));
+
+    /// <summary>1.363: Beim nächsten Takt (spätestens 1 s) melden, ohne die 3-Sekunden-Pause abzuwarten.</summary>
+    private bool _sofortMelden;
+    private void SofortMelden()
+    {
+        _sofortMelden = true;
+        // erst wenn das Eingabefeld die Tastatur hat (sonst gilt "tippt nicht")
+        Dispatcher.BeginInvoke(MehrnutzerTick, DispatcherPriority.Background);
+    }
+
     private bool IstInPlan(DependencyObject d)
     {
         for (DependencyObject? x = d; x != null; x = VisualTreeHelper.GetParent(x))
@@ -134,13 +172,15 @@ public partial class HauptFenster
         // Das reicht, damit die anderen sie weiter als "anwesend" sehen (dort gilt 20 s).
         // Geänderte Wochen laden sie erst beim Anklicken (_auffrischenOffen, HauptFenster.Fenster.cs).
         bool hinten = !IsActive || WindowState == WindowState.Minimized;
-        if (hinten && DateTime.Now - _letzterTick < TimeSpan.FromSeconds(15)) return;
+        bool sofort = _sofortMelden;   // 1.363: Bearbeiten begonnen/beendet: Pausen überspringen
+        if (!sofort && hinten && DateTime.Now - _letzterTick < TimeSpan.FromSeconds(15)) return;
         // 1.241: Live mitlesen (Einstellung "live_mitlesen"): solange hier oder bei einem anderen
         // getippt wird, jede Sekunde; sonst wie bisher alle 3 Sekunden.
         bool live = _db.LiveMitlesen;
         bool schnell = live && !hinten && (TipptGerade || _andere.Any(a => a.Bearbeitet));
-        if (!schnell && DateTime.Now - _letzterTick < TimeSpan.FromSeconds(2.9)) return;
+        if (!sofort && !schnell && DateTime.Now - _letzterTick < TimeSpan.FromSeconds(2.9)) return;
         _letzterTick = DateTime.Now;
+        _sofortMelden = false;
         using var messung = Leistungsprotokoll.Messen("Mehrnutzer-Abfrage" + (hinten ? " (Hintergrund)" : ""));
         var db = _db;
         var montag = _angezeigterMontag;
@@ -218,7 +258,7 @@ public partial class HauptFenster
                 _naechsterVersuch = DateTime.Now.AddSeconds(sekunden);
                 VerbindungsHinweis.Text = $"Keine Verbindung zur Datenbank: Änderungen anderer werden gerade NICHT angezeigt. " +
                                           $"Nächster Versuch um {_naechsterVersuch:HH:mm:ss}.";
-                VerbindungsHinweisFeld.ToolTip = "Fehler: " + fehler.Message;
+                VerbindungsHinweisFeld.ToolTip = "Fehler: " + Fehlerprotokoll.VerstaendlichKurz(fehler);
                 VerbindungsHinweisFeld.Visibility = Visibility.Visible;
             }
             return;

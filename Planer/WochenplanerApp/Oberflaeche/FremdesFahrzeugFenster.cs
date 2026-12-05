@@ -106,8 +106,9 @@ public class FremdesFahrzeugFenster : Window
                 Foreground = _schrift, FontSize = 13, Margin = new Thickness(0, 1, 0, 1)
             });
 
-        var zu = new Button { Content = "Schließen", Padding = new Thickness(14, 3, 14, 3), Margin = new Thickness(0, 14, 0, 0),
+        var zu = new Button { Content = "Schließen", Margin = new Thickness(0, 14, 0, 0),
                               HorizontalAlignment = HorizontalAlignment.Right, IsCancel = true, IsDefault = true };
+        Knoepfe.Normal(zu);
         if (Application.Current.TryFindResource("DunklerKnopf") is Style stil) zu.Style = stil;
         zu.Click += (_, _) => Close();
         stapel.Children.Add(zu);

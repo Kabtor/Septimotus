@@ -39,12 +39,12 @@ public static class AbteilungEntfernenDialog
                                        $"Soll „{name}“ trotzdem KOMPLETT gelöscht werden, mit allen Einträgen, Fahrzeugen, Geräten, " +
                                        "Urlaub und Aufträgen? Mitarbeiter verlieren Standort und Rollen dort; wer sonst nirgends " +
                                        "hingehört, tritt mit gestern aus. Vorher wird eine Sicherung gespeichert.",
-                             "Abteilung komplett löschen", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return false;
+                             "Abteilung komplett löschen", MessageBoxButton.YesNo, MessageBoxImage.Warning, new[] { "Komplett löschen", "Abbrechen" }) != MessageBoxResult.Yes) return false;
         }
         catch (Exception f)
         {
             Fehlerprotokoll.Schreiben("Abteilung löschen", f);
-            Meldung.Show(besitzer, "Das hat nicht geklappt:\n\n" + f.Message, "Abteilung löschen", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Meldung.Show(besitzer, "Das hat nicht geklappt:\n\n" + Fehlerprotokoll.Verstaendlich(f), "Abteilung löschen", MessageBoxButton.OK, MessageBoxImage.Warning);
             return false;
         }
 
@@ -64,12 +64,12 @@ public static class AbteilungEntfernenDialog
         }
         catch (InvalidOperationException f)
         {
-            Meldung.Show(besitzer, f.Message, "Abteilung komplett löschen", MessageBoxButton.OK, MessageBoxImage.Information);
+            Meldung.Show(besitzer, Fehlerprotokoll.Verstaendlich(f), "Abteilung komplett löschen", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception f)
         {
             Fehlerprotokoll.Schreiben("Abteilung komplett löschen", f);
-            Meldung.Show(besitzer, "Das hat nicht geklappt, es ist nichts gelöscht:\n\n" + f.Message,
+            Meldung.Show(besitzer, "Das hat nicht geklappt, es ist nichts gelöscht:\n\n" + Fehlerprotokoll.Verstaendlich(f),
                          "Abteilung komplett löschen", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         return false;

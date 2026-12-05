@@ -151,7 +151,7 @@ public partial class StammdatenFenster
 
         knoepfe.Children.Add(Knopf("＋ Neu", () => { if (!waechter.Fragen()) return; seite.Box.SelectedItem = null; Zeigen(null); bezeichnung.Focus(); },
                                    "Neuen Anhänger oder neues Gerät anlegen"));
-        knoepfe.Children.Add(Knopf("Speichern", () =>
+        knoepfe.Children.Add(HauptKnopf("Speichern", () =>
         {
             int id = 0;
             if (!Sicher(() => { id = _db.AusruestungSpeichern(AusFormular(aktuell?.Id ?? 0)); grund.Speichern(id);
@@ -162,16 +162,16 @@ public partial class StammdatenFenster
         kEntfernen = Knopf("Entfernen", () =>
         {
             if (aktuell is not { } d) return;
-            if (d.Aktiv && !Frage($"„{d.Bezeichnung}“ entfernen?\n\nEs steht dann nicht mehr in der Auswahl im Planer. " +
+            if (d.Aktiv && !FrageMit("Entfernen", $"„{d.Bezeichnung}“ entfernen?\n\nEs steht dann nicht mehr in der Auswahl im Planer. " +
                                   "Alte Einträge behalten es.")) return;
             if (!Sicher(() => _db.AusruestungAktiv(d.Id, !d.Aktiv))) return;
             Gespeichert();
             if (d.Aktiv) seite.AuchAlte.IsChecked = true;
             Fuellen(d.Id);
         });
-        kLoeschen = Knopf("Endgültig löschen", () =>
+        kLoeschen = GefahrKnopf("Endgültig löschen", () =>
         {
-            if (aktuell is not { } d || !Frage($"„{d.Bezeichnung}“ endgültig löschen? Das geht nicht rückgängig.")) return;
+            if (aktuell is not { } d || !FrageMit("Endgültig löschen", $"„{d.Bezeichnung}“ endgültig löschen? Das geht nicht rückgängig.")) return;
             bool ok = false;
             if (!Sicher(() => ok = _db.AusruestungLoeschen(d.Id))) return;
             if (!ok) { Meldung.Show(this, "Wird noch in einem Eintrag verwendet und bleibt deshalb erhalten (nur entfernt).", "Grunddaten", MessageBoxButton.OK, MessageBoxImage.Information); return; }

@@ -407,6 +407,19 @@ public partial class MyPlaner
             if (e.VerticalChange == 0 || _mitteLaeuft || Math.Abs(e.VerticalOffset - namenGesetzt) < 0.5) return;
             if (Math.Abs(roller.VerticalOffset - e.VerticalOffset) > 0.5) roller.ScrollToVerticalOffset(e.VerticalOffset);
         };
+        // 1.369 (Meldung 05.12.2026, Bild "die Linien matchen nicht immer"): Der Zeitstrahl hat unten eine
+        // waagrechte Bildlaufleiste, die Namensspalte nicht. Ganz unten durfte der Zeitstrahl deshalb um die
+        // Höhe dieser Leiste weiter rollen als die Namen, und Namen und Zeilen standen versetzt. Jetzt bekommt
+        // die Namensspalte unten genau so viel leeren Platz, wie die Leiste dem Zeitstrahl wegnimmt.
+        // VBA-Vergleich: wie zwei Fenster mit "Synchroner Bildlauf", bei denen eines unten eine Zeile mehr hat.
+        void NamenAusgleichen()
+        {
+            double fehlt = Math.Max(0, namenRoller.ViewportHeight - roller.ViewportHeight);
+            if (Math.Abs(namen.Margin.Bottom - fehlt) > 0.5) namen.Margin = new Thickness(0, 0, 0, fehlt);
+            if (Math.Abs(namenRoller.VerticalOffset - roller.VerticalOffset) > 0.5) namenRoller.ScrollToVerticalOffset(roller.VerticalOffset);
+        }
+        roller.ScrollChanged += (_, e) => { if (e.ViewportHeightChange != 0 || e.ExtentHeightChange != 0) NamenAusgleichen(); };
+        namenRoller.SizeChanged += (_, _) => NamenAusgleichen();
         // Mausrad über den Namen: wie über dem Zeitstrahl
         namenRoller.PreviewMouseWheel += (_, e) => { roller.ScrollToVerticalOffset(roller.VerticalOffset - e.Delta / 3.0); e.Handled = true; };
         _flaeche.Children.Add(gitter);
@@ -423,18 +436,27 @@ public partial class MyPlaner
         if (_planLinks != null)
         {
             bool oben0 = zuAnker;
-            NachAufbau(() =>
+            // 1.368 (Meldung 05.12.2026): Den Tag links schon VOR dem ersten Zeichnen einstellen (fertig = false), nicht
+            // erst bei "Loaded". Sonst stand die neue Fläche ein Bild lang ganz links, also in der Vorwoche (z. B. 31.08.
+            // statt 07.09.), und sprang dann zurück – bei jeder nachgeladenen Woche wieder. _planLinks bleibt bis
+            // "Loaded" stehen: ein Neuzeichnen dazwischen (der neue Bildlauf steht noch auf 0) nimmt dasselbe Ziel.
+            void Hinrollen(bool fertig)
             {
                 if (oben0) _roller?.ScrollToVerticalOffset(0);
                 if (_planLinks is (DateOnly lt, double la))
                 {
                     int li = Array.IndexOf(_planTage, lt);
                     if (li >= 0) _roller?.ScrollToHorizontalOffset((li + la) * _tagBreite);
-                    _planLinks = null;
+                    if (fertig) _planLinks = null;
                 }
-            });
+            }
+            Hinrollen(fertig: false);
+            NachAufbau(() => Hinrollen(fertig: true));
         }
         else NachAufbau(() => TagSchilderNachfuehren(_roller?.HorizontalOffset ?? 0));
+        // 1.368: Da der Bildlauf jetzt schon vor dem ersten Zeichnen stimmt, kommt nach "Loaded" kein ScrollChanged
+        // mehr. Rand und Zeilenhöhen deshalb einmal selbst prüfen (wie vorher nach dem Zurechtrücken).
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () => { if (_roller == roller) PlanungRand(roller); });
         if (_planPerson == null) _gewaehlt = null;   // sonst legte Enter einen Termin bei der falschen Person an
     }
 
@@ -505,7 +527,7 @@ public partial class MyPlaner
             _planLinks = (links, pos - i);
             double oben0 = roller.VerticalOffset;
             Zeigen(zuAnker: false);
-            NachAufbau(() => _roller?.ScrollToVerticalOffset(oben0));
+            NachAufbau(() => _roller?.ScrollToVerticalOffset(oben0), sofort: true);   // 1.368: vor dem ersten Zeichnen
             return;
         }
         _planLinks = (links, pos - i);
@@ -513,7 +535,7 @@ public partial class MyPlaner
         _gewaehlt = null;
         double oben = roller.VerticalOffset;
         Zeigen(zuAnker: false);
-        NachAufbau(() => _roller?.ScrollToVerticalOffset(oben));
+        NachAufbau(() => _roller?.ScrollToVerticalOffset(oben), sofort: true);   // 1.368
     }
 
     // ---- Flüssig zoomen und strecken (1.313) ------------------------------------------------
@@ -580,7 +602,7 @@ public partial class MyPlaner
         _planTagBreite = breite / PlanStunden * Stunden;   // gemerkt für die eingestellten Stunden
         Merken();
         Zeigen(zuAnker: false);
-        NachAufbau(() => { if (oben is double o) _roller?.ScrollToVerticalOffset(o); });
+        NachAufbau(() => { if (oben is double o) _roller?.ScrollToVerticalOffset(o); }, sofort: true);   // 1.368
     }
 
     /// <summary>Tagesbreite zurück auf "ab Werk" (75-85 % des Fensters); der Tag links im Bild bleibt.</summary>
@@ -596,7 +618,7 @@ public partial class MyPlaner
         _planTagBreite = 0;
         Merken();
         Zeigen(zuAnker: false);
-        NachAufbau(() => { if (oben is double o) _roller?.ScrollToVerticalOffset(o); });
+        NachAufbau(() => { if (oben is double o) _roller?.ScrollToVerticalOffset(o); }, sofort: true);   // 1.368
     }
 
     private static Rectangle Rechteck(double x, double y, double b, double h, Brush farbe)
@@ -766,7 +788,7 @@ public partial class MyPlaner
         Bearbeiten(tag, null, null, $"{Zeittext.Format(von)} - {Zeittext.Format(von + TimeSpan.FromHours(1))}");
     }
 
-    /// <summary>Breite der Zone an den Enden eines Balkens, an der man ihn länger/kürzer zieht.</summary>
+    /// <summary>Schmaler als 3 × Rand: Balken nur verschieben, nicht länger/kürzer ziehen (Griffbreite selbst: Griff in MyPlaner.cs).</summary>
     private const double Rand = 7;
 
     /// <summary>Angeklickten Balken hervorheben (Rahmen in der Akzentfarbe), den vorigen zurücksetzen.</summary>
@@ -801,7 +823,8 @@ public partial class MyPlaner
             var sp = Zeitspanne(z.Zeit);
             double x = e.GetPosition(b).X;
             // An den Enden länger/kürzer ziehen, auch bei ganztägigen Terminen (die bekommen dann eine Uhrzeit)
-            int modus = b.ActualWidth < 3 * Rand ? 0 : x < Rand ? 1 : x > b.ActualWidth - Rand ? 2 : 0;
+            double griff = Griff(e, b.ActualWidth);   // 1.365: mit dem Finger breiter (MyPlaner.cs)
+            int modus = b.ActualWidth < 3 * Rand ? 0 : x < griff ? 1 : x > b.ActualWidth - griff ? 2 : 0;
             var lage = Lage(z);
             double greif = lage == null ? 0 : (e.GetPosition(_planKoerper).X - lage.Value.Links) / Math.Max(1, _stundeBreite);
             _balkenZug = new BalkenZug { Z = z, Balken = b, Start = e.GetPosition(_wurzel), Modus = modus, Greif = greif, Von = sp?.Von, Bis = sp?.Bis };
@@ -813,8 +836,8 @@ public partial class MyPlaner
             {
                 if (Ziehbar(z))
                 {
-                    double x = e.GetPosition(b).X;
-                    b.Cursor = b.ActualWidth >= 3 * Rand && (x < Rand || x > b.ActualWidth - Rand) ? Cursors.SizeWE : Cursors.SizeAll;
+                    double x = e.GetPosition(b).X, griff = Griff(e, b.ActualWidth);
+                    b.Cursor = b.ActualWidth >= 3 * Rand && (x < griff || x > b.ActualWidth - griff) ? Cursors.SizeWE : Cursors.SizeAll;
                 }
                 return;
             }
@@ -822,6 +845,7 @@ public partial class MyPlaner
             if (!_balkenZug.Laeuft && (e.GetPosition(_wurzel) - _balkenZug.Start).Length < 5) return;
             _balkenZug.Laeuft = true;
             BalkenZugZeigen(_balkenZug, false);
+            ZiehRollenStarten();   // 1.365: am Rand mitrollen (MyPlaner.cs)
         };
         b.MouseLeftButtonUp += (_, e) =>
         {

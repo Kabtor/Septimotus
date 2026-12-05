@@ -17,6 +17,7 @@
 //  .Picture = LoadPicture(Ordner & Dateiname) gesetzt wird.
 // =====================================================================
 
+using Wochenplaner.Daten;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -129,7 +130,7 @@ public partial class StammdatenFenster
                 anzeige.Source = b;
                 rahmen.Visibility = Visibility.Collapsed;   // mit Bild kein Rahmen, das Bild selbst ist die Fläche
             }
-            catch (Exception fehler) { leer.Text = "Bild lässt sich nicht öffnen:\n" + fehler.Message; }
+            catch (Exception fehler) { leer.Text = "Bild lässt sich nicht öffnen:\n" + Fehlerprotokoll.VerstaendlichKurz(fehler); }
         }
         bild.Setzen = Zeigen;
 
@@ -158,7 +159,7 @@ public partial class StammdatenFenster
             }
             catch (Exception fehler)
             {
-                Meldung.Show(this, "Das Bild konnte nicht in den Bilderordner kopiert werden:\n\n" + fehler.Message +
+                Meldung.Show(this, "Das Bild konnte nicht in den Bilderordner kopiert werden:\n\n" + Fehlerprotokoll.Verstaendlich(fehler) +
                                    "\n\nDer Ordner steht in Grunddaten › Einstellungen › Ordner für Bilder.",
                              "Bild", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
@@ -170,7 +171,7 @@ public partial class StammdatenFenster
             string pfad = Path.Combine(_db.BilderOrdner(), bild.Datei);
             if (!File.Exists(pfad)) return;
             try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(pfad) { UseShellExecute = true }); }
-            catch (Exception fehler) { Meldung.Show(this, fehler.Message, "Bild", MessageBoxButton.OK, MessageBoxImage.Warning); }
+            catch (Exception fehler) { Meldung.Show(this, Fehlerprotokoll.Verstaendlich(fehler), "Bild", MessageBoxButton.OK, MessageBoxImage.Warning); }
         }
 
         // Bild aus dem Explorer auf die Fläche ziehen (1.71, Wunsch).

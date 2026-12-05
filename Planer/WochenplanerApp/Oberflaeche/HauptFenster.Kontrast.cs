@@ -109,6 +109,8 @@ public partial class HauptFenster
             Resources["KopfUnterlinieDicke"] = new Thickness(0, 0, 0, 1);
             Resources["KopfGewicht"] = FontWeights.Bold;
             Resources["AussenLinie"] = Brushes.Transparent;
+            var linie = (Thickness)Resources["ZellLinienDicke"];
+            Resources["LetzteZeileDicke"] = linie.Bottom > 0 ? new Thickness(linie.Left, linie.Top, linie.Right, linie.Bottom + 1) : linie;
         }
         else
         {
@@ -124,6 +126,7 @@ public partial class HauptFenster
             Resources["KopfUnterlinieDicke"] = new Thickness(0);
             Resources["KopfGewicht"] = FontWeights.SemiBold;
             Resources["AussenLinie"] = Resources["Licht3D"];
+            Resources["LetzteZeileDicke"] = Resources["ZellLinienDicke"];
         }
         // 1.89 Old Robert: Datum senkrecht am Rand (HauptFenster.TagRand.cs), Tageskopf wie im Excel
         bool senkrecht = Wirksam?.TagSenkrecht == true;

@@ -44,7 +44,7 @@ public partial class HauptFenster
         var stamm = Punkt("Grunddaten …", () => StammdatenOeffnen(), _db != null && _darfStammdaten);
         stamm.FontWeight = FontWeights.SemiBold;
         stamm.ToolTip = _darfStammdaten ? "Mitarbeiter, Fahrzeuge, Anhänger/Geräte, Org, Rollen, Standorte und Einstellungen pflegen"
-                                        : "Nur mit dem Recht „Stammdaten“ (z. B. Steuerer, Ausbilder)";
+                                        : "Nur mit dem Recht „Grunddaten“ (z. B. Steuerer, Ausbilder)";
         ToolTipService.SetShowOnDisabled(stamm, true);
         // 1.87 (Wunsch): kein Untermenü mehr, gleich das Fenster mit allen Designs
         Punkt("Designs …", EigenesDesignOeffnen);

@@ -136,7 +136,7 @@ public partial class HauptFenster
         {
             Plan.IsReadOnly = true;
             SerienSichtbarkeit();
-            Meldung.Show("Bearbeiten ist nicht möglich, die Datenbank wird nur gelesen:\n\n" + fehler.Message,
+            Meldung.Show("Bearbeiten ist nicht möglich, die Datenbank wird nur gelesen:\n\n" + Fehlerprotokoll.Verstaendlich(fehler),
                             "Wochenplaner", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
@@ -177,7 +177,7 @@ public partial class HauptFenster
         try { alle = _db.LadeMitarbeiterStamm(); }
         catch (Exception fehler)
         {
-            Meldung.Show("Mitarbeiter konnten nicht geladen werden:\n\n" + fehler.Message, "Benutzer wechseln",
+            Meldung.Show("Mitarbeiter konnten nicht geladen werden:\n\n" + Fehlerprotokoll.Verstaendlich(fehler), "Benutzer wechseln",
                          MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
@@ -343,8 +343,25 @@ public partial class HauptFenster
                                    DispatcherPriority.Background);
             return;
         }
+        // 1.363 (Wunsch 05.12.2026): Schreibt ein Kollege gerade in GENAU dieser Zelle, darf man dort
+        // nicht auch schreiben. Gefragt wird frisch in der Datenbank, nicht nur der Stand der letzten
+        // Abfrage (der ist bis zu 3 Sekunden alt). Wird es trotzdem nicht rechtzeitig erkannt (beide
+        // fangen im selben Augenblick an), greift beim Speichern die Konfliktfrage mit beiden Ständen.
+        // VBA-Vergleich: wie Excel "Datei ist gesperrt von ...", nur für eine einzelne Zelle.
+        if (erlaubt && e.Row.Item is PlanZeile zz && e.Column is PlanSpalte sp && WerSchreibtInZelle(zz, sp.Feld) is { } wer)
+        {
+            e.Cancel = true;
+            _bearbeitetGerade = false;
+            Dispatcher.BeginInvoke(() => Meldung.Show(this,
+                $"{wer} schreibt gerade in dieser Zelle.\n\nDu kannst hier schreiben, sobald {wer} fertig ist (Enter oder Esc).",
+                "Gerade in Arbeit", MessageBoxButton.OK, MessageBoxImage.Information), DispatcherPriority.Background);
+            return;
+        }
         e.Cancel = !erlaubt;
         _bearbeitetGerade = erlaubt;
+        // 1.363: sofort melden, dass hier getippt wird (nicht erst beim nächsten 3-Sekunden-Takt),
+        // damit die Kollegen die Zelle so früh wie möglich gesperrt sehen
+        if (erlaubt) SofortMelden();
         // Mit einem Mausklick begonnen? Merken, wann: Ist es nur der erste Klick eines
         // Doppelklicks, nimmt Plan_MouseDoubleClick das Bearbeiten wieder zurück.
         _bearbeitenPerKlick = erlaubt && e.EditingEventArgs is MouseButtonEventArgs ? Environment.TickCount64 : 0;
@@ -360,6 +377,7 @@ public partial class HauptFenster
     private void Plan_CellEditEnding(object? sender, DataGridCellEditEndingEventArgs e)
     {
         _bearbeitetGerade = false;
+        SofortMelden();   // 1.363: Zelle für die Kollegen gleich wieder freigeben
         if (e.EditAction != DataGridEditAction.Commit) return;
         if (e.Column is not PlanSpalte spalte || e.Row.Item is not PlanZeile zeile) return;
 
@@ -500,7 +518,7 @@ public partial class HauptFenster
         }
         catch (Exception fehler)
         {
-            Meldung.Show("Die Formatierung konnte nicht gespeichert werden:\n\n" + fehler.Message, "Wochenplaner",
+            Meldung.Show("Die Formatierung konnte nicht gespeichert werden:\n\n" + Fehlerprotokoll.Verstaendlich(fehler), "Wochenplaner",
                             MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         NeuLaden();
@@ -547,11 +565,10 @@ public partial class HauptFenster
             var f = neu[^1];
             string inhalt = new[] { f.Taetigkeit, f.AuftragNr, f.Ort, f.Hinweis }
                                 .FirstOrDefault(t => !string.IsNullOrWhiteSpace(t)) ?? "(ohne Text)";
-            var antwort = Meldung.Show(
+            var antwort = Meldung.Show(null, 
                 $"{f.EingetragenVon ?? "Jemand"} hat hier gerade auch einen Eintrag angelegt:\n\n„{inhalt}“\n\n" +
-                "Deinen trotzdem als zweiten Eintrag anlegen?\n\n" +
-                "Ja = beide Einträge stehen da.\nNein = deiner wird verworfen, der Plan wird neu geladen.",
-                "Gleichzeitig eingetragen", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                "Deinen trotzdem als zweiten Eintrag anlegen? Sonst wird deiner verworfen und der Plan neu geladen.",
+                "Gleichzeitig eingetragen", MessageBoxButton.YesNo, MessageBoxImage.Question, new[] { "Beide behalten", "Meinen verwerfen" });
             if (antwort == MessageBoxResult.Yes) return true;
             NeuLaden();
             return false;
@@ -693,10 +710,10 @@ public partial class HauptFenster
             text.AppendLine($"   Deine Eingabe:  {WertText(spalte, wert)}");
         }
         text.AppendLine();
-        text.Append("Was soll bleiben? Seine übrigen Änderungen am Eintrag bleiben in jedem Fall erhalten.");
+        text.Append($"Was soll bleiben? Die übrigen Änderungen von {wer} am Eintrag bleiben in jedem Fall erhalten.");
 
         var antwort = Meldung.Show(this, text.ToString(), "Gleichzeitig geändert", MessageBoxButton.YesNo,
-                                   MessageBoxImage.Question, new[] { "Seinen Stand behalten", "Meine Eingabe speichern" });
+                                   MessageBoxImage.Question, new[] { "Gespeicherten Stand behalten", "Meine Eingabe speichern" });
         return antwort == MessageBoxResult.No;
     }
 
@@ -757,7 +774,7 @@ public partial class HauptFenster
         if (!e.Gespeichert)
             throw new InvalidOperationException(e.Ergebnis == Speicherergebnis.Fehlt
                 ? "Den Eintrag hat inzwischen jemand anderes gelöscht."
-                : "Jemand anderes hat den Eintrag inzwischen geändert. Damit seine Änderung nicht verloren geht, " +
+                : "Jemand anderes hat den Eintrag inzwischen geändert. Damit diese Änderung nicht verloren geht, " +
                   "wurde nichts zurückgesetzt.");
         return e.Rueckgaengig;
     }
@@ -827,7 +844,7 @@ public partial class HauptFenster
         }
         catch (Exception fehler)
         {
-            Meldung.Show("Die Woche konnte nicht neu geladen werden:\n\n" + fehler.Message,
+            Meldung.Show("Die Woche konnte nicht neu geladen werden:\n\n" + Fehlerprotokoll.Verstaendlich(fehler),
                             "Wochenplaner", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
@@ -1009,7 +1026,7 @@ public partial class HauptFenster
         }
         catch (Exception fehler)
         {
-            Meldung.Show("Leeren hat nicht geklappt (es wurde nichts geändert):\n\n" + fehler.Message, "Wochenplaner",
+            Meldung.Show("Leeren hat nicht geklappt (es wurde nichts geändert):\n\n" + Fehlerprotokoll.Verstaendlich(fehler), "Wochenplaner",
                             MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         NeuLaden();
@@ -1034,9 +1051,9 @@ public partial class HauptFenster
         }
 
         if (GesperrtWeilBearbeitet(id, "Löschen")) return;   // 1.281
-        if (Meldung.Show($"Den Eintrag von {zeile.Name} am {Datumshilfe.Anzeige(zeile.Datum)} löschen?\n\n" +
+        if (Meldung.Show(null, $"Den Eintrag von {zeile.Name} am {Datumshilfe.Anzeige(zeile.Datum)} löschen?\n\n" +
                             "(Mit Strg + Z kannst du das zurücknehmen.)",
-                            "Eintrag löschen?", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                            "Eintrag löschen?", MessageBoxButton.YesNo, MessageBoxImage.Question, new[] { "Löschen", "Abbrechen" }) != MessageBoxResult.Yes)
             return;
 
         try
@@ -1055,22 +1072,35 @@ public partial class HauptFenster
     }
 
     /// <summary>Strg + Z: die letzte Änderung zurücknehmen.</summary>
-    private void Rueckgaengig() => Schritt(_rueckgaengig, _wiederholen, zurueck: true);
+    private void Rueckgaengig()
+    {
+        // 1.368 (Meldung 05.12.2026): Ist der My-Planer zu sehen (z. B. Knopf ↶ oben), macht er den Schritt selbst,
+        // damit er ruhig an derselben Stelle bleibt (siehe MyPlaner.RueckgaengigSchritt).
+        if (_sicht == "MyPlaner" && _myPlaner != null) { _myPlaner.RueckgaengigSchritt(vor: false); return; }
+        Schritt(_rueckgaengig, _wiederholen, zurueck: true);
+    }
 
     /// <summary>Strg + Y oder Knopf ↷: die zuletzt zurückgenommene Änderung wieder ausführen.</summary>
-    private void Wiederholen() => Schritt(_wiederholen, _rueckgaengig, zurueck: false);
+    private void Wiederholen()
+    {
+        if (_sicht == "MyPlaner" && _myPlaner != null) { _myPlaner.RueckgaengigSchritt(vor: true); return; }   // 1.368, wie oben
+        Schritt(_wiederholen, _rueckgaengig, zurueck: false);
+    }
 
     /// <summary>
     /// Nimmt die oberste Änderung von einem Stapel, führt sie aus (zurück oder wieder vor)
     /// und legt sie auf den anderen Stapel. VBA-Vergleich: zwei Collections, aus denen
     /// man jeweils das letzte Element nimmt.
     /// </summary>
-    private void Schritt(Stack<Aenderung> von, Stack<Aenderung> nach, bool zurueck)
+    /// <param name="fuerMyPlaner">1.368: aus dem My-Planer. Dann wird der (versteckte) Plan nicht zur Woche der
+    /// Änderung gewechselt; der My-Planer lädt die betroffene Woche selbst nach.</param>
+    /// <returns>1.368: Tag der Änderung (null = es gab nichts zum Zurücknehmen/Wiederholen).</returns>
+    private DateOnly? Schritt(Stack<Aenderung> von, Stack<Aenderung> nach, bool zurueck, bool fuerMyPlaner = false)
     {
         if (von.Count == 0)
         {
             Statuszeile.Text = zurueck ? "Nichts zum Zurücknehmen." : "Nichts zum Wiederholen.";
-            return;
+            return null;
         }
         Plan.CommitEdit();
         var aenderung = von.Pop();
@@ -1089,9 +1119,28 @@ public partial class HauptFenster
         }
         RueckgaengigKnoepfeSetzen();
 
+        // 1.368 (Meldung 05.12.2026): Im My-Planer NICHT mit ZeigeWoche zur Woche der Änderung wechseln. Der versteckte
+        // Plan meldete dem My-Planer dann "neue Woche", der sprang dorthin und baute mehrmals neu auf (kurz die
+        // Vorwoche zu sehen, hin und her). Jetzt: Liegt die Änderung in der Woche des Plans, diese neu laden (wie
+        // bisher); sonst nur den gemerkten Stand dieser Woche vergessen (er ist veraltet). Der My-Planer holt die
+        // Woche selbst im Hintergrund. VBA-Vergleich: nur das betroffene Blatt neu berechnen statt Activate + alles.
+        if (fuerMyPlaner)
+        {
+            var montag = Datumshilfe.Montag(aenderung.Tag);
+            if (montag == _angezeigterMontag) NeuLaden();
+            else
+            {
+                _wochenSpeicher.Remove(montag);
+                _speicherReihenfolge.Remove(montag);
+                AndereFensterAuffrischen();
+            }
+            return aenderung.Tag;
+        }
+
         // Lag die Änderung in einer anderen Woche? Dann dorthin wechseln.
         if (Datumshilfe.Montag(aenderung.Tag) != _angezeigterMontag) ZeigeWoche(aenderung.Tag, zumTag: true);
         else NeuLaden();
+        return aenderung.Tag;
     }
 
     /// <summary>Die Knöpfe ↶ ↷ oben links: grau, wenn es nichts gibt; Tooltip sagt, was passiert.</summary>
@@ -1392,10 +1441,12 @@ public partial class HauptFenster
     /// 1.173: Zeilenfarben nach dem Design: alle Zeilen neutral (Farbe der Plangruppe nur noch
     /// im Namensfeld) und/oder durchscheinend (Glas). Nur die Anzeige ändert sich.
     /// </summary>
-    private List<PlanZeile> DesignZeilen(List<PlanZeile> zeilen)
+    private List<PlanZeile> DesignZeilen(List<PlanZeile> zeilen, bool fuerMyPlaner = false)
     {
         var w = Wirksam;
         zeilen = RollenZeilen(zeilen, w);   // 1.188 Old Robert: Ausbilder-Zeile ganz gelb
+        // Der My-Planer zeichnet Karten und Balken selbst und braucht die echten Feldfarben
+        if (w?.DunkleZeilen is { } dunkel && !fuerMyPlaner) return DunkleZeilen(zeilen, dunkel);
         string? neutral = w?.ZeilenNeutral;
         double zeilenDeck = Math.Clamp(w?.ZeilenDeckkraft ?? 1, 0.05, 1);
         double infoDeck = Math.Clamp(w?.InfoDeckkraft ?? zeilenDeck, 0.05, 1);   // 1.209 (Blaupause)
@@ -1430,6 +1481,51 @@ public partial class HauptFenster
                     FahrzeugFarbe = Durch(n.FahrzeugFarbe), ErledigtFarbe = Durch(n.ErledigtFarbe)
                 };
             ergebnis.Add(n);
+        }
+        return ergebnis;
+    }
+
+    /// <summary>
+    /// Neon-Designs: alle Zeilen dunkel, die Farben der Felder werden zur (aufgehellten) Schriftfarbe.
+    /// Eigene Schriftfarben (Bereitschaft, Abwesend, doppelt belegt) bleiben.
+    /// </summary>
+    /// <summary>Zu jeder dunkel umgefärbten Zeile die Zeile mit den echten Farben (für den My-Planer).</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PlanZeile, PlanZeile> _vorDunkel = new();
+
+    /// <summary>Zeilen wieder mit ihren echten Farben (nur bei Designs mit dunklen Zeilen anders).</summary>
+    internal static List<PlanZeile> MitEchtenFarben(List<PlanZeile> zeilen) =>
+        zeilen.Select(z => _vorDunkel.TryGetValue(z, out var echt) ? echt : z).ToList();
+
+    private static List<PlanZeile> DunkleZeilen(List<PlanZeile> zeilen, string dunkel)
+    {
+        static string? Hell(string? hex)
+        {
+            if (string.IsNullOrWhiteSpace(hex)) return null;
+            try
+            {
+                var c = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(hex);
+                double l = (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) / 255;
+                if (l >= 0.6) return $"#{c.R:X2}{c.G:X2}{c.B:X2}";
+                double t = (0.6 - l) / (1 - l);   // so weit Richtung Weiß, bis es auf Schwarz gut lesbar ist
+                byte M(byte x) => (byte)Math.Round(x + (255 - x) * t);
+                return $"#{M(c.R):X2}{M(c.G):X2}{M(c.B):X2}";
+            }
+            catch { return null; }
+        }
+        var ergebnis = new List<PlanZeile>(zeilen.Count);
+        foreach (var z in zeilen)
+        {
+            if (z.Art == Zeilenart.Tageskopf) { ergebnis.Add(z); continue; }
+            var neu = z with
+            {
+                ZeilenFarbe = dunkel,
+                NameFarbe = dunkel, NameSchrift = z.NameSchrift ?? Hell(z.NameFarbe ?? z.ZeilenFarbe),
+                OrgFarbe = null, OrgSchrift = Hell(z.OrgFarbe) ?? z.OrgSchrift,
+                FahrzeugFarbe = null, FahrzeugSchrift = z.FahrzeugSchrift ?? Hell(z.FahrzeugFarbe),
+                ErledigtFarbe = null, ErledigtSchrift = Hell(z.ErledigtFarbe) ?? z.ErledigtSchrift
+            };
+            _vorDunkel.AddOrUpdate(neu, z);
+            ergebnis.Add(neu);
         }
         return ergebnis;
     }

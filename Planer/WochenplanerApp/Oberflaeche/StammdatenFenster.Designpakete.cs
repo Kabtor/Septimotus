@@ -36,6 +36,10 @@ public partial class StammdatenFenster
         knoepfe.Children.Add(einspielen);
         knoepfe.Children.Add(Knopf("Paket zusammenstellen …", () => { if (PaketZusammenstellen(darf)) ErweiterungenNeuBauen(); },
             "Vorhandene Designs ankreuzen und als Datei speichern (zum Weitergeben) oder einspielen."));
+        var reihenfolge = Knopf("Reihenfolge festlegen …", DesignReihenfolge,
+            "In welcher Reihenfolge die Designs bei allen in der Design-Auswahl stehen.");
+        reihenfolge.IsEnabled = darf;
+        knoepfe.Children.Add(reihenfolge);
         inhalt.Children.Add(knoepfe);
 
         var pakete = _db.HatErweiterungen ? Sicher(() => _db.LadeErweiterungen("design")) ?? new() : new();
@@ -70,7 +74,7 @@ public partial class StammdatenFenster
         try { paket = DesignPakete.Lesen(_db.ErweiterungInhalt(e.Id) ?? Array.Empty<byte>()); }
         catch (Exception f)
         {
-            var kaputt = Hinweis("Inhalt nicht lesbar: " + f.Message);
+            var kaputt = Hinweis("Inhalt nicht lesbar: " + Fehlerprotokoll.VerstaendlichKurz(f));
             kaputt.Foreground = Brushes.IndianRed;
             kasten.Children.Add(kaputt);
         }
@@ -95,7 +99,7 @@ public partial class StammdatenFenster
         if (darf)
             zeile.Children.Add(Knopf("Entfernen …", () =>
             {
-                if (!Frage($"„{e.Name}“ ganz aus der Datenbank entfernen?\n\nDie Designs darin fehlen dann bei allen. " +
+                if (!FrageMit("Entfernen", $"„{e.Name}“ ganz aus der Datenbank entfernen?\n\nDie Designs darin fehlen dann bei allen. " +
                            "Wer eins davon gewählt hat, bekommt das Standard-Design. Nur sperren geht auch über den Haken.",
                            "Erweiterungen")) return;
                 if (!Sicher(() => _db.ErweiterungEntfernen(e.Id))) return;
@@ -121,7 +125,7 @@ public partial class StammdatenFenster
         }
         catch (Exception f)
         {
-            Fehler(new InvalidOperationException("Diese Datei lässt sich nicht als Design einspielen:\n\n" + f.Message));
+            Fehler(new InvalidOperationException("Diese Datei lässt sich nicht als Design einspielen:\n\n" + Fehlerprotokoll.Verstaendlich(f)));
             return false;
         }
         return DesignPaketEinspielen(p, inhalt, Path.GetFileName(dialog.FileName));
@@ -143,7 +147,7 @@ public partial class StammdatenFenster
                       (gibtEs ? "Ein Paket mit diesem Dateinamen gibt es schon. Es wird ersetzt.\n\n" : "") +
                       (ersetzt.Count > 0 ? "Diese eingebauten Designs werden ersetzt: " + string.Join(", ", ersetzt) + "\n\n" : "") +
                       "Einspielen und für alle freigeben?";
-        if (!Frage(text, "Design einspielen")) return false;
+        if (!FrageMit("Einspielen", text, "Design einspielen")) return false;
         if (!Sicher(() => _db.ErweiterungEinspielen("design", p.Name, p.Version, p.Herausgeber, p.Beschreibung,
                                                     datei, inhalt, aktiv: true, BenutzerId))) return false;
         Gespeichert();
@@ -261,5 +265,214 @@ public partial class StammdatenFenster
         fenster.Content = aussen;
         fenster.ShowDialog();
         return eingespielt;
+    }
+
+    /// <summary>
+    /// Reihenfolge der Designs für alle festlegen (Einstellungen design_reihenfolge und
+    /// rahmen_reihenfolge_1, _2 ..., Namen mit "|" getrennt). Die Designs stehen als Kacheln da wie im
+    /// Designs-Fenster und werden mit der Maus an ihren Platz gezogen. Nicht genannte Designs
+    /// kommen danach in der Reihenfolge ab Werk.
+    /// VBA-Vergleich: wie Zeilen in Excel per Ziehen umsortieren und die Liste am Ende in eine Zelle schreiben.
+    /// </summary>
+    private void DesignReihenfolge()
+    {
+        var fenster = new Window
+        {
+            Title = "Reihenfolge der Designs", Width = 1000, Height = 720, ShowInTaskbar = false, Owner = this,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Background = (Brush)Application.Current.FindResource("LeisteHintergrund")
+        };
+        fenster.SourceInitialized += (_, _) => Rahmenfarben.Titelleiste(fenster, anders: true);
+
+        var komplett = KomplettDesigns.Alle.Where(k => k.Gruppe == null).Select(k => k.Name).ToList();
+        var rahmen = Rahmenfarben.Alle.Where(r => r.Gruppe == null).Select(r => r.Name).ToList();
+        bool zeigtKomplett = true;
+        List<string> Aktuell() => zeigtKomplett ? komplett : rahmen;
+
+        var auswahl = new ComboBox { Margin = new Thickness(0, 0, 0, 8), FontSize = 13, HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 220 };
+        auswahl.Items.Add("Komplett-Designs");
+        auswahl.Items.Add("Rahmen und Knöpfe");
+        auswahl.SelectedIndex = 0;
+        var kacheln = new WrapPanel { AllowDrop = true, Background = Brushes.Transparent };
+        var rollen = new ScrollViewer { Content = kacheln, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+
+        // Eine Kachel wie im Designs-Fenster (Leistenfarbe, Name, bei Komplett-Designs die Tagesfarben)
+        Border Kachel(string name)
+        {
+            var inhalt = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            Rahmenstil stil;
+            Brush oben;
+            if (zeigtKomplett && KomplettDesigns.Alle.FirstOrDefault(k => k.Name == name) is { } kd)
+            {
+                stil = Rahmenfarben.Alle.FirstOrDefault(r => r.Name == kd.Werte.Rahmen) ?? Rahmenfarben.Alle[0];
+                oben = Farbumwandler.Pinsel(kd.Werte.Kopf ?? stil.Akzent) ?? Brushes.Gray;
+                inhalt.Children.Add(new TextBlock { Text = name, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center,
+                                                    Foreground = Farbumwandler.Pinsel(stil.Schrift), TextTrimming = TextTrimming.CharacterEllipsis });
+                var tage = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 5, 0, 0) };
+                foreach (var t in new[] { "farbe_montag", "farbe_dienstag", "farbe_mittwoch", "farbe_donnerstag", "farbe_freitag", "farbe_samstag", "farbe_sonntag" })
+                    tage.Children.Add(new Border { Width = 10, Height = 6, Margin = new Thickness(1, 0, 1, 0),
+                                                   Background = Farbumwandler.Pinsel(kd.Werte.Farben.GetValueOrDefault(t, "#FFFFFF")) });
+                inhalt.Children.Add(tage);
+            }
+            else
+            {
+                stil = Rahmenfarben.Alle.FirstOrDefault(r => r.Name == name) ?? Rahmenfarben.Alle[0];
+                oben = Farbumwandler.Pinsel(stil.Akzent) ?? Brushes.Gray;
+                inhalt.Children.Add(new TextBlock { Text = name, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center,
+                                                    Foreground = Farbumwandler.Pinsel(stil.Schrift), TextTrimming = TextTrimming.CharacterEllipsis });
+                inhalt.Children.Add(new Border { Height = 5, Width = 60, Margin = new Thickness(0, 5, 0, 0), CornerRadius = new CornerRadius(2),
+                                                 Background = Farbumwandler.Pinsel(stil.Knopf), BorderBrush = Farbumwandler.Pinsel(stil.Akzent),
+                                                 BorderThickness = new Thickness(0, 0, 0, 2) });
+            }
+            return new Border
+            {
+                Width = 150, Height = 56, Margin = new Thickness(0, 0, 6, 6), Tag = name, Child = inhalt,
+                Background = Farbumwandler.Pinsel(stil.Leiste), BorderBrush = oben, BorderThickness = new Thickness(0, 4, 0, 0),
+                Cursor = System.Windows.Input.Cursors.SizeAll, ToolTip = name + "\n\nMit der Maus an den gewünschten Platz ziehen."
+            };
+        }
+
+        void Fuellen()
+        {
+            kacheln.Children.Clear();
+            foreach (var n in Aktuell()) kacheln.Children.Add(Kachel(n));
+        }
+        auswahl.SelectionChanged += (_, _) => { zeigtKomplett = auswahl.SelectedIndex == 0; Fuellen(); };
+
+        // ---- Ziehen mit der Maus ----
+        // Maus gedrückt auf einer Kachel: merken. Bewegt sie sich ein Stück, beginnt das Ziehen.
+        // Beim Loslassen wird die Kachel vor (linke Hälfte) oder hinter (rechte Hälfte) der Zielkachel eingefügt.
+        Point? start = null;
+        Border? gezogen = null;
+        Border? ziel = null;
+        Brush? zielRandAlt = null;
+        Thickness zielDickeAlt = default;
+        var markierung = Rahmenfarben.Pinsel("AktivFarbe");
+
+        Border? KachelUnter(DependencyObject? d)
+        {
+            while (d != null && !(d is Border b && b.Tag is string && b.Parent == kacheln))
+                d = VisualTreeHelper.GetParent(d);
+            return d as Border;
+        }
+        void ZielZuruecksetzen()
+        {
+            if (ziel == null) return;
+            ziel.BorderBrush = zielRandAlt;
+            ziel.BorderThickness = zielDickeAlt;
+            ziel = null;
+        }
+        kacheln.PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            gezogen = KachelUnter(e.OriginalSource as DependencyObject);
+            start = gezogen != null ? e.GetPosition(kacheln) : null;
+        };
+        kacheln.PreviewMouseMove += (_, e) =>
+        {
+            if (start == null || gezogen == null || e.LeftButton != System.Windows.Input.MouseButtonState.Pressed) return;
+            var weg = e.GetPosition(kacheln) - start.Value;
+            if (Math.Abs(weg.X) < SystemParameters.MinimumHorizontalDragDistance &&
+                Math.Abs(weg.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+            start = null;
+            gezogen.Opacity = 0.4;
+            DragDrop.DoDragDrop(gezogen, (string)gezogen.Tag, DragDropEffects.Move);
+            if (gezogen != null) gezogen.Opacity = 1;
+            ZielZuruecksetzen();
+        };
+        kacheln.DragOver += (_, e) =>
+        {
+            e.Effects = DragDropEffects.Move;
+            e.Handled = true;
+            var ueber = KachelUnter(e.OriginalSource as DependencyObject);
+            if (ueber != ziel)
+            {
+                ZielZuruecksetzen();
+                if (ueber != null && ueber != gezogen)
+                {
+                    ziel = ueber; zielRandAlt = ueber.BorderBrush; zielDickeAlt = ueber.BorderThickness;
+                }
+            }
+            if (ziel != null)
+            {
+                // dicker Strich links oder rechts zeigt, wo die Kachel landet
+                bool rechts = e.GetPosition(ziel).X > ziel.ActualWidth / 2;
+                ziel.BorderBrush = markierung;
+                ziel.BorderThickness = rechts ? new Thickness(0, 0, 5, 0) : new Thickness(5, 0, 0, 0);
+            }
+            // am Rand automatisch weiterrollen
+            double y = e.GetPosition(rollen).Y;
+            if (y < 30) rollen.ScrollToVerticalOffset(rollen.VerticalOffset - 12);
+            else if (y > rollen.ActualHeight - 30) rollen.ScrollToVerticalOffset(rollen.VerticalOffset + 12);
+        };
+        kacheln.DragLeave += (_, _) => ZielZuruecksetzen();
+        kacheln.Drop += (_, e) =>
+        {
+            if (e.Data.GetData(typeof(string)) is not string name) return;
+            var auf = KachelUnter(e.OriginalSource as DependencyObject);
+            bool rechts = auf != null && e.GetPosition(auf).X > auf.ActualWidth / 2;
+            ZielZuruecksetzen();
+            var l = Aktuell();
+            l.Remove(name);
+            int platz = auf?.Tag is string zielName && zielName != name ? l.IndexOf(zielName) + (rechts ? 1 : 0) : l.Count;
+            l.Insert(Math.Clamp(platz, 0, l.Count), name);
+            double offset = rollen.VerticalOffset;
+            gezogen = null;
+            Fuellen();
+            rollen.ScrollToVerticalOffset(offset);
+            e.Handled = true;
+        };
+
+        // Leere Stücke nur schreiben, wo es die Einstellung schon gibt (sonst entstehen leere Zeilen)
+        List<(string, string?)> NurNoetige(IEnumerable<(string Schluessel, string? Wert)> werte)
+        {
+            var da = _db.LadeEinstellungswerte();
+            return werte.Where(w => w.Wert != null || da.ContainsKey(w.Schluessel)).Select(w => (w.Schluessel, w.Wert)).ToList();
+        }
+
+        bool gespeichert = false;
+        var speichern = Knoepfe.Haupt(Knopf("Für alle speichern", () =>
+        {
+            if (!Sicher(() => _db.EinstellungenSpeichern(NurNoetige(DesignPakete.FolgeWerte("design_reihenfolge", komplett)
+                    .Concat(DesignPakete.FolgeWerte("rahmen_reihenfolge", rahmen)))))) return;
+            gespeichert = true;
+            fenster.Close();
+        }, "Gilt hier sofort, bei den anderen beim nächsten Start."));
+        var werk = Knopf("Wie ab Werk", () =>
+        {
+            if (Meldung.Show(fenster, "Die festgelegte Reihenfolge für alle löschen? Dann gilt wieder die Reihenfolge ab Werk.",
+                             "Reihenfolge der Designs", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            if (!Sicher(() => _db.EinstellungenSpeichern(NurNoetige(DesignPakete.FolgeWerte("design_reihenfolge", null)
+                    .Concat(DesignPakete.FolgeWerte("rahmen_reihenfolge", null)))))) return;
+            gespeichert = true;
+            fenster.Close();
+        }, "Festgelegte Reihenfolge entfernen");
+        var abbrechen = Knopf("Abbrechen", fenster.Close);
+
+        var unten = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
+        unten.Children.Add(speichern);
+        unten.Children.Add(werk);
+        unten.Children.Add(abbrechen);
+
+        var oben = new StackPanel();
+        oben.Children.Add(Hinweis("So stehen die Designs bei allen in der Design-Auswahl. Kachel mit der Maus an den " +
+                                  "gewünschten Platz ziehen: der farbige Strich zeigt, wo sie landet. " +
+                                  "Neue Designs, die später dazukommen, stehen hinten.", 13));
+        oben.Children.Add(auswahl);
+
+        var aussen = new DockPanel { Margin = new Thickness(14) };
+        DockPanel.SetDock(oben, Dock.Top);
+        DockPanel.SetDock(unten, Dock.Bottom);
+        aussen.Children.Add(oben);
+        aussen.Children.Add(unten);
+        aussen.Children.Add(rollen);
+        fenster.Content = aussen;
+        Fuellen();
+        fenster.ShowDialog();
+
+        if (!gespeichert) return;
+        Gespeichert();
+        DesignPakete.Laden(_db, neu: true);
+        Meldung.Show(this, "Die Reihenfolge ist gespeichert. Hier gilt sie sofort (Design-Auswahl neu öffnen), " +
+                           "bei den anderen beim nächsten Start.", "Reihenfolge der Designs", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 }

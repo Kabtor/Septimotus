@@ -155,7 +155,7 @@ public partial class StammdatenFenster
 
         // Haken bei den Qualifikationen (weiter unten) speichern sofort beim Anklicken, nicht mit "Speichern"
         bool qualiSchonGespeichert = false;
-        knoepfe.Children.Add(Knopf("Speichern", () =>
+        knoepfe.Children.Add(HauptKnopf("Speichern", () =>
         {
             var geaendert = felder.Where(p => (Wert(p.Value.Feld) ?? "") != (p.Value.Alt ?? "")).ToList();
             foreach (var (schluessel, (feld, _)) in geaendert)
@@ -265,7 +265,7 @@ public partial class StammdatenFenster
                              "Qualifikation löschen", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
-            if (!Frage($"„{q.Text}“ endgültig löschen?\n\nSie wird nirgends benutzt. Plugins, die sie beim Namen suchen, finden sie danach nicht mehr.")) return;
+            if (!FrageMit("Endgültig löschen", $"„{q.Text}“ endgültig löschen?\n\nSie wird nirgends benutzt. Plugins, die sie beim Namen suchen, finden sie danach nicht mehr.")) return;
             if (Sicher(() => _db.QualifikationLoeschen(q.Id))) { Gespeichert(); QualisFuellen(); }
         }
         QualisFuellen();
@@ -357,7 +357,7 @@ public partial class StammdatenFenster
             if (Meldung.Show(this, $"Alle Planer stellen sich beim nächsten Start einmal auf diese Datenbank um:\n\n{_db.Beschreibung}" +
                              (sql ? $"\nAnmeldung: {(string.IsNullOrWhiteSpace(benutzer) ? "Windows-Konto" : benutzer)}" : "") +
                              "\n\nDanach kann jeder (mit Recht) wieder eine andere wählen; erst eine neue Vorgabe stellt wieder alle um.\n\nVorgeben?",
-                             "Datenbank allen vorgeben", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+                             "Datenbank allen vorgeben", MessageBoxButton.YesNo, MessageBoxImage.Question, new[] { "Allen vorgeben", "Abbrechen" }) != MessageBoxResult.Yes) return;
             var dateien = e.DatenbankVorgeben(benutzer, Environment.UserName);
             bool gemeinsam = dateien.Count > 1;
             Meldung.Show(this, "Gespeichert in:\n" + string.Join("\n", dateien) + "\n\n" +
@@ -535,14 +535,14 @@ public partial class StammdatenFenster
         if (dialog.ShowDialog(this) != true) return;
         EinstellungsPaket paket;
         try { paket = EinstellungsPaket.Laden(dialog.FileName); }
-        catch (Exception f) { Fehler(new InvalidOperationException(f.Message)); return; }
+        catch (Exception f) { Fehler(new InvalidOperationException(Fehlerprotokoll.Verstaendlich(f))); return; }
 
         bool darfErw = false;
         try { darfErw = BenutzerId is int b && _db.HatErweiterungen && _db.HatRecht(b, "erweiterungen"); }
         catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
         string ohneErw = paket.Erweiterungen.Count > 0 && !darfErw
             ? "\n\nPlugins/Designs werden NICHT übernommen (nur mit dem Recht „Erweiterungen verwalten“)." : "";
-        if (!Frage("In der Datei steht:\n" + paket.Inhaltsangabe() + ohneErw +
+        if (!FrageMit("Übernehmen", "In der Datei steht:\n" + paket.Inhaltsangabe() + ohneErw +
                    "\n\nGleichnamige Einstellungen in dieser Datenbank werden überschrieben (für alle). " +
                    "Der Ort der Datenbank wird hier nicht geändert.\n\nÜbernehmen?", "Einstellungen importieren"))
             return;

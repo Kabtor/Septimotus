@@ -63,6 +63,7 @@ public partial class HauptFenster
     {
         if (!IsLoaded) return;
         ZweitLogo.Visibility = Visibility.Collapsed;   // 1.129: zählt beim Messen nicht mit
+        BannerFeld.Visibility = Visibility.Collapsed;
         for (int stufe = 0; stufe <= LetzteLeistenStufe; stufe++)
         {
             LeistenStufeSetzen(stufe);
@@ -85,7 +86,11 @@ public partial class HauptFenster
             if (LeisteLinks.DesiredSize.Width + LeisteRechts.DesiredSize.Width + 8 <= frei)
             {
                 // 1.129: zweites Logo nur, solange alles andere ganz da ist (verschwindet als Erstes)
-                if (stufe == 0) ZweitLogoSetzen(frei - LeisteLinks.DesiredSize.Width - LeisteRechts.DesiredSize.Width - 8);
+                if (stufe == 0)
+                {
+                    double platz = frei - LeisteLinks.DesiredSize.Width - LeisteRechts.DesiredSize.Width - 8;
+                    if (!BannerSetzen(platz)) ZweitLogoSetzen(platz);
+                }
                 return;
             }
         }
@@ -238,6 +243,45 @@ public partial class HauptFenster
             ZweitLogo.Visibility = Visibility.Visible;
         }
         catch { ZweitLogo.Visibility = Visibility.Collapsed; }
+    }
+
+    /// <summary>
+    /// Bannerbild des Rahmenstils im freien Platz zwischen Zeitraum und Abteilung (statt des
+    /// zweiten Logos). Zu eng: weglassen. true = Banner wird gezeigt.
+    /// </summary>
+    private bool BannerSetzen(double frei)
+    {
+        BannerFeld.Visibility = Visibility.Collapsed;
+        var stil = MeinStil;
+        if (Eckbild.Laden(stil.Banner) is not { } bild || bild.Width <= 0 || bild.Height <= 0) return false;
+        double breite = frei - 24;
+        if (breite < 160) return true;   // Banner hat Vorrang vor dem zweiten Logo, auch wenn es nicht passt
+        var pinsel = new System.Windows.Media.ImageBrush(bild)
+        {
+            Stretch = System.Windows.Media.Stretch.UniformToFill,
+            AlignmentY = stil.BannerStelle < 0.34 ? System.Windows.Media.AlignmentY.Top
+                       : stil.BannerStelle > 0.66 ? System.Windows.Media.AlignmentY.Bottom : System.Windows.Media.AlignmentY.Center
+        };
+        pinsel.Freeze();
+        BannerFeld.Background = pinsel;
+        BannerFeld.Width = breite;
+        BannerFeld.Height = Math.Min(stil.BannerHoehe ?? 44, LeisteHoeheOhneBanner());
+        BannerFeld.Margin = new Thickness(24, 0, 0, 0);
+        BannerFeld.Visibility = Visibility.Visible;
+        return true;
+    }
+
+    /// <summary>Höhe der Leiste ohne das Banner (höchstes anderes Element), damit das Banner sie nicht aufbläht.</summary>
+    private double LeisteHoeheOhneBanner()
+    {
+        if (System.Windows.Media.VisualTreeHelper.GetParent(BannerFeld) is not System.Windows.Controls.Panel leiste) return 28;
+        double hoehe = 0;
+        foreach (UIElement kind in leiste.Children)
+        {
+            if (kind == BannerFeld || kind.Visibility != Visibility.Visible || kind is not FrameworkElement fe) continue;
+            hoehe = Math.Max(hoehe, fe.ActualHeight + fe.Margin.Top + fe.Margin.Bottom);
+        }
+        return hoehe > 8 ? hoehe : 28;
     }
 
     // ---- Logo und Abteilung (1.84) ----------------------------------------

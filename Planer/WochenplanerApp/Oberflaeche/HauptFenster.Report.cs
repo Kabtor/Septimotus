@@ -54,8 +54,9 @@ public partial class HauptFenster
             teil.Children.Add(feld);
             return teil;
         }
-        var auswerten = new Button { Content = "Auswerten", Style = knopfStil, Padding = new Thickness(16, 5, 16, 5),
+        var auswerten = new Button { Content = "Auswerten", Style = knopfStil,
                                      VerticalAlignment = VerticalAlignment.Bottom, IsDefault = true };
+        Knoepfe.Haupt(auswerten);
         var zeitraum = new WrapPanel();
         zeitraum.Children.Add(Beschriftet("Von", KalenderFeld.Bauen(von, feiertage, Heute), 150));
         zeitraum.Children.Add(Beschriftet("Bis", KalenderFeld.Bauen(bis, feiertage, Heute), 150));
@@ -98,7 +99,8 @@ public partial class HauptFenster
         var schnell = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
         void Schnell(string text, DateOnly a, DateOnly b)
         {
-            var k = new Button { Content = text, Style = knopfStil, Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(0, 0, 6, 0) };
+            var k = new Button { Content = text, Style = knopfStil, Margin = new Thickness(0, 0, 6, 0) };
+            Knoepfe.Normal(k);
             k.Click += (_, _) => { von.Text = Datumshilfe.Anzeige(a); bis.Text = Datumshilfe.Anzeige(b); Auswerten(); };
             schnell.Children.Add(k);
         }
@@ -132,9 +134,10 @@ public partial class HauptFenster
             }
             if (pruefen != null && tage.Count > 0)
             {
-                var k = new Button { Content = "Tage prüfen …", Style = knopfStil, Padding = new Thickness(12, 3, 12, 3),
+                var k = new Button { Content = "Tage prüfen …", Style = knopfStil,
                                      Margin = new Thickness(0, 6, 0, 0), HorizontalAlignment = HorizontalAlignment.Left,
                                      ToolTip = "Liste mit allem, was an den Tagen eingetragen war. Doppelklick springt zum Tag." };
+                Knoepfe.Klein(k);
                 k.Click += (_, _) => pruefen();
                 inhalt.Children.Add(k);
             }
@@ -190,7 +193,7 @@ public partial class HauptFenster
             bis.Text = Datumshilfe.Anzeige(b);
             ReportErgebnis r;
             try { r = db.LadeReport(a, b, teamOrgs); }
-            catch (Exception f) { Meldung.Show(fenster, f.Message, "Report", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+            catch (Exception f) { Meldung.Show(fenster, Fehlerprotokoll.Verstaendlich(f), "Report", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
             letztes = r;
             foreach (var (_, inhalt) in karten) inhalt.Children.Clear();
             pluginTexte.Clear();
@@ -245,8 +248,9 @@ public partial class HauptFenster
         auswerten.Click += (_, _) => Auswerten();
 
         // Kopieren für Excel: Tabulator zwischen den Spalten
-        var kopieren = new Button { Content = "Kopieren (für Excel)", Style = knopfStil, Padding = new Thickness(14, 5, 14, 5),
+        var kopieren = new Button { Content = "Kopieren (für Excel)", Style = knopfStil,
                                     ToolTip = "Ergebnis in die Zwischenablage, in Excel einfach einfügen" };
+        Knoepfe.Normal(kopieren);
         kopieren.Click += (_, _) =>
         {
             if (letztes is not { } r) return;
@@ -268,8 +272,9 @@ public partial class HauptFenster
             foreach (var (name, tage) in r.Fahrzeuge) sb.AppendLine($"{name}\t{tage}");
             try { Clipboard.SetText(sb.ToString()); } catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
         };
-        var schliessen = new Button { Content = "Schließen", IsCancel = true, Style = knopfStil, Padding = new Thickness(18, 5, 18, 5),
+        var schliessen = new Button { Content = "Schließen", IsCancel = true, Style = knopfStil,
                                       Margin = new Thickness(8, 0, 0, 0) };
+        Knoepfe.Normal(schliessen);
         // 1.136: IsCancel schließt nur Dialoge (ShowDialog); das Report-Fenster ist nicht modal
         schliessen.Click += (_, _) => fenster.Close();
         fenster.PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) fenster.Close(); };
@@ -326,7 +331,8 @@ public partial class HauptFenster
         tabelle.MouseDoubleClick += (_, _) => { if (tabelle.SelectedItem is TrefferZeile z) { ZeigeWoche(z.Datum, true); Activate(); } };
 
         var knopfStil = (Style)Application.Current.FindResource("DunklerKnopf");
-        var kopieren = new Button { Content = "Kopieren (für Excel)", Style = knopfStil, Padding = new Thickness(14, 5, 14, 5) };
+        var kopieren = new Button { Content = "Kopieren (für Excel)", Style = knopfStil };
+        Knoepfe.Normal(kopieren);
         kopieren.Click += (_, _) =>
         {
             var sb = new System.Text.StringBuilder("Tag\tMitarbeiter\tIm Planer" + (grundKopf != null ? "\t" + grundKopf : "") + "\r\n");
@@ -334,7 +340,8 @@ public partial class HauptFenster
                 sb.Append($"{Datumshilfe.Anzeige(z.Datum)}\t{z.Mitarbeiter}\t{z.ImPlaner}" + (grundKopf != null ? "\t" + z.Grund : "") + "\r\n");
             try { Clipboard.SetText(sb.ToString()); } catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
         };
-        var schliessen = new Button { Content = "Schließen", IsCancel = true, Style = knopfStil, Padding = new Thickness(18, 5, 18, 5), Margin = new Thickness(8, 0, 0, 0) };
+        var schliessen = new Button { Content = "Schließen", IsCancel = true, Style = knopfStil, Margin = new Thickness(8, 0, 0, 0) };
+        Knoepfe.Normal(schliessen);
         schliessen.Click += (_, _) => w.Close();
         var hinweis = new TextBlock { Text = "Doppelklick auf eine Zeile springt im Planer zu dem Tag.", FontSize = 12,
                                       Foreground = (Brush)Application.Current.FindResource("LeisteSchriftLeise"), VerticalAlignment = VerticalAlignment.Center };

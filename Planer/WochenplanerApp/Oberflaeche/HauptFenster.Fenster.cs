@@ -171,7 +171,8 @@ public partial class HauptFenster
         }
         Activated += (_, _) => { if (_auffrischenOffen && !_bearbeitetGerade) NeuLaden(weitersagen: false); };
         Plan.ContextMenuOpening += Plan_MenueOeffnet;   // 1.77: Rechtsklick Name beim Steuerer = Grunddaten
-        Activated += (_, _) => SkillTreeSchliessen();   // 1.69: Klick in den Planer schließt den Skill Tree
+        Activated += (_, _) => SkillTreeSchliessen();
+        Activated += (_, _) => HinweisZoomSetzen();   // Hinweise in der Blindfisch-Stufe dieses Fensters   // 1.69: Klick in den Planer schließt den Skill Tree
         // Zoom erst setzen, wenn die Tabelle steht (die Bildlaufleisten gibt es vorher noch nicht)
         Loaded += (_, _) =>
         {
@@ -336,7 +337,7 @@ public partial class HauptFenster
         catch (Exception fehler)
         {
             if (fuerMeldung != null)
-                fuerMeldung.Statuszeile.Text = "Ansicht konnte nicht gemerkt werden: " + fehler.Message;
+                fuerMeldung.Statuszeile.Text = "Ansicht konnte nicht gemerkt werden: " + Fehlerprotokoll.VerstaendlichKurz(fehler);
         }
     }
 

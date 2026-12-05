@@ -162,12 +162,19 @@ public static class Meldung
             var (beschriftung, wert) = liste[i];
             var knopf = new Button
             {
-                Content = beschriftung, MinWidth = 80, Padding = new Thickness(14, 5, 14, 5),
+                Content = beschriftung, MinWidth = 80,
                 Margin = new Thickness(8, 0, 0, 0), IsDefault = i == 0,
                 IsCancel = wert is MessageBoxResult.Cancel || (liste.Length == 1)
                            || (knoepfe == MessageBoxButton.YesNo && wert == MessageBoxResult.No)
             };
             if (knopfStil != null) knopf.Style = knopfStil;
+            // Sprechende Knöpfe: der erste tut etwas und ist der Hauptknopf, bei Löschen rot
+            if (beschriftungen != null && i == 0 && liste.Length > 1)
+            {
+                if (beschriftung.Contains("löschen", StringComparison.OrdinalIgnoreCase)) Knoepfe.Gefahr(knopf);
+                else Knoepfe.Haupt(knopf);
+            }
+            else Knoepfe.Normal(knopf);
             knopf.Click += (_, _) => { ergebnis = wert; fenster.Close(); };
             leiste.Children.Add(knopf);
             erster ??= knopf;

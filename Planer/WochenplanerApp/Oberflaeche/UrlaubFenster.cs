@@ -142,15 +142,18 @@ public class UrlaubFenster : Window
         legende.ToolTip = "Steuerer: alle da = grün, einer fehlt = gelb, zwei oder mehr = orange, bliebe keiner = dunkelrot.";
 
         // ---- Knöpfe -----------------------------------------------------
-        var planer = new Button { Content = "Abwesenheitsplaner …", Style = knopfStil, Padding = new Thickness(12, 6, 12, 6),
+        var planer = new Button { Content = "Abwesenheitsplaner …", Style = knopfStil,
                                   ToolTip = "Alle Mitarbeiter mit ihren Abwesenheiten, je Tag eine Spalte" };
+        Knoepfe.Normal(planer);
         planer.Click += (_, _) =>
             PlanerOeffnen?.Invoke(Datumshilfe.VersucheEingabe(_von.Text, heute, out var v) ? v : vorschlagVon);
-        var abbrechen = new Button { Content = "Abbrechen", IsCancel = true, Style = knopfStil, Padding = new Thickness(18, 6, 18, 6) };
+        var abbrechen = new Button { Content = "Abbrechen", IsCancel = true, Style = knopfStil };
+        Knoepfe.Normal(abbrechen);
         abbrechen.Click += (_, _) => Close();   // nicht modal: IsCancel allein schließt nicht (Esc löst diesen Klick aus)
-        _anmelden = new Button { Content = "Anmelden", IsDefault = true, Style = knopfStil, Padding = new Thickness(18, 6, 18, 6),
+        _anmelden = new Button { Content = "Anmelden", IsDefault = true, Style = knopfStil,
                                  Margin = new Thickness(10, 0, 0, 0),
                                  ToolTip = "Urlaub beantragen. Ein Steuerer muss ihn noch genehmigen." };
+        Knoepfe.Haupt(_anmelden);
         _anmelden.Click += (_, _) => Anmelden();
         var knoepfe = new DockPanel { Margin = new Thickness(0, 14, 0, 0), LastChildFill = false };
         DockPanel.SetDock(planer, Dock.Left);
@@ -218,7 +221,7 @@ public class UrlaubFenster : Window
             return;
         }
         try { _lage = Abwesenheit.Berechnen(_db, _mitarbeiterId, von, bis, _regeln); }
-        catch (Exception f) { Zusammenfassung("⚠ " + f.Message, UrlaubStufe.KeinArbeitstag); return; }
+        catch (Exception f) { Zusammenfassung("⚠ " + Fehlerprotokoll.VerstaendlichKurz(f), UrlaubStufe.KeinArbeitstag); return; }
 
         foreach (var t in _lage) _tage.Children.Add(TagZeile(t));
 
@@ -321,7 +324,7 @@ public class UrlaubFenster : Window
             string frage = $"An {gesperrt.Count} Tag{(gesperrt.Count == 1 ? "" : "en")} ist Urlaubssperre " +
                            $"({string.Join(", ", gesperrt.Select(t => Kurz(t.Tag)))}). Für diese Tage geht kein Antrag.\n\n" +
                            $"Sollen die Tage davor und danach beantragt werden ({moeglich.Count} Tag{(moeglich.Count == 1 ? "" : "e")})?";
-            if (Meldung.Show(this, frage, "Urlaubssperre", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            if (Meldung.Show(this, frage, "Urlaubssperre", MessageBoxButton.YesNo, MessageBoxImage.Warning, new[] { "Übrige Tage beantragen", "Abbrechen" }) != MessageBoxResult.Yes)
                 return;
         }
         Tage = moeglich;

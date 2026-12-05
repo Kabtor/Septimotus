@@ -217,10 +217,10 @@ public partial class HauptFenster
                        : a.Bis == null ? $"ab {Datumshilfe.Anzeige(a.Von!.Value)}"
                        : $"vom {Datumshilfe.Anzeige(a.Von!.Value)} bis {Datumshilfe.Anzeige(a.Bis.Value)}";
         string zeitraum = $"{Datumshilfe.Anzeige(ersetzbar[0].Datum)} bis {Datumshilfe.Anzeige(ersetzbar[^1].Datum)}";
-        if (Meldung.Show($"„{a.Text}“ in {ersetzbar.Count} Zelle{(ersetzbar.Count == 1 ? "" : "n")} ({eintraege} Eintr{(eintraege == 1 ? "ag" : "äge")}, " +
+        if (Meldung.Show(null, $"„{a.Text}“ in {ersetzbar.Count} Zelle{(ersetzbar.Count == 1 ? "" : "n")} ({eintraege} Eintr{(eintraege == 1 ? "ag" : "äge")}, " +
                          $"{zeitraum}) {bereich} durch „{ersatz}“ ersetzen?" + hinweisListen +
                          "\n\nStrg + Z nimmt alles auf einmal zurück.",
-                         "Alle ersetzen", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                         "Alle ersetzen", MessageBoxButton.YesNo, MessageBoxImage.Question, new[] { "Alle ersetzen", "Abbrechen" }) != MessageBoxResult.Yes)
             return false;
 
         if (ErsetzenSpeichern(ersetzbar, a, ersatz, $"„{a.Text}“ → „{ersatz}“") is not { } erg) return false;

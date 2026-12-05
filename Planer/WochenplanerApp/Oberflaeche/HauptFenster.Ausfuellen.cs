@@ -115,7 +115,7 @@ public partial class HauptFenster
         }
         catch (Exception fehler)
         {
-            Meldung.Show("Kopieren hat nicht geklappt (es wurde nichts geändert):\n\n" + fehler.Message, "Wochenplaner",
+            Meldung.Show("Kopieren hat nicht geklappt (es wurde nichts geändert):\n\n" + Fehlerprotokoll.Verstaendlich(fehler), "Wochenplaner",
                          MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 

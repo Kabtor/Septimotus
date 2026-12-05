@@ -144,7 +144,8 @@ public class SichtEintragFenster : Window
         var knoepfe = new DockPanel { Margin = new Thickness(0, 12, 0, 0), LastChildFill = false };
         Button Knopf(string text, Dock seite)
         {
-            var k = new Button { Content = text, Style = knopfStil, Padding = new Thickness(14, 5, 14, 5), Margin = new Thickness(seite == Dock.Left ? 0 : 8, 0, seite == Dock.Left ? 8 : 0, 0) };
+            var k = new Button { Content = text, Style = knopfStil, Margin = new Thickness(seite == Dock.Left ? 0 : 8, 0, seite == Dock.Left ? 8 : 0, 0) };
+            Knoepfe.Normal(k);
             DockPanel.SetDock(k, seite);
             knoepfe.Children.Add(k);
             return k;
@@ -153,6 +154,7 @@ public class SichtEintragFenster : Window
         abbrechen.IsCancel = true;
         var speichern = Knopf("Speichern", Dock.Right);
         speichern.IsDefault = true;
+        Knoepfe.Haupt(speichern);
         speichern.Click += (_, _) => Uebernehmen();
         if (zeile != null)
         {

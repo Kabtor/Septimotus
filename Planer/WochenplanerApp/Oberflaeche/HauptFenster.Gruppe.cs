@@ -89,7 +89,7 @@ public partial class HauptFenster
             return;
         }
 
-        string was = $"{avName} ist AV, {maName} in seiner Gruppe ({Datumshilfe.Anzeige(zeile.Datum)})";
+        string was = $"{avName} ist AV, {maName} in der Gruppe ({Datumshilfe.Anzeige(zeile.Datum)})";
         try
         {
             var e = HandlungAusfuehren(h =>

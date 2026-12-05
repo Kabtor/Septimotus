@@ -71,12 +71,21 @@
              DynamicResource unten heißt: "nimm, was gerade hier steht", auch wenn es sich ändert. -->
         <SolidColorBrush x:Key="ZellLinie" Color="#D8D8D8"/>
         <Thickness x:Key="ZellLinienDicke">0,0,1,1</Thickness>
+        <Thickness x:Key="LetzteZeileDicke">0,0,1,1</Thickness>
         <!-- Dicke der roten Me-Linie: wächst mit dem Kontrast (HauptFenster.Kontrast.cs) -->
         <sys:Double x:Key="MeStrichHoehe">2</sys:Double>
         <!-- Farbe der Markierung: normal hellblau wie früher, ab Kontrast 3 kräftiger/türkis -->
         <SolidColorBrush x:Key="MarkierFarbe" Color="#CCE8FF"/>
         <SolidColorBrush x:Key="MeStrichFarbe" Color="#E00000"/>
         <SolidColorBrush x:Key="OhneAvFarbe" Color="#FF8C00"/>
+        <SolidColorBrush x:Key="PlanSchrift" Color="#000000"/>
+        <!-- Neon-Leuchten der Markierungen und der Tagesüberschrift (nur manche Designs, Leuchten.cs) -->
+        <x:Null x:Key="MeLeuchten"/>
+        <x:Null x:Key="OhneAvLeuchten"/>
+        <x:Null x:Key="TagKopfLeuchten"/>
+        <Visibility x:Key="TagKopfStriche">Collapsed</Visibility>
+        <x:Null x:Key="TagKopfMuster"/>
+        <sys:Double x:Key="TagKopfMusterBreite">0</sys:Double>
         <SolidColorBrush x:Key="FremdFarbe" Color="#FF8C00"/>
         <SolidColorBrush x:Key="KopfHintergrund" Color="#3E3E42"/>
         <SolidColorBrush x:Key="KopfSchrift" Color="#F0F0F0"/>
@@ -158,8 +167,10 @@
                                 </Grid>
                             </Border>
                             <Rectangle x:Name="StrichRot" Height="{DynamicResource MeStrichHoehe}" VerticalAlignment="Bottom" Fill="{DynamicResource MeStrichFarbe}"
+                                       Effect="{DynamicResource MeLeuchten}"
                                        Visibility="Collapsed" IsHitTestVisible="False"/>
                             <Border x:Name="RahmenOrange" BorderBrush="{DynamicResource OhneAvFarbe}" BorderThickness="2"
+                                    Effect="{DynamicResource OhneAvLeuchten}"
                                     Visibility="Collapsed" IsHitTestVisible="False"/>
                         </Grid>
                         <ControlTemplate.Triggers>
@@ -225,6 +236,9 @@
                 </Setter.Value>
             </Setter>
             <Style.Triggers>
+                <DataTrigger Binding="{Binding TagLetzte}" Value="True">
+                    <Setter Property="BorderThickness" Value="{DynamicResource LetzteZeileDicke}"/>
+                </DataTrigger>
                 <!-- Infozeile mit Inhalt: "erhöht" wie ein 3D-Knopf.
                      Oben ein heller Strich (Licht), unten ein dunkler (Schatten).
                      Der Verlauf geht von oben hell nach unten dunkel; der obere
@@ -364,6 +378,11 @@
              Der 3D-Rand der Infozeilen kommt aus dem Zelle-Stil (Trigger) mit. -->
         <Style x:Key="ZelleFueller" TargetType="DataGridCell" BasedOn="{StaticResource Zelle}">
             <Setter Property="BorderThickness" Value="0"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding TagLetzte}" Value="True">
+                    <Setter Property="BorderThickness" Value="0"/>
+                </DataTrigger>
+            </Style.Triggers>
         </Style>
 
         <Style x:Key="ZelleTag" TargetType="DataGridCell">
@@ -427,19 +446,27 @@
                            Foreground="{Binding VorTagSchrift, Converter={StaticResource Farbe}, ConverterParameter=Schrift}"/>
             </Border>
             <Grid Background="{Binding TagFarbe, Converter={StaticResource Farbe}, ConverterParameter=Fest}">
+                <!-- Muster rechts in der Tageszeile (Warnstreifen, Baken, Sammelschiene; Design, Leuchten.cs) -->
+                <Border HorizontalAlignment="Left" Width="{DynamicResource TagKopfSichtBreite}" IsHitTestVisible="False"
+                        RenderTransform="{DynamicResource TagKopfVerschiebung}">
+                    <Rectangle HorizontalAlignment="Right" Width="{DynamicResource TagKopfMusterBreite}" Fill="{DynamicResource TagKopfMuster}"/>
+                </Border>
                 <!-- RenderTransform: bleibt beim seitlichen Scrollen stehen (wie der Balken oben) -->
                 <!-- 1.89 Old Robert: ganzes Datum groß, mittig im sichtbaren Bereich (wie die verbundene Zeile im Excel) -->
                 <TextBlock Text="{Binding TagLang}" FontSize="{DynamicResource TagKopfGroesse}" FontWeight="Bold" TextAlignment="Center"
-                           Padding="{DynamicResource TagKopfEinzug}"
+                           Padding="{DynamicResource TagKopfEinzug}" Effect="{DynamicResource TagKopfLeuchten}"
                            HorizontalAlignment="Left" Margin="{DynamicResource TagKopfLangRand}" Width="{DynamicResource TagKopfSichtBreite}"
                            Visibility="{DynamicResource TagKopfLangSichtbar}" RenderTransform="{DynamicResource TagKopfVerschiebung}"
                            Foreground="{Binding TagSchrift, Converter={StaticResource Farbe}, ConverterParameter=Schrift}"/>
                 <StackPanel Orientation="Horizontal" Margin="0,7,8,7" RenderTransform="{DynamicResource TagKopfVerschiebung}"
-                            Visibility="{DynamicResource TagKopfNormalSichtbar}">
+                            Visibility="{DynamicResource TagKopfNormalSichtbar}" Effect="{DynamicResource TagKopfLeuchten}">
                     <TextBlock Text="{Binding TagName}" FontSize="18" FontWeight="Bold"
                                Width="{DynamicResource TagNameBreite}" TextAlignment="Right"
                                Foreground="{Binding TagSchrift, Converter={StaticResource Farbe}, ConverterParameter=Schrift}"/>
                     <TextBlock Text="{Binding TagKopf}" FontSize="18" FontWeight="Bold" Margin="12,0,0,0"
+                               Foreground="{Binding TagSchrift, Converter={StaticResource Farbe}, ConverterParameter=Schrift}"/>
+                    <TextBlock Text="///" FontSize="18" FontWeight="Bold" Margin="14,0,0,0" Opacity="0.6"
+                               Visibility="{DynamicResource TagKopfStriche}"
                                Foreground="{Binding TagSchrift, Converter={StaticResource Farbe}, ConverterParameter=Schrift}"/>
                     <Border x:Name="Schild" Margin="16,0,0,0" Padding="8,1" CornerRadius="3"
                             VerticalAlignment="Center"
@@ -656,6 +683,9 @@
                      (Rahmenstil.ZweitLogo, Datei im Bilderordner, HauptFenster.Leiste.cs) -->
                 <Image x:Name="ZweitLogo" Height="26" Visibility="Collapsed" VerticalAlignment="Center"
                        RenderOptions.BitmapScalingMode="HighQuality"/>
+                <!-- Bannerbild des Rahmenstils im freien Platz der Leiste (HauptFenster.Leiste.cs) -->
+                <Border x:Name="BannerFeld" Visibility="Collapsed" VerticalAlignment="Center" ClipToBounds="True"
+                        BorderBrush="{DynamicResource KnopfRand}" BorderThickness="0"/>
                 <!-- 1.84: Logo und Abteilung (Einstellungen logo_datei und abteilung_bezeichnung,
                      HauptFenster.Leiste.cs). Verschwinden beim Schmalerwerden nach dem Zeitraum. -->
                 <Grid x:Name="LogoFeld" Margin="40,0,0,0" VerticalAlignment="Center">
@@ -1044,9 +1074,18 @@
                 IsHitTestVisible="False" Visibility="Collapsed"/>
         <!-- 1.174: Rahmen mit Namen um die Zellen anderer Nutzer (HauptFenster.Mehrnutzer.cs) -->
         <Canvas x:Name="AndereEbene" IsHitTestVisible="False" ClipToBounds="True"/>
+        <!-- Rahmen in der Tagesfarbe um jeden Tag (nur manche Designs, HauptFenster.TagRand.cs) -->
+        <Canvas x:Name="TagBlockEbene" IsHitTestVisible="False" ClipToBounds="True" Visibility="Collapsed"/>
         <Border x:Name="ZeilenRahmen" BorderBrush="#1F3864" BorderThickness="0,2,0,2"
                 VerticalAlignment="Top" HorizontalAlignment="Stretch"
                 IsHitTestVisible="False" Visibility="Collapsed"/>
+        <!-- 1.371 (Wunsch 05.12.2026): "Im Plan zeigen": die Zeile des Eintrags leuchtet kurz leicht auf und verblasst
+             (HauptFenster.EintragZeigen.cs). Farben aus dem Design, Klicks gehen hindurch. -->
+        <Border x:Name="EintragLeuchten" BorderBrush="{DynamicResource Akzent}" BorderThickness="0,1,0,1"
+                VerticalAlignment="Top" HorizontalAlignment="Stretch"
+                IsHitTestVisible="False" Visibility="Collapsed">
+            <Border Background="{DynamicResource MarkierFarbe}" Opacity="0.45"/>
+        </Border>
 
         <!-- 1.89: senkrechter Wochentag und Datum am linken Rand, schwebt zwischen Anfang und Ende
              des Tages (Old Robert, HauptFenster.TagRand.cs). Klicks gehen hindurch. -->

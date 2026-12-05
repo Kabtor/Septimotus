@@ -65,6 +65,12 @@ public sealed record Rahmenstil(
     public Thickness? KnopfRandDicke { get; init; }
     /// <summary>Innenabstand der Knöpfe. null = 10,4.</summary>
     public Thickness? KnopfPolster { get; init; }
+    /// <summary>Innenabstand der Knöpfe in Fenstern und Dialogen. null = 12,5.</summary>
+    public Thickness? FensterKnopfPolster { get; init; }
+    /// <summary>Hauptknopf (Speichern, OK). null = Akzentfarbe.</summary>
+    public string? HauptKnopf { get; init; }
+    /// <summary>Knopf für Schritte ohne Zurück (Endgültig löschen). null = Rot.</summary>
+    public string? GefahrKnopf { get; init; }
     /// <summary>Wo der Text im Knopf steht (z. B. rechts unten).</summary>
     public HorizontalAlignment KnopfTextH { get; init; } = HorizontalAlignment.Center;
     public VerticalAlignment KnopfTextV { get; init; } = VerticalAlignment.Center;
@@ -90,6 +96,16 @@ public sealed record Rahmenstil(
     public string? Maskottchen { get; init; }
     /// <summary>1.119: Gruppe im Designs-Fenster (null = Rahmen und Menüs, "Farbschema" = eigene Gruppe).</summary>
     public string? Gruppe { get; init; }
+    /// <summary>Bannerbild im freien Platz der oberen Leiste ("eingebaut:Name.jpg" oder Bild aus dem Designpaket). null = keins.</summary>
+    public string? Banner { get; init; }
+    /// <summary>Höhe des Banners (null = 44).</summary>
+    public double? BannerHoehe { get; init; }
+    /// <summary>Welcher Streifen des Banners zu sehen ist: 0 = oben, 0,5 = Mitte, 1 = unten.</summary>
+    public double BannerStelle { get; init; } = 0.5;
+    /// <summary>Abgeschrägte Ecken der Knöpfe (oben links und unten rechts) in Pixel. 0 = keine.</summary>
+    public double KnopfSchraeg { get; init; }
+    /// <summary>Leuchten um die Knöpfe (Farbe). null = keins.</summary>
+    public string? KnopfLeuchten { get; init; }
 }
 
 public static class Rahmenfarben
@@ -97,13 +113,14 @@ public static class Rahmenfarben
     //                       Name               dunkel  Leiste     Rand       Schrift    leise      Knopf      KnopfRand  Hover      Akzent     MenüRand   MenüHover  gesperrt   Griff      GriffHover GriffZiehen Feld      Aktiv
     /// <summary>Alle Rahmenstile: die festen unten plus die 25 Farbschemata (Farbschemata.cs, 1.119).</summary>
     /// Als Eigenschaft, weil die Felder in Textreihenfolge angelegt werden (Feste steht weiter unten).
-    public static Rahmenstil[] Alle => _alle ??= Reihenfolge(DesignPakete.MitPaketen(Feste.Concat(Farbschemata.Stile()), DesignPakete.Rahmen, s => s.Name), s => s.Name, new[]
+    public static Rahmenstil[] Alle => _alle ??= Reihenfolge(AbWerk, s => s.Name, DesignPakete.RahmenFolge);
+    private static Rahmenstil[] AbWerk => Reihenfolge(DesignPakete.MitPaketen(Feste.Concat(Farbschemata.Stile()), DesignPakete.Rahmen, s => s.Name), s => s.Name, new[]
     {
         "Dunkel", "Hell", "Tabelle",
-        "Cupertino", "Cupertino dunkel", "Win 3.11", "Jump & Run", "Klötzchenwelt", "Vice Sunset", "Matrix", "Zero Day", "Cyberpunk", "Schwarz-Rot-Gold",
+        "Cupertino", "Cupertino dunkel", "Win 3.11", "Jump & Run", "Klötzchenwelt", "Vice Sunset", "Matrix", "Zero Day", "Cyberpunk", "Cyberpunk Neon", "Schwarz-Rot-Gold", "Bayern",
         "Grau (klassisch)", "Dunkelblau", "Hellblau", "Dunkelrot", "Hellrot",
         "Nordlicht", "Salbei", "Soft UI", "Tiefsee", "Kupfer & Schiefer",
-        "Bento", "Redaktion", "Glas", "Glas Robert", "Glas Kante", "Blaupause", "Knete", "DOS", "Regenbogen", "Maulwurf", "TeleText"
+        "Bento", "Redaktion", "Glas", "Glas Robert", "Glas Kante", "Blaupause", "Knete", "DOS", "Regenbogen", "Maulwurf", "Maulwurf dunkel", "TeleText", "Netzplan", "Warnfarben", "Kabelfarben", "Baustelle"
     });
 
     /// <summary>Erst die Namen aus der Liste in dieser Reihenfolge, dann der Rest in der alten Reihenfolge.</summary>
@@ -138,11 +155,18 @@ public static class Rahmenfarben
         new("Zero Day",          true,  "#0B1020", "#1E2A44", "#E6EDF3", "#8B97B0", "#121A2E", "#00E5FF", "#A855F7", "#00E5FF", "#1E2A44", "#1C2540", "#3A4458", "#1E2A44", "#00E5FF", "#A855F7", "#121A2E", "#A855F7")
             { KnopfSchrift = "#E6EDF3", Menue = "#121A2E", MenueSchrift = "#E6EDF3", MenueSchriftLeise = "#8B97B0", MenueAkzent = "#A855F7",
               Flaeche = "#1C2540", Titel = "#070B16", TitelSchrift = "#00E5FF", Rundung = 6,
-              KwAktiv = "#0E7490", KwHeute = "#7C3AED" },
+              KwAktiv = "#0E7490", KwHeute = "#7C3AED",
+              Banner = Eckbild.Eingebaut + "Banner_ZeroDay.jpg" },
         new("Schwarz-Rot-Gold",  true,  "#141414", "#FFCE00", "#FFFFFF", "#B0B0B0", "#DD0000", "#FFCE00", "#FFFFFF", "#FFCE00", "#DD0000", "#FFE3E3", "#5A5A5A", "#3A3A3A", "#DD0000", "#FFCE00", "#262626", "#FFCE00")
             { KnopfSchrift = "#FFFFFF", Menue = "#FFFFFF", MenueSchrift = "#1A1A1A", MenueSchriftLeise = "#6A6A6A", MenueAkzent = "#DD0000",
               Flaeche = "#DD0000", Titel = "#000000", TitelSchrift = "#FFCE00", Rundung = 2,
-              KnopfRandDicke = new Thickness(0, 0, 0, 4), KwAktiv = "#DD0000", KwHeute = "#FFCE00" },
+              KnopfRandDicke = new Thickness(0, 0, 0, 4), KwAktiv = "#DD0000", KwHeute = "#FFCE00",
+              Banner = Eckbild.Eingebaut + "Banner_SchwarzRotGold.png" },
+        new("Bayern",            false, "#FFFFFF", "#0066B3", "#003C71", "#4A6F94", "#0066B3", "#0066B3", "#003C71", "#0066B3", "#9CC3E6", "#E3EFFA", "#9AA9B8", "#9CC3E6", "#5E9ED6", "#0066B3", "#FFFFFF", "#003C71")
+            { KnopfSchrift = "#FFFFFF", Menue = "#FFFFFF", MenueSchrift = "#003C71", MenueSchriftLeise = "#4A6F94", MenueAkzent = "#0066B3",
+              Flaeche = "#E3EFFA", Titel = "#0066B3", TitelSchrift = "#FFFFFF", TitelDunkel = true, Status = "#0066B3", StatusSchrift = "#FFFFFF",
+              Rundung = 4, KwAktiv = "#0066B3", KwHeute = "#C8102E",
+              Banner = Eckbild.Eingebaut + "Banner_Bayern.png" },
         new("Myrte Nacht",       true,  "#0B1716", "#1C3A36", "#E8F4F2", "#8FB3AE", "#102423", "#5FE0C8", "#DBE9F4", "#5FE0C8", "#1C3A36", "#17302D", "#3A5450", "#1C3A36", "#5FE0C8", "#DBE9F4", "#102423", "#3AB09E")
             { KnopfSchrift = "#E8F4F2", Menue = "#102423", MenueSchrift = "#E8F4F2", MenueSchriftLeise = "#8FB3AE", MenueAkzent = "#5FE0C8",
               Flaeche = "#17302D", Titel = "#070F0E", TitelSchrift = "#5FE0C8", Rundung = 6,
@@ -218,6 +242,25 @@ public static class Rahmenfarben
             { KnopfSchrift = "#111111", Menue = "#FFFFFF", MenueSchrift = "#111111", MenueSchriftLeise = "#3D3D3D", MenueAkzent = "#0050B3",
               Flaeche = "#E4E4E4", Titel = "#F2F2F2", TitelSchrift = "#111111", TitelDunkel = false, Rundung = 4,
               KnopfRandDicke = new Thickness(2), KnopfSchriftart = "Verdana", KwAktiv = "#0050B3", KwHeute = "#C25E00" },
+        new("Maulwurf dunkel",   true,  "#1A1A1A", "#5A5A5A", "#F2F2F2", "#C8C8C8", "#2A2A2A", "#BDBDBD", "#66B3FF", "#66B3FF", "#8A8A8A", "#3A4A5A", "#7A7A7A", "#6A6A6A", "#9A9A9A", "#66B3FF", "#121212", "#66B3FF")
+            { KnopfSchrift = "#F2F2F2", Menue = "#1A1A1A", MenueSchrift = "#F2F2F2", MenueSchriftLeise = "#C8C8C8", MenueAkzent = "#66B3FF",
+              Flaeche = "#2A2A2A", Titel = "#1A1A1A", TitelSchrift = "#F2F2F2", TitelDunkel = true, Rundung = 4,
+              KnopfRandDicke = new Thickness(2), KnopfSchriftart = "Verdana", KwAktiv = "#1F5FA8", KwHeute = "#FF9E40" },
+        new("Netzplan",          true,  "#1F3A5F", "#16304F", "#FFFFFF", "#C9D6E6", "#1F3A5F", "#FFFFFF", "#9FC3EA", "#5B8FC7", "#2C4A70", "#2C4A70", "#7A8BA0", "#5B7393", "#7D95B5", "#9FC3EA", "#16304F", "#F5B041")
+            { Menue = "#FFFFFF", MenueSchrift = "#1F3A5F", MenueSchriftLeise = "#5B7393", MenueAkzent = "#C0392B", KnopfSchrift = "#FFFFFF",
+              Flaeche = "#2C4A70", Titel = "#1F3A5F", TitelSchrift = "#FFFFFF", Rundung = 2, KnopfRandDicke = new Thickness(1.5),
+              KwAktiv = "#5B8FC7", KwHeute = "#C0392B" },
+        new("Warnfarben",        true,  "#1A1A1A", "#FFD100", "#FFD100", "#BFA200", "#262626", "#FFD100", "#FFFFFF", "#FFD100", "#FFD100", "#3A3300", "#666666", "#444444", "#FFD100", "#FFE566", "#262626", "#FFD100")
+            { KnopfSchrift = "#FFD100", Menue = "#1A1A1A", MenueSchrift = "#F2F2F2", MenueSchriftLeise = "#BFBFBF", MenueAkzent = "#FFD100",
+              Flaeche = "#333333", Titel = "#1A1A1A", TitelSchrift = "#FFD100", Rundung = 0, KnopfSchraeg = 6, KnopfRandDicke = new Thickness(2),
+              Gross = true, KnopfSchriftart = "Bahnschrift SemiCondensed, Arial Narrow", HauptKnopf = "#FFD100", KwAktiv = "#E30613", KwHeute = "#FFD100" },
+        new("Kabelfarben",       true,  "#3B3B3B", "#2A2A2A", "#FFFFFF", "#C8C8C8", "#4A4A4A", "#6A6A6A", "#C9A227", "#2F6DB5", "#5A5A5A", "#4F4F4F", "#8A8A8A", "#6A6A6A", "#8A8A8A", "#C9A227", "#2E2E2E", "#C9A227")
+            { Menue = "#FAF9F7", MenueSchrift = "#222222", MenueSchriftLeise = "#5A5A5A", MenueAkzent = "#2F6DB5", KnopfSchrift = "#FFFFFF",
+              Flaeche = "#4A4A4A", Titel = "#3B3B3B", TitelSchrift = "#FFFFFF", Rundung = 14, KwAktiv = "#2F6DB5", KwHeute = "#8B5A2B" },
+        new("Baustelle",         true,  "#262626", "#F5C400", "#F5C400", "#BFA000", "#333333", "#F5C400", "#FFFFFF", "#F5C400", "#F5C400", "#3A3300", "#666666", "#4A4A4A", "#F5C400", "#FFFFFF", "#2E2E2E", "#F5C400")
+            { KnopfSchrift = "#F5C400", Menue = "#262626", MenueSchrift = "#EDEDED", MenueSchriftLeise = "#BFBFBF", MenueAkzent = "#F5C400",
+              Flaeche = "#3A3A3A", Titel = "#262626", TitelSchrift = "#F5C400", Rundung = 2, KnopfRandDicke = new Thickness(2),
+              Gross = true, KnopfSchriftart = "Bahnschrift SemiCondensed, Arial Narrow", KwAktiv = "#E30613", KwHeute = "#F5C400" },
         new("TeleText",          true,  "#000000", "#0000FF", "#FFFFFF", "#00FFFF", "#0000FF", "#0000FF", "#FFFF00", "#FFFF00", "#FFFFFF", "#0000FF", "#808080", "#0000FF", "#00FFFF", "#FFFF00", "#000000", "#FF00FF")
             { KnopfSchrift = "#FFFF00", Menue = "#000000", MenueSchrift = "#FFFFFF", MenueSchriftLeise = "#00FFFF", MenueAkzent = "#FF0000",
               Flaeche = "#0000FF", Titel = "#000000", TitelSchrift = "#FFFF00", Status = "#0000FF", StatusSchrift = "#FFFF00", Rundung = 0,
@@ -304,6 +347,13 @@ public static class Rahmenfarben
         r["KnopfRundung"] = s.Ecken ?? new CornerRadius(s.Rundung);
         r["KnopfRandDicke"] = s.KnopfRandDicke ?? new Thickness(1);
         r["KnopfPolster"] = s.KnopfPolster ?? new Thickness(10, 4, 10, 4);
+        r["FensterKnopfPolster"] = s.FensterKnopfPolster ?? new Thickness(12, 5, 12, 5);
+        r["FensterKnopfKleinPolster"] = new Thickness(8, 3, 8, 3);
+        r["FensterKnopfGroesse"] = 13.0;
+        Setze("HauptKnopfHintergrund", s.HauptKnopf ?? s.Akzent);
+        Setze("HauptKnopfSchrift", Lesbar(s.HauptKnopf ?? s.Akzent));
+        Setze("GefahrHintergrund", s.GefahrKnopf ?? "#C00000");
+        Setze("GefahrSchrift", Lesbar(s.GefahrKnopf ?? "#C00000"));
         r["KnopfTextH"] = s.KnopfTextH;
         r["KnopfTextV"] = s.KnopfTextV;
         try
@@ -315,6 +365,8 @@ public static class Rahmenfarben
         Setze("LogoFarbe", s.Logo ?? (s.Dunkel ? "#FFFFFF" : "#2B5DFF"));
         Setze("KwAktivFarbe", s.KwAktiv ?? "#305496");
         Setze("KwHeuteFarbe", s.KwHeute ?? "#ED7D31");
+        r["KnopfSchraeg"] = s.KnopfSchraeg;
+        r["KnopfLeuchten"] = Leuchten.Effekt(s.KnopfLeuchten, 8);
     }
 
     /// <summary>Pinsel einer Rahmenfarbe nach Namen (für Fenster, die im Code gebaut werden).</summary>

@@ -93,7 +93,7 @@ public partial class HauptFenster
                 try { _db.SerienGruppeSpeichern(name, ids); return true; }
                 catch (Exception fehler)
                 {
-                    Meldung.Show("Die Gruppe konnte nicht gespeichert werden:\n\n" + fehler.Message, "Gruppe merken",
+                    Meldung.Show("Die Gruppe konnte nicht gespeichert werden:\n\n" + Fehlerprotokoll.Verstaendlich(fehler), "Gruppe merken",
                                  MessageBoxButton.OK, MessageBoxImage.Warning);
                     return false;
                 }
@@ -176,7 +176,7 @@ public partial class HauptFenster
         }
         catch (Exception fehler)
         {
-            Meldung.Show("Die Serie konnte nicht gespeichert werden:\n\n" + fehler.Message, "Wochenplaner",
+            Meldung.Show("Die Serie konnte nicht gespeichert werden:\n\n" + Fehlerprotokoll.Verstaendlich(fehler), "Wochenplaner",
                             MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
@@ -265,7 +265,7 @@ public partial class HauptFenster
         {
             // Halb fertig? Was schon geändert ist, zurücknehmen, damit alle gleich bleiben
             foreach (var (_, a) in Enumerable.Reverse(erledigt)) _db.SerieAenderungAnwenden(a, rueckwaerts: true);
-            Meldung.Show("Die Serie konnte nicht geändert werden:\n\n" + fehler.Message, "Wochenplaner",
+            Meldung.Show("Die Serie konnte nicht geändert werden:\n\n" + Fehlerprotokoll.Verstaendlich(fehler), "Wochenplaner",
                             MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
@@ -325,10 +325,9 @@ public partial class HauptFenster
             bool auchGeaenderte = false;
             if (geaendert > 0)
             {
-                var antwort = Meldung.Show(
-                    $"{geaendert} dieser Termine wurden nachträglich von Hand geändert.\n\n" +
-                    "Ja = diese auch entfernen\nNein = diese stehen lassen",
-                    "Serie entfernen", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+                var antwort = Meldung.Show(null, 
+                    $"{geaendert} dieser Termine wurden nachträglich von Hand geändert. Sollen sie auch weg?",
+                    "Serie entfernen", MessageBoxButton.YesNoCancel, MessageBoxImage.Question, new[] { "Auch diese entfernen", "Diese stehen lassen", "Abbrechen" });
                 if (antwort == MessageBoxResult.Cancel) return;
                 auchGeaenderte = antwort == MessageBoxResult.Yes;
             }
@@ -345,7 +344,7 @@ public partial class HauptFenster
         }
         catch (Exception fehler)
         {
-            Meldung.Show("Die Serie konnte nicht entfernt werden:\n\n" + fehler.Message, "Wochenplaner",
+            Meldung.Show("Die Serie konnte nicht entfernt werden:\n\n" + Fehlerprotokoll.Verstaendlich(fehler), "Wochenplaner",
                             MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }

@@ -225,11 +225,59 @@ public partial class HauptFenster
         };
     }
 
+    // ---- Seitliche Maustasten (1.365) -----------------------------------------
+    //  Wunsch 05.12.2026: Die Daumentasten der Maus (zurück = XButton1, vor = XButton2) machen
+    //  Rückgängig (wie Strg + Z) und Wiederholen (wie Strg + Y), in der Liste und im My-Planer.
+    //  Tippt man gerade in einer Zelle oder einem Feld, passiert nichts (dort gehört die Eingabe dem Feld).
+    //  VBA-Vergleich: wie Application.OnKey "^z", nur für die Maus.
+    private void SeitenTastenEinrichten()
+    {
+        PreviewMouseDown += (_, e) =>
+        {
+            if (e.ChangedButton is not (MouseButton.XButton1 or MouseButton.XButton2)) return;
+            bool vor = e.ChangedButton == MouseButton.XButton2;
+            if (_bearbeitetGerade || Keyboard.FocusedElement is TextBoxBase) return;   // beim Tippen nichts tun
+            if (_sicht == "MyPlaner" && _myPlaner != null) e.Handled = _myPlaner.SeitenTaste(vor);
+            else if (_sicht == null && !Plan.IsReadOnly)
+            {
+                if (vor) Wiederholen(); else Rueckgaengig();
+                e.Handled = true;
+            }
+        };
+        // Loslassen auch abfangen, sonst blättert z. B. ein Browser-Steuerelement zusätzlich zurück
+        PreviewMouseUp += (_, e) =>
+        {
+            if (e.ChangedButton is MouseButton.XButton1 or MouseButton.XButton2 && !_bearbeitetGerade
+                && Keyboard.FocusedElement is not TextBoxBase && (_sicht == "MyPlaner" || (_sicht == null && !Plan.IsReadOnly)))
+                e.Handled = true;
+        };
+    }
+
     /// <summary>Ist die Maus gerade über der Tabelle (dem Plan)?</summary>
     // 1.340 (Anwender 05.12.2026): Die Knopfleiste des My-Planers (Tag, Woche, 3 Wochen …) liegt zwar in der
     // Sicht über dem Plan, ist für Strg + Mausrad aber eine Leiste: dort Blindfischstufe statt Plan-Zoom.
-    private bool UeberPlan(MouseEventArgs e) =>
-        UeberPlan(e.OriginalSource) && !(_sicht == "MyPlaner" && _myPlaner != null && _myPlaner.InLeiste(e.OriginalSource as DependencyObject));
+    // 1.365 (Wunsch 05.12.2026): Strg + Mausrad über der Knopfleiste zoomte wieder den Plan. Ursache: In den Lücken
+    // zwischen den Knöpfen (und in der zweiten Zeile der Leiste bei schmalem Fenster) hatte die Leiste keinen
+    // Hintergrund, die Maus "traf" dort die Sicht-Ebene dahinter und das zählte als Plan. Jetzt entscheidet
+    // zusätzlich die Lage der Maus: nur wenn sie wirklich über der Planfläche und nicht über der Knopfleiste steht,
+    // wird der Plan gezoomt (auch wenn gerade etwas die Maus festhält). VBA-Vergleich: X/Y gegen den Rahmen prüfen.
+    private bool UeberPlan(MouseEventArgs e)
+    {
+        var stelle = e.GetPosition(this);
+        return UeberPlan(e.OriginalSource) && PunktImPlan(stelle) && !InMyLeiste(e.OriginalSource as DependencyObject, stelle);
+    }
+
+    /// <summary>1.365: Liegt die Stelle (im Fenster) auf der sichtbaren Planfläche (Tabelle oder Sicht)?</summary>
+    private bool PunktImPlan(Point imFenster)
+    {
+        FrameworkElement f = _sichtEbene is { IsVisible: true } ebene ? ebene : Plan;
+        var q = TranslatePoint(imFenster, f);
+        return q.X >= 0 && q.Y >= 0 && q.X <= f.ActualWidth && q.Y <= f.ActualHeight;
+    }
+
+    /// <summary>1.365: Gehört das Element oder die Stelle (im Fenster) zur Knopfleiste des My-Planers?</summary>
+    private bool InMyLeiste(DependencyObject? element, Point imFenster) =>
+        _sicht == "MyPlaner" && _myPlaner != null && (_myPlaner.InLeiste(element) || _myPlaner.InLeiste(this, imFenster));
     private bool UeberPlan(object? quelle) =>
         quelle is DependencyObject d && (d == Plan || SucheEltern<DataGrid>(d) == Plan
             // 1.160: die Sichten (Horizontal ...) liegen über dem Plan und zoomen mit ihm
@@ -286,26 +334,45 @@ public partial class HauptFenster
     //  über dem Plan, die Finger-Ereignisse hingen aber nur an der Tabelle. Hier dasselbe für die Ebene:
     //  über der Knopfleiste des My-Planers = Blindfischstufe (wie bei den anderen Leisten), sonst Plan-Zoom.
     //  Ein Finger bleibt ganz normal (Bildlauf, Tippen).
+    //
+    //  1.365 (Wunsch 05.12.2026: "Finger-Zoom im My-Planer ist hakelig, das ging schon deutlich besser"):
+    //  Bisher wurde bei jedem 5-%-Schritt der echte Zoom gesetzt. Dann musste WPF alles neu anordnen (auch die
+    //  versteckte Tabelle dahinter), und der My-Planer baute Tag/Woche/Monat jedes Mal komplett neu. Außerdem
+    //  schob der Bildlauf (Wischen mit dem Finger) beim Zoomen mit. Jetzt:
+    //   * Während die Finger auf dem Bildschirm sind, wird nur das fertige Bild vergrößert (RenderTransform,
+    //     kostet fast nichts). Erst beim Loslassen wird der Zoom einmal richtig gesetzt.
+    //   * Sobald der zweite Finger aufsetzt, hört das Wischen des Bildlaufs auf.
+    //  VBA-Vergleich: Application.ScreenUpdating = False während der Änderungen, am Ende einmal neu zeichnen.
     private readonly Dictionary<int, Point> _sichtFinger = new();
     private readonly HashSet<int> _sichtFingerLeiste = new();
+    private readonly Dictionary<int, DependencyObject?> _sichtFingerQuelle = new();
     private double _sichtAbstand;
     private int _sichtZoom;
     private bool _sichtLeiste;
+    private bool _sichtVorschau;            // gerade nur das Bild vergrößert (Zoom noch nicht gesetzt)
+    private double _sichtFaktor = 1;        // Vergrößerung der Vorschau gegenüber _sichtZoom
+    private Point _sichtMitte;              // Mitte zwischen den Fingern (in der Sicht-Ebene)
+    private object? _planFlaecheClip;       // ClipToBounds der Planfläche vor der Vorschau
 
     private void SichtTouchEinrichten(UIElement ebene)
     {
         ebene.PreviewTouchDown += (_, e) =>
         {
-            _sichtFinger[e.TouchDevice.Id] = e.GetTouchPoint(this).Position;
+            var stelle = e.GetTouchPoint(this).Position;
+            _sichtFinger[e.TouchDevice.Id] = stelle;
+            _sichtFingerQuelle[e.TouchDevice.Id] = e.OriginalSource as DependencyObject;
             // 1.339: je Finger merken, ob er auf der Knopfleiste aufsetzt (vorher zählte nur der zweite Finger;
             // lag der erste auf der Leiste und der zweite knapp darunter, zoomte stattdessen der Plan)
-            if (_myPlaner != null && _myPlaner.InLeiste(e.OriginalSource as DependencyObject)) _sichtFingerLeiste.Add(e.TouchDevice.Id);
+            // 1.365: auch nach der Lage, damit Lücken zwischen den Knöpfen zur Leiste zählen
+            if (InMyLeiste(e.OriginalSource as DependencyObject, stelle)) _sichtFingerLeiste.Add(e.TouchDevice.Id);
             else _sichtFingerLeiste.Remove(e.TouchDevice.Id);
             if (_sichtFinger.Count != 2) return;
             var p = _sichtFinger.Values.ToList();
             _sichtAbstand = Abstand(p[0], p[1]);
             _sichtZoom = _zoomProzent;
             _sichtLeiste = _sichtFinger.Keys.Any(_sichtFingerLeiste.Contains);
+            _sichtMitte = TranslatePoint(new Point((p[0].X + p[1].X) / 2, (p[0].Y + p[1].Y) / 2), ebene);
+            WischenBeenden(ebene);   // 1.365: der Bildlauf soll beim Zoomen nicht mitschieben
             Leistungsprotokoll.Notiz($"Zwei Finger in der Sicht: {(_sichtLeiste ? "Knopfleiste (Blindfisch)" : "Plan-Zoom")}, getroffen {e.OriginalSource?.GetType().Name}");
             e.Handled = true;   // kein Tippen und kein Bildlauf nebenbei
         };
@@ -326,19 +393,75 @@ public partial class HauptFenster
                     _sichtAbstand = Abstand(p[0], p[1]);
                 }
             }
-            else
-            {
-                int neu = (int)Math.Round(_sichtZoom * faktor / 5.0) * 5;   // auf 5 % gerundet wie im Plan
-                if (neu != _zoomProzent) SetzeZoom(neu);
-            }
+            else SichtVorschau(ebene, faktor);   // 1.365: nur das Bild vergrößern, Zoom erst beim Loslassen
             e.Handled = true;
         };
-        ebene.PreviewTouchUp += (_, e) =>
+        void Weg(int id)
         {
             bool warZoom = _sichtFinger.Count >= 2;
-            if (_sichtFinger.Remove(e.TouchDevice.Id) && warZoom) e.Handled = true;
-        };
-        ebene.LostTouchCapture += (_, e) => _sichtFinger.Remove(e.TouchDevice.Id);
+            bool hatte = _sichtFinger.Remove(id);
+            _sichtFingerQuelle.Remove(id);
+            if (hatte && warZoom && _sichtFinger.Count < 2) SichtVorschauFertig(ebene);
+        }
+        // 1.365: Loslassen am Fenster abhören (auch schon erledigte), nicht nur an der Ebene: Rutscht ein Finger beim
+        // Zoomen auf eine Leiste und hebt dort ab, blieb er sonst "auf dem Bildschirm" und die Vorschau hängen.
+        AddHandler(PreviewTouchUpEvent, new EventHandler<TouchEventArgs>((_, e) =>
+        {
+            bool warZoom = _sichtFinger.Count >= 2 && _sichtFinger.ContainsKey(e.TouchDevice.Id);
+            Weg(e.TouchDevice.Id);
+            if (warZoom) e.Handled = true;
+        }), handledEventsToo: true);
+        ebene.LostTouchCapture += (_, e) => Weg(e.TouchDevice.Id);
+    }
+
+    /// <summary>1.365: Vorschau beim Fingerzoom: das Bild der Sicht um die Fingermitte vergrößern (ohne neu anzuordnen).</summary>
+    private void SichtVorschau(UIElement ebene, double faktor)
+    {
+        if (_sichtZoom <= 0) return;
+        // nur so weit, wie der Zoom später auch geht (50 bis 200 %)
+        faktor = Math.Clamp(faktor, ZoomMin / (double)_sichtZoom, ZoomMax / (double)_sichtZoom);
+        if (!_sichtVorschau)
+        {
+            _sichtVorschau = true;
+            // Was größer gezeichnet wird, soll nicht über die Leisten ragen
+            _planFlaecheClip = PlanFlaeche.ReadLocalValue(ClipToBoundsProperty);
+            PlanFlaeche.ClipToBounds = true;
+        }
+        _sichtFaktor = faktor;
+        ebene.RenderTransform = new System.Windows.Media.ScaleTransform(faktor, faktor, _sichtMitte.X, _sichtMitte.Y);
+        ZoomAnzeige.Text = ZoomAusVorschau() + " %";
+    }
+
+    /// <summary>Zoom, der beim Loslassen gesetzt wird (auf 5 % gerundet wie im Plan).</summary>
+    private int ZoomAusVorschau() => Math.Clamp((int)Math.Round(_sichtZoom * _sichtFaktor / 5.0) * 5, ZoomMin, ZoomMax);
+
+    /// <summary>1.365: Finger weg: Vorschau zurücknehmen und den Zoom einmal richtig setzen.</summary>
+    private void SichtVorschauFertig(UIElement ebene)
+    {
+        if (!_sichtVorschau) return;
+        _sichtVorschau = false;
+        int neu = ZoomAusVorschau();
+        _sichtFaktor = 1;
+        ebene.RenderTransform = System.Windows.Media.Transform.Identity;
+        if (_planFlaecheClip is bool alt) PlanFlaeche.ClipToBounds = alt; else PlanFlaeche.ClearValue(ClipToBoundsProperty);
+        if (neu != _zoomProzent) SetzeZoom(neu); else ZoomAnzeige.Text = _zoomProzent + " %";
+    }
+
+    /// <summary>
+    /// 1.365: Läuft unter den Fingern ein Wischen (Bildlauf mit PanningMode), dieses beenden.
+    /// VBA-Vergleich: ein laufendes Makro (hier: den Bildlauf) mit "Exit Sub" verlassen.
+    /// </summary>
+    private void WischenBeenden(UIElement ebene)
+    {
+        foreach (var quelle in _sichtFingerQuelle.Values)
+        {
+            for (var d = quelle; d != null && d != ebene; d = d is System.Windows.Media.Visual ? System.Windows.Media.VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+            {
+                if (d is not UIElement el || !el.IsManipulationEnabled) continue;
+                try { if (Manipulation.IsManipulationActive(el)) Manipulation.CompleteManipulation(el); }
+                catch (InvalidOperationException) { }   // schon vorbei: nichts zu tun
+            }
+        }
     }
 
     // ---- Zoomstufen per Klick auf die Anzeige unten rechts ------------------

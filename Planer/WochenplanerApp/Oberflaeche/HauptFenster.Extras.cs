@@ -345,7 +345,7 @@ public partial class HauptFenster
         }
         catch (Exception fehler)
         {
-            Meldung.Show(name + " konnte nicht geändert werden:\n\n" + fehler.Message, "Wochenplaner",
+            Meldung.Show(name + " konnte nicht geändert werden:\n\n" + Fehlerprotokoll.Verstaendlich(fehler), "Wochenplaner",
                             MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         NeuLaden();

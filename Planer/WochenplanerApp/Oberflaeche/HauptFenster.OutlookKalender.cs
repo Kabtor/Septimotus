@@ -267,7 +267,7 @@ public partial class HauptFenster
         catch (Exception f)
         {
             MenueOutlookKalender.IsChecked = !an;
-            Meldung.Show(this, "Das hat nicht geklappt:\n\n" + f.Message, "Outlook-Kalender", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Meldung.Show(this, "Das hat nicht geklappt:\n\n" + Fehlerprotokoll.Verstaendlich(f), "Outlook-Kalender", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         if (an)

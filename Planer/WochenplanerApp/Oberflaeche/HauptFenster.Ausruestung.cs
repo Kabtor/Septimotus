@@ -212,7 +212,7 @@ public partial class HauptFenster
         }
         catch (Exception f)
         {
-            MenueAusruestung.Items.Add(new MenuItem { Header = "Fehler: " + f.Message, IsEnabled = false });
+            MenueAusruestung.Items.Add(new MenuItem { Header = "Fehler: " + Fehlerprotokoll.VerstaendlichKurz(f), IsEnabled = false });
             MenueAusruestung.IsEnabled = true;
             return;
         }
@@ -293,7 +293,7 @@ public partial class HauptFenster
         }
         catch (Exception f)
         {
-            Meldung.Show("Hat nicht geklappt:\n\n" + f.Message, "Wochenplaner", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Meldung.Show("Hat nicht geklappt:\n\n" + Fehlerprotokoll.Verstaendlich(f), "Wochenplaner", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         NeuLaden();
 

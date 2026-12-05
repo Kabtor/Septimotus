@@ -32,6 +32,8 @@ public class TerminFenster : Window
     public List<(string Spalte, object? Wert)> Werte { get; } = new();
     public bool Loeschen { get; private set; }
     public bool ImPlanZeigen { get; private set; }
+    // 1.371 (Wunsch 05.12.2026): Knopf "Tag": im My-Planer die Tagesansicht dieses Tages zeigen
+    public bool TagZeigen { get; private set; }
 
     /// <summary>Wird beim Speichern, Löschen oder "Im Plan zeigen" aufgerufen (nicht bei Abbrechen).</summary>
     public event Action<TerminFenster>? Fertig;
@@ -41,22 +43,38 @@ public class TerminFenster : Window
     private readonly PlanZeile? _zeile;
     private readonly ComboBox _org, _gruppe, _fahrzeug, _status;
     private readonly Auswahlwert _statusVorher;
-    private readonly TextBox _betreff, _ort, _hinweis, _zeit, _auftrag, _von, _bis;
+    private readonly TextBox _betreff, _ort, _hinweis, _zeit, _auftrag, _von, _bis, _produkt;
     private readonly TextBlock _ganztaegig;
     private readonly Border _kopf;
     private readonly Dictionary<string, string?> _links = new(), _linksVorher = new();
     private readonly IList<Auswahlwert> _orgs;
     private bool _baut;
+    // 1.371 (Wunsch 05.12.2026): rechts in der Kopfleiste das Team (AV-Gruppe) des Tages und seine Fahrzeuge
+    private readonly string _name;
+    private readonly int _personId;
+    private readonly Func<int, IList<TeamMitglied>>? _teamVon;
+    private readonly List<TextBlock> _kopfTexte = new();
+    private readonly TextBlock _teamZeile, _fahrzeugZeile;
+    private readonly StackPanel _teamFeld;
+    private IList<AusruestungWahl>? _geraete;
+    private HashSet<int> _dran = new();
 
     /// <param name="zeile">Bestehender Termin; null = neu.</param>
     /// <param name="orgFarben">Org-Name -> Hintergrundfarbe (für die Leiste oben).</param>
+    /// <param name="personId">Person des Termins (1.371: für die Team-Anzeige oben).</param>
+    /// <param name="teamVon">1.371: AV-Nummer -> die anderen Leute seines Teams an diesem Tag (ohne diesen Termin).</param>
+    /// <param name="auftragsordner">1.371: öffnet den OneDrive-Auftragsordner zum Link (Doppelklick auf "Produkt").</param>
     public TerminFenster(string name, DateOnly tag, PlanZeile? zeile, IList<Auswahlwert> orgs, IList<Auswahlwert> gruppen,
                          IList<Auswahlwert> fahrzeuge, IReadOnlyDictionary<string, string> orgFarben,
                          string? vorgabeTaetigkeit = null, string? vorgabeZeit = null, bool nurLesen = false,
-                         IList<AusruestungWahl>? geraete = null, ISet<int>? geraeteDran = null, IList<Auswahlwert>? status = null)
+                         IList<AusruestungWahl>? geraete = null, ISet<int>? geraeteDran = null, IList<Auswahlwert>? status = null,
+                         int personId = 0, Func<int, IList<TeamMitglied>>? teamVon = null, Action<string?>? auftragsordner = null)
     {
         _zeile = zeile;
         _orgs = orgs;
+        _name = name;
+        _personId = personId;
+        _teamVon = teamVon;
         Title = (zeile == null ? "Neuer Termin – " : "Termin – ") + name;
         Width = 620;
         SizeToContent = SizeToContent.Height;
@@ -71,10 +89,31 @@ public class TerminFenster : Window
 
         // ---- Leiste oben in der Farbe der Org: Person und Tag --------------------
         _kopf = new Border { Padding = new Thickness(18, 10, 18, 10) };
-        var kopfText = new StackPanel();
-        kopfText.Children.Add(new TextBlock { Text = name, FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White });
-        kopfText.Children.Add(new TextBlock { Text = tag.ToString("dddd, d. MMMM yyyy", De), FontSize = 12, Foreground = Brushes.White, Opacity = 0.85 });
-        _kopf.Child = kopfText;
+        var kopfText = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var nameText = new TextBlock { Text = name, FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White };
+        var datumText = new TextBlock { Text = tag.ToString("dddd, d. MMMM yyyy", De), FontSize = 12, Foreground = Brushes.White, Opacity = 0.85 };
+        kopfText.Children.Add(nameText);
+        kopfText.Children.Add(datumText);
+        // 1.371 (Wunsch 05.12.2026): rechts daneben "Team: A, B, C" und "Fahrzeuge: X, Y" (bei vielen umbrochen,
+        // höchstens zwei Zeilen je Angabe; alles steht im Tooltip). VBA-Vergleich: zwei Labels, deren Caption
+        // bei jeder Änderung der Team-Liste neu zusammengesetzt wird.
+        _teamZeile = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Right,
+                                     TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = 34 };
+        _fahrzeugZeile = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Right,
+                                         TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = 34, Opacity = 0.85 };
+        _teamFeld = new StackPanel { Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+                                     HorizontalAlignment = HorizontalAlignment.Right };
+        _teamFeld.Children.Add(_teamZeile);
+        _teamFeld.Children.Add(_fahrzeugZeile);
+        ToolTipService.SetShowDuration(_teamFeld, 60000);
+        _kopfTexte.AddRange(new[] { nameText, datumText, _teamZeile, _fahrzeugZeile });
+        var kopfGitter = new Grid();
+        kopfGitter.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        kopfGitter.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetColumn(_teamFeld, 1);
+        kopfGitter.Children.Add(kopfText);
+        kopfGitter.Children.Add(_teamFeld);
+        _kopf.Child = kopfGitter;
         DockPanel.SetDock(_kopf, Dock.Top);
         aussen.Children.Add(_kopf);
 
@@ -82,9 +121,9 @@ public class TerminFenster : Window
         var knoepfe = new DockPanel { Margin = new Thickness(18, 4, 18, 14), LastChildFill = false };
         Button Knopf(string text, Dock seite, bool betont = false)
         {
-            var k = new Button { Content = text, Style = knopfStil, Padding = new Thickness(16, 6, 16, 6), MinWidth = 90,
+            var k = new Button { Content = text, Style = knopfStil, MinWidth = 90,
                                  Margin = new Thickness(seite == Dock.Left ? 0 : 8, 0, seite == Dock.Left ? 8 : 0, 0) };
-            if (betont) { k.FontWeight = FontWeights.SemiBold; k.SetResourceReference(BorderBrushProperty, "Akzent"); k.BorderThickness = new Thickness(2); }
+            if (betont) Knoepfe.Haupt(k); else Knoepfe.Normal(k);
             DockPanel.SetDock(k, seite);
             knoepfe.Children.Add(k);
             return k;
@@ -102,8 +141,17 @@ public class TerminFenster : Window
         if (zeile != null)
         {
             var zeigen = Knopf("Im Plan zeigen", Dock.Left);
-            zeigen.Click += (_, _) => { ImPlanZeigen = true; Melden(); };
+            zeigen.ToolTip = "Speichern, zum Plan wechseln und die Zeile dieses Eintrags kurz hervorheben";
+            // 1.375 (Wunsch 05.12.2026): erst speichern, dann springen (nur Ansehen: nichts zu speichern)
+            zeigen.Click += (_, _) => { ImPlanZeigen = true; if (nurLesen) Melden(); else Uebernehmen(); };
         }
+        // 1.371 (Wunsch 05.12.2026): "Tag" springt im My-Planer zur Tagesansicht dieses Tages. Schließt das
+        // Fenster wie "Im Plan zeigen". VBA-Vergleich: wie ein Hyperlink auf das Tagesblatt.
+        // 1.375 (Wunsch 05.12.2026): vorher speichern, wie bei "Speichern".
+        var tagKnopf = Knopf("Tag", Dock.Left);
+        tagKnopf.MinWidth = 60;
+        tagKnopf.ToolTip = "Speichern und im My-Planer die Tagesansicht dieses Tages zeigen";
+        tagKnopf.Click += (_, _) => { TagZeigen = true; if (nurLesen) Melden(); else Uebernehmen(); };
         DockPanel.SetDock(knoepfe, Dock.Bottom);
         aussen.Children.Add(knoepfe);
 
@@ -152,7 +200,38 @@ public class TerminFenster : Window
         ZeitInFelder();
 
         _ort = Textfeld(zeile?.Ort, 13);
-        Zeile("📍", "Ort", MitLink(_ort, "Ort", zeile?.OrtLink, knopfStil));
+        // 1.371 (Wunsch 05.12.2026): Ort kürzer, rechts daneben "Produkt" (Spalte Produkt im Plan). Doppelklick
+        // oder 📂 öffnet wie im Plan den Auftragsordner im OneDrive (Link aus "Auftrag").
+        _produkt = Textfeld(zeile?.Produkt, 13);
+        FrameworkElement produktFeld = _produkt;
+        if (auftragsordner != null)
+        {
+            void Oeffnen()
+            {
+                string a = _auftrag?.Text.Trim() ?? "";
+                auftragsordner(Auftragssuche.IstLink(a) ? a : _links.GetValueOrDefault("Auftrag"));
+            }
+            var ordner = new Button { Content = "📂", Style = knopfStil, Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(6, 0, 0, 0),
+                                      ToolTip = "Auftragsordner im OneDrive öffnen (Link aus „Auftrag“)" };
+            ordner.Click += (_, _) => Oeffnen();
+            _produkt.ToolTip = "Doppelklick: Auftragsordner im OneDrive öffnen (wie im Plan)";
+            _produkt.PreviewMouseDoubleClick += (_, e) => { e.Handled = true; Oeffnen(); };
+            var d = new DockPanel();
+            DockPanel.SetDock(ordner, Dock.Right);
+            d.Children.Add(ordner);
+            d.Children.Add(_produkt);
+            produktFeld = d;
+        }
+        var ortUndProdukt = new Grid();
+        ortUndProdukt.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.5, GridUnitType.Star) });
+        ortUndProdukt.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        ortUndProdukt.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var ortFeld = MitLink(_ort, "Ort", zeile?.OrtLink, knopfStil);
+        var produktText = new TextBlock { Text = "Produkt", Margin = new Thickness(12, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+        produktText.SetResourceReference(TextBlock.ForegroundProperty, "LeisteSchriftLeise");
+        Grid.SetColumn(produktText, 1); Grid.SetColumn(produktFeld, 2);
+        ortUndProdukt.Children.Add(ortFeld); ortUndProdukt.Children.Add(produktText); ortUndProdukt.Children.Add(produktFeld);
+        Zeile("📍", "Ort", ortUndProdukt);
 
         var orgListe = new List<Auswahlwert> { Leer }; orgListe.AddRange(orgs);
         string? orgJetzt = ErsteZeile(zeile?.Org);
@@ -212,7 +291,11 @@ public class TerminFenster : Window
 
         _org.SelectionChanged += (_, _) => KopfFaerben(orgFarben);
         KopfFaerben(orgFarben);
-        if (nurLesen) foreach (var t in new[] { _betreff, _ort, _hinweis, _zeit, _auftrag, _von, _bis }) t.IsReadOnly = true;
+        // 1.371 (Wunsch 05.12.2026): Team oben neu, sobald Team (AV) oder Fahrzeug im Fenster geändert wird
+        _gruppe.SelectionChanged += (_, _) => KopfTeamZeigen();
+        _fahrzeug.SelectionChanged += (_, _) => KopfTeamZeigen();
+        KopfTeamZeigen();
+        if (nurLesen) foreach (var t in new[] { _betreff, _ort, _hinweis, _zeit, _auftrag, _von, _bis, _produkt }) t.IsReadOnly = true;
         if (nurLesen) { _org.IsEnabled = _gruppe.IsEnabled = _fahrzeug.IsEnabled = _status.IsEnabled = false; }
 
         PreviewKeyDown += (_, e) =>
@@ -253,8 +336,10 @@ public class TerminFenster : Window
     /// </summary>
     private Button GeraeteKnopf(IList<AusruestungWahl> geraete, ISet<int> dranVorher, Style knopfStil)
     {
-        var dran = new HashSet<int>(dranVorher);
-        var knopf = new Button { Style = knopfStil, HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(8, 3, 8, 3) };
+        var dran = _dran = new HashSet<int>(dranVorher);
+        _geraete = geraete;   // 1.371 (Wunsch 05.12.2026): für die Team-Anzeige oben
+        var knopf = new Button { Style = knopfStil, HorizontalContentAlignment = HorizontalAlignment.Left };
+        Knoepfe.Klein(knopf);
         void Beschriften()
         {
             var namen = geraete.Where(a => dran.Contains(a.Id)).Select(a => a.Bezeichnung).ToList();
@@ -288,6 +373,7 @@ public class TerminFenster : Window
                     foreach (var g in geraete)
                         if (dran.Contains(g.Id) != dranVorher.Contains(g.Id)) GeraeteAenderungen.Add((g, dran.Contains(g.Id)));
                     Beschriften();
+                    KopfTeamZeigen();
                 };
                 menue.Items.Add(punkt);
             }
@@ -347,13 +433,86 @@ public class TerminFenster : Window
             // Schrift schwarz oder weiß, je nachdem, was auf der Org-Farbe besser lesbar ist
             var c = (b as SolidColorBrush)?.Color ?? Colors.Gray;
             var schrift = 0.299 * c.R + 0.587 * c.G + 0.114 * c.B > 150 ? Brushes.Black : Brushes.White;
-            if (_kopf.Child is Panel p) foreach (var t in p.Children.OfType<TextBlock>()) t.Foreground = schrift;
+            foreach (var t in _kopfTexte) t.Foreground = schrift;
         }
         else
         {
             _kopf.SetResourceReference(Border.BackgroundProperty, "KopfHintergrund");
-            if (_kopf.Child is Panel p) foreach (var t in p.Children.OfType<TextBlock>()) t.SetResourceReference(TextBlock.ForegroundProperty, "LeisteSchrift");
+            foreach (var t in _kopfTexte) t.SetResourceReference(TextBlock.ForegroundProperty, "LeisteSchrift");
         }
+    }
+
+    /// <summary>
+    /// 1.371 (Wunsch 05.12.2026): Kopfleiste rechts: wer ist an diesem Tag im selben Team (AV-Gruppe) und mit
+    /// welchen Fahrzeugen (plus Anhänger/Geräte). Dieser Termin zählt mit dem, was gerade im Fenster gewählt ist.
+    /// Ohne Team: nur das eigene Fahrzeug (oder nichts). Abwesende kommen gar nicht erst in die Liste
+    /// (liefert das Hauptfenster), so verrät die Anzeige nichts über Urlaub/Krank.
+    /// VBA-Vergleich: wie ein Filter auf "Gruppe = AV" und dann die Namen mit Join zusammensetzen.
+    /// </summary>
+    private void KopfTeamZeigen()
+    {
+        var gruppe = _gruppe.SelectedItem as Auswahlwert;
+        var eigenesFz = _fahrzeug.SelectedItem is Auswahlwert { Id: > 0 } f ? f.Text : null;
+        var eigeneGeraete = _geraete?.Where(a => _dran.Contains(a.Id)).Select(a => a.Bezeichnung).ToList() ?? new List<string>();
+        var eigeneFahrzeuge = eigenesFz == null ? new List<(string, IReadOnlyList<string>)>()
+                                                : new List<(string, IReadOnlyList<string>)> { (eigenesFz, eigeneGeraete) };
+
+        var mitglieder = new List<TeamMitglied>();
+        if (gruppe is { Id: > 0 } && _teamVon != null)
+        {
+            try { mitglieder.AddRange(_teamVon(gruppe.Id)); }
+            catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
+        }
+        if (gruppe is { Id: > 0 })
+        {
+            // dieser Termin selbst (mit der Auswahl im Fenster) dazu
+            int i = mitglieder.FindIndex(m => m.Id == _personId);
+            if (i >= 0) mitglieder[i] = mitglieder[i] with { Fahrzeuge = mitglieder[i].Fahrzeuge.Concat(eigeneFahrzeuge).ToList() };
+            else mitglieder.Add(new TeamMitglied(_personId, _name, gruppe.Id == _personId, eigeneFahrzeuge));
+            // Der AV selbst hat an dem Tag (noch) keinen Eintrag in der Liste: Name aus der Auswahl
+            if (!mitglieder.Any(m => m.Id == gruppe.Id))
+            {
+                string avName = (gruppe.Erklaerung ?? gruppe.Text).Replace(", AV", "");
+                mitglieder.Add(new TeamMitglied(gruppe.Id, avName, true, new List<(string, IReadOnlyList<string>)>()));
+            }
+        }
+
+        // Fahrzeuge zusammenfassen: gleiches Fahrzeug nur einmal, Geräte vereinigt
+        static List<string> FahrzeugTexte(IEnumerable<(string Fahrzeug, IReadOnlyList<string> Geraete)> liste) =>
+            liste.GroupBy(x => x.Fahrzeug, StringComparer.CurrentCultureIgnoreCase)
+                 .Select(g =>
+                 {
+                     var ger = g.SelectMany(x => x.Geraete).Distinct(StringComparer.CurrentCultureIgnoreCase).ToList();
+                     return g.Key + (ger.Count > 0 ? " (+ " + string.Join(", ", ger) + ")" : "");
+                 })
+                 .ToList();
+
+        if (mitglieder.Count == 0)
+        {
+            // kein Team: nur das eigene Fahrzeug
+            var eigene = FahrzeugTexte(eigeneFahrzeuge);
+            _teamZeile.Visibility = Visibility.Collapsed;
+            _fahrzeugZeile.Text = eigene.Count > 0 ? "Fahrzeug: " + eigene[0] : "";
+            _fahrzeugZeile.Visibility = eigene.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            _teamFeld.ToolTip = eigene.Count > 0 ? "Kein Team (AV) gewählt.\nFahrzeug: " + eigene[0] : null;
+            return;
+        }
+
+        var sortiert = mitglieder.OrderByDescending(m => m.Av).ThenBy(m => m.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        var fahrzeuge = FahrzeugTexte(sortiert.SelectMany(m => m.Fahrzeuge));
+        _teamZeile.Text = "Team: " + string.Join(", ", sortiert.Select(m => m.Av ? m.Name + " (AV)" : m.Name));
+        _teamZeile.Visibility = Visibility.Visible;
+        _fahrzeugZeile.Text = fahrzeuge.Count == 0 ? "Fahrzeuge: –" : (fahrzeuge.Count == 1 ? "Fahrzeug: " : "Fahrzeuge: ") + string.Join(", ", fahrzeuge);
+        _fahrzeugZeile.Visibility = Visibility.Visible;
+        // Tooltip: alle, je Person eine Zeile mit ihren Fahrzeugen
+        var tipp = new System.Text.StringBuilder($"Team ({sortiert.Count} Personen):");
+        foreach (var m in sortiert)
+        {
+            var fz = FahrzeugTexte(m.Fahrzeuge);
+            tipp.Append("\n• ").Append(m.Name).Append(m.Av ? " (AV)" : "").Append(fz.Count > 0 ? " – " + string.Join(", ", fz) : "");
+        }
+        if (fahrzeuge.Count > 0) tipp.Append("\n\nFahrzeuge:\n• ").Append(string.Join("\n• ", fahrzeuge));
+        _teamFeld.ToolTip = tipp.ToString();
     }
 
     // ---- Uhrzeit <-> Zeit-Text ------------------------------------------------
@@ -425,7 +584,8 @@ public class TerminFenster : Window
         foreach (var (feld, t, vorher) in new[]
                  {
                      ("Taetigkeit", _betreff, _zeile?.Taetigkeit), ("Ort", _ort, _zeile?.Ort), ("Hinweis", _hinweis, _zeile?.Hinweis),
-                     ("Zeit", _zeit, _zeile?.Zeit), ("Auftrag", _auftrag, _zeile?.Auftrag)
+                     ("Zeit", _zeit, _zeile?.Zeit), ("Auftrag", _auftrag, _zeile?.Auftrag),
+                     ("Produkt", _produkt, _zeile?.Produkt)   // 1.371 (Wunsch 05.12.2026): Spalte "produkt", gleicher Weg wie die anderen Felder
                  })
         {
             string jetzt = t.Text.TrimEnd();
@@ -445,3 +605,9 @@ public class TerminFenster : Window
         Melden();
     }
 }
+
+/// <summary>
+/// 1.371 (Wunsch 05.12.2026): eine Person im Team (AV-Gruppe) eines Tages mit ihren Fahrzeugen
+/// (je Fahrzeug die angehängten Anhänger/Geräte). Für die Kopfleiste im Terminfenster.
+/// </summary>
+public record TeamMitglied(int Id, string Name, bool Av, IReadOnlyList<(string Fahrzeug, IReadOnlyList<string> Geraete)> Fahrzeuge);
