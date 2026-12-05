@@ -89,7 +89,7 @@ public static class NeueDatenbank
     {
         if (string.IsNullOrWhiteSpace(a.Nachname)) throw new ArgumentException("Bitte einen Nachnamen angeben.");
         SqlServer.DatenbankAnlegenFallsNoetig(verbindungstext);
-        using var v = new Microsoft.Data.SqlClient.SqlConnection(verbindungstext);
+        using var v = new Microsoft.Data.SqlClient.SqlConnection(SqlServer.MitKennwort(verbindungstext));
         v.Open();
         SqlServer.MussLeerSein(v);
         using var t = v.BeginTransaction();

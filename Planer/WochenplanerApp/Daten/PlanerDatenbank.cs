@@ -84,6 +84,25 @@ public partial class PlanerDatenbank
     /// <summary>Wie viele Datenbank-Zugriffe seit dem letzten Aufruf? Setzt den Zähler auf 0.</summary>
     public static long AbfragenSeitLetztem() => Interlocked.Exchange(ref _abfragen, 0);
 
+    /// <summary>
+    /// 1.286: Verbindungstext für SQL Server, immer mit Sprache us_english. Hintergrund (Hinweis
+    /// eines Kollegen, Azure SQL): Ist für die Anmeldung Deutsch eingestellt, liest SQL Server Text wie
+    /// "2026-12-04 10:00" in alten DATETIME-Spalten als Jahr-TAG-Monat. Mit us_english ist das
+    /// Datumsformat immer eindeutig. Einmal gebaut, dann gemerkt (keine zusätzliche Abfrage).
+    /// VBA-Vergleich: wie "SET DATEFORMAT ymd" einmal beim Verbinden.
+    /// </summary>
+    private string SqlServerText()
+    {
+        if (_sqlText is { } t && _sqlTextQuelle == _einstellungen.SqlServerVerbindung && ReferenceEquals(_sqlTextKennwort, SqlServer.Kennwort)) return t;
+        // 1.287: Kennwort der SQL-Anmeldung kommt aus dem Speicher dazu (steht nie in der json)
+        var b = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(SqlServer.MitKennwort(_einstellungen.SqlServerVerbindung));
+        if (string.IsNullOrWhiteSpace(b.CurrentLanguage)) b.CurrentLanguage = "us_english";
+        _sqlTextQuelle = _einstellungen.SqlServerVerbindung;
+        _sqlTextKennwort = SqlServer.Kennwort;
+        return _sqlText = b.ConnectionString;
+    }
+    private string? _sqlText, _sqlTextQuelle, _sqlTextKennwort;
+
     private DbConnection VerbindungOeffnen()
     {
         Interlocked.Increment(ref _abfragen);
@@ -125,7 +144,7 @@ public partial class PlanerDatenbank
                 // Trusted_Connection=True;TrustServerCertificate=True" (Anmeldung mit dem Windows-Konto).
                 // Der Rest der Datei bleibt gleich: die Abfragen sind für beide geschrieben.
                 // VBA-Vergleich: cn.Open "Provider=MSOLEDBSQL;Server=...;Integrated Security=SSPI"
-                verbindung = new Microsoft.Data.SqlClient.SqlConnection(_einstellungen.SqlServerVerbindung);
+                verbindung = new Microsoft.Data.SqlClient.SqlConnection(SqlServerText());
                 break;
 
             default:
@@ -362,7 +381,14 @@ public partial class PlanerDatenbank
     private static string? Text(DbDataReader r, string spalte)
     {
         int i = r.GetOrdinal(spalte);
-        return r.IsDBNull(i) ? null : Convert.ToString(r.GetValue(i));
+        if (r.IsDBNull(i)) return null;
+        // 1.286: SQL Server liefert Zeitpunkte als DateTime. Als Text immer wie bei SQLite
+        // ("2026-12-04 10:00:00"), nie in der Schreibweise des Rechners ("04.12.2026 10:00:00"),
+        // sonst liest ein späteres Parse mit InvariantCulture den Tag als Monat.
+        var wert = r.GetValue(i);
+        return wert is DateTime dt
+            ? dt.ToString(dt.TimeOfDay == TimeSpan.Zero ? "yyyy-MM-dd" : "yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)
+            : Convert.ToString(wert);
     }
 
     private static int? Zahl(DbDataReader r, string spalte)
@@ -415,7 +441,7 @@ public partial class PlanerDatenbank
     // =================================================================
     public List<PlanPerson> LadePersonen(DateOnly datum)
     {
-        const string sql = """
+        string sql = """
             WITH
             aktiv AS (                               -- wer ist an dem Tag beschäftigt?
                 SELECT m.id, m.anzeigename, m.sortierung, m.ist_temporaer, m.qs_nummer
@@ -424,7 +450,7 @@ public partial class PlanerDatenbank
                   AND (m.gueltig_bis IS NULL OR m.gueltig_bis >= @datum)
             ),
             rollen AS (                              -- gültige Rollen an dem Tag
-                SELECT mr.mitarbeiter_id, r.plangruppe_id, r.prioritaet, r.farbe_hintergrund, r.erscheint_im_plan
+                SELECT mr.mitarbeiter_id, /*ROLLENGRUPPE*/r.plangruppe_id AS plangruppe_id, r.prioritaet, r.farbe_hintergrund, r.erscheint_im_plan
                 FROM mitarbeiter_rolle mr
                 JOIN rolle r ON r.id = mr.rolle_id
                 WHERE mr.abteilung_id = @abteilung
@@ -483,6 +509,11 @@ public partial class PlanerDatenbank
                      CASE WHEN pg.nach_standort_unterteilen = 1 THEN st.name ELSE '' END,
                      a.sortierung, a.anzeigename
             """;
+        // 1.285: Rollen sind für alle Abteilungen gemeinsam, die Plangruppe der Rolle gilt aber je Abteilung
+        // (Tabelle rolle_plangruppe). Wie in VBA ein "Nz(DLookup(...), Standardwert)".
+        if (TabelleDa("rolle_plangruppe"))
+            sql = sql.Replace("/*ROLLENGRUPPE*/r.plangruppe_id",
+                "COALESCE((SELECT rp.plangruppe_id FROM rolle_plangruppe rp WHERE rp.rolle_id = r.id AND rp.abteilung_id = @abteilung), r.plangruppe_id)");
 
         var liste = new List<PlanPerson>();
         Abfrage(sql, r => liste.Add(new PlanPerson(
@@ -505,7 +536,10 @@ public partial class PlanerDatenbank
     //  3) Alle Einträge eines Zeitraums (z. B. Montag bis Sonntag),
     //     mit Namen und Farben statt IDs
     // =================================================================
-    public List<Einsatz> LadeEinsaetze(DateOnly von, DateOnly bis)
+    public List<Einsatz> LadeEinsaetze(DateOnly von, DateOnly bis) => LadeEinsaetze(EinsaetzeSql(), von, bis);
+
+    /// <summary>Die Abfrage aller Einträge, angepasst an die Spalten, die diese Datenbank schon hat.</summary>
+    private string EinsaetzeSql()
     {
         // info_titel gibt es erst seit Version 5; ältere Datenbank (nur lesen): leer lassen
         var spalten = SpaltenVon("einsatz");
@@ -536,7 +570,7 @@ public partial class PlanerDatenbank
         sql = sql.Replace("{VERSION}", spalten.Contains("version") ? "e.version" : "0 AS version");
         // 1.261: Org bildet ein Team (Haken in Grunddaten › Org)
         sql = sql.Replace("{TEAM}", SpaltenVon("org").Contains("ist_team") ? "o.ist_team" : "0 AS ist_team");
-        return LadeEinsaetze(sql, von, bis);
+        return sql;
     }
 
     private const string SqlEinsaetze = """
@@ -591,7 +625,7 @@ public partial class PlanerDatenbank
             ORDER BY e.datum, e.reihenfolge, e.id
             """;
 
-    private List<Einsatz> LadeEinsaetze(string sql, DateOnly von, DateOnly bis)
+    private List<Einsatz> LadeEinsaetze(string sql, DateOnly von, DateOnly bis, params (string, object?)[] mehr)
     {
         var liste = new List<Einsatz>();
         Abfrage(sql, r => liste.Add(new Einsatz(
@@ -648,9 +682,9 @@ public partial class PlanerDatenbank
                                      JaNein(r, "tarn_name_fett"))
                     : null
             }),
-            ("@abteilung", _einstellungen.AbteilungId),
-            ("@von", Datumshilfe.FuerDatenbank(von)),
-            ("@bis", Datumshilfe.FuerDatenbank(bis)));
+            new (string, object?)[] { ("@abteilung", _einstellungen.AbteilungId),
+                                      ("@von", Datumshilfe.FuerDatenbank(von)),
+                                      ("@bis", Datumshilfe.FuerDatenbank(bis)) }.Concat(mehr).ToArray());
         return liste;
     }
 
@@ -957,7 +991,7 @@ public partial class PlanerDatenbank
                 SELECT MAX(geaendert_am) FROM einsatz
                 WHERE datum >= @von AND datum < @bis AND (geaendert_von_id IS NULL OR geaendert_von_id <> @ich)
                 """,
-                r => { if (r.GetValue(0) is { } w and not DBNull && DateTime.TryParse(Convert.ToString(w), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d)) zeit = d; },
+                r => zeit = r.IsDBNull(0) ? null : Datumshilfe.ZeitpunktAusDatenbank(r.GetValue(0)),   // 1.286: auch SQL Server (DateTime)
                 ("@von", Datumshilfe.FuerDatenbank(von)), ("@bis", Datumshilfe.FuerDatenbank(bis)), ("@ich", ich ?? -1));
         return zeit;
     }

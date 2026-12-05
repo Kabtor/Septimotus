@@ -257,6 +257,9 @@ public partial class HauptFenster
         {
             var w = _db.LadeEinstellungswerte();
             _abteilung = (w.GetValueOrDefault("abteilung_bezeichnung") ?? "").Trim();
+            // 1.285: mehrere Abteilungen: Name der gezeigten Abteilung, klickbar zum Umschalten
+            if (MehrereAbteilungen) _abteilung = AktuelleAbteilung;
+            AnzeigeAbteilung.Cursor = AbteilungKlickbar ? System.Windows.Input.Cursors.Hand : null;
             string datei = (w.GetValueOrDefault("logo_datei") ?? "").Trim();
             _logoAus = w.ContainsKey("logo_datei") && datei.Length == 0;
             LeisteLogo.Source = null;
@@ -295,7 +298,9 @@ public partial class HauptFenster
         // Schrift schrumpft in denselben Stufen wie die KW-Schrift (Stufe 12 bis 14 = Zähler 14 bis 16)
         AnzeigeAbteilung.FontSize = 15 * KwSchrift[Math.Clamp(zaehler - 13, 0, 3)] / KwSchrift[0];
         AnzeigeAbteilung.Visibility = AnzeigeAbteilung.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        AnzeigeAbteilung.ToolTip = _abteilung.Length > 0 ? _abteilung : null;
+        AnzeigeAbteilung.ToolTip = _abteilung.Length == 0 ? null
+            : MehrereAbteilungen && _darfUmschalten ? _abteilung + "\nKlicken: in eine andere Abteilung umschalten" + (_abteilungAdmin ? " oder eine neue anlegen" : "")
+            : _abteilungAdmin ? _abteilung + "\nKlicken: neue Abteilung anlegen" : _abteilung;
         // Abstände je Anordnung
         (LogoFeld.Margin, AnzeigeAbteilung.Margin) = _anordnung switch
         {

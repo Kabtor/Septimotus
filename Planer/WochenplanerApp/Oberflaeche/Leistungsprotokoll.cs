@@ -94,7 +94,15 @@ public static class Leistungsprotokoll
     }
 
     /// <summary>Zeit messen: using (Leistungsprotokoll.Messen("Woche laden")) { ... }. Schreibt nur ab 50 ms.</summary>
-    public static IDisposable? Messen(string was) => An ? new Messung(was) : null;
+    public static IDisposable? Messen(string was)
+    {
+        // 1.346: Die Startschritte des Hauptfensters stehen auch im Startbild (Oberflaeche/Startbild.cs)
+        if (was.StartsWith("Fenster öffnen: ")) Startbild.Melden(was["Fenster öffnen: ".Length..] + " …");
+        return An ? new Messung(was) : null;
+    }
+
+    /// <summary>Eine freie Zeile ins Messprotokoll schreiben (nur wenn es an ist).</summary>
+    public static void Notiz(string text) { if (An) Schreiben("NOTIZ", text); }
 
     private sealed class Messung(string was) : IDisposable
     {

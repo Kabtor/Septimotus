@@ -79,16 +79,29 @@ public partial class PlanerDatenbank
                    s.ist_neu_planen,
                    {grund}            AS grund,
                    e.taetigkeit, e.hinweis,
-                   m.anzeigename AS mitarbeiter
+                   m.anzeigename AS mitarbeiter,
+                   CASE WHEN e.abteilung_id = @abteilung OR f.standort_id IS NULL OR fs.abteilung_id = @abteilung
+                        THEN 0 ELSE 1 END AS fremd
             FROM einsatz e
             LEFT JOIN mitarbeiter     m ON m.id = e.mitarbeiter_id
             LEFT JOIN org             o ON o.id = e.org_id
             LEFT JOIN fahrzeug        f ON f.id = e.fahrzeug_id
+            LEFT JOIN standort       fs ON fs.id = f.standort_id
             LEFT JOIN erledigt_status s ON s.id = e.status_id
-            WHERE e.abteilung_id = @abteilung
+            WHERE (e.abteilung_id = @abteilung{EigeneLeuteWoanders()})
               AND e.datum BETWEEN @von AND @bis
               AND e.mitarbeiter_id IS NOT NULL
               AND ({inListe} OR e.fahrzeug_id IS NOT NULL)
+            """;
+        // 1.285 (Wunsch 04.12.2026): Einträge EIGENER Leute in einer anderen Abteilung zählen mit:
+        // bei den Team-Orgs immer, bei den Fahrzeugtagen nur mit einem Fahrzeug dieser Abteilung
+        // (Spalte "fremd" = Fahrzeug einer anderen Abteilung in einem Eintrag dort)
+        string EigeneLeuteWoanders() => !MehrereAbteilungen ? "" : $"""
+
+                   OR (EXISTS (SELECT 1 FROM mitarbeiter_standort ms JOIN standort st ON st.id = ms.standort_id
+                                     WHERE ms.mitarbeiter_id = e.mitarbeiter_id AND st.abteilung_id = @abteilung
+                                       AND (ms.gueltig_von IS NULL OR ms.gueltig_von <= e.datum)
+                                       AND (ms.gueltig_bis IS NULL OR ms.gueltig_bis >= e.datum)))
             """;
 
         // je Team-Org: Tage, Einträge, nicht gezählte Einträge je Tag (1.137, für die Prüfliste)
@@ -133,7 +146,7 @@ public partial class PlanerDatenbank
                                                          (Text(r, "taetigkeit") ?? "") + "\n" + (Text(r, "hinweis") ?? "")));
                 }
                 else if (org != null) NichtGezaehlt(org, tag, r, org + " eingetragen, aber Tätigkeit und Hinweis leer");
-                if (Text(r, "fahrzeug") is { } fz)
+                if (Text(r, "fahrzeug") is { } fz && Zahl(r, "fremd") != 1)
                 {
                     if (!fahrzeugTage.TryGetValue(fz, out var ft0)) fahrzeugTage[fz] = ft0 = new HashSet<DateOnly>();
                     ft0.Add(tag);

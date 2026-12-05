@@ -120,6 +120,10 @@ public static class DesignPakete
     public static IReadOnlyDictionary<string, List<string>> Paletten { get; private set; } = new Dictionary<string, List<string>>();
     /// <summary>Schriften, die Designs aus Paketen verwenden (stehen in der Schriftauswahl oben).</summary>
     public static IReadOnlyList<string> Schriften { get; private set; } = Array.Empty<string>();
+    /// <summary>Paletten aus Plugins (z. B. Firmen-Plugins); ein Paket mit gleichem Namen geht vor.</summary>
+    public static Dictionary<string, List<string>> PluginPaletten { get; } = new();
+    /// <summary>Farbnamen aus Plugins (Tooltip im Farbeinsteller).</summary>
+    public static Dictionary<string, string> PluginFarbnamen { get; } = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Farbnamen aller geladenen Pakete.</summary>
     public static IReadOnlyDictionary<string, string> Farbnamen { get; private set; } = new Dictionary<string, string>();
     private static readonly Dictionary<string, Geometry?> FormSpeicher = new(StringComparer.OrdinalIgnoreCase);

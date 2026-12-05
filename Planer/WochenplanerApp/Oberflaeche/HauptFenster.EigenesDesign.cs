@@ -45,6 +45,8 @@ public sealed class EigenesDesign
     public bool Flach { get; set; }
     /// <summary>1.88: Wochentag senkrecht im Farbstreifen links (wie Spalte A im alten Excel).</summary>
     public bool TagSenkrecht { get; set; }
+    /// <summary>1.350: Farbstreifen des Wochentags auch rechts hinter der letzten Spalte (wie im alten Excel).</summary>
+    public bool RandRechts { get; set; }
     /// <summary>1.97: kräftigere 3D-Kanten an Infozeilen und Tageskopf (Jump &amp; Run, Klötzchenwelt).</summary>
     public bool DreiDStark { get; set; }
     /// <summary>1.142: noch einen Tick kräftiger als DreiDStark, gleiche Art (Klötzchenwelt).</summary>
@@ -107,6 +109,8 @@ public sealed class EigenesDesign
     public string? Eckbild { get; set; }
     /// <summary>1.195: großes Bild hinter dem Plan, mittig (Blaupause: Mast-Zeichnung). Werte wie Eckbild. null = keins.</summary>
     public string? PlanBild { get; set; }
+    /// <summary>true = Hintergrundbild füllt die ganze Fläche (eigene Fotos), false = mittig mit Rand, ganz sichtbar (Blaupause).</summary>
+    public bool PlanBildFuellen { get; set; }
     /// <summary>1.89: Ausrichtung je Spalte (Überschrift → "L", "M", "R"), z. B. wie im alten Excel. null = wie gebaut.</summary>
     public Dictionary<string, string>? Ausrichtung { get; set; }
     /// <summary>1.108: anderer Text im Spaltenkopf (Überschrift → angezeigter Text, "" = leer).
@@ -211,9 +215,9 @@ public partial class HauptFenster
     {
         var e = Wirksam;
         Resources["MeStrichFarbe"] = Farbumwandler.Pinsel(e?.MeStrich ?? "#E00000");
-        Resources["OhneAvFarbe"] = Farbumwandler.Pinsel(e?.OhneAv ?? "#FF8C00");
+        OhneAvFarbeAnpassen();
         ZeilenRahmen.Background = null;   // 1.225: nur DOS färbt die ganze Zeile
-        if (e == null) return;
+        if (e == null) { FremdFarbeSetzen(); return; }
         if (e.Markierung != null) Resources["MarkierFarbe"] = Farbumwandler.Pinsel(e.Markierung);
         Resources["MeStrichHoehe"] = MeBreiten[Math.Clamp(e.MeBreite, 0, 2)] + _kontrast;
         // 1.226 (Wunsch): aktive Zeile muss sich klar vom Me-Strich unterscheiden und dunkel genug sein
@@ -228,7 +232,61 @@ public partial class HauptFenster
             ZeilenRahmen.Background = Farbumwandler.Pinsel(e.AktiveZeileFlaeche);
             if (e.AktiveZeile == null) ZeilenRahmen.BorderThickness = new Thickness(0);
         }
+        FremdFarbeSetzen();
     }
+
+    /// <summary>
+    /// 1.285 (Wunsch 04.12.2026): Namen aus anderen Abteilungen in der Farbe "ohne AV" (Orange), aber
+    /// nie gleich oder ähnlich wie die aktive Zeile oder der Me-Strich; sonst Türkis.
+    /// </summary>
+    private void FremdFarbeSetzen()
+    {
+        var e = Wirksam;
+        string ohneAv = e?.OhneAv ?? "#FF8C00";
+        var f = LiesRgb(ohneAv) ?? (255, 140, 0);
+        var me = LiesRgb(e?.MeStrich ?? "#E00000") ?? (224, 0, 0);
+        var aktiv = ZeilenRahmen.BorderBrush is System.Windows.Media.SolidColorBrush b ? (b.Color.R, b.Color.G, b.Color.B) : (31, 56, 100);
+        bool zuNah = Farbabstand(f, me) < 200 || Farbabstand(f, ((int)aktiv.Item1, (int)aktiv.Item2, (int)aktiv.Item3)) < 200;
+        _fremdFarbe = zuNah ? "#00A3A3" : ohneAv;
+        Resources["FremdFarbe"] = Farbumwandler.Pinsel(_fremdFarbe);
+    }
+
+    /// <summary>Häufigste Zeilenfarbe der gezeigten Personen (aus FremdeFaerben); null = weiß.</summary>
+    private string? _zeilenGrund;
+
+    /// <summary>Rahmen "ohne AV": Farbe aus dem Design, aber gut sichtbar auf der häufigsten Zeilenfarbe.</summary>
+    private void OhneAvFarbeAnpassen() =>
+        Resources["OhneAvFarbe"] = Farbumwandler.Pinsel(GutSichtbar(Wirksam?.OhneAv ?? "#FF8C00", _zeilenGrund));
+
+    /// <summary>
+    /// 1.292 (Wunsch 04.12.2026): Bei manchen Designs fiel das Orange (ohne AV, andere Abteilung) auf
+    /// der Zeilenfarbe kaum auf, z. B. Orange auf Flieder. Regel: Kontrast nach WCAG mindestens 2,3
+    /// (so viel hat Orange #FF8C00 auf Weiß, dort bleibt es also gleich). Reicht er nicht, wird die
+    /// Farbe in 10-%-Schritten dunkler (auf hellem Grund) bzw. heller (auf dunklem Grund).
+    /// VBA-Vergleich: eine Schleife, die so lange an der Farbe dreht, bis die Bedingung stimmt.
+    /// </summary>
+    internal static string GutSichtbar(string farbe, string? hintergrund)
+    {
+        if (LiesRgb(farbe) is not { } f) return farbe;
+        var h = hintergrund != null && LiesRgb(hintergrund) is { } hg ? hg : (255, 255, 255);
+        double lh = Leuchtdichte(h);
+        bool heller = lh < 0.18;   // dunkler Grund: aufhellen
+        for (int i = 0; i < 20 && Kontrast(Leuchtdichte(f), lh) < 2.3; i++)
+            f = heller ? ((int)Math.Round(f.R + (255 - f.R) * 0.15), (int)Math.Round(f.G + (255 - f.G) * 0.15), (int)Math.Round(f.B + (255 - f.B) * 0.15))
+                       : ((int)Math.Round(f.R * 0.9), (int)Math.Round(f.G * 0.9), (int)Math.Round(f.B * 0.9));
+        return $"#{f.R:X2}{f.G:X2}{f.B:X2}";
+    }
+
+    private static double Kontrast(double a, double b) => (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
+
+    private static double Leuchtdichte((int R, int G, int B) c)
+    {
+        static double K(int v) { double x = v / 255.0; return x <= 0.03928 ? x / 12.92 : Math.Pow((x + 0.055) / 1.055, 2.4); }
+        return 0.2126 * K(c.R) + 0.7152 * K(c.G) + 0.0722 * K(c.B);
+    }
+
+    /// <summary>Farbe für Namen aus anderen Abteilungen (Text "#RRGGBB", siehe FremdFarbeSetzen).</summary>
+    private string _fremdFarbe = "#FF8C00";
 
     /// <summary>
     /// 1.226 (Wunsch): Bei vielen Designs hatten Me-Strich und Rahmen der aktiven Zeile die gleiche

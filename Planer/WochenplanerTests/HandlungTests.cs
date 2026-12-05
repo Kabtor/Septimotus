@@ -153,6 +153,17 @@ public class HandlungTests
     }
 
     [TestMethod]
+    public void AV_Eintrag_bleibt_beim_Verschieben_AV_der_neuen_Person()
+    {
+        // 1.293: AV-Eintrag (AV = die Person selbst) zu einer anderen Person ziehen
+        int id = _t.Db.Handeln(Ich, h => h.Neu(Tag, Ich, null, ("av_mitarbeiter_id", Ich), ("taetigkeit", "AV-Arbeit"))).NeueId!.Value;
+        int team = _t.Db.Handeln(Ich, h => h.Neu(Tag, Testdatenbank.Monteur, null, ("av_mitarbeiter_id", Ich), ("taetigkeit", "Mitarbeit"))).NeueId!.Value;
+        _t.Db.Handeln(Ich, h => h.Verschieben(id, Lesen(id)!.Version, Tag, Testdatenbank.Monteur, null));
+        Assert.AreEqual(Testdatenbank.Monteur, Lesen(id)!.AvMitarbeiterId, "AV zeigt auf die neue Person");
+        Assert.AreEqual(Ich, Lesen(team)!.AvMitarbeiterId, "fremde Zuteilung fasst die Datenbank nicht an (macht das Ziehen im Plan)");
+    }
+
+    [TestMethod]
     public void Zu_langer_Text_wird_mit_klarer_Meldung_abgelehnt_Pruefbericht_N5()
     {
         var fehler = Assert.ThrowsException<InvalidOperationException>(() =>

@@ -33,8 +33,8 @@ public partial class HauptFenster
         if (_db == null || _db.NurLesen || _benutzer is not { } b) return;
         try
         {
-            _darfStammdaten = _db.HatRecht(b.Id, "stammdaten");
-            _darfRollen = _db.HatRecht(b.Id, "rollen_vergeben");
+            _darfStammdaten = _db.HatRechtHier(b.Id, "stammdaten");
+            _darfRollen = _db.HatRechtHier(b.Id, "rollen_vergeben");
         }
         catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); /* ältere Datenbank ohne Rechte: dann eben nicht */ }
     }
@@ -54,8 +54,8 @@ public partial class HauptFenster
         bool planen, serien;
         try
         {
-            planen = _benutzer is { } b && _db.HatRecht(b.Id, "planen");
-            serien = _benutzer is { } b2 && _db.HatRecht(b2.Id, "serien");
+            planen = _benutzer is { } b && _db.HatRechtHier(b.Id, "planen");
+            serien = _benutzer is { } b2 && _db.HatRechtHier(b2.Id, "serien");
         }
         catch (Exception fehler)
         {
@@ -188,8 +188,10 @@ public partial class HauptFenster
     }
 
     /// <summary>Rechtsklick: Untermenü "Geräte zu Fahrzeug hinzufügen/entfernen" füllen.</summary>
-    private void AusruestungMenue(PlanZeile zeile, bool bearbeitbar)
+    /// 1.294: menue = anderes Menü füllen (Rechtsklick auf einen Termin im My-Planer)
+    private void AusruestungMenue(PlanZeile zeile, bool bearbeitbar, MenuItem? menue = null)
     {
+        var MenueAusruestung = menue ?? this.MenueAusruestung;
         MenueAusruestung.Items.Clear();
         MenueAusruestung.IsEnabled = false;
         if (_db == null || !bearbeitbar || zeile.EinsatzId is not int id) return;
@@ -221,11 +223,29 @@ public partial class HauptFenster
             MenueAusruestung.Items.Add(new MenuItem { Header = "Noch keine Anhänger/Geräte angelegt", IsEnabled = false });
         }
         string? letzteArt = null;
-        foreach (var a in wahl)
+        // 1.285: Geräte anderer Abteilungen je Abteilung in einem Untermenü (zum Aufklappen), ganz unten
+        var untermenues = new Dictionary<int, MenuItem>();
+        foreach (var a in wahl.OrderBy(a => a.Fremd))
         {
-            if (letzteArt != null && a.Art != letzteArt) MenueAusruestung.Items.Add(new Separator());
-            letzteArt = a.Art;
+            var ziel = MenueAusruestung;
+            if (a.Fremd && a.AbteilungId is int ab)
+            {
+                if (!untermenues.TryGetValue(ab, out var unter))
+                {
+                    MenueAusruestung.Items.Add(new Separator());
+                    unter = new MenuItem { Header = "Abteilung " + (_abteilungen.FirstOrDefault(x => x.Id == ab)?.Name ?? ab.ToString()) };
+                    untermenues[ab] = unter;
+                    MenueAusruestung.Items.Add(unter);
+                }
+                ziel = unter;
+            }
+            else
+            {
+                if (letzteArt != null && a.Art != letzteArt) MenueAusruestung.Items.Add(new Separator());
+                letzteArt = a.Art;
+            }
             var hinweise = new List<string>();
+            if (a.FremdBei != null) hinweise.Add("✖ in anderer Abteilung bei " + a.FremdBei);
             if (a.SchonBei != null) hinweise.Add("schon bei " + a.SchonBei);
             if (a.PasstNicht) hinweise.Add("passt nicht an dieses Fahrzeug");
             if (!a.Verfuegbar) hinweise.Add("nicht verfügbar");
@@ -237,8 +257,10 @@ public partial class HauptFenster
             };
             if (hinweise.Count > 0 && !dran.Contains(a.Id))
                 punkt.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xC0, 0x00, 0x00));
+            if (a.Fremd) punkt.Background = Farbumwandler.Pinsel(_fremdesFahrzeugFarbe);
+            if (a.FremdBei != null) punkt.Header = "✖ " + punkt.Header;
             punkt.Click += (_, _) => AusruestungUmschalten(zeile, id, a, !dran.Contains(a.Id));
-            MenueAusruestung.Items.Add(punkt);
+            ziel.Items.Add(punkt);
         }
         if (_darfStammdaten)
         {

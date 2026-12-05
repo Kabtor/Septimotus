@@ -78,7 +78,7 @@ public static class KomplettDesigns
         "Robert Reloaded", "Old Robert",
         "Cupertino", "Cupertino dunkel", "Win 3.11", "Klötzchenwelt", "Jump & Run",
         "Vice Sunset", "Matrix", "Zero Day", "Cyberpunk", "Waldboden", "Toskana", "Myrte Nacht",
-        "Bento", "Redaktion", "Glas", "Glas Robert", "Glas Kante", "Blaupause", "Knete", "DOS", "Regenbogen",
+        "Bento", "Redaktion", "Glas", "Glas Robert", "Glas Kante", "Blaupause", "Knete", "DOS", "Regenbogen", "Maulwurf", "TeleText",
         "Nordlicht", "Salbei", "Soft UI", "Tiefsee", "Kupfer & Schiefer"
     });
     private static KomplettDesign[]? _alle;
@@ -100,7 +100,7 @@ public static class KomplettDesigns
                 SpaltenSchrift = new() { ["EingetragenVon"] = 12 },
                 Menueband = true, GruppenAbstand = 14,
                 Kopf = "#A6A6A6", KopfSchrift = "#000000", Linie = "#000000",   // Kopf wie Zeile 1 im Excel (1.96: hellgrau, schwarze Schrift)
-                Flach = true, TagSenkrecht = true,
+                Flach = true, TagSenkrecht = true, RandRechts = true,
                 // Donnerstag im alten hellen Türkis wie im Excel, Wochentage immer weiß beschriftet (29.11.2026)
                 Farben = new()
                 {
@@ -348,6 +348,33 @@ public static class KomplettDesigns
                 Farben = Tage("#173A6B", "#1F4E8C", "#2A5F9E", "#1F4E8C", "#173A6B", "#5B7AA6", "#3E5E8A", "#E4572E", "#FFC9B8")
             },
             new TonRegel { Faktor = 0.7 }),
+
+        new("Maulwurf", "Für schlechtes Sehen: große, klare Schrift (Verdana), höhere Zeilen, dunkle Schrift auf hellem Grund, ruhige gedeckte Farben, breite Markierungen",
+            new EigenesDesign
+            {
+                Rahmen = "Maulwurf", Grunddesign = "Standard", Schrift = "Verdana", Groesse = 17,
+                ZeilenMindesthoehe = 30, KopfHoehe = 38, KopfGroesse = 16, TagKopfGroesse = 30,
+                PlanHintergrund = new() { "#FFFFFF" },
+                Kopf = "#26323D", KopfSchrift = "#FFFFFF", Linie = "#6B6B6B",
+                Markierung = "#FFE066", MeStrich = "#0050B3", MeBreite = 2, AktiveZeile = "#0050B3", AktiveBreite = 2, OhneAv = "#C25E00",
+                Farben = new(Tage("#26323D", "#26323D", "#26323D", "#26323D", "#26323D", "#55606B", "#55606B", "#0050B3", "#D93025"))
+                         { ["farbe_tag_schrift"] = "#FFFFFF" }
+            },
+            new TonRegel { Faktor = 0.35 }),
+
+        new("TeleText", "Wie eine Videotext-Seite: schwarzer Grund, reine Blockfarben, Konsolenschrift, alles eckig und flach",
+            new EigenesDesign
+            {
+                Rahmen = "TeleText", Grunddesign = "Standard", Schrift = "Consolas, Lucida Console", Flach = true,
+                PlanHintergrund = new() { "#000000" },
+                Kopf = "#0000FF", KopfSchrift = "#FFFF00", Linie = "#000000",
+                ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRand = "#000000", ZellKnopfRundung = 0, ZellKnopf3D = 0,
+                ZellKnopfAbstand = 2, ZellKnopfOhneGlanz = true, OrgPassend = true,
+                Markierung = "#FFFF00", MeStrich = "#FF0000", MeBreite = 2, AktiveZeileFlaeche = "#5500FFFF", OhneAv = "#FF00FF",
+                Farben = new(Tage("#00FFFF", "#FFFF00", "#00FF00", "#FF00FF", "#00FFFF", "#FFFFFF", "#FFFFFF", "#FF0000", "#FF0000"))
+                         { ["farbe_tag_schrift"] = "#000000" }
+            },
+            new TonRegel { Raster = 60, Faktor = 1.6 }),
 
         new("Knete", "Pastell ohne Gitter, Name, Org, Fahrzeug und Erledigt als dicke weiche Knöpfe wie aus Knetmasse",
             new EigenesDesign

@@ -95,6 +95,13 @@ public record Einsatz(
     /// sieht stattdessen dieses Aussehen ("Abwesend"). Siehe Wochenplan.UrlaubAnpassen.
     /// </summary>
     public OrgTarnung? Tarnung { get; init; }
+
+    /// <summary>1.285: Eintrag einer anderen Abteilung (Name der Abteilung), null = eigene Abteilung.
+    /// Solche Einträge zeigt der Plan nur an (orange, kursiv), ändern geht nur in ihrer Abteilung.</summary>
+    public string? FremdeAbteilung { get; init; }
+
+    /// <summary>1.285: Wer hat den fremden Eintrag eingetragen (für den Hinweis "heute bei Abteilung ...").</summary>
+    public int? FremdVonId { get; init; }
 }
 
 /// <summary>So sieht eine vertrauliche Org (Urlaub, Krank) für alle ohne Recht 'urlaub' aus: wie "Abwesend".</summary>
@@ -141,6 +148,19 @@ public record Auswahlwert(int Id, string Text, string? Erklaerung = null, int? S
     /// </summary>
     public string? VerplantBei { get; init; }
 
+    /// <summary>
+    /// 1.290: Liste "Gruppe": diese Person ist an dem Tag KEIN AV. Wählt man sie, wird die Person
+    /// der Zeile zum AV und die gewählte ihr erster Mitarbeiter (HauptFenster.Gruppe.cs).
+    /// </summary>
+    public bool KeinAv { get; init; }
+
+    /// <summary>1.345: kurzer roter Hinweis hinter dem Namen (Terminfenster im My-Planer), sonst null.</summary>
+    public string? BelegtHinweis =>
+        NichtVerfuegbar ? "nicht verfügbar"
+        : VerplantBei != null ? "schon bei " + VerplantBei
+        : FremdVerplantBei != null ? "✖ andere Abteilung: " + FremdVerplantBei
+        : null;
+
     /// <summary>true = an diesem Tag schon verplant (Strich in der Liste).</summary>
     public bool Verplant => VerplantBei != null;
 
@@ -156,6 +176,28 @@ public record Auswahlwert(int Id, string Text, string? Erklaerung = null, int? S
     /// <summary>Fahrzeugliste: Daten des Fahrzeugs (Kennzeichen, Führerschein ...), mehrzeilig.</summary>
     public string? Info { get; init; }
 
+    /// <summary>1.285: Zu welcher Abteilung gehört der Eintrag (Fahrzeug über seinen Standort, Person über ihren)?</summary>
+    public int? AbteilungId { get; init; }
+
+    /// <summary>1.285: Eintrag einer anderen Abteilung. Die Liste zeigt ihn erst, wenn man deren Zeile aufklappt.</summary>
+    public bool Fremd { get; init; }
+
+    /// <summary>1.285: Kopfzeile "Abteilung X ▸" (zum Aufklappen), kein echter Wert. AbteilungId = welche.</summary>
+    public bool Kopf { get; init; }
+
+    /// <summary>1.285: an diesem Tag in einer ANDEREN Abteilung verplant (z. B. "Huber, Abteilung Netz"):
+    /// dann steht statt des Strichs ein dickes X.</summary>
+    public string? FremdVerplantBei { get; init; }
+
+    /// <summary>true = dickes X statt Strich.</summary>
+    public bool FremdVerplant => FremdVerplantBei != null;
+
+    /// <summary>Hintergrund in der Liste, solange nichts anderes gilt (fremde Fahrzeuge: eigene Farbe).</summary>
+    public bool KeinStrich => !Verplant && !FremdVerplant;
+
+    /// <summary>1.285: Person einer anderen Abteilung (Liste Gruppe): kursiv in der Fremd-Farbe.</summary>
+    public bool FremdName { get; init; }
+
     /// <summary>Maus länger über einem Eintrag: Daten + "An diesem Tag schon bei ...". null = kein Hinweis.</summary>
     public string? Tipp
     {
@@ -164,6 +206,7 @@ public record Auswahlwert(int Id, string Text, string? Erklaerung = null, int? S
             var teile = new List<string>();
             if (!string.IsNullOrWhiteSpace(Info)) teile.Add(Text + "\n" + Info);
             if (VerplantBei != null) teile.Add("An diesem Tag schon bei: " + VerplantBei);
+            if (FremdVerplantBei != null) teile.Add("An diesem Tag in einer anderen Abteilung verplant: " + FremdVerplantBei);
             if (NichtVerfuegbar && Ausfall != null) teile.Add("An diesem Tag NICHT verfügbar: " + Ausfall.Text);
             return teile.Count == 0 ? null : string.Join("\n\n", teile);
         }

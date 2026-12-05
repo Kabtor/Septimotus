@@ -226,7 +226,10 @@ public partial class HauptFenster
     }
 
     /// <summary>Ist die Maus gerade über der Tabelle (dem Plan)?</summary>
-    private bool UeberPlan(MouseEventArgs e) => UeberPlan(e.OriginalSource);
+    // 1.340 (Anwender 05.12.2026): Die Knopfleiste des My-Planers (Tag, Woche, 3 Wochen …) liegt zwar in der
+    // Sicht über dem Plan, ist für Strg + Mausrad aber eine Leiste: dort Blindfischstufe statt Plan-Zoom.
+    private bool UeberPlan(MouseEventArgs e) =>
+        UeberPlan(e.OriginalSource) && !(_sicht == "MyPlaner" && _myPlaner != null && _myPlaner.InLeiste(e.OriginalSource as DependencyObject));
     private bool UeberPlan(object? quelle) =>
         quelle is DependencyObject d && (d == Plan || SucheEltern<DataGrid>(d) == Plan
             // 1.160: die Sichten (Horizontal ...) liegen über dem Plan und zoomen mit ihm
@@ -276,6 +279,66 @@ public partial class HauptFenster
         }
         PreviewTouchUp += (_, e) => Weg(e);
         LostTouchCapture += (_, e) => _leistenFinger.Remove(e.TouchDevice.Id);
+    }
+
+    // ---- Zwei Finger in den Sichten und im My-Planer (1.331) --------------------
+    //  Meldung 05.12.2026: Fingerzoom ging im My-Planer gar nicht. Die Sichten liegen als eigene Ebene
+    //  über dem Plan, die Finger-Ereignisse hingen aber nur an der Tabelle. Hier dasselbe für die Ebene:
+    //  über der Knopfleiste des My-Planers = Blindfischstufe (wie bei den anderen Leisten), sonst Plan-Zoom.
+    //  Ein Finger bleibt ganz normal (Bildlauf, Tippen).
+    private readonly Dictionary<int, Point> _sichtFinger = new();
+    private readonly HashSet<int> _sichtFingerLeiste = new();
+    private double _sichtAbstand;
+    private int _sichtZoom;
+    private bool _sichtLeiste;
+
+    private void SichtTouchEinrichten(UIElement ebene)
+    {
+        ebene.PreviewTouchDown += (_, e) =>
+        {
+            _sichtFinger[e.TouchDevice.Id] = e.GetTouchPoint(this).Position;
+            // 1.339: je Finger merken, ob er auf der Knopfleiste aufsetzt (vorher zählte nur der zweite Finger;
+            // lag der erste auf der Leiste und der zweite knapp darunter, zoomte stattdessen der Plan)
+            if (_myPlaner != null && _myPlaner.InLeiste(e.OriginalSource as DependencyObject)) _sichtFingerLeiste.Add(e.TouchDevice.Id);
+            else _sichtFingerLeiste.Remove(e.TouchDevice.Id);
+            if (_sichtFinger.Count != 2) return;
+            var p = _sichtFinger.Values.ToList();
+            _sichtAbstand = Abstand(p[0], p[1]);
+            _sichtZoom = _zoomProzent;
+            _sichtLeiste = _sichtFinger.Keys.Any(_sichtFingerLeiste.Contains);
+            Leistungsprotokoll.Notiz($"Zwei Finger in der Sicht: {(_sichtLeiste ? "Knopfleiste (Blindfisch)" : "Plan-Zoom")}, getroffen {e.OriginalSource?.GetType().Name}");
+            e.Handled = true;   // kein Tippen und kein Bildlauf nebenbei
+        };
+        ebene.PreviewTouchMove += (_, e) =>
+        {
+            if (!_sichtFinger.ContainsKey(e.TouchDevice.Id)) return;
+            _sichtFinger[e.TouchDevice.Id] = e.GetTouchPoint(this).Position;
+            if (_sichtFinger.Count != 2 || _sichtAbstand < 20) return;
+            var p = _sichtFinger.Values.ToList();
+            double faktor = Abstand(p[0], p[1]) / _sichtAbstand;
+            if (_sichtLeiste)
+            {
+                int schritt = faktor >= BlindSchwelle ? 1 : faktor <= 1 / BlindSchwelle ? -1 : 0;
+                if (schritt != 0)
+                {
+                    int stufe = Math.Clamp(_blindStufe + schritt, 0, 3);
+                    if (stufe != _blindStufe) { BlindfischSetzen(stufe); AnsichtSpeichern(); }
+                    _sichtAbstand = Abstand(p[0], p[1]);
+                }
+            }
+            else
+            {
+                int neu = (int)Math.Round(_sichtZoom * faktor / 5.0) * 5;   // auf 5 % gerundet wie im Plan
+                if (neu != _zoomProzent) SetzeZoom(neu);
+            }
+            e.Handled = true;
+        };
+        ebene.PreviewTouchUp += (_, e) =>
+        {
+            bool warZoom = _sichtFinger.Count >= 2;
+            if (_sichtFinger.Remove(e.TouchDevice.Id) && warZoom) e.Handled = true;
+        };
+        ebene.LostTouchCapture += (_, e) => _sichtFinger.Remove(e.TouchDevice.Id);
     }
 
     // ---- Zoomstufen per Klick auf die Anzeige unten rechts ------------------

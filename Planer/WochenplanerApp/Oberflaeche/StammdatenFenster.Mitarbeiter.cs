@@ -42,7 +42,7 @@ public partial class StammdatenFenster
         // ---- Grunddaten -----------------------------------------------
         var f = new Formular(this);
         var anzeigename = f.Zeile("Anzeigename", Textfeld(maxLaenge: 50),
-            "So steht die Person im Plan, z. B. „Muster E.“. Muss eindeutig sein.");
+            "So steht die Person im Plan. Muss eindeutig sein. Leer lassen = Vorschlag: Nachname, gibt es den schon „Nachname V.“, sonst „Nachname 2“.");
         var vorname = f.Zeile("Vorname", Textfeld(maxLaenge: 50));
         var nachname = f.Zeile("Nachname", Textfeld(maxLaenge: 50));
         var qs = f.Zeile("QS-Nummer (ID)", Textfeld(maxLaenge: 20), "Spalte „ID“ im Plan", 160);
@@ -50,6 +50,46 @@ public partial class StammdatenFenster
             "z. B. MUSTERE. Damit erkennt das Programm, wer am Rechner sitzt (Rechte, „Eingetragen von“, Urlaub).", 160);
         var email = f.Zeile("E-Mail", Textfeld(maxLaenge: 200),
             "Dorthin geht die Mail, wenn über einen Urlaubsantrag entschieden ist.", 300);
+
+        // 1.324 (Wunsch 04.12.2026): Windows-Kennung eingegeben -> Vorname, Nachname und E-Mail aus
+        // Outlook/AD holen (nur leere Felder füllen), dann den Anzeigenamen vorschlagen:
+        // Nachname, sonst "Nachname V.", sonst "Nachname 2" (Daten/AnzeigenameRegel.cs).
+        // VBA-Vergleich: das Exit-Ereignis eines Textfelds im UserForm.
+        string? zuletztGesucht = null;
+        void AnzeigeVorschlagen()
+        {
+            if (anzeigename.Text.Trim().Length > 0) return;   // von Hand eingetragen: bleibt
+            var andere = (Sicher(() => _db.LadeMitarbeiterStamm()) ?? new()).Select(m => m.Anzeigename);
+            if (AnzeigenameRegel.Vorschlag(Wert(vorname), Wert(nachname), andere) is { } v) anzeigename.Text = v;
+        }
+        windows.LostFocus += (_, _) =>
+        {
+            if (Wert(windows) is not string kid || kid.Equals(zuletztGesucht, StringComparison.OrdinalIgnoreCase)) return;
+            zuletztGesucht = kid;
+            if (Wert(vorname) != null && Wert(nachname) != null && Wert(email) != null) { AnzeigeVorschlagen(); return; }
+            AdressBuch.Person? p = null;
+            Mouse.OverrideCursor = Cursors.Wait;
+            try { p = AdressBuch.PersonSuchen(kid); }
+            catch { /* kein Outlook/AD: dann eben von Hand */ }
+            finally { Mouse.OverrideCursor = null; }
+            if (p != null)
+            {
+                if (Wert(vorname) == null && p.Vorname != null) vorname.Text = p.Vorname;
+                if (Wert(nachname) == null && p.Nachname != null) nachname.Text = p.Nachname;
+                if (Wert(email) == null && p.Mail != null) email.Text = p.Mail;
+            }
+            AnzeigeVorschlagen();
+        };
+        nachname.LostFocus += (_, _) => AnzeigeVorschlagen();
+        // 1.327 (Wunsch 05.12.2026): Enter in der Windows-Kennung springt ins nächste Feld und
+        // löst damit die Suche aus (sonst musste man irgendwo hinklicken).
+        // VBA-Vergleich: EnterKeyBehavior/TabKeyBehavior im UserForm, Enter wie Tab.
+        windows.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Enter && e.Key != Key.Return) return;
+            e.Handled = true;   // nicht den Standardknopf (Speichern) auslösen
+            windows.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+        };
         var fuehrerschein = f.Zeile("Führerschein", Liste(MitNichts(klassen)), "höchste Klasse; für die Warnung bei Fahrzeugen", 120);
         var eintritt = Textfeld();
         f.Zeile("Eintritt", Datumsfeld(eintritt), "leer = schon immer da", 190);
@@ -209,9 +249,12 @@ public partial class StammdatenFenster
         {
             alle = Sicher(() => _db.LadeMitarbeiterStamm()) ?? new();
             var heute = _heute();
+            // 1.285: mehrere Abteilungen: nur die Leute der gezeigten Abteilung (null = alle)
+            var hier = Sicher(() => _db.MitarbeiterDerAbteilung());
             seite.Box.Items.Clear();
             foreach (var d in alle)
             {
+                if (hier != null && !hier.Contains(d.Id) && d.Id != waehlen) continue;
                 bool vorbei = d.Austritt is { } a && a < heute;
                 if (vorbei && seite.AuchAlte.IsChecked != true) continue;
                 if (!seite.Passt(d.Anzeigename, d.Vorname, d.Nachname, d.WindowsUser, d.QsNummer, d.Standort, d.Rollen)) continue;
@@ -366,20 +409,34 @@ public partial class StammdatenFenster
     {
         // 1.281: Person ohne jeden Standort (z. B. versehentlich gelöscht): Standort geben, ab Eintritt (leer = schon immer)
         if ((Sicher(() => _db.LadeStandortZeitraeume(d.Id)) ?? new()).Count == 0) return StandortGeben(d, standorte);
-        var ziel = Liste(standorte.Where(s => s.Text != d.Standort).Cast<object>());
+        // 1.328 (Anwender 05.12.2026): auch in eine andere Abteilung, wenn man dort Rollen vergeben darf
+        // (oder Administrator ist). Die Standorte der anderen Abteilung stehen unten mit „– Abteilung“ dahinter.
+        var andere = AndereAbteilungen();
+        var wahl = standorte.Where(s => s.Text != d.Standort).ToList();
+        if (andere.Count > 0)
+            wahl.AddRange((Sicher(() => _db.LadeStandorteDerAbteilungen(andere.Select(a => a.Id))) ?? new())
+                .Select(s => new Stammwahl(s.Id, $"{s.Name} – {andere.First(a => a.Id == s.AbteilungId).Name}")));
+        var ziel = Liste(wahl.Cast<object>());
         if (ziel.Items.Count > 0) ziel.SelectedIndex = 0;
         var ab = Textfeld(Datumshilfe.Anzeige(_heute()));
+        var rollenMit = Haken("Rollen mitnehmen", true,
+            "Nur beim Wechsel in eine andere Abteilung: die Rollen hier enden am Vortag und gelten ab dem Tag drüben.");
         DateOnly tag = _heute();
+        var felder = new List<(string, FrameworkElement)> { ("Neuer Standort", ziel), ("Ab (erster Tag)", Datumsfeld(ab)) };
+        if (andere.Count > 0) felder.Add(("Andere Abteilung", rollenMit));
         if (!Dialog("Versetzen", $"{d.Anzeigename} dauerhaft an einen anderen Standort. Bis zum Vortag gilt der bisherige, " +
-                                 "alte Wochen bleiben so, wie sie waren.",
-                    new (string, FrameworkElement)[] { ("Neuer Standort", ziel), ("Ab (erster Tag)", Datumsfeld(ab)) },
+                                 "alte Wochen bleiben so, wie sie waren." +
+                                 (andere.Count > 0 ? " Standorte mit „– Name“ gehören zu einer anderen Abteilung; Einträge bleiben in ihrer Abteilung." : ""),
+                    felder.ToArray(),
                     () =>
                     {
                         if (ziel.SelectedItem == null) return "Bitte einen Standort wählen.";
                         tag = DatumVon(ab, "Ab") ?? throw new InvalidOperationException("Bitte den ersten Tag eintragen.");
                         return null;
                     }, "Versetzen")) return false;
-        if (!Sicher(() => _db.Versetzen(d.Id, ((Stammwahl)ziel.SelectedItem).Id, tag))) return false;
+        var gewaehlt = (Stammwahl)ziel.SelectedItem;
+        bool fremd = !standorte.Any(x => x.Id == gewaehlt.Id);
+        if (!Sicher(() => _db.Versetzen(d.Id, gewaehlt.Id, tag, rollenMitnehmen: fremd && rollenMit.IsChecked == true))) return false;
         Gespeichert();
         return true;
     }
@@ -425,6 +482,16 @@ public partial class StammdatenFenster
         return true;
     }
 
+    /// <summary>
+    /// 1.328: Andere Abteilungen, in denen die angemeldete Person Rollen vergeben darf (oder Administrator ist).
+    /// Leer bei nur einer Abteilung. VBA-Vergleich: eine Funktion, die eine gefilterte Liste zurückgibt.
+    /// </summary>
+    private List<AbteilungInfo> AndereAbteilungen()
+    {
+        if (BenutzerId is not int b || !_darfRollen || !_db.MehrereAbteilungen) return new();
+        return (Sicher(() => _db.AbteilungenMitRecht(b, "rollen_vergeben")) ?? new()).Where(a => a.Id != _db.AbteilungId).ToList();
+    }
+
     private bool RolleDazu(MitarbeiterDaten d, List<Stammwahl> rollen)
     {
         var rolle = Liste(rollen);
@@ -433,9 +500,20 @@ public partial class StammdatenFenster
         var bis = Textfeld();
         var bemerkung = Textfeld(maxLaenge: 200);
         DateOnly? a = null, b = null;
+        // 1.328 (Anwender 05.12.2026): Rolle auch für eine andere Abteilung, z. B. Hilfssteuerer in
+        // Gersthofen für einen Steuerer aus M3. Die Person bleibt EIN Mitarbeiter (nicht doppelt anlegen),
+        // steht dann auch in den Grunddaten der anderen Abteilung und hat dort die Rechte der Rolle.
+        var andere = AndereAbteilungen();
+        var hier = new Stammwahl(_db.AbteilungId, Sicher(() => _db.AbteilungName()) ?? "diese Abteilung");
+        var abteilung = Liste(new[] { hier }.Concat(andere.Select(x => new Stammwahl(x.Id, x.Name))).Cast<object>());
+        abteilung.SelectedIndex = 0;
+        var felder = new List<(string, FrameworkElement)> { ("Rolle", rolle) };
+        if (andere.Count > 0) felder.Add(("Abteilung", abteilung));
+        felder.AddRange(new (string, FrameworkElement)[] { ("Von", Datumsfeld(von)), ("Bis", Datumsfeld(bis)), ("Bemerkung", bemerkung) });
         if (!Dialog("Rolle hinzufügen", $"Neue Rolle für {d.Anzeigename}. Bis leer = unbefristet. " +
-                                        "Bei einer Rolle mit eigener Gruppe (Steuerung, SB, Ausbildung) steht die Person in dieser Zeit dort.",
-                    new (string, FrameworkElement)[] { ("Rolle", rolle), ("Von", Datumsfeld(von)), ("Bis", Datumsfeld(bis)), ("Bemerkung", bemerkung) },
+                                        "Bei einer Rolle mit eigener Gruppe (Steuerung, SB, Ausbildung) steht die Person in dieser Zeit dort." +
+                                        (andere.Count > 0 ? " Die Rolle gilt nur in der gewählten Abteilung." : ""),
+                    felder.ToArray(),
                     () =>
                     {
                         a = DatumVon(von, "Von");
@@ -447,7 +525,8 @@ public partial class StammdatenFenster
             Meldung.Show(this, NurAdminText(), "Grunddaten", MessageBoxButton.OK, MessageBoxImage.Information);
             return false;
         }
-        if (!Sicher(() => _db.RolleHinzufuegen(d.Id, ((Stammwahl)rolle.SelectedItem).Id, a, b, Wert(bemerkung)))) return false;
+        int abteilungId = ((Stammwahl)abteilung.SelectedItem).Id;
+        if (!Sicher(() => _db.RolleHinzufuegen(d.Id, ((Stammwahl)rolle.SelectedItem).Id, a, b, Wert(bemerkung), abteilungId))) return false;
         Gespeichert();
         return true;
     }

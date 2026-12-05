@@ -35,6 +35,10 @@ public static class Anordnung
     public static List<PlanZeile> Anwenden(List<PlanZeile> zeilen, Sortierung sortierung, bool abwaerts,
                                            bool nurMeineGruppe, int? ich, bool markieren = true)
     {
+        // 1.285: Leute anderer Abteilungen, die nur DORT Einträge haben (z. B. fremder AV eines unserer
+        // Leute), gehören nur in den Gruppen- und den Me-Modus (Wunsch 04.12.2026)
+        if (sortierung != Sortierung.Gruppen && !nurMeineGruppe && zeilen.Any(z => z.NurInGruppen))
+            zeilen = zeilen.Where(z => !z.NurInGruppen).ToList();
         var ergebnis = new List<PlanZeile>(zeilen.Count);
         // Die Woche in Tage zerlegen (jeder Tag beginnt mit seiner Kopfzeile)
         foreach (var tag in zeilen.GroupBy(z => z.Datum))

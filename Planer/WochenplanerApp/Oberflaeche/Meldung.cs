@@ -46,6 +46,7 @@ public static class Meldung
     public static MessageBoxResult Show(Window? besitzer, string text, string titel,
                                         MessageBoxButton knoepfe, MessageBoxImage bild, string[]? beschriftungen)
     {
+        Startbild.Schliessen();   // 1.346: eine Frage beim Start nicht hinter dem Startbild verstecken
         try
         {
             return Zeigen(besitzer, text, titel, knoepfe, bild, beschriftungen);

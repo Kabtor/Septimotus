@@ -33,6 +33,7 @@ public partial class StammdatenFenster
         ["farbe_donnerstag"] = "Donnerstag", ["farbe_freitag"] = "Freitag", ["farbe_samstag"] = "Samstag",
         ["farbe_sonntag"] = "Sonntag", ["farbe_bereitschaft_name"] = "Name bei " + Erweiterungen.Dienst.Name,
         ["farbe_doppelbelegung"] = "Fahrzeug doppelt belegt",
+        ["farbe_fremdes_fahrzeug"] = "Fahrzeug anderer Abteilung",
         ["urlaub_stufen"] = "Ampel-Stufen (%)", ["urlaub_mindestens_da"] = "Mindestens da",
         ["aufbewahrung_jahre"] = "Löschfrist (Jahre)", ["automatik_wochen_voraus"] = "Automatik: Wochen voraus",
         ["test_datum"] = "Testdatum (leer = heute)", ["rollen_wie_steuerer"] = "Rollen mit Steuerer-Rechten",
@@ -41,6 +42,7 @@ public partial class StammdatenFenster
         ["abteilung_bezeichnung"] = "Abteilung (oben in der Leiste)", ["logo_datei"] = "Logo (Datei, oben in der Leiste)",
         ["sta_kurztexte"] = "STA-Kurztexte", ["auftragsordner_bereiche"] = "Auftragsordner (Bereiche)",
         ["live_mitlesen"] = "Live mitlesen, was andere tippen",
+        ["outlook_kalender_tage"] = "Outlook-Kalender: Tage im Voraus",
         ["gleichzeitig_fragen"] = "Nachfragen, wenn ein Kollege gleichzeitig in dieselbe leere Zeile eingetragen hat",
         ["team_qualifikation"] = "Team: Qualifikation", ["team_name"] = "Team: Name",
         ["auftragsordner_tiefe"] = "Ordnertiefe für die Suche", ["auftragsordner_min_ziffern"] = "Auftragsnummer ab Ziffern",
@@ -49,7 +51,7 @@ public partial class StammdatenFenster
     /// <summary>Diese Einstellungen sind reine Zahlen (wird beim Speichern geprüft).</summary>
     private static readonly HashSet<string> ZahlEinstellungen = new(StringComparer.OrdinalIgnoreCase)
     {
-        "aufbewahrung_jahre", "automatik_wochen_voraus", "urlaub_mindestens_da", "auftragsordner_tiefe", "auftragsordner_min_ziffern"
+        "aufbewahrung_jahre", "automatik_wochen_voraus", "urlaub_mindestens_da", "outlook_kalender_tage", "auftragsordner_tiefe", "auftragsordner_min_ziffern"
     };
 
     /// <summary>
@@ -107,6 +109,17 @@ public partial class StammdatenFenster
                                     "Geändert wird erst mit „Speichern“; manche wirken erst nach dem nächsten Start des Planers.", 13));
 
         var zeilen = _db.LadeEinstellungen().Where(z => !Versteckt(z.Schluessel)).ToList();
+        // 1.288 (Wunsch 04.12.2026): Bei mehreren Abteilungen zeigt die Leiste den Namen der gezeigten
+        // Abteilung. Dann steht genau der hier und wird beim Speichern umbenannt (Tabelle abteilung).
+        bool abteilungsName = false;
+        try { abteilungsName = _db.MehrereAbteilungen; } catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
+        if (abteilungsName)
+        {
+            string name = Sicher(() => _db.AbteilungName()) ?? "";
+            zeilen = zeilen.Select(z => z.Schluessel.Equals("abteilung_bezeichnung", StringComparison.OrdinalIgnoreCase)
+                ? z with { Wert = name, Beschreibung = "Name der gerade gezeigten Abteilung (steht oben in der Leiste und in der Auswahl zum Umschalten)." }
+                : z).ToList();
+        }
         foreach (var thema in Themen)
         {
             var teil = zeilen.Where(z => Thema(z.Schluessel) == thema).ToList();
@@ -167,7 +180,10 @@ public partial class StammdatenFenster
                 return;
             }
             if (geaendert.Count == 0) { Meldung.Show(this, "Es wurde nichts geändert.", "Einstellungen", MessageBoxButton.OK, MessageBoxImage.Information); return; }
-            if (!Sicher(() => _db.EinstellungenSpeichern(geaendert.Select(p => (p.Key, Wert(p.Value.Feld)))))) return;
+            bool istName(string k) => abteilungsName && k.Equals("abteilung_bezeichnung", StringComparison.OrdinalIgnoreCase);
+            if (geaendert.FirstOrDefault(p => istName(p.Key)) is { Key: not null } umbenennen
+                && !Sicher(() => _db.AbteilungUmbenennen(_db.AbteilungId, Wert(umbenennen.Value.Feld) ?? ""))) return;
+            if (!Sicher(() => _db.EinstellungenSpeichern(geaendert.Where(p => !istName(p.Key)).Select(p => (p.Key, Wert(p.Value.Feld)))))) return;
             foreach (var (schluessel, (feld, _)) in geaendert) felder[schluessel] = (feld, Wert(feld));
             Gespeichert();
             Meldung.Show(this, $"{geaendert.Count} Einstellung(en) gespeichert.", "Einstellungen", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -178,6 +194,22 @@ public partial class StammdatenFenster
         inhalt.Children.Add(Hinweis("Weitere Namen, die man im Plan per Rechtsklick auf die Infozeile › „Name der Infozeile“ " +
                                     "auswählen kann. Der erste Name („Info …“) ist immer da. Wird sofort gespeichert."));
         inhalt.Children.Add(InfozeilenNamenBauen());
+
+        // ---- 1.285: Feste Infozeilen je Plangruppe ---------------------------
+        inhalt.Children.Add(Ueberschrift("Feste Infozeilen"));
+        inhalt.Children.Add(Hinweis("Zeilen, die jeden Tag unter der Plangruppe stehen, jede mit eigenem Namen (z. B. „Info Netz“, " +
+                                    "„Info Zähler“). Ohne feste Zeilen gibt es wie bisher eine Zeile „Info …“. Wird sofort gespeichert."));
+        inhalt.Children.Add(FesteInfozeilenBauen());
+
+        // ---- 1.285: Abteilungen (nur Administratoren) ----------------------
+        if (IstAdministrator())
+        {
+            inhalt.Children.Add(Ueberschrift("Abteilungen"));
+            inhalt.Children.Add(Hinweis("Mehrere Abteilungen in derselben Datenbank. Jede sieht nur ihre eigenen Mitarbeiter, " +
+                                        "Fahrzeuge und Einträge; Steuerer und Administratoren schalten oben am Abteilungsnamen um. " +
+                                        "Nur für Administratoren sichtbar."));
+            inhalt.Children.Add(AbteilungenBauen());
+        }
 
         // ---- Qualifikationen --------------------------------------------
         inhalt.Children.Add(Ueberschrift("Qualifikationen"));
@@ -285,11 +317,57 @@ public partial class StammdatenFenster
                 Meldung.Show(this, "Gespeichert. Die andere Datenbank gilt ab dem nächsten Start des Planers.",
                              "Grunddaten", MessageBoxButton.OK, MessageBoxImage.Information);
         }, "Neue anlegen, vorhandene öffnen oder Einstellungen importieren (wie beim ersten Start)"));
+        // 04.12.2026: Datenbank allen vorgeben (nur Administratoren, Recht "erweiterungen")
+        bool darfVorgeben = false;
+        try { darfVorgeben = BenutzerId is int b && _db.HatRecht(b, "erweiterungen"); }
+        catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
+        if (darfVorgeben)
+            rechnerKnoepfe.Children.Add(Knopf("Diese Datenbank allen vorgeben …", DatenbankAllenVorgeben,
+                "Alle Planer stellen sich beim nächsten Start einmal auf diese Datenbank um (kommt mit dem Update über den gemeinsamen Ordner)"));
         inhalt.Children.Add(rechnerKnoepfe);
 
         rechts.MaxWidth = 900;
         rechts.HorizontalAlignment = HorizontalAlignment.Left;
         return rechts;
+    }
+
+    /// <summary>
+    /// 04.12.2026 (Entscheidung Anwender): Kollegen stellen ihre Datenbank nicht selbst um.
+    /// Der Administrator gibt sie hier allen vor (planer.datenbank.json, siehe Einstellungen.cs).
+    /// Beim SQL Server wird gefragt, mit welchem SQL-Benutzer sich die Kollegen anmelden.
+    /// </summary>
+    private void DatenbankAllenVorgeben()
+    {
+        try
+        {
+            var e = Einstellungen.Laden();
+            bool sql = e.Datenbanktyp.Equals("SqlServer", StringComparison.OrdinalIgnoreCase);
+            string? benutzer = null;
+            if (sql)
+            {
+                string bisher = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(e.SqlServerVerbindung).UserID;
+                benutzer = Eingabe.Frage(this,
+                    "Mit welchem SQL-Benutzer sollen sich die Kollegen anmelden?\n\n" +
+                    "Am besten ein eigener Benutzer nur zum Lesen und Schreiben, nicht deiner (db_owner). " +
+                    "Das Kennwort steht nicht in der Datei: Jeder gibt es beim ersten Start einmal ein.\n" +
+                    "Leer lassen = Anmeldung mit dem Windows-Konto (geht nicht bei Azure).",
+                    "Datenbank allen vorgeben", bisher);
+                if (benutzer == null) return;
+            }
+            if (Meldung.Show(this, $"Alle Planer stellen sich beim nächsten Start einmal auf diese Datenbank um:\n\n{_db.Beschreibung}" +
+                             (sql ? $"\nAnmeldung: {(string.IsNullOrWhiteSpace(benutzer) ? "Windows-Konto" : benutzer)}" : "") +
+                             "\n\nDanach kann jeder (mit Recht) wieder eine andere wählen; erst eine neue Vorgabe stellt wieder alle um.\n\nVorgeben?",
+                             "Datenbank allen vorgeben", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            var dateien = e.DatenbankVorgeben(benutzer, Environment.UserName);
+            bool gemeinsam = dateien.Count > 1;
+            Meldung.Show(this, "Gespeichert in:\n" + string.Join("\n", dateien) + "\n\n" +
+                         (gemeinsam
+                             ? "Die Kollegen bekommen die Datei beim nächsten Start über den gemeinsamen Ordner."
+                             : $"Einen gemeinsamen Quellordner habe ich nicht gefunden. Bitte die Datei {Einstellungen.DatenbankVorgabeDateiname} " +
+                               "von Hand in den Ordner Planer\\WochenplanerApp im gemeinsamen Ordner (Wochenplaner Hilfe) legen."),
+                         "Datenbank allen vorgeben", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception f) { Fehler(f); }
     }
 
     /// <summary>

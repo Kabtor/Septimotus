@@ -90,6 +90,18 @@ public record PlanZeile
     public bool IstSerie => SerienterminId != null;
     public string Plangruppe { get; init; } = "";
 
+    /// <summary>1.285: Eintrag aus einer anderen Abteilung (deren Name). Nur Anzeige, ändern geht dort.</summary>
+    public string? FremdeAbteilung { get; init; }
+    /// <summary>1.285: Wer hat den fremden Eintrag eingetragen (der bekommt keinen Hinweis).</summary>
+    public int? FremdVonId { get; init; }
+    /// <summary>1.285: Name kursiv in der Farbe für fremde Abteilungen (Person oder Eintrag von dort).</summary>
+    public bool NameFremd { get; init; }
+    /// <summary>1.285: Zeile einer Person aus einer anderen Abteilung, die nur wegen der AV-Zuteilung da ist:
+    /// erscheint nur in der Gruppenansicht und im Me-Modus.</summary>
+    public bool NurInGruppen { get; init; }
+    /// <summary>1.285: feste Infozeile (Grunddaten › Infozeilen): neue Einträge bekommen diesen Namen.</summary>
+    public string? InfoTitelFest { get; init; }
+
     /// <summary>Hintergrund der ganzen Zeile = Farbe der Plangruppe (wie in Excel B:P).</summary>
     public string? ZeilenFarbe { get; init; }
 
@@ -119,6 +131,9 @@ public record PlanZeile
     public bool NameFett { get; init; }
     public bool NameKursiv { get; init; }
     public string? IdNummer { get; init; }        // QS-Nummer
+    /// <summary>1.290: ID einer Person aus einer anderen Abteilung in der Fremd-Farbe, kursiv (wie der Name).</summary>
+    public string? IdSchrift { get; init; }
+    public bool IdKursiv { get; init; }
 
     public string? Org { get; init; }
     public string? OrgFarbe { get; init; }
@@ -126,6 +141,10 @@ public record PlanZeile
     public bool OrgFett { get; init; }
 
     public string? Gruppe { get; init; }          // AV: seine ID wie in Excel
+    /// <summary>1.290: Der AV in "Gruppe" gehört zu einer anderen Abteilung (ID kursiv in der Fremd-Farbe).</summary>
+    public bool GruppeFremd { get; init; }
+    public string? GruppeSchrift { get; init; }
+    public bool GruppeKursiv { get; init; }
     /// <summary>Wem ist der Eintrag zugeteilt (Spalte Gruppe)? Für Gruppenmodus und Me-Modus.</summary>
     public int? AvMitarbeiterId { get; init; }
     /// <summary>Zugeteilter AV ist an dem Tag gar nicht AV (z. B. weggezogen): Name und Gruppe orange umrandet.</summary>

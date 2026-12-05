@@ -103,7 +103,12 @@ public sealed class Testdatenbank : IDisposable
         : new(new Einstellungen { SqliteDatei = Datei, Ordner = Path.GetTempPath(), NurLesen = false, Arbeitskopie = false });
 
     /// <summary>Reines SQL an der Planer-Klasse vorbei (wie ein anderes Programm), auf SQLite oder SQL Server.</summary>
-    public void Sql(string sql, params (string Name, object Wert)[] parameter)
+    public void Sql(string sql, params (string Name, object Wert)[] parameter) => Wert(sql, parameter, nurAusfuehren: true);
+
+    /// <summary>Wie Sql, liefert aber den ersten Wert der ersten Zeile (z. B. für SELECT COUNT(*)).</summary>
+    public object? Wert(string sql, params (string Name, object Wert)[] parameter) => Wert(sql, parameter, nurAusfuehren: false);
+
+    private object? Wert(string sql, (string Name, object Wert)[] parameter, bool nurAusfuehren)
     {
         System.Data.Common.DbConnection v = SqlServerVerbindung is { } s
             ? new Microsoft.Data.SqlClient.SqlConnection(s)
@@ -129,7 +134,9 @@ public sealed class Testdatenbank : IDisposable
                 p.Value = w;
                 b.Parameters.Add(p);
             }
-            b.ExecuteNonQuery();
+            if (nurAusfuehren) { b.ExecuteNonQuery(); return null; }
+            var ergebnis = b.ExecuteScalar();
+            return ergebnis is DBNull ? null : ergebnis;
         }
     }
 

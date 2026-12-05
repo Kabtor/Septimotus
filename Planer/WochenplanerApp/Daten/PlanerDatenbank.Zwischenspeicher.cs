@@ -65,6 +65,7 @@ public partial class PlanerDatenbank
     {
         "einsatz", "einsatz_ausruestung", "einsatz_format", "bereitschaft",
         "sitzung", "aenderung", "grunddaten_stand", "tag_stand", "auftrag", "auftrag_verlauf",
+        "outlook_kalender",   // 1.303: Ticket wird alle paar Minuten erneuert
     };
 
     /// <summary>

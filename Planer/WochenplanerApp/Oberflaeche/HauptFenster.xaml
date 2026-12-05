@@ -46,6 +46,7 @@
         </LinearGradientBrush>
         <!-- Licht und Schatten als feste Farben (für die Tageszeile) -->
         <SolidColorBrush x:Key="Licht3D" Color="#50FFFFFF"/>   <!-- dezent: kräftiger wirkte es wie eine weiße Lücke -->
+        <SolidColorBrush x:Key="AussenLinie" Color="#50FFFFFF"/>
         <SolidColorBrush x:Key="Schatten3D" Color="#80000000"/>
         <!-- 1.88: Dicke des 3D-Rands der Infozeilen; "flach" (Old Robert) setzt Rand und Dicke wie normale Zellen -->
         <Thickness x:Key="Rand3DDicke">0,1,0,2</Thickness>
@@ -76,6 +77,7 @@
         <SolidColorBrush x:Key="MarkierFarbe" Color="#CCE8FF"/>
         <SolidColorBrush x:Key="MeStrichFarbe" Color="#E00000"/>
         <SolidColorBrush x:Key="OhneAvFarbe" Color="#FF8C00"/>
+        <SolidColorBrush x:Key="FremdFarbe" Color="#FF8C00"/>
         <SolidColorBrush x:Key="KopfHintergrund" Color="#3E3E42"/>
         <SolidColorBrush x:Key="KopfSchrift" Color="#F0F0F0"/>
         <!-- 1.96: Rand der Spaltenköpfe (Old Robert: schwarz rundum wie Zeile 1 im Excel) -->
@@ -377,13 +379,26 @@
                              durch den Tagesrand. Die Zelle darunter wird später gezeichnet und deckt die Naht ab. -->
                         <Grid Background="{TemplateBinding Background}" ClipToBounds="True" Margin="0,-1,0,0">
                             <Rectangle Fill="{Binding (o:Markierung.RandDunkel), RelativeSource={RelativeSource TemplatedParent}}"/>   <!-- 1.129 -->
-                            <Rectangle Width="1" HorizontalAlignment="Left" Fill="{DynamicResource Licht3D}"/>
+                            <Rectangle Width="1" HorizontalAlignment="Left" Fill="{DynamicResource AussenLinie}"/>
                             <Rectangle Width="2" HorizontalAlignment="Right" Fill="{DynamicResource Schatten3D}"/>
                         </Grid>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
             <Setter Property="ToolTip" Value="Klick: KW-Übersicht"/>
+        </Style>
+
+        <Style x:Key="ZelleTagRechts" TargetType="DataGridCell" BasedOn="{StaticResource ZelleTag}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="DataGridCell">
+                        <Grid Background="{TemplateBinding Background}" ClipToBounds="True" Margin="0,-2,0,0">
+                            <Rectangle Fill="{Binding (o:Markierung.RandDunkel), RelativeSource={RelativeSource TemplatedParent}}"/>
+                            <Rectangle Width="1" HorizontalAlignment="Left" Fill="{DynamicResource Licht3D}"/>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
         <!-- So sieht die Überschrift eines Tages aus: die ganze Zeile in der Farbe
@@ -437,7 +452,7 @@
                 <!-- 1.151: Die ersten Spalten (Rand, B, Name, ID) stehen beim seitlichen Scrollen fest, die Tageszeile
                      rollt aber mit. Ohne Verschiebung rutschte die dunkle Kante unten nach links über den Farbstreifen
                      (der "Strich, der ab und zu kommt"). Jetzt bleiben Kante und linker Lichtstrich am Streifen stehen. -->
-                <Rectangle Width="1" HorizontalAlignment="Left" Fill="{DynamicResource Licht3D}"
+                <Rectangle Width="1" HorizontalAlignment="Left" Fill="{DynamicResource AussenLinie}"
                            RenderTransform="{DynamicResource TagKopfVerschiebung}"/>
                 <Rectangle Height="2" VerticalAlignment="Bottom" Margin="{DynamicResource TagKopfKante}" Fill="{DynamicResource Schatten3D}"
                            RenderTransform="{DynamicResource TagKopfVerschiebung}"/>
@@ -651,7 +666,8 @@
                     <Image x:Name="LeisteLogo" Height="24" Visibility="Collapsed" RenderOptions.BitmapScalingMode="HighQuality"/>
                 </Grid>
                 <TextBlock x:Name="AnzeigeAbteilung" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"
-                           Margin="12,0,0,0" Foreground="{DynamicResource LeisteSchrift}"/>
+                           Margin="12,0,0,0" Foreground="{DynamicResource LeisteSchrift}"
+                           Background="Transparent" MouseLeftButtonUp="AnzeigeAbteilung_Klick"/>
             </StackPanel>
             </DockPanel>
         </Border>
@@ -871,6 +887,9 @@
                     <MenuItem x:Name="MenueOutlookNeu" Header="Outlook-Termine neu lesen" Click="Menue_OutlookNeu"/>
                     <MenuItem x:Name="MenueOutlookEintragen" Header="Outlook-Termin für alle sichtbar eintragen …" InputGestureText="Doppelklick"
                               Click="Menue_OutlookEintragen"/>
+                    <!-- 1.303: meine Planer-Termine in meinen Outlook-Kalender (entscheidet jeder selbst, HauptFenster.OutlookKalender.cs) -->
+                    <MenuItem x:Name="MenueOutlookKalender" Header="Meine Termine in meinen Outlook-Kalender"
+                              IsCheckable="True" IsChecked="False" Click="Menue_OutlookKalender"/>
                     <!-- Links "Größe": vier verschieden große A = Blindfischstufe aus, 1, 2, 3 (wie die
                          Schriftgrößen-Knöpfe auf manchen Webseiten). Rechts "Kontrast": vier Stufen
                          (HauptFenster.Kontrast.cs). Das Menü bleibt offen, man sieht gleich die Wirkung. -->
@@ -978,11 +997,13 @@
                 <o:PlanSpalte Header="Name" Feld="Name" Width="124" IsReadOnly="True" RechtsFeld="NameRechts" MitteFeld="NameMitte"
                               SchriftFeld="NameSchrift" FettFeld="NameFett" KursivFeld="NameKursiv"
                               CellStyle="{StaticResource ZelleName}"/>
-                <o:PlanSpalte Header="ID" Feld="IdNummer" Width="26" Mittig="True" IsReadOnly="True"/>
+                <o:PlanSpalte Header="ID" Feld="IdNummer" Width="26" Mittig="True" IsReadOnly="True"
+                              SchriftFeld="IdSchrift" KursivFeld="IdKursiv"/>
                 <o:PlanSpalte Header="Org" Feld="Org" Width="62" Mittig="True" Auswahl="Org" TippFeld="OrgTipp"
                               SchriftFeld="OrgSchrift" FettFeld="OrgFett"
                               CellStyle="{StaticResource ZelleOrg}"/>
-                <o:PlanSpalte Header="Gruppe" Feld="Gruppe" Width="50" Mittig="True" TippFeld="GruppeName" Auswahl="Gruppe"/>
+                <o:PlanSpalte Header="Gruppe" Feld="Gruppe" Width="50" Mittig="True" TippFeld="GruppeName" Auswahl="Gruppe"
+                              SchriftFeld="GruppeSchrift" KursivFeld="GruppeKursiv"/>
                 <o:PlanSpalte Header="Fahrzeug" Feld="Fahrzeug" Width="172" Umbruch="True" Mittig="True" Auswahl="Fahrzeug"
                               SchriftFeld="FahrzeugSchrift" TippFeld="FahrzeugHinweis"
                               CellStyle="{StaticResource ZelleFahrzeug}"/>
@@ -998,6 +1019,10 @@
                               SchriftFeld="ErledigtSchrift" FettFeld="ErledigtFett" TippFeld="ErledigtTipp"
                               CellStyle="{StaticResource ZelleErledigt}"/>
                 <o:PlanSpalte Header="Gründe" Feld="Gruende" Width="160" Umbruch="True"/>
+                <!-- Rand rechts in der Farbe des Wochentags (wie im Excel), nur wenn das Design ihn will (RandRechts) -->
+                <DataGridTemplateColumn x:Name="SpalteRandRechts" Header="" Width="24" MinWidth="24" MaxWidth="24"
+                                        CanUserResize="False" IsReadOnly="True" Visibility="Collapsed"
+                                        CellStyle="{StaticResource ZelleTagRechts}"/>
                 <!-- Leere Füllspalte bis zum rechten Rand. Ohne sie hören die erhöhten
                      Infozeilen bei "Gründe" auf. Ihre Breite setzt HauptFenster.Ansicht.cs
                      (FuellerAnpassen) passend zum Fenster. Absichtlich NICHT Width="*":

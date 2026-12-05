@@ -49,7 +49,7 @@ public class SichtEintragFenster : Window
     /// <param name="vorgabeAv">Bei neuem Eintrag im Team: der AV.</param>
     public SichtEintragFenster(string titel, PlanZeile? zeile, IList<PlanZeile>? personen,
                                IList<Auswahlwert> orgs, IList<Auswahlwert> gruppen, IList<Auswahlwert> fahrzeuge,
-                               string? vorgabeOrg = null, int? vorgabeAv = null)
+                               string? vorgabeOrg = null, int? vorgabeAv = null, string? vorgabeTaetigkeit = null)
     {
         _zeile = zeile;
         Title = titel;
@@ -107,7 +107,8 @@ public class SichtEintragFenster : Window
         {
             var t = new TextBox
             {
-                Text = Feld(zeile, feld) ?? "", FontSize = 13, Padding = new Thickness(3),
+                // 1.292: Me-Planer: am Tag getippter Text steht schon in "Tätigkeit"
+                Text = Feld(zeile, feld) ?? (feld == "Taetigkeit" ? vorgabeTaetigkeit : null) ?? "", FontSize = 13, Padding = new Thickness(3),
                 AcceptsReturn = mehrzeilig, TextWrapping = mehrzeilig ? TextWrapping.Wrap : TextWrapping.NoWrap,
                 MinHeight = mehrzeilig ? 44 : 0, MaxHeight = 120, VerticalScrollBarVisibility = ScrollBarVisibility.Auto
             };

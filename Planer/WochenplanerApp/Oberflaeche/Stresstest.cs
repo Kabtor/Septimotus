@@ -401,6 +401,7 @@ public class Stresstest : Window
                 anwesend.Restart();
                 continue;
             }
+            var aktionsUhr = Stopwatch.StartNew();   // 04.12.2026: Dauer der Aktion von der Pause abziehen
             try
             {
                 int hoechstens = 30;
@@ -419,9 +420,12 @@ public class Stresstest : Window
                 FehlerZaehlen(fehler);
             }
 
-            // Pause bis zur nächsten Aktion (etwas zufällig, damit mehrere Rechner nicht im Gleichschritt laufen)
+            // Pause bis zur nächsten Aktion (etwas zufällig, damit mehrere Rechner nicht im Gleichschritt laufen).
+            // 04.12.2026: Die Zeit, die die Aktion selbst gebraucht hat, wird abgezogen. Vorher kam bei
+            // "100 pro Minute" auf Azure nur ~48 heraus (600 ms Pause + 700 ms Aktion). Jetzt wird das
+            // eingestellte Tempo erreicht, bis die Leitung nicht mehr hergibt (dann ohne Pause weiter).
             double proMinute = Dispatcher.Invoke(() => _tempo.Value);
-            int pause = (int)(60000 / proMinute * (0.5 + _zufall.NextDouble()));
+            int pause = Math.Max(0, (int)(60000 / proMinute * (0.5 + _zufall.NextDouble()) - aktionsUhr.ElapsedMilliseconds));
             try { Task.Delay(pause, token).Wait(); } catch { /* abgebrochen */ }
         }
     }

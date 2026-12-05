@@ -12,6 +12,7 @@
 //  einer gemeinsamen Mappe gespeichert ist und von dort geholt wird.
 // =====================================================================
 
+using System.IO;
 using System.Security.Cryptography;
 
 namespace Wochenplaner.Daten;
@@ -69,11 +70,58 @@ public partial class PlanerDatenbank
         var eintraege = LadeErweiterungen(art).Where(e => e.Aktiv).OrderBy(e => e.EingespieltAm).ToList();
         foreach (var e in eintraege)
         {
-            byte[]? inhalt = null;
-            Abfrage("SELECT inhalt FROM erweiterung WHERE id = @id", r => inhalt = (byte[])r.GetValue(0), ("@id", e.Id));
+            // 1.325: erst im Zwischenspeicher auf diesem Rechner nachsehen (gleiche Prüfsumme = gleiche Datei).
+            // Nur wenn er fehlt oder nicht passt, den Inhalt aus der Datenbank holen.
+            byte[]? inhalt = AusZwischenspeicher(e.Pruefsumme);
+            if (inhalt == null)
+            {
+                Abfrage("SELECT inhalt FROM erweiterung WHERE id = @id", r => inhalt = (byte[])r.GetValue(0), ("@id", e.Id));
+                if (inhalt != null) InZwischenspeicher(e.Pruefsumme, inhalt);
+            }
             if (inhalt != null) liste.Add((e, inhalt));
         }
         return liste;
+    }
+
+    // ---- 1.325: Zwischenspeicher für Plugins und Designpakete ---------------
+    //  Messung 04.12.2026 (Azure): Beim Start kostete das Holen der Designpakete aus der Datenbank
+    //  bis zu 3 s, weil die Pakete mit ihren Bildern mehrere MB groß sind und jedes Mal über die
+    //  Leitung kamen. Jetzt liegt jede Datei einmal unter
+    //  %LOCALAPPDATA%\Wochenplaner\Erweiterungen\<Prüfsumme>. Beim Start wird nur noch die kleine
+    //  Liste (Name, Prüfsumme) gelesen. Die Datei im Zwischenspeicher wird nur genommen, wenn ihre
+    //  Prüfsumme wieder stimmt, eine veränderte Datei auf dem Rechner wird also nie benutzt.
+    //  VBA-Vergleich: wie eine Kopie der Vorlage auf C:, die man nur neu holt, wenn sich das
+    //  Änderungsdatum auf dem Server geändert hat.
+
+    private static string ZwischenspeicherOrdner =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Wochenplaner", "Erweiterungen");
+
+    private static byte[]? AusZwischenspeicher(string pruefsumme)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(pruefsumme) || pruefsumme.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return null;
+            string datei = Path.Combine(ZwischenspeicherOrdner, pruefsumme);
+            if (!File.Exists(datei)) return null;
+            var inhalt = File.ReadAllBytes(datei);
+            return string.Equals(Pruefsumme(inhalt), pruefsumme, StringComparison.OrdinalIgnoreCase) ? inhalt : null;
+        }
+        catch (Exception) { return null; }
+    }
+
+    private static void InZwischenspeicher(string pruefsumme, byte[] inhalt)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(pruefsumme) || pruefsumme.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return;
+            if (!string.Equals(Pruefsumme(inhalt), pruefsumme, StringComparison.OrdinalIgnoreCase)) return;
+            Directory.CreateDirectory(ZwischenspeicherOrdner);
+            string ziel = Path.Combine(ZwischenspeicherOrdner, pruefsumme);
+            string tmp = ziel + ".tmp" + Environment.ProcessId;   // erst fertig schreiben, dann umbenennen (zwei Fenster gleichzeitig)
+            File.WriteAllBytes(tmp, inhalt);
+            File.Move(tmp, ziel, overwrite: true);
+        }
+        catch (Exception) { /* dann eben beim nächsten Start wieder aus der Datenbank */ }
     }
 
     /// <summary>Dateiinhalt einer Erweiterung (zum Speichern als Datei).</summary>

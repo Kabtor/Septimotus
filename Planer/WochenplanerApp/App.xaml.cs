@@ -51,11 +51,15 @@ public partial class App : Application
             return;
         }
 
+        // 1.346: Startbild gleich zeigen, es läuft nebenher und zeigt die Startschritte (Oberflaeche/Startbild.cs)
+        Startbild.Zeigen();
         var haupt = new HauptFenster();
+        haupt.ContentRendered += (_, _) => Startbild.Schliessen();
         MainWindow = haupt;
         ShutdownMode = ShutdownMode.OnMainWindowClose;
         haupt.Show();
         haupt.PluginsStarten();   // Plugins laden und starten (Oberflaeche/HauptFenster.Erweiterungen.cs)
+        Startbild.MarkeMerken(DesignPakete.LogoVonPlugin);   // Logo fürs nächste Startbild (ohne Plugin: Septimotus)
         haupt.GemerkteFensterOeffnen();   // Oberflaeche/HauptFenster.Fenster.cs
         haupt.UpdatePruefen();   // neue Version? nur mit Rückfrage (Oberflaeche/HauptFenster.Aktualisierung.cs)
         EinmalStarten.AufKlingelHoeren(this);   // ab jetzt: zweiter Start holt dieses Fenster nach vorne
@@ -73,6 +77,7 @@ public partial class App : Application
 
     private void UnerwarteterFehler(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
+        Startbild.Schliessen();   // sonst läge es über der Fehlermeldung
         // 1.184: mit Stapel (Stack Trace) ins Fehlerprotokoll, damit man die Stelle findet
         Wochenplaner.Daten.Fehlerprotokoll.Schreiben("Unerwarteter Fehler", e.Exception);
         Meldung.Show(

@@ -113,6 +113,8 @@ public sealed class EigenesDesignFenster : Window
         obenLinks.Children.Add(Knopf("Laden", VorlageLaden, "Die gewählte Vorlage übernehmen (Vorschau, erst „Übernehmen“ speichert)"));
         obenLinks.Children.Add(Knopf("Speichern unter …", VorlageSpeichern, "Alles hier (auch Rahmen und Menüs) als Vorlage speichern"));
         obenLinks.Children.Add(Knopf("Löschen", VorlageLoeschen, "Die gewählte Vorlage löschen"));
+        obenLinks.Children.Add(Knopf("Als Design exportieren …", DesignExportieren,
+            "Alles hier (Rahmen, Farben, Eckbild, Hintergrundbild) als eine Datei .plandesign speichern, zum Weitergeben an Kollegen"));
         VorlagenFuellen();
 
         // ---- unten: Übernehmen / Abbrechen ----
@@ -240,8 +242,7 @@ public sealed class EigenesDesignFenster : Window
         gitter.SetResourceReference(ForegroundProperty, "LeisteSchrift");
         gitter.Click += (_, _) => { _d.GitterAus = gitter.IsChecked == true; Geaendert(); };
         tabelle.Children.Add(gitter);
-        // 1.88: wie im alten Excel
-        var flach = new CheckBox { Content = Umbruch("Flach, ohne 3D-Kanten (wie Excel)"), IsChecked = _d.Flach, Margin = new Thickness(0, 6, 0, 0) };
+        var flach = new CheckBox { Content = Umbruch("Flach, ohne 3D-Kanten"), IsChecked = _d.Flach, Margin = new Thickness(0, 6, 0, 0) };
         flach.SetResourceReference(ForegroundProperty, "LeisteSchrift");
         flach.Click += (_, _) => { _d.Flach = flach.IsChecked == true; Geaendert(); };
         tabelle.Children.Add(flach);
@@ -249,8 +250,11 @@ public sealed class EigenesDesignFenster : Window
         senkrecht.SetResourceReference(ForegroundProperty, "LeisteSchrift");
         senkrecht.Click += (_, _) => { _d.TagSenkrecht = senkrecht.IsChecked == true; Geaendert(); };
         tabelle.Children.Add(senkrecht);
-        // 1.101: Markieren wie im Excel, Zeilenrahmen bei Bedarf dazu
-        var excel = new CheckBox { Content = Umbruch("Markieren wie im Excel (grüner Rahmen, Zellen behalten ihre Farbe)"), IsChecked = _d.ExcelMarkierung, Margin = new Thickness(0, 6, 0, 0) };
+        var rechts = new CheckBox { Content = Umbruch("Farbstreifen des Wochentags auch rechts"), IsChecked = _d.RandRechts, Margin = new Thickness(0, 6, 0, 0) };
+        rechts.SetResourceReference(ForegroundProperty, "LeisteSchrift");
+        rechts.Click += (_, _) => { _d.RandRechts = rechts.IsChecked == true; Geaendert(); };
+        tabelle.Children.Add(rechts);
+        var excel = new CheckBox { Content = Umbruch("Markieren mit grünem Rahmen, Zellen behalten ihre Farbe"), IsChecked = _d.ExcelMarkierung, Margin = new Thickness(0, 6, 0, 0) };
         excel.SetResourceReference(ForegroundProperty, "LeisteSchrift");
         var zeileDazu = new CheckBox { Content = Umbruch("dazu Rahmen um die ganze Zeile"), IsChecked = _d.ZeilenRahmenDazu, Margin = new Thickness(20, 4, 0, 0), IsEnabled = _d.ExcelMarkierung };
         zeileDazu.SetResourceReference(ForegroundProperty, "LeisteSchrift");
@@ -258,13 +262,11 @@ public sealed class EigenesDesignFenster : Window
         zeileDazu.Click += (_, _) => { _d.ZeilenRahmenDazu = zeileDazu.IsChecked == true; Geaendert(); };
         tabelle.Children.Add(excel);
         tabelle.Children.Add(zeileDazu);
-        // 1.114: Doppelbelegung wie im Excel
-        var doppelt = new CheckBox { Content = Umbruch("Doppelt belegte Fahrzeuge wie im Excel (Verlauf, gelber Rand)"), IsChecked = _d.ExcelDoppelt, Margin = new Thickness(0, 6, 0, 0) };
+        var doppelt = new CheckBox { Content = Umbruch("Doppelt belegte Fahrzeuge mit Verlauf und gelbem Rand"), IsChecked = _d.ExcelDoppelt, Margin = new Thickness(0, 6, 0, 0) };
         doppelt.SetResourceReference(ForegroundProperty, "LeisteSchrift");
         doppelt.Click += (_, _) => { _d.ExcelDoppelt = doppelt.IsChecked == true; Geaendert(); };
         tabelle.Children.Add(doppelt);
-        // 1.116: Infozeilen wie im Excel
-        var info = new CheckBox { Content = Umbruch("Infozeilen wie im Excel („Nordhafen“ fett statt „Info Nordhafen“ kursiv)"), IsChecked = _d.InfoWieExcel, Margin = new Thickness(0, 6, 0, 0) };
+        var info = new CheckBox { Content = Umbruch("Infozeilen fett ohne „Info“ („Nordhafen“ statt „Info Nordhafen“ kursiv)"), IsChecked = _d.InfoWieExcel, Margin = new Thickness(0, 6, 0, 0) };
         info.SetResourceReference(ForegroundProperty, "LeisteSchrift");
         info.Click += (_, _) => { _d.InfoWieExcel = info.IsChecked == true; Geaendert(); };
         tabelle.Children.Add(info);
@@ -290,6 +292,7 @@ public sealed class EigenesDesignFenster : Window
 
         // ---- 1.102: Eckbild (Wunsch: im freien Feld ein Bild hochladen) ----
         Karte("Eckbild unten rechts", EckbildFeld());
+        Karte("Hintergrundbild", HintergrundbildFeld());
 
         // ---- Plangruppen, darunter die besonderen Farben (1.102 zusammengelegt) ----
         var gruppen = new StackPanel();
@@ -324,6 +327,72 @@ public sealed class EigenesDesignFenster : Window
     {
         var stil = Rahmenfarben.Alle.FirstOrDefault(s => s.Name == _d.Rahmen);
         string? wert = _d.Eckbild ?? (stil?.Maskottchen is { } m ? Eckbild.Eingebaut + m : null);
+        void Setzen(string? neu) { _d.Eckbild = neu; Neu(); }
+        var flaeche = BildAblage(wert, d => Setzen(d), "Eckbild auswählen",
+            "Bild hierher ziehen oder klicken: steht dann unten rechts auf dem Rand des Planers (etwa 15 % der Fensterhöhe)");
+
+        var knoepfe = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+        knoepfe.Children.Add(Knopf("Kein Bild", () => Setzen(""), "Kein Bild unten rechts"));
+        knoepfe.Children.Add(Knopf("Wie Rahmenstil", () => Setzen(null), "Das Bild des Rahmenstils, sonst keins"));
+        var stapel = new StackPanel();
+        stapel.Children.Add(flaeche);
+        stapel.Children.Add(knoepfe);
+        return stapel;
+    }
+
+    /// <summary>
+    /// Feld für ein großes Bild hinter dem ganzen Plan (Wunsch 04.12.2026: "neben dem Eckbild auch
+    /// ein Hintergrundbild"). Damit man es sieht, müssen die Zeilen etwas durchsichtig sein:
+    /// dafür der Regler darunter (wie beim Design Glas).
+    /// VBA-Vergleich: wie ein Hintergrundbild im Excel-Blatt (Seitenlayout › Hintergrund).
+    /// </summary>
+    private FrameworkElement HintergrundbildFeld()
+    {
+        void Setzen(string? neu)
+        {
+            _d.PlanBild = neu;
+            if (neu != null)
+            {
+                _d.PlanBildFuellen = true;                                   // eigenes Bild: ganze Fläche füllen
+                if (_d.ZeilenDeckkraft > 0.75) _d.ZeilenDeckkraft = 0.75;    // sonst sieht man es kaum
+            }
+            Neu();
+        }
+        var flaeche = BildAblage(_d.PlanBild, d => Setzen(d), "Hintergrundbild auswählen",
+            "Bild hierher ziehen oder klicken: liegt dann groß hinter dem ganzen Plan");
+
+        var stapel = new StackPanel();
+        stapel.Children.Add(flaeche);
+        var knoepfe = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+        knoepfe.Children.Add(Knopf("Kein Bild", () => Setzen(null), "Kein Bild hinter dem Plan"));
+        stapel.Children.Add(knoepfe);
+
+        var fuellen = new CheckBox { Content = Umbruch("Ganze Fläche füllen (sonst mittig, ganz sichtbar)"), IsChecked = _d.PlanBildFuellen, Margin = new Thickness(0, 8, 0, 0) };
+        fuellen.SetResourceReference(ForegroundProperty, "LeisteSchrift");
+        fuellen.Click += (_, _) => { _d.PlanBildFuellen = fuellen.IsChecked == true; Geaendert(); };
+        stapel.Children.Add(fuellen);
+
+        // Regler: wie deckend die Zeilen sind (100 % = Bild nur in den Lücken, 30 % = Bild scheint stark durch)
+        var titel = Text("", leise: true);
+        titel.Margin = new Thickness(0, 10, 0, 2);
+        void TitelSetzen() => titel.Text = $"Zeilen deckend: {Math.Round(_d.ZeilenDeckkraft * 100)} %";
+        TitelSetzen();
+        var regler = new Slider { Minimum = 0.2, Maximum = 1, Value = _d.ZeilenDeckkraft, SmallChange = 0.05, LargeChange = 0.1,
+                                  IsSnapToTickEnabled = true, TickFrequency = 0.05, Width = 220, HorizontalAlignment = HorizontalAlignment.Left,
+                                  ToolTip = "Weniger deckend = das Hintergrundbild scheint durch die Zeilen" };
+        regler.ValueChanged += (_, e) => { _d.ZeilenDeckkraft = Math.Round(e.NewValue, 2); TitelSetzen(); Geaendert(); };
+        stapel.Children.Add(titel);
+        stapel.Children.Add(regler);
+        return stapel;
+    }
+
+    /// <summary>
+    /// Ablage für ein Bild: zeigt das Bild, nimmt eine Datei per Hineinziehen oder Klick (Dateiauswahl).
+    /// Die Datei wird in den Ordner "Eckbilder" neben planer.ansicht.json kopiert, damit sie auch
+    /// dann noch da ist, wenn das Original verschoben wird.
+    /// </summary>
+    private Border BildAblage(string? wert, Action<string> genommen, string dialogTitel, string tooltip)
+    {
         var bild = new Image { Source = Eckbild.Laden(wert), Stretch = Stretch.Uniform, MaxHeight = 190, Margin = new Thickness(6) };
         var hinweis = Text(wert == null || bild.Source == null ? "Bild hierher ziehen\noder klicken" : "", leise: true);
         hinweis.TextAlignment = TextAlignment.Center;
@@ -332,26 +401,24 @@ public sealed class EigenesDesignFenster : Window
         var flaeche = new Border
         {
             Height = 200, CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(2), Cursor = Cursors.Hand,
-            AllowDrop = true, Background = Brushes.Transparent,
-            ToolTip = "Bild hierher ziehen oder klicken: steht dann unten rechts auf dem Rand des Planers (etwa 15 % der Fensterhöhe)",
+            AllowDrop = true, Background = Brushes.Transparent, ToolTip = tooltip,
             Child = new Grid { Children = { bild, hinweis } }
         };
         flaeche.SetResourceReference(Border.BorderBrushProperty, "KnopfRand");
 
-        void Setzen(string? neu) { _d.Eckbild = neu; Neu(); }
         void DateiNehmen(string datei)
         {
             if (!Eckbild.Endungen.Contains(System.IO.Path.GetExtension(datei).ToLowerInvariant())) return;
             try
             {
                 string ordner = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(_ordner) ?? AppContext.BaseDirectory, "Eckbilder");
-                Setzen(Eckbild.Uebernehmen(datei, ordner));
+                genommen(Eckbild.Uebernehmen(datei, ordner));
             }
-            catch (Exception ex) { MessageBox.Show(this, "Das Bild konnte nicht übernommen werden:\n" + ex.Message, "Eckbild"); }
+            catch (Exception ex) { MessageBox.Show(this, "Das Bild konnte nicht übernommen werden:\n" + ex.Message, "Bild"); }
         }
         flaeche.MouseLeftButtonUp += (_, _) =>
         {
-            var dlg = new Microsoft.Win32.OpenFileDialog { Title = "Eckbild auswählen", Filter = "Bilder|*.png;*.jpg;*.jpeg;*.gif;*.bmp" };
+            var dlg = new Microsoft.Win32.OpenFileDialog { Title = dialogTitel, Filter = "Bilder|*.png;*.jpg;*.jpeg;*.gif;*.bmp" };
             if (dlg.ShowDialog(this) == true) DateiNehmen(dlg.FileName);
         };
         flaeche.DragOver += (_, e) =>
@@ -363,14 +430,7 @@ public sealed class EigenesDesignFenster : Window
         {
             if (e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } dateien) DateiNehmen(dateien[0]);
         };
-
-        var knoepfe = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-        knoepfe.Children.Add(Knopf("Kein Bild", () => Setzen(""), "Kein Bild unten rechts"));
-        knoepfe.Children.Add(Knopf("Wie Rahmenstil", () => Setzen(null), "Das Bild des Rahmenstils, sonst keins"));
-        var stapel = new StackPanel();
-        stapel.Children.Add(flaeche);
-        stapel.Children.Add(knoepfe);
-        return stapel;
+        return flaeche;
     }
 
     /// <summary>Eine Karte: Überschrift, darunter der Inhalt, abgerundeter Kasten.</summary>
@@ -644,6 +704,48 @@ public sealed class EigenesDesignFenster : Window
         catch (Exception f)
         {
             Meldung.Show(this, "Die Vorlage konnte nicht gespeichert werden:\n" + f.Message, "Vorlage", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    /// <summary>
+    /// "Als Design exportieren …" (Wunsch 04.12.2026): das, was gerade eingestellt ist, als
+    /// Design-Datei (.plandesign) speichern. Ein Kollege spielt sie über
+    /// "Nur für mich: eigene Plugins und Designs › Design oder Paket hinzufügen …" ein und hat
+    /// dann dieses Design in der Liste der Komplett-Designs. Eckbild und Hintergrundbild stecken
+    /// als Text in der Datei, der passende Rahmenstil auch.
+    /// Plangruppen- und Org-Farben kommen NICHT mit: die gehören zur Abteilung und kommen beim
+    /// Kollegen aus seiner Datenbank.
+    /// VBA-Vergleich: wie "Design speichern" in Office (.thmx), das man weitergeben kann.
+    /// </summary>
+    private void DesignExportieren()
+    {
+        string vorschlag = _vorlagen.SelectedItem as string ?? (Environment.UserName + "s Design");
+        string? name = Eingabe.Frage(this, "Name des Designs (so steht es beim Kollegen in der Liste):", "Design exportieren", vorschlag, 40);
+        if (string.IsNullOrWhiteSpace(name)) return;
+        name = name.Trim();
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Design exportieren", Filter = "Design (*.plandesign)|*.plandesign",
+            FileName = string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)) + DesignPakete.EndungEinzeln
+        };
+        if (dlg.ShowDialog(this) != true) return;
+        try
+        {
+            var werte = _d.Kopie();
+            werte.Vorlage = null;
+            foreach (var k in werte.Farben.Keys.Where(k => k.StartsWith("plangruppe:") || k.StartsWith("org:")).ToList())
+                werte.Farben.Remove(k);
+            var design = new KomplettDesign(name, "Eigenes Design (exportiert am " + DateTime.Now.ToString("dd.MM.yyyy") + ")", werte, null);
+            var paket = DesignPakete.Zusammenstellen(name, design.Beschreibung, Environment.UserName,
+                                                     new[] { design }, Array.Empty<Rahmenstil>());
+            File.WriteAllBytes(dlg.FileName, DesignPakete.Speichern(paket));
+            Meldung.Show(this, $"Gespeichert:\n{dlg.FileName}\n\nDer Kollege spielt die Datei unten unter „Nur für mich: eigene Plugins und Designs“ " +
+                               "mit „Design oder Paket hinzufügen …“ ein.", "Design exportieren", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception f)
+        {
+            Daten.Fehlerprotokoll.Schreiben(f);
+            Meldung.Show(this, "Das Design konnte nicht exportiert werden:\n" + f.Message, "Design exportieren", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 

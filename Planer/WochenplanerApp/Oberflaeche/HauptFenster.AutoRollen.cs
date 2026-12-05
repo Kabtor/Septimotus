@@ -44,6 +44,10 @@ public partial class HauptFenster
     private const double RollTempo = 0.22;    // Pixel je Takt und Pixel Abstand
     private const double RollHoechstens = 90; // schneller nicht (Pixel je Takt)
 
+    private ScrollViewer? _rollZielRoller;
+    private double _rollZielX, _rollZielY;
+    private DateTime _rollNotiz;
+
     private bool RolltGerade => _rollTakt?.IsEnabled == true;
 
     /// <summary>Beim Start einmal aufrufen (HauptFenster.xaml.cs).</summary>
@@ -131,6 +135,7 @@ public partial class HauptFenster
         _rollStart = stelle;
         _rollBeginn = DateTime.Now;
         _rollBewegt = false;
+        _rollZielRoller = null;
 
         _rollKreuz ??= new Popup
         {
@@ -162,8 +167,13 @@ public partial class HauptFenster
     /// <summary>Alle 15 ms: je nach Abstand der Maus zum Kreuz rollen.</summary>
     private void RollTakt(object? sender, EventArgs e)
     {
-        var sv = _rollScroller;
-        if (sv == null || !_rollFlaeche.IsVisible) { RollenBeenden(); return; }
+        if (!_rollFlaeche.IsVisible) { RollenBeenden(); return; }
+        // 1.339 (Anwender 05.12.2026): Im My-Planer den Bildlauf bei jedem Takt neu holen. Vorher wurde
+        // beim Start der erste ScrollViewer der Sicht genommen - in der Planungsansicht ist das die
+        // Kopfzeile (Tage/Stunden): seitlich ging es, abwärts nie, und nach dem Nachladen einer Woche
+        // (Kopfzeile neu gebaut) hörte es auf. Baut die Sicht gerade neu (kein Bildlauf), Takt auslassen.
+        var sv = _sicht == "MyPlaner" && _rollFlaeche == _sichtEbene ? _myPlaner?.Roller : _rollScroller;
+        if (sv == null) { if (_sicht == "MyPlaner") return; RollenBeenden(); return; }
         var jetzt = Mouse.GetPosition(_rollFlaeche);
         double dx = jetzt.X - _rollStart.X, dy = jetzt.Y - _rollStart.Y;
         static double Schritt(double d)
@@ -173,8 +183,28 @@ public partial class HauptFenster
         }
         double sx = Schritt(dx), sy = Schritt(dy);
         if (sx != 0 || sy != 0) _rollBewegt = true;
-        if (sy != 0) sv.ScrollToVerticalOffset(sv.VerticalOffset + sy);
-        if (sx != 0) sv.ScrollToHorizontalOffset(sv.HorizontalOffset + sx);
+        // 1.339: Wunschstelle selbst mit Kommastellen mitzählen. Langsam sind es nur Bruchteile eines
+        // Pixels je Takt, die der Bildlauf beim Runden verschluckt. Nur neu übernehmen, wenn der Bildlauf
+        // gewechselt hat oder die Ansicht von außen woanders hinsprang (neu gebaut, Woche nachgeladen).
+        // VBA-Vergleich: eine Double-Variable mitführen statt jedes Mal ActiveWindow.ScrollRow zu lesen.
+        if (sv != _rollZielRoller || Math.Abs(sv.HorizontalOffset - _rollZielX) > 2 + 3 * Math.Abs(sx)) _rollZielX = sv.HorizontalOffset;
+        if (sv != _rollZielRoller || Math.Abs(sv.VerticalOffset - _rollZielY) > 2 + 3 * Math.Abs(sy)) _rollZielY = sv.VerticalOffset;
+        _rollZielRoller = sv;
+        if (sy != 0)
+        {
+            _rollZielY = Math.Clamp(_rollZielY + sy, 0, Math.Max(0, sv.ScrollableHeight));
+            sv.ScrollToVerticalOffset(_rollZielY);
+        }
+        if (sx != 0)
+        {
+            _rollZielX = Math.Clamp(_rollZielX + sx, 0, Math.Max(0, sv.ScrollableWidth));
+            sv.ScrollToHorizontalOffset(_rollZielX);
+        }
+        if (DateTime.Now - _rollNotiz > TimeSpan.FromSeconds(1))
+        {
+            _rollNotiz = DateTime.Now;   // nur mit eingeschaltetem Messprotokoll, zur Fehlersuche
+            Leistungsprotokoll.Notiz($"Mausrad-Rollen {_sicht ?? "Plan"}: Schritt {sx:0.0}/{sy:0.0}, waagrecht {sv.HorizontalOffset:0}/{sv.ScrollableWidth:0}, senkrecht {sv.VerticalOffset:0}/{sv.ScrollableHeight:0}");
+        }
 
         // Mauszeiger zeigt die Richtung (wie im Browser)
         _rollFlaeche.Cursor = (sx, sy) switch

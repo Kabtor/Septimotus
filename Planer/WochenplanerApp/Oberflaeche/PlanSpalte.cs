@@ -128,6 +128,12 @@ public class PlanSpalte : DataGridTextColumn
     public Action? KlickDaneben { get; set; }
 
     /// <summary>
+    /// 1.289: Tooltip erst beim Zeigen holen (z. B. Änderungsverlauf aus der Datenbank bei "Eingetragen
+    /// von"). Vorher für jede Zelle zu laden wäre beim Blättern zu langsam. null = kein Tooltip.
+    /// </summary>
+    public Func<PlanZeile, string?>? TippLiefern { get; set; }
+
+    /// <summary>
     /// Rechtsklick auf einen Eintrag der aufgeklappten Fahrzeugliste (1.76): Grunddaten mit diesem
     /// Fahrzeug öffnen. null = geht nicht (kein Recht 'stammdaten').
     /// </summary>
@@ -143,6 +149,15 @@ public class PlanSpalte : DataGridTextColumn
         // Hintergrund aus Auswahlwert.Farbe (z. B. Fahrzeuge in der Farbe ihres Standorts)
         stil.Setters.Add(new Setter(Control.BackgroundProperty,
                                     new Binding(nameof(Auswahlwert.Farbe)) { Converter = new Farbumwandler() }));
+        // 1.285: Kopfzeile "▸ Abteilung X" fett; Leute anderer Abteilungen kursiv in der Fremd-Farbe
+        var kopf = new DataTrigger { Binding = new Binding(nameof(Auswahlwert.Kopf)), Value = true };
+        kopf.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.SemiBold));
+        kopf.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension("FremdFarbe")));
+        stil.Triggers.Add(kopf);
+        var fremd = new DataTrigger { Binding = new Binding(nameof(Auswahlwert.FremdName)), Value = true };
+        fremd.Setters.Add(new Setter(Control.FontStyleProperty, FontStyles.Italic));
+        fremd.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension("FremdFarbe")));
+        stil.Triggers.Add(fremd);
         return stil;
     }
 
@@ -175,7 +190,23 @@ public class PlanSpalte : DataGridTextColumn
         var wennVerplant = new DataTrigger { Binding = new Binding(nameof(Auswahlwert.Verplant)), Value = true };
         wennVerplant.Setters.Add(new Setter(Border.BackgroundProperty, new DynamicResourceExtension("LeisteHintergrund")));
         strichStil.Triggers.Add(wennVerplant);
+        // 1.285: in einer ANDEREN Abteilung verplant: dickes X statt Strich (Wunsch 04.12.2026)
+        var wennFremd = new DataTrigger { Binding = new Binding(nameof(Auswahlwert.FremdVerplant)), Value = true };
+        wennFremd.Setters.Add(new Setter(Border.BackgroundProperty, Brushes.Transparent));
+        wennFremd.Setters.Add(new Setter(FrameworkElement.WidthProperty, 14.0));
+        wennFremd.Setters.Add(new Setter(FrameworkElement.MarginProperty, new Thickness(-2, 0, 2, 0)));
+        strichStil.Triggers.Add(wennFremd);
         strich.SetValue(FrameworkElement.StyleProperty, strichStil);
+        var kreuz = new FrameworkElementFactory(typeof(TextBlock));
+        kreuz.SetValue(TextBlock.TextProperty, "✖");
+        kreuz.SetValue(TextBlock.FontWeightProperty, FontWeights.Black);
+        kreuz.SetValue(TextBlock.FontSizeProperty, 14.0);
+        kreuz.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+        kreuz.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        kreuz.SetResourceReference(TextBlock.ForegroundProperty, "LeisteHintergrund");
+        kreuz.SetBinding(UIElement.VisibilityProperty,
+                         new Binding(nameof(Auswahlwert.FremdVerplant)) { Converter = new BooleanToVisibilityConverter() });
+        strich.AppendChild(kreuz);
         reihe.AppendChild(strich);
 
         var text = new FrameworkElementFactory(typeof(TextBlock));
@@ -190,6 +221,66 @@ public class PlanSpalte : DataGridTextColumn
         reihe.AppendChild(text);
 
         return new DataTemplate(typeof(Auswahlwert)) { VisualTree = reihe };
+    }
+
+    // -----------------------------------------------------------------
+    //  1.285: Einträge anderer Abteilungen zum Aufklappen
+    // -----------------------------------------------------------------
+
+    /// <summary>Welche Abteilungen sind in welcher Liste aufgeklappt? Bleibt gemerkt, solange das Programm läuft.</summary>
+    private static readonly HashSet<(string Liste, int Abteilung)> Aufgeklappt = new();
+
+    /// <summary>Die sichtbaren Einträge: eigene, Kopfzeilen und die aufgeklappten fremden.</summary>
+    private List<Auswahlwert> Sichtbare(IList<Auswahlwert> alle)
+    {
+        if (!alle.Any(w => w.Kopf)) return alle as List<Auswahlwert> ?? alle.ToList();
+        return alle.Where(w => !w.Fremd || w.Kopf || Aufgeklappt.Contains((Auswahl!, w.AbteilungId ?? 0)))
+                   .Select(w => w.Kopf ? w with { Text = (Aufgeklappt.Contains((Auswahl!, w.AbteilungId ?? 0)) ? "▾ " : "▸ ") + w.Text } : w)
+                   .ToList();
+    }
+
+    /// <summary>
+    /// Klick auf eine Kopfzeile klappt auf/zu (die Liste bleibt offen, nichts wird eingetragen).
+    /// Mit den Pfeiltasten wird eine Kopfzeile übersprungen.
+    /// VBA-Vergleich: wie eine Gliederung (+/-) in Excel, nur in der Auswahlliste.
+    /// </summary>
+    private void KopfzeilenEinrichten(ComboBox liste, IList<Auswahlwert> alle)
+    {
+        if (!alle.Any(w => w.Kopf)) return;
+        bool kopfGedrueckt = false;
+        liste.PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            kopfGedrueckt = false;
+            if (e.OriginalSource is not DependencyObject quelle) return;
+            if (ItemsControl.ContainerFromElement(liste, quelle) is not ComboBoxItem { DataContext: Auswahlwert { Kopf: true } k }) return;
+            e.Handled = true;
+            kopfGedrueckt = true;
+            var schluessel = (Auswahl!, k.AbteilungId ?? 0);
+            if (!Aufgeklappt.Remove(schluessel)) Aufgeklappt.Add(schluessel);
+            var gewaehlt = liste.SelectedItem;
+            string text = liste.Text;
+            liste.ItemsSource = Sichtbare(alle);
+            liste.SelectedItem = gewaehlt is Auswahlwert g ? ((List<Auswahlwert>)liste.ItemsSource).FirstOrDefault(w => w.Id == g.Id && !w.Kopf) : null;
+            if (liste.SelectedItem == null) liste.Text = text;
+            liste.IsDropDownOpen = true;
+        };
+        liste.PreviewMouseLeftButtonUp += (_, e) => { if (kopfGedrueckt) { e.Handled = true; kopfGedrueckt = false; } };
+        Auswahlwert? letzte = liste.SelectedItem as Auswahlwert;
+        liste.SelectionChanged += (_, _) =>
+        {
+            if (liste.SelectedItem is Auswahlwert { Kopf: true })
+                liste.Dispatcher.BeginInvoke(() =>
+                {
+                    var l = (List<Auswahlwert>)liste.ItemsSource;
+                    // Pfeiltaste nach unten/oben: auf den nächsten echten Eintrag in dieser Richtung
+                    int i = liste.SelectedIndex, vorher = letzte == null ? -1 : l.IndexOf(letzte);
+                    int schritt = i >= vorher ? 1 : -1;
+                    int j = i + schritt;
+                    while (j >= 0 && j < l.Count && l[j].Kopf) j += schritt;
+                    liste.SelectedItem = j >= 0 && j < l.Count ? l[j] : letzte;
+                });
+            else if (liste.SelectedItem is Auswahlwert w) letzte = w;
+        };
     }
 
     /// <summary>
@@ -229,6 +320,15 @@ public class PlanSpalte : DataGridTextColumn
         // beim Wochenwechsel spürbar Zeit.
         // VBA-Vergleich: statt Formeln in jeder Zelle ein Makro, das die Werte einmal hineinschreibt.
         text.DataContextChanged += (_, e) => { Fuellen(text, e.NewValue as PlanZeile); Fuellfarbe(cell, e.NewValue as PlanZeile); };
+        // 1.289: Tooltip erst beim Öffnen aus der Datenbank holen (Fuellen setzt nur einen Platzhalter)
+        text.ToolTipOpening += (_, e) =>
+        {
+            if (TippLiefern == null || text.DataContext is not PlanZeile z) return;
+            string? tipp = null;
+            try { tipp = TippLiefern(z); } catch (Exception f) { Wochenplaner.Daten.Fehlerprotokoll.Schreiben(f); }
+            if (Tipp(tipp) is { } inhalt) text.ToolTip = inhalt;
+            else e.Handled = true;   // nichts zu zeigen
+        };
         Fuellen(text, dataItem as PlanZeile);
         Fuellfarbe(cell, dataItem as PlanZeile);
         return text;
@@ -373,6 +473,7 @@ public class PlanSpalte : DataGridTextColumn
 
         // Tooltip: Erklärtext oder der Link selbst
         if (_pTipp != null) text.ToolTip = Tipp(_pTipp.GetValue(z) as string);
+        else if (TippLiefern != null) text.ToolTip = z.EinsatzId != null ? "…" : null;   // Inhalt kommt beim Öffnen
         else if (LinkFeld != null) text.ToolTip = hatLink ? Tipp("Klicken öffnet:\n" + link) : null;
     }
 
@@ -385,12 +486,15 @@ public class PlanSpalte : DataGridTextColumn
         {
             // Aufklappbare Liste. IsEditable = man darf tippen; die Liste springt
             // zum passenden Eintrag (TextSearch über die Eigenschaft "Text").
+            // 1.285: Die ganze Liste (mit den Einträgen anderer Abteilungen) steht im Tag; zu sehen sind
+            // fremde Einträge erst, wenn man ihre Kopfzeile "▸ Abteilung X" aufklappt.
+            var alle = AuswahlLiefern?.Invoke(Auswahl, zeile) ?? new List<Auswahlwert>();
             var liste = new ComboBox
             {
                 IsEditable = true,
                 IsTextSearchEnabled = true,
                 StaysOpenOnEdit = true,
-                ItemsSource = AuswahlLiefern?.Invoke(Auswahl, zeile) ?? new List<Auswahlwert>(),
+                Tag = alle,
                 Padding = new Thickness(2, 0, 2, 0),
                 MinWidth = 60,
                 MaxDropDownHeight = 480,
@@ -402,8 +506,13 @@ public class PlanSpalte : DataGridTextColumn
             // Vorauswahl: der Eintrag, der gerade in der Zelle steht (bei Fahrzeug die erste Zeile)
             string? jetzt = typeof(PlanZeile).GetProperty(Feld)?.GetValue(zeile) as string;
             jetzt = jetzt?.Split('\n')[0].Trim();
+            // Steht schon ein fremder Eintrag drin, dessen Abteilung gleich aufgeklappt zeigen
+            if (alle.FirstOrDefault(w => !w.Kopf && string.Equals(w.Text, jetzt, StringComparison.OrdinalIgnoreCase)) is { Fremd: true } schon)
+                Aufgeklappt.Add((Auswahl, schon.AbteilungId ?? 0));
+            liste.ItemsSource = Sichtbare(alle);
+            KopfzeilenEinrichten(liste, alle);
             liste.SelectedItem = ((IList<Auswahlwert>)liste.ItemsSource)
-                                 .FirstOrDefault(w => string.Equals(w.Text, jetzt, StringComparison.OrdinalIgnoreCase));
+                                 .FirstOrDefault(w => !w.Kopf && string.Equals(w.Text, jetzt, StringComparison.OrdinalIgnoreCase));
             if (liste.SelectedItem == null) liste.Text = jetzt ?? "";
 
             // Die Liste klappt zu:

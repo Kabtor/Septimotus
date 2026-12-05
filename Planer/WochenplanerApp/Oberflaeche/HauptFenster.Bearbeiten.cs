@@ -73,10 +73,12 @@ public partial class HauptFenster
         if (_db == null) return;
         Plan.IsReadOnly = _db.NurLesen;
         SerienSichtbarkeit();   // erst aus; PlanRechteLaden zeigt "Serie" wieder, wenn man darf
+        VerlaufEinrichten();    // 1.289: Tooltip "Änderungen" an "Eingetragen von" (HauptFenster.Verlauf.cs)
         if (_db.NurLesen)
         {
             // Auch beim reinen Lesen wissen, wer ich bin (Me-Modus, roter Strich)
             try { _benutzer = _db.SucheBenutzer(_windowsBenutzer, einstellungen.Benutzer); } catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
+            StartAbteilungWaehlen();
             AdminPruefen();
             LogoUndAbteilungLaden();
             return;
@@ -84,27 +86,36 @@ public partial class HauptFenster
 
         try
         {
-            _db.SchemaErgaenzen();   // ältere Arbeitskopie: neue Spalten nachrüsten
+            // 1.291: nur einmal je Programmlauf, nicht bei jedem weiteren Fenster (kostete auf dem Netzlaufwerk Sekunden)
+            using (Leistungsprotokoll.Messen("Fenster öffnen: Datenbank-Aufbau prüfen"))
+                _db.SchemaErgaenzen(nurEinmal: true);   // ältere Arbeitskopie: neue Spalten nachrüsten
+            var messung = Leistungsprotokoll.Messen("Fenster öffnen: Benutzer, Abteilung, Rechte");
             _benutzer = _db.SucheBenutzer(_windowsBenutzer, einstellungen.Benutzer);
+            StartAbteilungWaehlen();   // 1.285: mehrere Abteilungen: mit der eigenen anfangen (HauptFenster.Abteilungen.cs)
             AdminPruefen();
             // Darf beantragten Urlaub sehen und genehmigen (Recht 'urlaub', z. B. Steuerer)
-            _darfUrlaub = _benutzer is { } b && _db.HatUrlaub && _db.HatRecht(b.Id, "urlaub");
+            _darfUrlaub = _benutzer is { } b && _db.HatUrlaub && _db.HatRechtHier(b.Id, "urlaub", adminUeberall: false);
             StammdatenRechteLaden();   // Recht 'stammdaten' / 'rollen_vergeben' (HauptFenster.Ausruestung.cs)
             PlanRechteLaden();         // Recht 'planen' / 'serien': sonst nur lesen (Urlaub beantragen geht trotzdem)
+            messung?.Dispose();
+            messung = Leistungsprotokoll.Messen("Fenster öffnen: Listen (Org, Fahrzeuge, Erledigt)");
             _orgs = _db.LadeOrgAuswahl(_darfUrlaub);   // Urlaub/Krank wählen nur Steuerer
             _teamOrgs = _db.LadeTeamOrgs();
             // "nicht verfügbar bis" vorbei: wieder verfügbar (1.76, PlanerDatenbank.Verfuegbar.cs)
             try { _db.AbgelaufeneAusfaelleBeenden(); } catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
             _fahrzeuge = _db.LadeFahrzeugAuswahl();
             _erledigt = _db.LadeErledigtAuswahl();
-            LogoUndAbteilungLaden();   // 1.84: Logo und Abteilung oben in der Leiste
+            messung?.Dispose();
+            using (Leistungsprotokoll.Messen("Fenster öffnen: Logo und Abteilung"))
+                LogoUndAbteilungLaden();   // 1.84: Logo und Abteilung oben in der Leiste
             // Jede Spalte dieses Fensters fragt dieses Fenster (wichtig bei mehreren Fenstern)
             foreach (var spalte in Plan.Columns.OfType<PlanSpalte>())
             {
                 spalte.AuswahlLiefern = AuswahlFuer;
                 spalte.KlickDaneben = KlickWeiterreichen;
                 // Rechtsklick auf ein Fahrzeug in der Liste: Grunddaten dazu (nur mit Recht 'stammdaten')
-                spalte.FahrzeugRechtsklick = id => { if (_darfStammdaten) StammdatenOeffnen(1, fahrzeugId: id); };
+                // 1.285: Fahrzeug einer anderen Abteilung: Datenblatt nur zum Ansehen (HauptFenster.Abteilungen.cs)
+                spalte.FahrzeugRechtsklick = FahrzeugRechtsklick;
             }
             Plan.SelectedCellsChanged += (_, _) =>
                 Dispatcher.BeginInvoke(DispatcherPriority.Background, MarkierungAufraeumen);
@@ -215,7 +226,7 @@ public partial class HauptFenster
         SerienSichtbarkeit();
         if (!_db.NurLesen)
         {
-            try { _darfUrlaub = _db.HatUrlaub && _db.HatRecht(wer.Id, "urlaub"); } catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
+            try { _darfUrlaub = _db.HatUrlaub && _db.HatRechtHier(wer.Id, "urlaub", adminUeberall: false); } catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
             StammdatenRechteLaden();
             PlanRechteLaden();
             try { _orgs = _db.LadeOrgAuswahl(_darfUrlaub); } catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
@@ -223,6 +234,8 @@ public partial class HauptFenster
         // Rückgängig gehört zur alten Person ("Eingetragen von"), deshalb leeren
         _rueckgaengig.Clear();
         _wiederholen.Clear();
+        RueckgaengigKnoepfeSetzen();   // 1.328: sonst sah ↶ nach dem Leeren weiter bedienbar aus
+        AbteilungNachBenutzerwechsel();   // 1.288: Umschalten/Anlegen je Person (HauptFenster.Abteilungen.cs)
         NeuLaden(weitersagen: false);
         Statuszeile.Text = BenutzerText() + "Benutzer gewechselt (nur zum Testen, Strg + X)";
     }
@@ -247,10 +260,12 @@ public partial class HauptFenster
     /// Das eigene Fahrzeug der Zeile zählt nicht, sonst hätte es immer einen Strich.
     /// VBA-Vergleich: wie ZÄHLENWENN über die Fahrzeugspalte des Tages.
     /// </summary>
-    private IEnumerable<Auswahlwert> FahrzeugeMitVerplant(PlanZeile zeile)
+    private IEnumerable<Auswahlwert> FahrzeugeMitVerplant(PlanZeile zeile, IEnumerable<PlanZeile>? quelle = null)
     {
-        var bei = _alleZeilen
+        // 1.345: quelle = die Woche des Tags (My-Planer kann eine andere Woche zeigen als der Plan)
+        var bei = (quelle ?? _alleZeilen)
             .Where(z => z.Datum == zeile.Datum && z.EinsatzId != null && z.EinsatzId != zeile.EinsatzId
+                        && z.FremdeAbteilung == null   // 1.285: andere Abteilungen bekommen ein X (MitFremdenFahrzeugen)
                         && !string.IsNullOrWhiteSpace(z.Fahrzeug))
             .GroupBy(z => z.Fahrzeug!.Split('\n')[0].Trim(), StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => string.Join(", ", g.Select(z => z.Name).Distinct()), StringComparer.OrdinalIgnoreCase);
@@ -263,21 +278,23 @@ public partial class HauptFenster
         });
     }
 
+    // Fahrzeuge vom Standort der Person (bzw. der Infozeile) zuerst, dann die anderen
+    private IList<Auswahlwert> FahrzeugAuswahl(PlanZeile zeile, IEnumerable<PlanZeile>? quelle = null) =>
+        MitFremdenFahrzeugen(zeile, FahrzeugeMitVerplant(zeile, quelle)
+            .OrderBy(f => f.Fremd ? 1 : 0)   // 1.285: andere Abteilungen ganz unten
+            .ThenBy(f => f.StandortId != null && f.StandortId == (zeile.PersonStandortId ?? zeile.StandortId) ? 0 : 1)
+            .ToList());
+
     private IList<Auswahlwert> AuswahlFuer(string liste, PlanZeile zeile) => liste switch
     {
         "Org"      => _orgs,
         // Fahrzeuge vom Standort der Person (bzw. der Infozeile) zuerst, dann die anderen
         // (OrderBy behält sonst die Reihenfolge bei)
-        "Fahrzeug" => FahrzeugeMitVerplant(zeile)
-                          .OrderBy(f => f.StandortId != null && f.StandortId == (zeile.PersonStandortId ?? zeile.StandortId) ? 0 : 1)
-                          .ToList(),
+        "Fahrzeug" => FahrzeugAuswahl(zeile),
         "Erledigt" => _erledigt,
         // Gruppe: wer hat an DIESEM Tag "AV"? (wie GruppeNameNummer1 im alten Planer)
-        "Gruppe"   => _alleZeilen.Where(z => z.Datum == zeile.Datum && z.IstAv && z.MitarbeiterId != null)
-                             .GroupBy(z => z.MitarbeiterId!.Value)
-                             .Select(g => g.First())
-                             .Select(z => new Auswahlwert(z.MitarbeiterId!.Value, z.IdNummer ?? z.Name, z.Name))
-                             .ToList(),
+        // 1.290: danach alle anderen eigenen Leute (HauptFenster.Gruppe.cs)
+        "Gruppe"   => MitFremdenAvs(zeile, EigeneGruppenAuswahl(zeile)),
         _ => new List<Auswahlwert>()
     };
 
@@ -299,7 +316,9 @@ public partial class HauptFenster
         && !OrgInInfozeile(zeile, spalte)
         // Beantragter Urlaub: im Hinweis steht für Steuerer "beantragt am ..." (nur Anzeige),
         // der darf beim Bearbeiten nicht in die Datenbank rutschen
-        && !(zeile.UrlaubBeantragt && spalte.Feld == "Hinweis");
+        && !(zeile.UrlaubBeantragt && spalte.Feld == "Hinweis")
+        // 1.285: Einträge anderer Abteilungen nur ansehen (ändern nur dort, nach Umschalten)
+        && zeile.FremdeAbteilung == null;
 
     private static bool OrgInInfozeile(PlanZeile zeile, PlanSpalte spalte) =>
         zeile.Art == Zeilenart.Info && spalte.Feld == "Org";
@@ -314,6 +333,16 @@ public partial class HauptFenster
                        // "U-beantragt" in Org ist keine Org aus der Liste: dort entscheidet der
                        // Doppelklick (genehmigen/ablehnen), die Liste darf nicht aufgehen
                        && !(spalte.Feld == "Org" && zeile.UrlaubBeantragt);
+        // 1.285: Person heute schon bei einer anderen Abteilung eingeteilt? Einmal Bescheid sagen,
+        // dann geht das Bearbeiten ganz normal weiter (oder man lässt es).
+        if (erlaubt && e.Row.Item is PlanZeile { Art: Zeilenart.Person } p && FremdHinweisNoetig(p.MitarbeiterId, p.Datum))
+        {
+            e.Cancel = true;
+            _bearbeitetGerade = false;
+            Dispatcher.BeginInvoke(() => { if (FremdHinweis(p.MitarbeiterId, p.Datum)) Plan.BeginEdit(); },
+                                   DispatcherPriority.Background);
+            return;
+        }
         e.Cancel = !erlaubt;
         _bearbeitetGerade = erlaubt;
         // Mit einem Mausklick begonnen? Merken, wann: Ist es nur der erste Klick eines
@@ -340,6 +369,7 @@ public partial class HauptFenster
         bool mitHtml = false;    // Textzelle mit einzelnen formatierten Wörtern?
         string? neuesHtml = null;
         string? neuPlanenGrund = null;   // 1.128: "neu planen (ausgefallen)" / "(nicht fertig)"
+        Auswahlwert? gewaehlt = null;    // 1.290: gewählter Listeneintrag (Gruppe: AV oder nicht?)
 
         if (e.EditingElement is ComboBox liste)
         {
@@ -350,7 +380,7 @@ public partial class HauptFenster
             if (neuerText.Length == 0) neuerWert = null;
             else if (FindeInListe(liste, neuerText) is { } gefunden)
             {
-                neuerWert = gefunden.Id; neuerText = gefunden.Text;
+                neuerWert = gefunden.Id; neuerText = gefunden.Text; gewaehlt = gefunden;
                 if (spalte.Feld == "Erledigt") neuPlanenGrund = PlanerDatenbank.NeuPlanenGrundAus(gefunden.Text);
             }
             else
@@ -417,6 +447,14 @@ public partial class HauptFenster
             return;
         }
 
+        // 1.290 (Wunsch): In "Gruppe" jemanden gewählt, der heute kein AV ist: diese Person wird AV,
+        // der Gewählte ihr erster Mitarbeiter (HauptFenster.Gruppe.cs)
+        if (spalte.Feld == "Gruppe" && gewaehlt is { KeinAv: true } keinAv)
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Normal, () => ZumAvMachen(zeile, keinAv));
+            return;
+        }
+
         // Speichern erst, wenn die Tabelle mit dem Bearbeiten fertig ist
         // (sonst würden wir ihr die Zeile unter den Händen austauschen)
         var werte = new List<(string, object?)> { (PlanerDatenbank.Spalten[spalte.Feld], neuerWert) };
@@ -471,8 +509,9 @@ public partial class HauptFenster
     /// <summary>Sucht in einer Auswahlliste: zuerst genau, sonst eindeutiger Anfang ("Mit" -> "Mitarbeit").</summary>
     private static Auswahlwert? FindeInListe(ComboBox liste, string text)
     {
-        var eintraege = (liste.ItemsSource as IEnumerable<Auswahlwert>)?.ToList() ?? new List<Auswahlwert>();
-        if (liste.SelectedItem is Auswahlwert gewaehlt && gewaehlt.Text.Equals(text, StringComparison.OrdinalIgnoreCase))
+        // 1.285: in der ganzen Liste suchen (Tag), auch in zugeklappten Abteilungen; Kopfzeilen nie
+        var eintraege = ((liste.Tag ?? liste.ItemsSource) as IEnumerable<Auswahlwert>)?.Where(w => !w.Kopf).ToList() ?? new List<Auswahlwert>();
+        if (liste.SelectedItem is Auswahlwert { Kopf: false } gewaehlt && gewaehlt.Text.Equals(text, StringComparison.OrdinalIgnoreCase))
             return gewaehlt;
         var genau = eintraege.FirstOrDefault(w => w.Text.Equals(text, StringComparison.OrdinalIgnoreCase));
         if (genau != null) return genau;
@@ -571,6 +610,9 @@ public partial class HauptFenster
                 // 1.280: Hat ein Kollege hier inzwischen auch etwas eingetragen? Dann fragen statt still zwei Einträge.
                 if (!NeuTrotzFremdemEintrag(zeile)) return null;
                 bool info = zeile.Art == Zeilenart.Info;
+                // 1.285: feste Infozeile (Grunddaten): ihr Name wird zum Titel des Eintrags, damit er in ihr bleibt
+                if (info && zeile.InfoTitelFest is { } fest && !werte.Any(w => w.Spalte == "info_titel"))
+                    werte = werte.Append(("info_titel", (object?)fest)).ToArray();
                 var e = HandlungAusfuehren(h => h.Neu(zeile.Datum, info ? null : zeile.MitarbeiterId,
                                                       info ? zeile.StandortId : null, werte));
                 if (e == null) return null;
@@ -814,6 +856,7 @@ public partial class HauptFenster
         for (int i = 0; i < gemeinsam; i++) _zeilen[vorne + i] = neu[vorne + i];            // ersetzen
         for (int i = altAnzahl - 1; i >= gemeinsam; i--) _zeilen.RemoveAt(vorne + i);         // weg
         for (int i = gemeinsam; i < neuAnzahl; i++) _zeilen.Insert(vorne + i, neu[vorne + i]); // dazu
+        if (altAnzahl != neuAnzahl) AnkerNachholen();   // 1.333: Tag wieder nach oben (HauptFenster.xaml.cs)
 
         // Cursor wieder setzen, damit man gleich weitertippen kann:
         //  - Zeile mit dem Cursor ist geblieben: dort bleiben
@@ -1077,8 +1120,10 @@ public partial class HauptFenster
             || !Aenderbar(zeile, spalte)) return;
         if (!Clipboard.ContainsText()) return;
 
-        // Aus Excel kopiert hängt ein Zeilenumbruch hinten dran; Tabs = mehrere Zellen (nur die erste nehmen)
-        string text = Clipboard.GetText().TrimEnd('\r', '\n').Split('\t')[0].Trim();
+        // Aus Excel kopiert hängt ein Zeilenumbruch hinten dran; Tabs = mehrere Zellen nebeneinander
+        string ganz = Clipboard.GetText().TrimEnd('\r', '\n').Split('\n')[0].TrimEnd('\r');
+        if (ganz.Contains('\t')) { MehrereEinfuegen(zeile, spalte, ganz.Split('\t')); return; }
+        string text = ganz.Trim();
         object? wert = text.Length == 0 ? null : text;
 
         if (spalte.Auswahl != null && text.Length > 0)
@@ -1102,6 +1147,46 @@ public partial class HauptFenster
                   $"{Ueberschrift(spalte)} bei {zeile.Name} ({Datumshilfe.Anzeige(zeile.Datum)}) eingefügt");
     }
 
+    /// <summary>
+    /// 1.349 (Anwender 05.12.2026): Mehrere Zellen einer Zeile kopiert (aus Excel oder dem Planer):
+    /// ab der markierten Zelle nach rechts verteilen, in der Reihenfolge, wie die Spalten gerade stehen.
+    /// Spalten, die man nicht ändern kann (Name, Eingetragen ...), werden übersprungen, der Wert dafür
+    /// verfällt. Passt ein Wert nicht zur Liste (Org, Fahrzeug ...), bleibt diese Zelle unverändert und
+    /// es kommt am Ende ein Hinweis. Alles in EINEM Schritt gespeichert, ein Strg + Z nimmt es zurück.
+    /// Nur die erste kopierte Zeile zählt (mehrere Zeilen auf einmal: nicht eindeutig, wohin).
+    /// VBA-Vergleich: wie Range("D5").PasteSpecial xlPasteValues mit einem Bereich von 1 x 6 Zellen.
+    /// </summary>
+    private void MehrereEinfuegen(PlanZeile zeile, PlanSpalte start, string[] teile)
+    {
+        var spalten = Plan.Columns.Where(c => c.Visibility == Visibility.Visible).OrderBy(c => c.DisplayIndex).ToList();
+        int i = spalten.IndexOf(start);
+        if (i < 0) return;
+        var werte = new List<(string Spalte, object? Wert)>();
+        var nichtInListe = new List<string>();
+        foreach (string roh in teile)
+        {
+            if (i >= spalten.Count) break;
+            var spalte = spalten[i++] as PlanSpalte;
+            if (spalte == null || spalte.IsReadOnly || !Aenderbar(zeile, spalte)) continue;
+            string text = roh.Trim();
+            object? wert = text.Length == 0 ? null : text;
+            if (spalte.Auswahl != null && text.Length > 0)
+            {
+                var passend = AuswahlFuer(spalte.Auswahl, zeile).FirstOrDefault(w => w.Text.Equals(text, StringComparison.OrdinalIgnoreCase));
+                if (passend == null) { nichtInListe.Add($"{Ueberschrift(spalte)}: „{text}“"); continue; }
+                wert = passend.Id;
+            }
+            if (spalte.Feld == "Auftrag" && Auftragssuche.IstLink(text)) { werte.AddRange(AuftragAusLink(text)); continue; }
+            werte.Add((PlanerDatenbank.Spalten[spalte.Feld], wert));
+            if (spalte.Feld == "Erledigt" && PlanerDatenbank.NeuPlanenGrundAus(text) is { } grund) werte.Add(("neu_planen_grund", grund));
+        }
+        if (werte.Count > 0)
+            Speichern(zeile, werte.ToArray(), $"{werte.Count} Zellen bei {zeile.Name} ({Datumshilfe.Anzeige(zeile.Datum)}) eingefügt");
+        if (nichtInListe.Count > 0)
+            Meldung.Show("Diese Werte stehen nicht in der Liste und wurden ausgelassen:\n\n" + string.Join("\n", nichtInListe),
+                         "Wochenplaner", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
     // =================================================================
     //  Doppelklick-Aktionen (und dieselben Befehle im Rechtsklick-Menü)
     // =================================================================
@@ -1111,6 +1196,7 @@ public partial class HauptFenster
     {
         if (Plan.IsReadOnly || zeile.Art is Zeilenart.Tageskopf or Zeilenart.NichtImPlan) return;
         bool info = zeile.Art == Zeilenart.Info;
+        if (!info && !FremdHinweis(zeile.MitarbeiterId, zeile.Datum)) return;   // 1.285: heute schon bei einer anderen Abteilung?
         var extra = new ExtraZeile(zeile.Datum, info ? null : zeile.MitarbeiterId, info ? zeile.StandortId : null);
         _extraZeilen.Add(extra);
         NeuLaden();
@@ -1203,6 +1289,7 @@ public partial class HauptFenster
             MenueOutlookNeu.Visibility = _outlookTermine ? Visibility.Visible : Visibility.Collapsed;   // 1.163
             MenueOutlookEintragen.Visibility = zeile.IstOutlook ? Visibility.Visible : Visibility.Collapsed;   // 1.164
             MenueOutlookEintragen.IsEnabled = !Plan.IsReadOnly;
+            OutlookKalenderMenueVorbereiten();   // 1.303
             MenueLink.IsEnabled = bearbeitbar && zelle.Column is PlanSpalte { LinkFeld: not null } && zeile.EinsatzId != null;
             MenueLoeschen.IsEnabled = bearbeitbar && zeile.EinsatzId != null;
             // Leer: "mich eintragen"; gefüllt: "entfernen"
@@ -1269,15 +1356,24 @@ public partial class HauptFenster
     /// </summary>
     private List<PlanZeile> InfoZeilenWieExcel(List<PlanZeile> zeilen)
     {
-        if (Wirksam?.InfoWieExcel != true) return zeilen;
-        // 1.117: in der ersten Infozeile jedes Standorts die Lagernummer in der ID-Spalte (wie "x45" im Excel)
+        // 1.351: die Lagernummer ("x45") steht jetzt in JEDEM Design in der ersten Infozeile
+        // des Standorts (Anwender: "bei den Orten allgemein"); nur Schrift/Fett bleibt Old-Robert-Sache.
+        // VBA-Vergleich: wie ein SVERWEIS Standort -> Lagernummer, nur für die erste Info-Zeile je Ort.
+        bool wieExcel = Wirksam?.InfoWieExcel == true;
         var lager = _db?.LadeLagernummern() ?? new Dictionary<int, string>();
+        if (!wieExcel && lager.Count == 0) return zeilen;
         var ergebnis = new List<PlanZeile>(zeilen.Count);
         PlanZeile? vorher = null;
         foreach (var z in zeilen)
         {
             if (z.Art != Zeilenart.Info) { ergebnis.Add(z); vorher = z; continue; }
             bool erste = vorher?.Art != Zeilenart.Info;
+            // 1.353: Lagernummer wird ohne "x" eingetragen (z. B. "45"), angezeigt wird "x45" wie im Excel.
+            // Steht schon ein Buchstabe vorne, bleibt sie, wie sie ist.
+            string? id = erste && z.StandortId is int sid && lager.TryGetValue(sid, out var nr)
+                ? (nr.Trim() is { Length: > 0 } t && char.IsDigit(t[0]) ? "x" + t : nr.Trim())
+                : z.IdNummer;
+            if (!wieExcel) { ergebnis.Add(id == z.IdNummer ? z : z with { IdNummer = id }); vorher = z; continue; }
             ergebnis.Add(z with
             {
                 Name = z.Name == "Info " + z.Plangruppe ? z.Plangruppe : z.Name,
@@ -1285,7 +1381,7 @@ public partial class HauptFenster
                 NameKursiv = false,
                 // 1.193: Excel-Schrift der Infozeilen (Spalte C/D: Arial Narrow 10 / 10,5 pt, Design-Farbe Text 2 dunkler)
                 InfoSchriftart = "Arial Narrow", InfoNameGroesse = 13.3, InfoIdGroesse = 14, InfoFarbe = "#333F50",
-                IdNummer = erste && z.StandortId is int sid && lager.TryGetValue(sid, out var nr) ? nr : z.IdNummer
+                IdNummer = id
             });
             vorher = z;
         }
@@ -1381,6 +1477,13 @@ public partial class HauptFenster
                 namen.AddRange(wert.Split(';').Select(n => n.Trim()).Where(n => n.Length > 0));
         }
         catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); /* ohne Einstellungen nur der Standardname */ }
+        // 1.285: feste Infozeilen dieser Gruppe (Grunddaten) stehen auch zur Wahl
+        try
+        {
+            var gruppe = _db.LadePlangruppen().FirstOrDefault(g => g.Name == zeile.Plangruppe);
+            if (gruppe != null) namen.AddRange(_db.LadeInfozeilen().Where(i => i.PlangruppeId == gruppe.Id).Select(i => i.Name));
+        }
+        catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
 
         foreach (var name in namen.Distinct())
         {

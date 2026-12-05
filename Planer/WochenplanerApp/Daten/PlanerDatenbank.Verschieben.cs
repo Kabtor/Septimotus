@@ -62,7 +62,11 @@ public partial class PlanerDatenbank
                     reihenfolge = (SELECT COALESCE(MAX(reihenfolge), 0) + 1 FROM einsatz
                                    WHERE id <> @id AND datum = @datum
                                      AND ((@m IS NOT NULL AND mitarbeiter_id = @m) OR (@s IS NOT NULL AND standort_id = @s))),
-                    av_mitarbeiter_id = CASE WHEN @m IS NULL THEN NULL ELSE av_mitarbeiter_id END,
+                    -- 1.293: ein AV-Eintrag (AV = die Person selbst) bleibt AV-Eintrag der neuen Person.
+                    -- Vorher zeigte er weiter auf die alte Person: neue Person "ohne AV", orange umrandet.
+                    av_mitarbeiter_id = CASE WHEN @m IS NULL THEN NULL
+                                             WHEN av_mitarbeiter_id = mitarbeiter_id THEN @m
+                                             ELSE av_mitarbeiter_id END,
                     org_id = CASE WHEN @m IS NULL THEN NULL ELSE org_id END,
                     serie_geaendert = CASE WHEN serientermin_id IS NULL THEN 0 ELSE 1 END,
                     geaendert_am = @jetzt, geaendert_von_id = @ich,

@@ -72,6 +72,10 @@ public partial class PlanerDatenbank
             for (int i = 0; i < r.FieldCount; i++) zeile[r.GetName(i)] = r.IsDBNull(i) ? null : r.GetValue(i);
             liste.Add(zeile);
         }, ("@a", _einstellungen.AbteilungId));
+        // 1.285: Rollen gelten für alle Abteilungen, ihre Plangruppe aber je Abteilung (rolle_plangruppe)
+        if (tabelle == "rolle" && TabelleDa("rolle_plangruppe"))
+            foreach (var zeile in liste)
+                zeile["plangruppe_id"] = RollenGruppeHier(Convert.ToInt32(zeile["id"]));
         return liste;
     }
 
@@ -93,6 +97,11 @@ public partial class PlanerDatenbank
                     throw new InvalidOperationException($"„{text.Trim()}“ gibt es schon.");
             }
             var namen = werte.Keys.ToList();
+            // 1.285: Plangruppe einer gemeinsamen Rolle gehört evtl. in rolle_plangruppe (andere Abteilung)
+            if (tabelle == "rolle" && id > 0 && werte.TryGetValue("plangruppe_id", out var gruppe)
+                && RollenGruppeSpeichern(s, id, gruppe))
+                namen.Remove("plangruppe_id");
+            if (namen.Count == 0) return id;   // nur die Plangruppe geändert, schon erledigt
             var parameter = namen.Select((n, i) => ("@p" + i, Leer(werte[n] is string x ? x.Trim() : werte[n])))
                                  .Append(("@id", (object?)id)).Append(("@a", _einstellungen.AbteilungId)).ToArray();
             if (id > 0)
@@ -135,6 +144,12 @@ public partial class PlanerDatenbank
         {
             foreach (var pruefung in t.Referenzen)
                 if (Convert.ToInt32(s.Wert(pruefung, ("@id", id))) > 0) return false;
+            bool rp = TabelleDa("rolle_plangruppe");   // 1.285
+            if (tabelle == "plangruppe" && rp
+                && Convert.ToInt32(s.Wert("SELECT COUNT(*) FROM rolle_plangruppe WHERE plangruppe_id = @id", ("@id", id))) > 0) return false;
+            if (tabelle == "plangruppe" && TabelleDa("infozeile"))
+                s.Ausfuehren("DELETE FROM infozeile WHERE plangruppe_id = @id", ("@id", id));
+            if (tabelle == "rolle" && rp) s.Ausfuehren("DELETE FROM rolle_plangruppe WHERE rolle_id = @id", ("@id", id));
             if (tabelle == "rolle") s.Ausfuehren("DELETE FROM rolle_recht WHERE rolle_id = @id", ("@id", id));
             s.Ausfuehren($"DELETE FROM {t.Tabelle} WHERE id = @id", ("@id", id));
             return true;

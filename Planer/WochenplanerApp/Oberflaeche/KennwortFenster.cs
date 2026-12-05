@@ -1,0 +1,164 @@
+// =====================================================================
+//  KennwortFenster.cs – Kennwort für die SQL-Server-Anmeldung (1.287)
+// =====================================================================
+//  Arbeitet der Planer mit einem SQL Server über Benutzer und Kennwort
+//  (z. B. Azure SQL), fragt er beim Start einmal nach dem Kennwort.
+//  Es steht nie im Klartext in einer Datei. Mit dem Haken "merken" wird
+//  es mit dem Windows-Konto verschlüsselt in der json abgelegt
+//  (KennwortFenster.Merken), dann fragt der Planer nicht mehr.
+//
+//  VBA-Vergleich: ein kleines UserForm mit einem Textfeld, dessen
+//  PasswordChar = "*" ist.
+// =====================================================================
+
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using Microsoft.Data.SqlClient;
+using Wochenplaner.Daten;
+
+namespace Wochenplaner.Oberflaeche;
+
+public class KennwortFenster : Window
+{
+    private readonly PasswordBox _kennwort = new() { FontSize = 13, Padding = new Thickness(3), Width = 260, HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly CheckBox _merken;
+    private readonly TextBlock _fehler;
+    private readonly string _verbindung;
+
+    private KennwortFenster(string verbindung, string? fehler)
+    {
+        _verbindung = verbindung;
+        var (server, datenbank) = SqlServer.ServerUndDatenbank(verbindung);
+        string benutzer = new SqlConnectionStringBuilder(verbindung).UserID;
+
+        Title = "Wochenplaner – Anmeldung SQL Server";
+        SizeToContent = SizeToContent.WidthAndHeight;
+        ResizeMode = ResizeMode.NoResize;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Background = (Brush)Application.Current.FindResource("LeisteHintergrund");
+        var schrift = (Brush)Application.Current.FindResource("LeisteSchrift");
+        var knopfStil = (Style)Application.Current.FindResource("DunklerKnopf");
+
+        var alles = new StackPanel { Margin = new Thickness(18), MaxWidth = 420 };
+        alles.Children.Add(new TextBlock
+        {
+            Text = $"Kennwort für „{benutzer}“\nDatenbank „{datenbank}“ auf {server}",
+            Foreground = schrift, FontSize = 13, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10)
+        });
+        alles.Children.Add(_kennwort);
+        _merken = new CheckBox
+        {
+            Content = "Auf diesem PC merken (verschlüsselt, nur mit deinem Windows-Konto lesbar)",
+            Foreground = schrift, FontSize = 12, Margin = new Thickness(0, 8, 0, 0)
+        };
+        alles.Children.Add(_merken);
+        _fehler = new TextBlock
+        {
+            Text = fehler ?? "", Foreground = Brushes.OrangeRed, FontSize = 12, TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 8, 0, 0), Visibility = fehler == null ? Visibility.Collapsed : Visibility.Visible
+        };
+        alles.Children.Add(_fehler);
+
+        var knoepfe = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
+        var ok = new Button { Content = "Anmelden", Style = knopfStil, IsDefault = true, Padding = new Thickness(14, 5, 14, 5), Margin = new Thickness(0, 0, 8, 0) };
+        ok.Click += (_, _) => Anmelden();
+        var abbrechen = new Button { Content = "Abbrechen", Style = knopfStil, IsCancel = true, Padding = new Thickness(14, 5, 14, 5) };
+        knoepfe.Children.Add(ok);
+        knoepfe.Children.Add(abbrechen);
+        alles.Children.Add(knoepfe);
+        Content = alles;
+        Loaded += (_, _) => _kennwort.Focus();
+    }
+
+    /// <summary>Kennwort ausprobieren. Klappt es, merken (falls gewünscht) und Fenster zu.</summary>
+    private void Anmelden()
+    {
+        string k = _kennwort.Password;
+        if (k.Length == 0) { Zeigen("Bitte das Kennwort eintragen."); return; }
+        string? fehler;
+        System.Windows.Input.Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
+        try { fehler = Probieren(_verbindung, k); }
+        finally { System.Windows.Input.Mouse.OverrideCursor = null; }
+        if (fehler != null) { Zeigen(fehler); _kennwort.SelectAll(); _kennwort.Focus(); return; }
+        SqlServer.Kennwort = k;
+        Merken(_merken.IsChecked == true ? k : null);
+        DialogResult = true;
+    }
+
+    private void Zeigen(string text)
+    {
+        _fehler.Text = text;
+        _fehler.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>Verbindung mit diesem Kennwort öffnen. Rückgabe: Fehlertext oder null (= klappt).</summary>
+    private static string? Probieren(string verbindung, string kennwort)
+    {
+        try
+        {
+            var b = new SqlConnectionStringBuilder(verbindung) { Password = kennwort };
+            using var v = new SqlConnection(b.ConnectionString);
+            v.Open();
+            return null;
+        }
+        catch (SqlException f) when (f.Number == 18456)
+        {
+            return "Benutzer oder Kennwort stimmt nicht.";
+        }
+        catch (Exception f)
+        {
+            Fehlerprotokoll.Schreiben("SQL-Anmeldung", f);
+            return "Die Verbindung hat nicht geklappt:\n" + f.Message;
+        }
+    }
+
+    /// <summary>
+    /// Kennwort verschlüsselt in der json merken (null = vergessen). Verschlüsselt mit dem
+    /// Windows-Konto (DPAPI): Nur derselbe Windows-Benutzer auf demselben PC kann es lesen.
+    /// VBA-Vergleich: wie ein Wert in der Registry, den nur du selbst lesen kannst.
+    /// </summary>
+    public static void Merken(string? kennwort)
+    {
+        try
+        {
+            string wert = kennwort is { Length: > 0 }
+                ? Convert.ToBase64String(System.Security.Cryptography.ProtectedData.Protect(
+                    System.Text.Encoding.UTF8.GetBytes(kennwort), null, System.Security.Cryptography.DataProtectionScope.CurrentUser))
+                : "";
+            Einstellungen.SqlKennwortSpeichern(wert);
+        }
+        catch (Exception f) { Fehlerprotokoll.Schreiben("SQL-Kennwort merken", f); }
+    }
+
+    /// <summary>Gemerktes Kennwort entschlüsseln (null = keins oder nicht lesbar, z. B. anderer PC).</summary>
+    private static string? Gemerktes(Einstellungen e)
+    {
+        if (string.IsNullOrWhiteSpace(e.SqlServerKennwort)) return null;
+        try
+        {
+            return System.Text.Encoding.UTF8.GetString(System.Security.Cryptography.ProtectedData.Unprotect(
+                Convert.FromBase64String(e.SqlServerKennwort), null, System.Security.Cryptography.DataProtectionScope.CurrentUser));
+        }
+        catch (Exception f) { Fehlerprotokoll.Schreiben("SQL-Kennwort lesen", f); return null; }
+    }
+
+    /// <summary>
+    /// Beim Start: Braucht die eingestellte Datenbank ein Kennwort? Erst das gemerkte probieren,
+    /// sonst fragen. Rückgabe false = abgebrochen (Programm beenden).
+    /// </summary>
+    public static bool BeiBedarfFragen(Einstellungen e)
+    {
+        if (!e.Datenbanktyp.Equals("SqlServer", StringComparison.OrdinalIgnoreCase)) return true;
+        if (!SqlServer.BrauchtKennwort(e.SqlServerVerbindung)) return true;
+
+        string? hinweis = null;
+        if (Gemerktes(e) is { Length: > 0 } gemerkt)
+        {
+            hinweis = Probieren(e.SqlServerVerbindung, gemerkt);
+            if (hinweis == null) { SqlServer.Kennwort = gemerkt; return true; }
+            hinweis = "Das gemerkte Kennwort hat nicht geklappt. " + hinweis;
+        }
+        return new KennwortFenster(e.SqlServerVerbindung, hinweis).ShowDialog() == true;
+    }
+}

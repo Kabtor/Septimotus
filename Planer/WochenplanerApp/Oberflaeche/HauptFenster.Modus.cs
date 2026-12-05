@@ -68,8 +68,27 @@ public partial class HauptFenster
 
     /// <summary>Die Zeilen, die die Tabelle zeigt: ohne abgehakte Gruppen, im gewählten Modus.</summary>
     private List<PlanZeile> Anzeigezeilen(List<PlanZeile> alle) =>
-        GruppenAbstaende(Anordnung.Anwenden(Sichtbar(alle), _sortierung, _abcAbwaerts, _meModus && _benutzer != null, _benutzer?.Id,
-                                            _meMarkierung));
+        GruppenAbstaende(FremdeFaerben(Anordnung.Anwenden(Sichtbar(alle), _sortierung, _abcAbwaerts, _meModus && _benutzer != null, _benutzer?.Id,
+                                                          _meMarkierung)));
+
+    /// <summary>1.285: Namen aus anderen Abteilungen (bzw. Einträge dort) in der Fremd-Farbe, kursiv.</summary>
+    private List<PlanZeile> FremdeFaerben(List<PlanZeile> zeilen)
+    {
+        // 1.292 (Wunsch): Orange muss sich vom Zeilenhintergrund abheben (Rahmen "ohne AV" und Fremd-Schrift)
+        _zeilenGrund = zeilen.Where(z => z.Art == Zeilenart.Person && z.ZeilenFarbe != null)
+                             .GroupBy(z => z.ZeilenFarbe!).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key ?? _zeilenGrund;
+        OhneAvFarbeAnpassen();
+        if (!zeilen.Any(z => z.NameFremd || z.GruppeFremd)) return zeilen;
+        // 1.290 (Wunsch): auch die ID der Person und die ID eines fremden AV in "Gruppe"
+        return zeilen.Select(z => z.NameFremd || z.GruppeFremd
+            ? z with
+            {
+                NameSchrift = z.NameFremd ? GutSichtbar(_fremdFarbe, z.NameFarbe ?? z.ZeilenFarbe) : z.NameSchrift, NameKursiv = z.NameKursiv || z.NameFremd,
+                IdSchrift = z.NameFremd ? GutSichtbar(_fremdFarbe, z.ZeilenFarbe) : z.IdSchrift, IdKursiv = z.NameFremd,
+                GruppeSchrift = z.GruppeFremd ? GutSichtbar(_fremdFarbe, z.ZeilenFarbe) : z.GruppeSchrift, GruppeKursiv = z.GruppeFremd
+            }
+            : z).ToList();
+    }
 
     /// <summary>
     /// 1.190 (Wunsch, Old Robert): Im Excel war zwischen den Orten, den Steuerern usw. immer eine
@@ -136,6 +155,7 @@ public partial class HauptFenster
             return punkt;
         }
 
+        // 1.294 (Wunsch): Me-Modus wieder ganz oben
         var me = Punkt("Me-Modus: nur meine Gruppe", _meModus, () => { _meModus = !_meModus; ModusGeaendert(); },
                        _benutzer == null
                            ? "Geht nur, wenn dein Windows-Benutzer einem Mitarbeiter zugeordnet ist"
@@ -160,6 +180,12 @@ public partial class HauptFenster
 
         // 1.146 (Wunsch): andere Darstellungen zum Ausprobieren (HauptFenster.Sichten.cs), nur ansehen
         menue.Items.Add(new Separator());
+        // 1.294 (Wunsch): My-Planer (Kalender wie Outlook) als Modus, über Horizontal
+        var my = Punkt("My-Planer: Kalender (beta)", _sicht == "MyPlaner", () => SichtSetzen(_sicht == "MyPlaner" ? null : "MyPlaner"),
+                       MyPlanerMoeglich ? "Meine Termine als Kalender: Monat, Woche, Tag; Termine ziehen, länger/kürzer ziehen"
+                                        : "Geht nur, wenn dein Windows-Benutzer einem Mitarbeiter zugeordnet ist",
+                       erlaubt: MyPlanerMoeglich);
+        my.FontWeight = FontWeights.SemiBold;
         Punkt("Horizontal: Tage nebeneinander (beta)", _sicht == "Horizontal", () => SichtSetzen(_sicht == "Horizontal" ? null : "Horizontal"),
               "Tage nebeneinander, darunter die Teams (AV und Zugeteilte), wie das Excel-Planer einer anderen Abteilung");
         Punkt("Personen-Woche (beta)", _sicht == "Personen", () => SichtSetzen(_sicht == "Personen" ? null : "Personen"),
@@ -221,6 +247,7 @@ public partial class HauptFenster
         LeisteObenRahmen.LayoutTransform = gross;
         LeisteUntenRahmen.LayoutTransform = gross;
         Statusleiste.LayoutTransform = gross;
+        _myPlaner?.LeisteZoomen();
         if (Plan.ContextMenu != null) MenueGroesse(Plan.ContextMenu);
         SetzeZoom(_zoomProzent);   // Bildlaufleisten neu (sie bekommen den Faktor mit)
         Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>

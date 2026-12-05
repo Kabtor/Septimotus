@@ -72,7 +72,8 @@ public record Zeitraum(int Id, int ZielId, string Name, DateOnly? Von, DateOnly?
 public record EinstellungZeile(string Schluessel, string? Wert, string? Beschreibung);
 
 /// <summary>Ein Anhänger/Gerät in der Auswahl im Planer, mit dem Hinweis, wer es an dem Tag schon hat.</summary>
-public record AusruestungWahl(int Id, string Bezeichnung, string Art, bool Verfuegbar, string? SchonBei, bool PasstNicht);
+public record AusruestungWahl(int Id, string Bezeichnung, string Art, bool Verfuegbar, string? SchonBei, bool PasstNicht,
+                             string? FremdBei = null, int? AbteilungId = null, bool Fremd = false);   // 1.285: andere Abteilungen
 
 public partial class PlanerDatenbank
 {
@@ -190,7 +191,7 @@ public partial class PlanerDatenbank
 
     public List<FahrzeugDaten> LadeFahrzeuge()
     {
-        const string sql = """
+        string sql = """
             SELECT f.*, s.name AS standort_name,
                    (SELECT COUNT(*) FROM einsatz e WHERE e.fahrzeug_id = f.id) AS anzahl
             FROM fahrzeug f
@@ -198,6 +199,8 @@ public partial class PlanerDatenbank
             LEFT JOIN fahrzeuggruppe fg ON fg.id = f.fahrzeuggruppe_id
             ORDER BY f.aktiv DESC, fg.sortierung, f.sortierung, f.bezeichnung
             """;
+        // 1.285: Grunddaten zeigen nur die Fahrzeuge der gezeigten Abteilung (über den Standort)
+        if (MehrereAbteilungen) sql = sql.Replace("ORDER BY", $"WHERE f.standort_id IS NULL OR s.abteilung_id = {_einstellungen.AbteilungId}\n            ORDER BY");
         var liste = new List<FahrzeugDaten>();
         bool neu163 = SpaltenVon("fahrzeug").Contains("bild");   // Anhängerkupplung und Bild erst seit 1.63
         Abfrage(sql, r => liste.Add(new FahrzeugDaten(
@@ -331,13 +334,15 @@ public partial class PlanerDatenbank
             if (!passt.TryGetValue(a, out var l)) passt[a] = l = new List<int>();
             l.Add(Zahl(r, "fahrzeug_id")!.Value);
         });
-        const string sql = """
+        string sql = """
             SELECT a.*, s.name AS standort_name,
                    (SELECT COUNT(*) FROM einsatz_ausruestung ea WHERE ea.ausruestung_id = a.id) AS anzahl
             FROM ausruestung a
             LEFT JOIN standort s ON s.id = a.standort_id
             ORDER BY a.aktiv DESC, a.art, a.sortierung, a.bezeichnung
             """;
+        // 1.285: nur die Anhänger/Geräte der gezeigten Abteilung (über den Standort)
+        if (MehrereAbteilungen) sql = sql.Replace("ORDER BY", $"WHERE a.standort_id IS NULL OR s.abteilung_id = {_einstellungen.AbteilungId}\n            ORDER BY");
         var liste = new List<AusruestungDaten>();
         bool kleinDa = SpaltenVon("ausruestung").Contains("klein_ohne_e");   // erst seit Version 1.27
         bool bildDa = SpaltenVon("ausruestung").Contains("bild");            // erst seit Version 1.63
@@ -429,7 +434,7 @@ public partial class PlanerDatenbank
                 JOIN einsatz e ON e.id = ea.einsatz_id
                 LEFT JOIN mitarbeiter m ON m.id = e.mitarbeiter_id
                 LEFT JOIN standort s    ON s.id = e.standort_id
-                WHERE e.datum = @tag AND e.id <> @id
+                WHERE e.datum = @tag AND e.id <> @id AND e.abteilung_id = @a
                 """,
                 r =>
                 {
@@ -437,7 +442,11 @@ public partial class PlanerDatenbank
                     if (!belegt.TryGetValue(a, out var l)) belegt[a] = l = new List<string>();
                     l.Add(Text(r, "name") ?? "?");
                 },
-                ("@tag", Datumshilfe.FuerDatenbank(tag)), ("@id", einsatzId));
+                ("@tag", Datumshilfe.FuerDatenbank(tag)), ("@id", einsatzId), ("@a", _einstellungen.AbteilungId));
+        // 1.285: in einer ANDEREN Abteilung verplant (dickes X im Menü)
+        var fremdBelegt = new Dictionary<(DateOnly, int), string>();
+        if (MehrereAbteilungen)
+            try { fremdBelegt = LadeFremdeGeraeteBelegung(tag, tag); } catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
 
         // Nicht verfügbar nur an Tagen im Zeitraum "ab/bis" (1.76)
         var ausfall = new Dictionary<int, Ausfall>();
@@ -445,13 +454,14 @@ public partial class PlanerDatenbank
 
         var liste = new List<AusruestungWahl>();
         Abfrage("""
-                SELECT a.id, a.bezeichnung, a.art, a.verfuegbar,
+                SELECT a.id, a.bezeichnung, a.art, a.verfuegbar, st.abteilung_id,
                        CASE WHEN EXISTS (SELECT 1 FROM ausruestung_fahrzeug af WHERE af.ausruestung_id = a.id)
                              AND NOT EXISTS (SELECT 1 FROM ausruestung_fahrzeug af
                                              JOIN einsatz e ON e.fahrzeug_id = af.fahrzeug_id
                                              WHERE af.ausruestung_id = a.id AND e.id = @id)
                             THEN 1 ELSE 0 END AS passt_nicht
                 FROM ausruestung a
+                LEFT JOIN standort st ON st.id = a.standort_id
                 WHERE a.aktiv = 1
                 ORDER BY a.art, a.sortierung, a.bezeichnung
                 """,
@@ -460,8 +470,11 @@ public partial class PlanerDatenbank
                     int id = Zahl(r, "id")!.Value;
                     bool verfuegbar = JaNein(r, "verfuegbar")
                                       || (ausfall.TryGetValue(id, out var af) && !af.Am(tag));
+                    int? abteilung = Zahl(r, "abteilung_id");
                     liste.Add(new AusruestungWahl(id, Text(r, "bezeichnung") ?? "", Text(r, "art") ?? "", verfuegbar,
-                        belegt.TryGetValue(id, out var l) ? string.Join(", ", l) : null, JaNein(r, "passt_nicht")));
+                        belegt.TryGetValue(id, out var l) ? string.Join(", ", l) : null, JaNein(r, "passt_nicht"),
+                        fremdBelegt.TryGetValue((tag, id), out var fb) ? fb : null, abteilung,
+                        abteilung is int ab && ab != _einstellungen.AbteilungId));
                 },
                 ("@id", einsatzId));
         return liste;
@@ -633,9 +646,39 @@ public partial class PlanerDatenbank
     /// Dauerhaft versetzen ab einem Tag: der bisherige Stammstandort endet am Vortag,
     /// der neue gilt ab dem Tag. Vorübergehende Abordnungen (Priorität 1) bleiben.
     /// </summary>
-    public void Versetzen(int mitarbeiterId, int standortId, DateOnly ab) => Schreiben(s =>
+    /// <param name="rollenMitnehmen">1.328: Versetzen in eine ANDERE Abteilung: die Rollen der alten Abteilung
+    /// enden am Vortag und gelten ab dem Tag in der neuen (sonst hätte die Person drüben keine Rechte und
+    /// hier weiter welche). Alles in derselben Transaktion. VBA-Vergleich: BeginTrans ... CommitTrans um beide Schritte.</param>
+    public void Versetzen(int mitarbeiterId, int standortId, DateOnly ab, bool rollenMitnehmen = false) => Schreiben(s =>
     {
         string abText = Datumshilfe.FuerDatenbank(ab), vortag = Datumshilfe.FuerDatenbank(ab.AddDays(-1));
+        if (rollenMitnehmen)
+        {
+            int neu = Convert.ToInt32(s.Wert("SELECT abteilung_id FROM standort WHERE id = @s", ("@s", standortId)));
+            int? alt = s.Wert("""
+                SELECT st.abteilung_id FROM mitarbeiter_standort ms JOIN standort st ON st.id = ms.standort_id
+                WHERE ms.mitarbeiter_id = @m AND ms.prioritaet = 9 AND (ms.gueltig_von IS NULL OR ms.gueltig_von < @ab)
+                ORDER BY ms.gueltig_von DESC
+                """, ("@m", mitarbeiterId), ("@ab", abText)) is { } w and not DBNull ? Convert.ToInt32(w) : null;
+            if (alt is int a && a != neu)
+            {
+                // Rollen, die erst ab dem Tag beginnen würden, einfach umhängen
+                s.Ausfuehren("UPDATE mitarbeiter_rolle SET abteilung_id = @neu WHERE mitarbeiter_id = @m AND abteilung_id = @alt AND gueltig_von >= @ab",
+                             ("@neu", neu), ("@m", mitarbeiterId), ("@alt", a), ("@ab", abText));
+                // Laufende: drüben neu ab dem Tag (gleiches Ende), hier am Vortag beenden
+                s.Ausfuehren("""
+                    INSERT INTO mitarbeiter_rolle (mitarbeiter_id, rolle_id, abteilung_id, gueltig_von, gueltig_bis, bemerkung)
+                    SELECT mitarbeiter_id, rolle_id, @neu, @ab, gueltig_bis, bemerkung FROM mitarbeiter_rolle
+                    WHERE mitarbeiter_id = @m AND abteilung_id = @alt
+                      AND (gueltig_von IS NULL OR gueltig_von < @ab) AND (gueltig_bis IS NULL OR gueltig_bis >= @ab)
+                    """, ("@neu", neu), ("@ab", abText), ("@m", mitarbeiterId), ("@alt", a));
+                s.Ausfuehren("""
+                    UPDATE mitarbeiter_rolle SET gueltig_bis = @vortag
+                    WHERE mitarbeiter_id = @m AND abteilung_id = @alt
+                      AND (gueltig_von IS NULL OR gueltig_von < @ab) AND (gueltig_bis IS NULL OR gueltig_bis >= @ab)
+                    """, ("@vortag", vortag), ("@m", mitarbeiterId), ("@alt", a), ("@ab", abText));
+            }
+        }
         // Stammstandorte, die erst ab dem Tag beginnen würden, sind damit hinfällig
         s.Ausfuehren("DELETE FROM mitarbeiter_standort WHERE mitarbeiter_id = @m AND prioritaet = 9 AND gueltig_von >= @ab",
                      ("@m", mitarbeiterId), ("@ab", abText));
@@ -659,9 +702,10 @@ public partial class PlanerDatenbank
                      ("@m", mitarbeiterId), ("@s", standortId), ("@von", Datumshilfe.FuerDatenbank(von)), ("@bis", Datumshilfe.FuerDatenbank(bis))));
 
     /// <summary>Rolle dazu (auch befristet, z. B. eine Woche Steuerer als Vertretung).</summary>
-    public void RolleHinzufuegen(int mitarbeiterId, int rolleId, DateOnly? von, DateOnly? bis, string? bemerkung) => Schreiben(s =>
+    /// <param name="abteilungId">1.328: Rolle für eine andere Abteilung (z. B. Hilfssteuerer drüben); null = gezeigte Abteilung.</param>
+    public void RolleHinzufuegen(int mitarbeiterId, int rolleId, DateOnly? von, DateOnly? bis, string? bemerkung, int? abteilungId = null) => Schreiben(s =>
         s.Ausfuehren("INSERT INTO mitarbeiter_rolle (mitarbeiter_id, rolle_id, abteilung_id, gueltig_von, gueltig_bis, bemerkung) VALUES (@m, @r, @a, @von, @bis, @bem)",
-                     ("@m", mitarbeiterId), ("@r", rolleId), ("@a", _einstellungen.AbteilungId),
+                     ("@m", mitarbeiterId), ("@r", rolleId), ("@a", abteilungId ?? _einstellungen.AbteilungId),
                      ("@von", Db(von)), ("@bis", Db(bis)), ("@bem", Leer(bemerkung))));
 
     /// <summary>Einen Standort- oder Rollen-Zeitraum am Tag "bis" enden lassen (null = wieder unbefristet).</summary>

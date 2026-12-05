@@ -35,7 +35,7 @@ public partial class HauptFenster
     {
         var s = UrlaubSichtJetzt;
         string farben = EigeneFarben is { } f ? string.Join(";", f.OrderBy(x => x.Key).Select(x => x.Key + "=" + x.Value)) : "";
-        return $"{s.BenutzerId}|{s.DarfUrlaub}|{farben}";
+        return $"{_db?.AbteilungId}|{s.BenutzerId}|{s.DarfUrlaub}|{farben}";   // 1.285: auch je Abteilung
     }
 
     /// <summary>Nach jedem Laden: Woche merken (höchstens 12).</summary>
@@ -68,6 +68,7 @@ public partial class HauptFenster
         string schluessel = SpeicherSchluessel();
         WochenplanErgebnis neu;
         string? stand = null;
+        LadenAn();
         try
         {
             (neu, stand) = await Task.Run(() =>
@@ -82,11 +83,13 @@ public partial class HauptFenster
         }
         catch (Exception f)
         {
+            LadenAus();
             _auffrischStand = null;   // 1.254: nächster Takt versucht es noch einmal
             if (nummer == _auffrischNummer && _angezeigterMontag == montag)
                 Statuszeile.Text = "Gemerkter Stand angezeigt, Auffrischen ging nicht: " + f.Message;
             return;
         }
+        LadenAus();
         // Inzwischen andere Woche, anderer Benutzer oder schon neuer aufgefrischt: verwerfen
         if (nummer != _auffrischNummer || _db != db || _angezeigterMontag != montag || schluessel != SpeicherSchluessel())
         {

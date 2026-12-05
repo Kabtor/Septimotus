@@ -52,7 +52,7 @@ public partial class HauptFenster
     // Knöpfe, deren Zustand sich mit der Zeile oder dem Modus ändert
     private readonly List<ButtonBase> _bandBearbeiten = new();   // nur wenn die Zeile bearbeitbar ist
     private ButtonBase? _bandLink, _bandLoeschen, _bandWeitere, _bandSkill, _bandSerie, _bandSerieAendern, _bandSerieEntfernen;
-    private ToggleButton? _bandMe, _bandListe, _bandGruppen, _bandAbc, _bandHorizontal, _bandPersonen, _bandFahrzeuge,
+    private ToggleButton? _bandMe, _bandListe, _bandGruppen, _bandAbc, _bandHorizontal, _bandPersonen, _bandFahrzeuge, _bandMyPlaner,
                           _bandMeMarkierung, _bandOutlook;
     private readonly List<ToggleButton> _bandBlind = new(), _bandKontrast = new();
     private readonly List<FrameworkElement> _bandBearbeitenFelder = new();
@@ -69,7 +69,8 @@ public partial class HauptFenster
     /// <summary>Menüband zeigen oder verstecken, je nach Design (aufgerufen beim Design-Wechsel).</summary>
     private void MenuebandSetzen()
     {
-        bool an = Wirksam?.Menueband == true;
+        // Wunsch 04.12.2026: im My-Planer kein nachgebautes Excel-Menüband (der Kalender ist kein Excel-Blatt)
+        bool an = Wirksam?.Menueband == true && _sicht != "MyPlaner";
         if (an && !_bandGebaut) MenuebandBauen();
         Menueband.Visibility = an ? Visibility.Visible : Visibility.Collapsed;
         if (an) BandAktualisieren();
@@ -367,7 +368,10 @@ public partial class HauptFenster
                                      () => SichtSetzen(_sicht == "Personen" ? null : "Personen"));
         _bandFahrzeuge = KleinerKnopf(new ToggleButton(), "", "Fahrzeug-Woche", "Jedes Fahrzeug eine Zeile: wer hat es an welchem Tag",
                                       () => SichtSetzen(_sicht == "Fahrzeuge" ? null : "Fahrzeuge"));
-        yield return BandGruppe("Sichten (beta)", Spalte(_bandHorizontal, _bandPersonen, _bandFahrzeuge));
+        _bandMyPlaner = KleinerKnopf(new ToggleButton(), "", "My-Planer", "Meine Termine als Kalender (Monat, Woche, Tag)",
+                                     () => SichtSetzen(_sicht == "MyPlaner" ? null : "MyPlaner"));
+        _bandMyPlaner.IsEnabled = MyPlanerMoeglich;
+        yield return BandGruppe("Sichten (beta)", Spalte(_bandMyPlaner, _bandHorizontal, _bandPersonen, _bandFahrzeuge));
 
         // Markierung und Outlook
         _bandMeMarkierung = KleinerKnopf(new ToggleButton(), "", "Me-Markierung", "Roter Strich unter mir und meinem AV", () =>
@@ -460,6 +464,7 @@ public partial class HauptFenster
         An(_bandAbc, _sicht == null && _sortierung == Sortierung.Abc);
         An(_bandHorizontal, _sicht == "Horizontal");
         An(_bandPersonen, _sicht == "Personen");
+        An(_bandMyPlaner, _sicht == "MyPlaner");
         An(_bandFahrzeuge, _sicht == "Fahrzeuge");
         An(_bandMeMarkierung, _meMarkierung);
         An(_bandOutlook, _outlookTermine);

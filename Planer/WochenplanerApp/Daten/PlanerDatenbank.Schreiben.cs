@@ -113,7 +113,10 @@ public partial class PlanerDatenbank
     /// Befehle ausführen und bestätigt am Ende. Geht etwas schief, wird
     /// alles zurückgenommen (Rollback), die Datenbank bleibt wie vorher.
     /// </summary>
-    private T Schreiben<T>(Func<Schreiber, T> arbeit)
+    /// <param name="ohneVersion">1.286: Für Umbauten beim Start (SchemaErgaenzen). Die zählen nicht als Änderung
+    /// eines Eintrags. Wichtig beim Umzug in eine leere SQL-Server-Datenbank: Dort gibt es noch keine
+    /// Abteilung, der Änderungszähler (Tabelle aenderung) könnte also noch gar nicht angelegt werden.</param>
+    private T Schreiben<T>(Func<Schreiber, T> arbeit, bool ohneVersion = false)
     {
         if (_einstellungen.NurLesen)
             throw new InvalidOperationException(
@@ -124,7 +127,7 @@ public partial class PlanerDatenbank
         using var fensterMessung = FensterDbMessen();   // 1.250: im Fenster-Thread? (Messprotokoll)
         using var verbindung = VerbindungOeffnen();
         using var transaktion = verbindung.BeginTransaction();
-        var schreiber = new Schreiber(verbindung, transaktion, HatVersion, _einstellungen.AbteilungId);
+        var schreiber = new Schreiber(verbindung, transaktion, !ohneVersion && HatVersion, _einstellungen.AbteilungId);
         T ergebnis = arbeit(schreiber);
         long? gdNachher = GrunddatenStandIn(schreiber);   // 1.251: hat diese Änderung Grunddaten berührt?
         transaktion.Commit();   // erst jetzt ist alles wirklich gespeichert
@@ -299,6 +302,21 @@ public partial class PlanerDatenbank
     }
 
     /// <summary>
+    /// 1.290: Id der Org mit Haken "AV" (für diese Abteilung oder für alle), sonst null.
+    /// VBA-Vergleich: wie ein DLookup("id", "org", "ist_av = 1").
+    /// </summary>
+    public int? AvOrgId()
+    {
+        int? id = null;
+        Abfrage("""
+            SELECT id FROM org
+            WHERE aktiv = 1 AND ist_av = 1 AND (abteilung_id IS NULL OR abteilung_id = @abteilung)
+            ORDER BY sortierung, id
+            """, r => id ??= Zahl(r, "id"), ("@abteilung", _einstellungen.AbteilungId));
+        return id;
+    }
+
+    /// <summary>
     /// 1.261: Kürzel aller aktiven Orgs mit Haken "Team" (z. B. "Team"). Wer am Tag so eine Org hat,
     /// gehört zu ihrem Team (Gruppenmodus, Me-Modus, Horizontal, Tooltip über Org).
     /// </summary>
@@ -342,7 +360,7 @@ public partial class PlanerDatenbank
                    f.kennzeichen, st.name AS standort, fg.name AS gruppe, fg.kuerzel AS gruppe_kurz,
                    f.fuehrerschein_erforderlich AS fs, q.name AS faehigkeit, m.anzeigename AS fahrer,
                    f.zul_gesamtgewicht_kg AS gewicht, f.allrad, f.arbeitshoehe_m AS hoehe,
-                   f.kran_reichweite_m AS kran, f.verfuegbar, f.bemerkung
+                   f.kran_reichweite_m AS kran, f.verfuegbar, f.bemerkung, st.abteilung_id
             FROM fahrzeug f
             LEFT JOIN fahrzeuggruppe fg ON fg.id = f.fahrzeuggruppe_id
             LEFT JOIN standort st       ON st.id = f.standort_id
@@ -399,9 +417,15 @@ public partial class PlanerDatenbank
             liste.Add(new Auswahlwert(id, Text(r, "bezeichnung") ?? "",
                                       StandortId: Zahl(r, "standort_id"),
                                       Farbe: Text(r, "farbe_hintergrund"))
-                      { Info = zeilen.Count > 0 ? string.Join("\n", zeilen) : null, Ausfall = ausfall });
+                      {
+                          Info = zeilen.Count > 0 ? string.Join("\n", zeilen) : null, Ausfall = ausfall,
+                          // 1.285: Fahrzeug einer anderen Abteilung (über seinen Standort; ohne Standort = gemeinsam)
+                          AbteilungId = Zahl(r, "abteilung_id"),
+                          Fremd = Zahl(r, "abteilung_id") is int ab && ab != _einstellungen.AbteilungId,
+                      });
         });
-        return liste;
+        // Eigene Fahrzeuge zuerst (gleiche Bezeichnung in zwei Abteilungen: die eigene gewinnt beim Eintippen)
+        return liste.OrderBy(f => f.Fremd).ToList();
     }
 
     public List<Auswahlwert> LadeErledigtAuswahl()
@@ -748,6 +772,8 @@ public partial class PlanerDatenbank
         // 1.267 (Etappe 7): nur noch neutrale Vorgaben. Firmenbezogene Werte (Pfade, Abteilung,
         // Gerätekalender ...) stehen in den vorhandenen Datenbanken schon drin und bleiben dort.
         // Was ein Plugin braucht, trägt das Plugin selbst ein (EinstellungenVorgeben).
+        ("farbe_fremdes_fahrzeug", "#D9D2E9",
+         "Hintergrund von Fahrzeugen und Geräten einer anderen Abteilung in den Auswahllisten (nur bei mehreren Abteilungen)."),
         ("abteilung_bezeichnung", "",
          "Abteilung oben in der Leiste. Wird das Fenster schmal, steht nur der letzte Teil nach dem letzten - da. Leer = nichts."),
         ("logo_datei", "logo.png",
@@ -772,6 +798,8 @@ public partial class PlanerDatenbank
          "Mehrnutzer: Text, den andere gerade tippen, live grau in ihrer Zelle zeigen (ja/nein). Bei Leistungsproblemen auf nein stellen."),
         ("gleichzeitig_fragen", "ja",
          "Mehrnutzer: Hat ein Kollege gleichzeitig in dieselbe leere Zeile eingetragen, vor dem Anlegen eines zweiten Eintrags fragen (ja/nein)."),
+        ("outlook_kalender_tage", "21",
+         "Outlook-Kalender der Mitarbeiter (jeder schaltet es selbst ein: Rechtsklick › Meine Termine in meinen Outlook-Kalender): so viele Tage ab heute werden eingetragen."),
         ("geraetekalender_tage_zurueck", "14",
          "Gerätekalender: so viele Tage vor heute werden noch abgeglichen (ältere bleiben, wie sie sind)."),
         ("geraetekalender", "",
@@ -843,9 +871,53 @@ public partial class PlanerDatenbank
         return null;
     }
 
-    public void SchemaErgaenzen()
+    /// <summary>
+    /// 1.291: Datenbanken, die in diesem Programmlauf schon geprüft sind. Jedes weitere Planer-Fenster
+    /// hat sonst alles noch einmal geprüft (viele kleine Abfragen und ein Schreibvorgang), auf dem
+    /// Netzlaufwerk mehrere Sekunden. VBA-Vergleich: eine Static-Variable "schonGeprueft".
+    /// </summary>
+    private static readonly HashSet<string> SchemaGeprueft = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <param name="nurEinmal">true = nur, wenn diese Datenbank in diesem Programmlauf noch nicht geprüft wurde
+    /// (Planer-Fenster); false = immer (Umzug auf SQL Server, Startfenster, Tests).</param>
+    public void SchemaErgaenzen(bool nurEinmal = false)
     {
         if (_einstellungen.NurLesen) return;
+        string schluessel = Beschreibung;   // Datei bzw. Server und Datenbank, nie ein Kennwort
+        lock (SchemaGeprueft)
+            if (nurEinmal && SchemaGeprueft.Contains(schluessel)) return;
+        // 04.12.2026 (Start dauerte ~9 s, davon ~2 s diese Prüfung: viele kleine Abfragen, bei Azure
+        // je ~35 ms): Hat schon ein Planer GENAU dieses Programms (gleicher Bau) die Datenbank geprüft,
+        // steht sein Stempel in einstellung 'schema_geprueft' und die Prüfung entfällt beim Start.
+        // Nach jedem Update prüft der erste Start einmal alles und setzt den neuen Stempel.
+        // VBA-Vergleich: If Range("GeprueftMitVersion") = AktuelleVersion Then Exit Sub
+        string stempel = Programmversion.Nummer + " " + typeof(PlanerDatenbank).Assembly.ManifestModule.ModuleVersionId.ToString("N");
+        string? da = null;
+        try { Abfrage("SELECT wert FROM einstellung WHERE schluessel = 'schema_geprueft'", r => da = r.IsDBNull(0) ? null : r.GetString(0)); }
+        catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
+        if (nurEinmal && da == stempel)
+        {
+            lock (SchemaGeprueft) SchemaGeprueft.Add(schluessel);
+            return;
+        }
+        SchemaErgaenzenAlles();
+        // Stempel nur schreiben, wenn er sich ändert (eine Änderung in "einstellung" lässt alle Planer neu laden)
+        if (da != stempel) try
+        {
+            Schreiben(s =>
+            {
+                if (s.Ausfuehren("UPDATE einstellung SET wert = @w WHERE schluessel = 'schema_geprueft'", ("@w", stempel)) == 0)
+                    s.Ausfuehren("INSERT INTO einstellung (schluessel, wert, beschreibung) VALUES ('schema_geprueft', @w, " +
+                                 "'Welcher Planer-Bau die Tabellen zuletzt geprüft hat (Start überspringt die Prüfung dann)')", ("@w", stempel));
+                return true;
+            }, ohneVersion: true);
+        }
+        catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
+        lock (SchemaGeprueft) SchemaGeprueft.Add(schluessel);
+    }
+
+    private void SchemaErgaenzenAlles()
+    {
         var vorhanden = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         // Abfrage ohne Ergebnis-Zeilen: nur um die Spaltennamen zu erfahren
         vorhanden.UnionWith(SpaltenVon("einsatz_format"));
@@ -865,6 +937,8 @@ public partial class PlanerDatenbank
         neu.AddRange(SitzungSchemaErgaenzen());
         neu.AddRange(AuftragspoolSchemaErgaenzen());   // 1.199
         neu.AddRange(ErweiterungenSchemaErgaenzen());  // 1.257: Plugins in der Datenbank (PlanerDatenbank.Erweiterungen.cs)
+        neu.AddRange(AbteilungsSchemaBefehle());
+        neu.AddRange(VerlaufSchemaBefehle());          // 1.289: Änderungsverlauf je Eintrag (PlanerDatenbank.Verlauf.cs)       // 1.285: Mehrere Abteilungen (PlanerDatenbank.Abteilungen.cs)
         // Version 7: Serien, die zusammen angelegt wurden (Serie für mehrere Personen)
         if (!SpaltenVon("serientermin").Contains("gruppe_id"))
             neu.Add("ALTER TABLE serientermin ADD gruppe_id INT NULL");
@@ -986,6 +1060,24 @@ public partial class PlanerDatenbank
             neu.Add("INSERT INTO recht (code, beschreibung) VALUES ('stresstest', 'Stresstest und Messprotokoll (Strg + X)')");
             neu.Add("INSERT INTO rolle_recht (rolle_id, recht_code) SELECT id, 'stresstest' FROM rolle WHERE name IN ('Steuerer', 'Hilfssteuerer', 'Administrator')");
         }
+        // 04.12.2026: Administrator-Rechte bei JEDEM Start sicherstellen (wenige kurze Befehle).
+        // Grund: Beim Übertragen einer älteren .db-Datei auf den SQL Server kamen die Tabellen "recht" und
+        // "rolle_recht" aus der Datei, in der 'erweiterungen' noch fehlte. Die Tabelle erweiterung gab es
+        // auf dem Server aber schon, also wurde das Recht nie nachgetragen: Administrator ohne
+        // "Plugins und Designs einspielen". Jetzt: fehlt das Recht oder fehlt es der Rolle Administrator,
+        // kommt es dazu. Was schon da ist, bleibt unverändert.
+        // VBA-Vergleich: If Not Existiert(...) Then Zeile anhängen, bei jedem Workbook_Open.
+        foreach (var (code, text) in new[]
+                 {
+                     ("erweiterungen", "Plugins und Designs für alle einspielen, freigeben und entfernen"),
+                     ("benutzer_wechseln", "Zum Testen als andere Person angemeldet sein (Strg + X)"),
+                     ("stresstest", "Stresstest und Messprotokoll (Strg + X)"),
+                 })
+        {
+            neu.Add($"INSERT INTO recht (code, beschreibung) SELECT '{code}', '{text}' WHERE NOT EXISTS (SELECT 1 FROM recht WHERE code = '{code}')");
+            neu.Add($"INSERT INTO rolle_recht (rolle_id, recht_code) SELECT r.id, '{code}' FROM rolle r WHERE r.name = 'Administrator' " +
+                    $"AND NOT EXISTS (SELECT 1 FROM rolle_recht rr WHERE rr.rolle_id = r.id AND rr.recht_code = '{code}')");
+        }
         // Neue Einstellungen (Tabelle einstellung) nachtragen, wenn der Schlüssel noch fehlt.
         // Ein Wert, den jemand schon geändert hat, bleibt so, wie er ist.
         // VBA-Vergleich: If Not Existiert(schluessel) Then ... Zeile anhängen
@@ -1018,7 +1110,7 @@ public partial class PlanerDatenbank
             // Feste Grunddaten (Anhänger/Geräte) einmalig eintragen
             GrunddatenNachtragen(s);
             return 0;
-        });
+        }, ohneVersion: true);   // 1.286: Umbau, keine Änderung an Einträgen
         _spaltenCache.Clear();
         // 1.245: Zähler für "Woche schneller laden" (PlanerDatenbank.Zwischenspeicher.cs). Erst NACH dem
         // Anlegen oben, damit auch Tabellen, die gerade neu dazugekommen sind, ihren Trigger bekommen.

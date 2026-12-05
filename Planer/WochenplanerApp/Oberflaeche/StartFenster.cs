@@ -34,7 +34,14 @@ public class StartFenster : Window
     private readonly Button _anlegenKnopf;
     // 1.266: SQL Server
     private readonly StackPanel _sqlTeil = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 6, 0, 0) };
+    // Fortschritt beim Übertragen (läuft im Hintergrund, das Fenster bleibt bedienbar und "hängt" nicht)
+    private readonly StackPanel _fortschritt = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 8, 0, 0) };
+    private readonly TextBlock _fortschrittText = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBox _server, _datenbank;
+    // 1.287: SQL-Anmeldung mit Benutzer und Kennwort (z. B. Azure SQL)
+    private readonly TextBox _sqlBenutzer;
+    private readonly PasswordBox _sqlKennwort = new() { FontSize = 13, Padding = new Thickness(3) };
+    private readonly CheckBox _sqlMerken = new() { Content = "Kennwort auf diesem PC merken (verschlüsselt mit deinem Windows-Konto)", FontSize = 12, Margin = new Thickness(140, 0, 0, 8) };
     /// <summary>true = das Formular legt die neue Datenbank auf dem SQL Server an (sonst als Datei).</summary>
     private bool _neuAufSqlServer;
 
@@ -50,6 +57,10 @@ public class StartFenster : Window
         try
         {
             var e = Einstellungen.Laden();
+            // 1.327: Datenbank nicht erreichbar (Netz weg)? Dann die Offline-Kopie anbieten (nur lesen)
+            if (OfflineFragen(e)) return true;
+            // 1.287: SQL Server mit Benutzer und Kennwort: erst anmelden (Abbrechen = Programm beenden)
+            if (!KennwortFenster.BeiBedarfFragen(e)) return false;
             if (!e.DatenbankFehlt()) return true;
             grund = "Die eingestellte Datenbank wurde nicht gefunden:\n" + e.SqliteDateiImBetrieb();
         }
@@ -61,6 +72,29 @@ public class StartFenster : Window
             return true;
         }
         return new StartFenster(grund).ShowDialog() == true;
+    }
+
+    /// <summary>
+    /// 1.327 (Wunsch 04.12.2026: "Ist das Netz weg, kann ich immer noch alles lesen"):
+    /// Gibt es eine Offline-Kopie und ist die Datenbank nicht erreichbar, fragen, ob die Kopie
+    /// nur zum Lesen geöffnet werden soll. Rückgabe true = ja, Offline-Kopie (OfflineKopie.Modus).
+    /// </summary>
+    private static bool OfflineFragen(Einstellungen e)
+    {
+        if (!OfflineKopie.Vorhanden || OfflineKopie.Stand() is not var (stand, quelle)) return false;
+        while (OfflineKopie.Erreichbar(e) == false)
+        {
+            var antwort = Meldung.Show(
+                "Die Datenbank ist gerade nicht erreichbar (kein Netz, kein VPN?).\n\n" +
+                $"Auf diesem Rechner gibt es eine Offline-Kopie vom {stand:ddd dd.MM.yyyy, HH:mm} Uhr.\n\n" +
+                "Ja = die Offline-Kopie NUR ZUM LESEN öffnen\n" +
+                "Nein = noch einmal versuchen\n" +
+                "Abbrechen = trotzdem normal starten",
+                "Wochenplaner – keine Verbindung", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning);
+            if (antwort == MessageBoxResult.Yes) { OfflineKopie.Modus = true; return true; }
+            if (antwort == MessageBoxResult.Cancel) return false;
+        }
+        return false;
     }
 
     public StartFenster(string? grund)
@@ -100,15 +134,25 @@ public class StartFenster : Window
         alles.Children.Add(_sqlTeil);
 
         // Teil für SQL Server
-        _sqlTeil.Children.Add(Text("Anmeldung mit deinem Windows-Konto (kein Kennwort nötig). " +
-                                   "Server z. B. „SERVERNAME\\SQLEXPRESS“, auf dem eigenen Rechner „.\\SQLEXPRESS“."));
+        _sqlTeil.Children.Add(Text("Server z. B. „SERVERNAME\\SQLEXPRESS“, auf dem eigenen Rechner „.\\SQLEXPRESS“, " +
+                                   "Azure z. B. „name.database.windows.net“. Benutzer leer = Anmeldung mit deinem Windows-Konto " +
+                                   "(kein Kennwort nötig). Sonst Benutzer und Kennwort der SQL-Server-Anmeldung (wie in SSMS)."));
         _server = Feld(_sqlTeil, "Server", ".\\SQLEXPRESS");
         _datenbank = Feld(_sqlTeil, "Datenbank", "Wochenplaner");
+        _sqlBenutzer = Feld(_sqlTeil, "Benutzer (SQL)", "");
+        _sqlTeil.Children.Add(Zeile("Kennwort", _sqlKennwort));
+        _sqlMerken.Foreground = _schrift;
+        _sqlTeil.Children.Add(_sqlMerken);
         var sqlKnoepfe = new WrapPanel();
         sqlKnoepfe.Children.Add(KleinerKnopf("Verbinden", SqlVerbinden));
         sqlKnoepfe.Children.Add(KleinerKnopf("Neu anlegen …", () => FormularZeigen(_paket, sqlServer: true)));
         sqlKnoepfe.Children.Add(KleinerKnopf("Daten aus .db-Datei übertragen …", SqlUebertragen));
+        sqlKnoepfe.Children.Add(KleinerKnopf("Datenbank leeren …", SqlLeeren));
         _sqlTeil.Children.Add(sqlKnoepfe);
+        _fortschrittText.Foreground = _schrift;
+        _fortschritt.Children.Add(_fortschrittText);
+        _fortschritt.Children.Add(new ProgressBar { IsIndeterminate = true, Height = 8, Margin = new Thickness(0, 4, 0, 0) });
+        _sqlTeil.Children.Add(_fortschritt);
 
         // Formular für "Neue Datenbank"
         _formularTitel = Text("");
@@ -159,6 +203,18 @@ public class StartFenster : Window
         var k = new Button { Content = text, Style = _knopfStil, Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(0, 0, 8, 6) };
         k.Click += (_, _) => klick();
         return k;
+    }
+
+    /// <summary>Beschriftung links, beliebiges Feld rechts (wie Feld, z. B. für das Kennwort).</summary>
+    private Grid Zeile(string beschriftung, Control feld)
+    {
+        var zeile = new Grid { Margin = new Thickness(0, 0, 0, 6) };
+        zeile.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(140) });
+        zeile.ColumnDefinitions.Add(new ColumnDefinition());
+        zeile.Children.Add(new TextBlock { Text = beschriftung + ":", Foreground = _schrift, FontSize = 13, VerticalAlignment = VerticalAlignment.Center });
+        Grid.SetColumn(feld, 1);
+        zeile.Children.Add(feld);
+        return zeile;
     }
 
     private TextBox Feld(Panel ziel, string beschriftung, string vorgabe)
@@ -323,7 +379,31 @@ public class StartFenster : Window
 
     // ---- 1.266: SQL Server ------------------------------------------------
 
-    private string SqlVerbindungstext() => SqlServer.Verbindungstext(_server.Text, _datenbank.Text);
+    /// <summary>
+    /// Verbindungstext aus den Feldern. 1.287: Mit Benutzer kommt das Kennwort nur in den
+    /// Speicher (SqlServer.Kennwort), der Text selbst bleibt ohne Kennwort.
+    /// </summary>
+    private string SqlVerbindungstext()
+    {
+        bool mitBenutzer = !string.IsNullOrWhiteSpace(_sqlBenutzer.Text);
+        SqlServer.Kennwort = mitBenutzer ? _sqlKennwort.Password : null;
+        return SqlServer.Verbindungstext(_server.Text, _datenbank.Text, _sqlBenutzer.Text);
+    }
+
+    /// <summary>1.287: Nach dem Umstellen: Kennwort verschlüsselt merken, wenn angehakt (sonst vergessen).</summary>
+    private void KennwortMerken()
+    {
+        KennwortFenster.Merken(_sqlMerken.IsChecked == true ? SqlServer.Kennwort : null);
+    }
+
+    /// <summary>Benutzer angegeben, aber kein Kennwort? Dann Hinweis statt Verbindungsfehler.</summary>
+    private bool KennwortFehlt()
+    {
+        if (string.IsNullOrWhiteSpace(_sqlBenutzer.Text) || _sqlKennwort.Password.Length > 0) return false;
+        Hinweis("Bitte das Kennwort für den SQL-Benutzer eintragen.");
+        _sqlKennwort.Focus();
+        return true;
+    }
 
     /// <summary>Kann man sich verbinden, und ist es eine Planer-Datenbank? still = ohne Meldung.</summary>
     private bool SqlPruefen(string verbindung, bool still = false)
@@ -350,6 +430,7 @@ public class StartFenster : Window
     private void SqlVerbinden()
     {
         if (string.IsNullOrWhiteSpace(_server.Text) || string.IsNullOrWhiteSpace(_datenbank.Text)) { Hinweis("Bitte Server und Datenbank eintragen."); return; }
+        if (KennwortFehlt()) return;
         string verbindung = SqlVerbindungstext();
         bool ok;
         using (new Wartezeiger(this)) ok = SqlPruefen(verbindung);
@@ -357,6 +438,7 @@ public class StartFenster : Window
         try
         {
             Einstellungen.AufSqlServerUmstellen(verbindung);
+            KennwortMerken();
             DialogResult = true;
         }
         catch (Exception f) { Hinweis("Speichern in planer.einstellungen.json hat nicht geklappt:\n\n" + f.Message, MessageBoxImage.Warning); }
@@ -365,6 +447,7 @@ public class StartFenster : Window
     private void NeuAufSqlServer()
     {
         if (string.IsNullOrWhiteSpace(_nachname.Text)) { Hinweis("Bitte deinen Nachnamen eintragen."); _nachname.Focus(); return; }
+        if (KennwortFehlt()) return;
         string verbindung = SqlVerbindungstext();
         try
         {
@@ -378,6 +461,7 @@ public class StartFenster : Window
                 zusatz = $"\n\nAus der Datei übernommen: {werte} Einstellungen, {erw} Erweiterungen.";
             }
             Einstellungen.AufSqlServerUmstellen(verbindung);
+            KennwortMerken();
             Hinweis($"Die Datenbank „{_datenbank.Text.Trim()}“ ist auf {_server.Text.Trim()} angelegt." + zusatz +
                     "\n\nJetzt in den Grunddaten Mitarbeiter, Fahrzeuge und Standorte eintragen. " +
                     "Kollegen bekommen Zugriff über die Rechte auf dem SQL Server (IT).");
@@ -391,11 +475,31 @@ public class StartFenster : Window
     }
 
     /// <summary>Alle Daten einer .db-Datei in eine neue, leere SQL-Server-Datenbank übertragen.</summary>
-    private void SqlUebertragen()
+    private async void SqlUebertragen()
     {
         if (string.IsNullOrWhiteSpace(_server.Text) || string.IsNullOrWhiteSpace(_datenbank.Text)) { Hinweis("Bitte Server und Datenbank eintragen."); return; }
+        if (KennwortFehlt()) return;
         string? vorschlag = null;
-        try { var e = Einstellungen.Laden(); if (!e.Datenbanktyp.Equals("SqlServer", StringComparison.OrdinalIgnoreCase)) vorschlag = e.SqliteDateiImBetrieb(); }
+        try
+        {
+            var e = Einstellungen.Laden();
+            if (!e.Datenbanktyp.Equals("SqlServer", StringComparison.OrdinalIgnoreCase))
+            {
+                vorschlag = e.SqliteDateiImBetrieb();
+                // 1.287 (Wunsch 04.12.2026): Bei der gemeinsamen Testdatenbank auf dem Netzlaufwerk
+                // trotzdem die lokale Datei im Programmordner vorschlagen. Von Original und
+                // Arbeitskopie die zuletzt geänderte (dort stehen die eigenen Änderungen).
+                if (e.MitTestdatenbank)
+                {
+                    string lokal = e.LokaleSqliteDatei();
+                    string kopie = Path.Combine(Path.GetDirectoryName(lokal) ?? "",
+                                                Path.GetFileNameWithoutExtension(lokal) + "_arbeitskopie" + Path.GetExtension(lokal));
+                    vorschlag = new[] { lokal, kopie }.Where(File.Exists)
+                                                       .OrderByDescending(File.GetLastWriteTime)
+                                                       .FirstOrDefault() ?? lokal;
+                }
+            }
+        }
         catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
@@ -413,11 +517,22 @@ public class StartFenster : Window
                          "Die Datei selbst bleibt unverändert. Was danach noch in der Datei eingetragen wird, kommt nicht mit: " +
                          "am besten, wenn gerade niemand plant.\n\nÜbertragen?",
                          "Daten übertragen", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        // Das Übertragen läuft im Hintergrund (Task.Run). Vorher lief es im Fenster selbst, dann
+        // zeigte Windows "Keine Rückmeldung". Jetzt: Fenster gesperrt, aber lebendig, mit Fortschritt.
+        // VBA-Vergleich: wie DoEvents plus Application.StatusBar = "Tabelle 3 von 35 …".
+        string datei = dialog.FileName;
+        var inhalt = Content as UIElement;
         try
         {
-            List<(string Tabelle, int Zeilen)> ergebnis;
-            using (new Wartezeiger(this)) ergebnis = SqlServer.Umziehen(dialog.FileName, verbindung);
+            _fortschrittText.Text = "Verbinde …";
+            _fortschritt.Visibility = Visibility.Visible;
+            if (inhalt != null) inhalt.IsEnabled = false;
+            Cursor = System.Windows.Input.Cursors.Wait;
+            var start = DateTime.Now;
+            var ergebnis = await Task.Run(() => SqlServer.Umziehen(datei, verbindung,
+                text => Dispatcher.BeginInvoke(() => _fortschrittText.Text = text + $"   ({(DateTime.Now - start).TotalSeconds:0} s)")));
             Einstellungen.AufSqlServerUmstellen(verbindung);
+            KennwortMerken();
             int zeilen = ergebnis.Where(e => e.Zeilen > 0).Sum(e => e.Zeilen);
             var breiter = ergebnis.Where(e => e.Zeilen < 0).Select(e => e.Tabelle).ToList();
             Hinweis($"Übertragen: {zeilen:N0} Zeilen aus {ergebnis.Count(e => e.Zeilen >= 0)} Tabellen." +
@@ -429,6 +544,53 @@ public class StartFenster : Window
         {
             Fehlerprotokoll.Schreiben("Daten übertragen", f);
             Hinweis("Das Übertragen hat nicht geklappt:\n\n" + f.Message, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            _fortschritt.Visibility = Visibility.Collapsed;
+            if (inhalt != null) inhalt.IsEnabled = true;
+            Cursor = null;
+        }
+    }
+
+    /// <summary>
+    /// 04.12.2026 (Wunsch): SQL-Server-Datenbank wieder leer machen (zum Beispiel, um das Übertragen
+    /// zu wiederholen). Zur Sicherheit muss man den Namen der Datenbank abtippen.
+    /// </summary>
+    private async void SqlLeeren()
+    {
+        if (string.IsNullOrWhiteSpace(_server.Text) || string.IsNullOrWhiteSpace(_datenbank.Text)) { Hinweis("Bitte Server und Datenbank eintragen."); return; }
+        if (KennwortFehlt()) return;
+        string name = _datenbank.Text.Trim();
+        var antwort = Eingabe.Frage(this,
+            $"ACHTUNG: Alle Tabellen und Daten in der Datenbank „{name}“ auf {_server.Text.Trim()} werden gelöscht. " +
+            "Das kann man nicht rückgängig machen. Die leere Datenbank bleibt stehen.\n\n" +
+            "Arbeitet gerade niemand mehr damit? Dann zur Bestätigung den Namen der Datenbank eintippen:",
+            "Datenbank leeren");
+        if (antwort == null) return;
+        if (!string.Equals(antwort.Trim(), name, StringComparison.OrdinalIgnoreCase)) { Hinweis("Der Name stimmt nicht, es wurde nichts gelöscht."); return; }
+        string verbindung = SqlVerbindungstext();
+        var inhalt = Content as UIElement;
+        try
+        {
+            _fortschrittText.Text = "Leere die Datenbank …";
+            _fortschritt.Visibility = Visibility.Visible;
+            if (inhalt != null) inhalt.IsEnabled = false;
+            Cursor = System.Windows.Input.Cursors.Wait;
+            int tabellen = await Task.Run(() => SqlServer.Leeren(verbindung));
+            Hinweis($"Die Datenbank „{name}“ ist jetzt leer ({tabellen} Tabellen gelöscht). " +
+                    "Mit „Daten aus .db-Datei übertragen …“ oder „Neu anlegen …“ kann sie wieder gefüllt werden.");
+        }
+        catch (Exception f)
+        {
+            Fehlerprotokoll.Schreiben("Datenbank leeren", f);
+            Hinweis("Das Leeren hat nicht geklappt:\n\n" + f.Message, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            _fortschritt.Visibility = Visibility.Collapsed;
+            if (inhalt != null) inhalt.IsEnabled = true;
+            Cursor = null;
         }
     }
 

@@ -15,7 +15,6 @@
 //  mittig über den GANZEN Tag (1.92, wie im Excel: der Text rollt mit und
 //  bleibt nicht stehen). Zeilen außerhalb des Bildschirms baut WPF nicht
 //  auf; ihre Höhe wird mit der mittleren Zeilenhöhe geschätzt.
-//  Schwarzer Rand ums Kästchen wie der Tagesrahmen im Excel.
 //  VBA-Vergleich: wie eine Form (Shape), die man im Worksheet_Scroll
 //  immer neben den passenden Zeilenblock schiebt.
 // =====================================================================
@@ -56,7 +55,7 @@ public partial class HauptFenster
         // Excel (1.188): links frei bis hinter den Farbstreifen, bis zum Ende der letzten Spalte
         // (ohne Füllspalte). Vorher mittig im sichtbaren Bereich, das saß ein Stück zu weit links.
         double streifen = SpalteRand.Visibility == Visibility.Visible ? SpalteRand.ActualWidth : 0;
-        double spalten = Plan.Columns.Where(s => s != SpalteFueller && s != SpalteRand && s.Visibility == Visibility.Visible)
+        double spalten = Plan.Columns.Where(s => s != SpalteFueller && s != SpalteRand && s != SpalteRandRechts && s.Visibility == Visibility.Visible)
                                      .Sum(s => s.ActualWidth);
         double sicht = Math.Max(200, streifen + spalten);
         if (Resources["TagKopfSichtBreite"] is not double alt || Math.Abs(alt - sicht) >= 1) Resources["TagKopfSichtBreite"] = sicht;
@@ -100,6 +99,7 @@ public partial class HauptFenster
         double mittel = anzahl > 0 ? summe / anzahl : 22;
 
         double links = Plan.TranslatePoint(new Point(0, 0), TagRandEbene).X;
+
         foreach (var (datum, (o, u, erster, letzter, z)) in tage)
         {
             // Ganzer Tag: fehlende Zeilen oberhalb/unterhalb mit mittlerer Höhe schätzen
@@ -122,7 +122,7 @@ public partial class HauptFenster
             {
                 Width = breite, Height = bis - von, ClipToBounds = true, Child = text,
                 Background = Farbumwandler.Pinsel(z.TagFarbe) ?? Brushes.Gray,
-                BorderBrush = Brushes.Black, BorderThickness = new Thickness(1, 0, 1, 0)   // Tagesrahmen schwarz wie im Excel; oben und unten offen, Streifen, Tageskopf und Schlusszeile sind ein Stück (1.93/1.96)
+                BorderBrush = Brushes.Black, BorderThickness = new Thickness(0, 0, 1, 0)
             };
             Canvas.SetLeft(feld, links);
             Canvas.SetTop(feld, von);
@@ -374,6 +374,10 @@ public partial class HauptFenster
             PlanFlaeche.Children.Insert(0, _planBild);
         }
         _planBild.Source = quelle;
+        // Eigenes Bild füllt die ganze Fläche (schneidet am Rand ab), die Blaupause-Zeichnung bleibt mittig ganz sichtbar
+        bool fuellen = w!.PlanBildFuellen;
+        _planBild.Stretch = fuellen ? Stretch.UniformToFill : Stretch.Uniform;
+        _planBild.Margin = fuellen ? new Thickness(0) : new Thickness(60, 80, 60, 60);
         PlanFlaeche.Background = Plan.Background;   // Kästchenpapier nach unten
         Plan.Background = Brushes.Transparent;
     }
@@ -524,7 +528,8 @@ public partial class HauptFenster
             {
                 // Linie rechts dick (2) oder weg (0); der Trigger für erhöhte Infozeilen bekommt sie auch,
                 // sonst würde er sie wieder auf die normale Dicke setzen
-                var linie = new Thickness(0, 0, istDick ? 2 : 0, 1);
+                // Gitternetz aus: auch die Linie unten weg
+                var linie = new Thickness(0, 0, istDick ? 2 : 0, w?.GitterAus == true ? 0 : 1);
                 st.Setters.Add(new Setter(Border.BorderThicknessProperty, linie));
                 // 1.215 (Wunsch, Glas): nur bei dicker Linie. Bei "ohne Linie" behält die erhöhte Infozeile
                 // ihren 3D-Rand (Licht oben, Schatten unten) aus HauptFenster.xaml, der hat rechts ohnehin keine Linie.

@@ -67,6 +67,7 @@ public partial class PlanerDatenbank
         // 1.243 Stresstest: Zeit bis zur Schreibsperre (Verbindung öffnen + Zähler erhöhen) und danach
         var uhr = System.Diagnostics.Stopwatch.StartNew();
         double warten = 0;
+        _ = VerlaufDa;   // 1.289: vor der Transaktion nachsehen, ob es die Tabelle gibt (nicht mitten im Schreiben lesen)
         try
         {
             return Schreiben(s =>
@@ -75,7 +76,11 @@ public partial class PlanerDatenbank
                 warten = uhr.Elapsed.TotalMilliseconds;
                 var h = new Handlung(this, s, benutzerId);
                 arbeit(h);
-                return new Handlungsergebnis(Speicherergebnis.Gespeichert, h.RueckgaengigSchritte(), h.NeueId);
+                var schritte = h.RueckgaengigSchritte();
+                // 1.289: Änderungsverlauf (PlanerDatenbank.Verlauf.cs). Ein Rückgängig-Schritt geht von
+                // "nachher" (Erwartet) nach "vorher" (Ziel), für den Verlauf also umgekehrt lesen.
+                foreach (var x in schritte) VerlaufSchreibenIn(s, x.Id, x.Ziel, x.Erwartet, benutzerId);
+                return new Handlungsergebnis(Speicherergebnis.Gespeichert, schritte, h.NeueId);
             });
         }
         catch (VeraltetException veraltet)
@@ -123,6 +128,7 @@ public partial class PlanerDatenbank
             }
             return false;
         }
+        _ = VerlaufDa;   // 1.289: siehe Handeln
         try
         {
             return Schreiben(s =>
@@ -143,6 +149,7 @@ public partial class PlanerDatenbank
                     StandSetzenIn(s, schritt.Id, jetzt[schritt.Id], schritt.Ziel, benutzerId);
                     var nachher = SichernIn(s, schritt.Id);
                     gegen.Add(new Zustandsschritt(schritt.Id, nachher, jetzt[schritt.Id]));
+                    VerlaufSchreibenIn(s, schritt.Id, jetzt[schritt.Id], nachher, benutzerId);   // 1.289: auch Strg + Z / Strg + Y
                     // Inhalt jetzt = Inhalt von schritt.Ziel: dessen Versionsnummer gilt ab jetzt als die neue
                     if (gleichwertig != null && VersionVon(schritt.Ziel) is long alt && VersionVon(nachher) is long neu && alt != neu)
                         gleichwertig[(schritt.Id, alt)] = neu;

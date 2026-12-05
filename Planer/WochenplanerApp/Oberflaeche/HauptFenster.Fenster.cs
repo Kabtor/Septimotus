@@ -58,6 +58,9 @@ public partial class HauptFenster
         /// <summary>1.236: Filter und Sonne im Auftragspool (früher %LOCALAPPDATA%\Wochenplaner\pool.ansicht).</summary>
         public PoolAnsichtDaten? Pool { get; set; }
 
+        /// <summary>1.292: Me-Planer (Ansicht, Zoom, Größe), siehe HauptFenster.MePlaner.cs.</summary>
+        public MyPlanerDaten? MyPlaner { get; set; }
+
         // Aus der Zeit vor den mehreren Fenstern (nur noch gelesen, für Fenster 1)
         public List<string>? Ausgeblendet { get; set; }
         public Dictionary<string, double>? Spaltenbreiten { get; set; }
@@ -153,8 +156,10 @@ public partial class HauptFenster
     {
         Nummer = nummer;
         AlleFenster.Add(this);
-        Aufbauen(startTag ?? Heute());
-        PlatzSetzen();
+        using (Leistungsprotokoll.Messen("Fenster öffnen: Aufbauen gesamt"))
+            Aufbauen(startTag ?? Heute());
+        using (Leistungsprotokoll.Messen("Fenster öffnen: Platz setzen"))
+            PlatzSetzen();
         if (!IstHauptfenster)
         {
             // Zusatzfenster: Knopf nur "+", daneben das Namensfeld
@@ -405,10 +410,15 @@ public partial class HauptFenster
             Maximiert = false
         });
 
-        var fenster = new HauptFenster(nummer, _angezeigterMontag.AddDays(7));
-        fenster.Show();
+        // 1.291: jeden Schritt messen (Messprotokoll), siehe Aufbauen
+        HauptFenster fenster;
+        using (Leistungsprotokoll.Messen("Fenster öffnen: Fenster bauen"))
+            fenster = new HauptFenster(nummer, _angezeigterMontag.AddDays(7));
+        using (Leistungsprotokoll.Messen("Fenster öffnen: anzeigen (Show, erstes Zeichnen)"))
+            fenster.Show();
         fenster.Activate();
-        AnsichtDateiSchreiben(this);
+        using (Leistungsprotokoll.Messen("Fenster öffnen: Ansicht-Datei schreiben"))
+            AnsichtDateiSchreiben(this);
     }
 
     // -----------------------------------------------------------------

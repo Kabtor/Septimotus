@@ -1,7 +1,8 @@
-// =====================================================================
+﻿// =====================================================================
 //  SqlServer.cs – Helfer für SQL Server (1.266)
 // =====================================================================
-//  * Verbindungstext bauen (Server + Datenbank, Anmeldung mit Windows)
+//  * Verbindungstext bauen (Server + Datenbank, Anmeldung mit Windows
+//    oder seit 1.287 mit SQL-Benutzer, Kennwort nur im Speicher)
 //  * Datenbank anlegen, falls es sie noch nicht gibt
 //  * Skripte in Teile zerlegen ("GO"-Zeilen wie in SSMS)
 //  * Umziehen: alle Daten aus einer SQLite-Datei in eine leere
@@ -25,18 +26,68 @@ namespace Wochenplaner.Daten;
 public static class SqlServer
 {
     /// <summary>
-    /// Verbindungstext aus Server und Datenbank. Anmeldung mit dem Windows-Konto
-    /// (kein Kennwort in der Datei). TrustServerCertificate: Firmen-Server haben oft
-    /// kein offizielles Zertifikat, die Verbindung ist trotzdem verschlüsselt.
+    /// Verbindungstext aus Server und Datenbank. Ohne Benutzer: Anmeldung mit dem Windows-Konto
+    /// (kein Kennwort nötig). 1.287: Mit Benutzer: SQL-Server-Anmeldung (z. B. Azure SQL), das
+    /// Kennwort steht NIE im Verbindungstext in der json, siehe <see cref="Kennwort"/>.
+    /// TrustServerCertificate: Firmen-Server haben oft kein offizielles Zertifikat, die Verbindung
+    /// ist trotzdem verschlüsselt. Azure hat ein echtes Zertifikat, dort wird es geprüft.
     /// </summary>
-    public static string Verbindungstext(string server, string datenbank) => new SqlConnectionStringBuilder
+    public static string Verbindungstext(string server, string datenbank, string benutzer = "")
     {
-        DataSource = server.Trim(),
-        InitialCatalog = datenbank.Trim(),
-        IntegratedSecurity = true,
-        TrustServerCertificate = true,
-        ConnectTimeout = 15
-    }.ConnectionString;
+        bool azure = IstAzure(server);
+        var b = new SqlConnectionStringBuilder
+        {
+            DataSource = server.Trim(),
+            InitialCatalog = datenbank.Trim(),
+            TrustServerCertificate = !azure,
+            ConnectTimeout = azure ? 30 : 15   // Azure-Datenbanken "schlafen" manchmal und brauchen zum Aufwachen etwas länger
+        };
+        if (string.IsNullOrWhiteSpace(benutzer)) b.IntegratedSecurity = true;
+        else b.UserID = benutzer.Trim();
+        return b.ConnectionString;
+    }
+
+    /// <summary>Server in Microsofts Cloud (Azure SQL Database)?</summary>
+    public static bool IstAzure(string server) =>
+        Regex.Replace(server.Trim(), "^tcp:", "", RegexOptions.IgnoreCase).Split(',')[0].EndsWith(".database.windows.net", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// 1.287: Kennwort für die SQL-Server-Anmeldung. Steht nur im Arbeitsspeicher, solange der
+    /// Planer läuft (beim Start abgefragt oder, wenn gewünscht, verschlüsselt gemerkt:
+    /// <see cref="Einstellungen.SqlKennwortLaden"/>).
+    /// VBA-Vergleich: eine Public-Variable im Modul, die nie in ein Blatt geschrieben wird.
+    /// </summary>
+    public static string? Kennwort { get; set; }
+
+    /// <summary>Meldet sich der Verbindungstext mit Benutzer und Kennwort an (nicht mit Windows)?</summary>
+    public static bool MitSqlBenutzer(string verbindungstext)
+    {
+        try
+        {
+            var b = new SqlConnectionStringBuilder(verbindungstext);
+            return !b.IntegratedSecurity && b.UserID.Length > 0
+                   && b.Authentication is SqlAuthenticationMethod.NotSpecified or SqlAuthenticationMethod.SqlPassword;
+        }
+        catch { return false; }
+    }
+
+    /// <summary>Fehlt zum Verbinden noch das Kennwort?</summary>
+    public static bool BrauchtKennwort(string verbindungstext)
+    {
+        if (!MitSqlBenutzer(verbindungstext) || Kennwort is { Length: > 0 }) return false;
+        try { return new SqlConnectionStringBuilder(verbindungstext).Password.Length == 0; }
+        catch { return false; }
+    }
+
+    /// <summary>Verbindungstext zum Öffnen: mit dem Kennwort aus dem Speicher (die json bleibt ohne).</summary>
+    public static string MitKennwort(string verbindungstext)
+    {
+        if (!MitSqlBenutzer(verbindungstext) || Kennwort is not { Length: > 0 } k) return verbindungstext;
+        var b = new SqlConnectionStringBuilder(verbindungstext);
+        if (b.Password.Length > 0) return verbindungstext;   // steht schon drin (z. B. Tests)
+        b.Password = k;
+        return b.ConnectionString;
+    }
 
     /// <summary>Server und Datenbank aus einem Verbindungstext (für die Anzeige).</summary>
     public static (string Server, string Datenbank) ServerUndDatenbank(string verbindungstext)
@@ -68,9 +119,13 @@ public static class SqlServer
         var b = new SqlConnectionStringBuilder(verbindungstext);
         string name = b.InitialCatalog;
         if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("Im Verbindungstext fehlt der Name der Datenbank (Database=...).");
+        // 1.286: Azure SQL (einzelne Datenbank): Die Datenbank gibt es schon, und an "master" kommt man
+        // meist gar nicht heran. Erst die Datenbank selbst versuchen; klappt das, ist nichts anzulegen.
+        try { using var direkt = new SqlConnection(MitKennwort(verbindungstext)); direkt.Open(); return; }
+        catch (SqlException) { /* gibt es (noch) nicht oder kein Zugriff: weiter wie bisher über master */ }
         if (!Regex.IsMatch(name, @"^[\p{L}\d_\- ]{1,100}$")) throw new ArgumentException("Ungültiger Datenbankname: " + name);
         b.InitialCatalog = "master";
-        using var v = new SqlConnection(b.ConnectionString);
+        using var v = new SqlConnection(MitKennwort(b.ConnectionString));
         v.Open();
         using var c = v.CreateCommand();
         c.CommandText = "SELECT DB_ID(@n)";
@@ -92,6 +147,56 @@ public static class SqlServer
                                                 "Für eine neue Datenbank bitte einen neuen Namen wählen (überschrieben wird nie).");
     }
 
+    /// <summary>
+    /// 04.12.2026 (Wunsch): SQL-Server-Datenbank wieder ganz leer machen, z. B. um das Übertragen
+    /// zu wiederholen. Löscht alle eigenen Tabellen, Sichten, Prozeduren und Funktionen der
+    /// Datenbank, die Datenbank selbst bleibt (leer) stehen. Nicht rückgängig zu machen!
+    /// Reihenfolge: erst die Verweise (Fremdschlüssel), dann Sichten, dann Tabellen.
+    /// VBA-Vergleich: wie alle Blätter einer Mappe löschen, bis nur die leere Mappe übrig ist.
+    /// </summary>
+    public static int Leeren(string verbindungstext)
+    {
+        using var v = new SqlConnection(MitKennwort(verbindungstext));
+        v.Open();
+        int vorher;
+        using (var z = v.CreateCommand())
+        {
+            z.CommandText = "SELECT COUNT(*) FROM sys.tables WHERE is_ms_shipped = 0";
+            vorher = Convert.ToInt32(z.ExecuteScalar());
+        }
+        string[] schritte =
+        {
+            "SELECT N'ALTER TABLE ' + QUOTENAME(SCHEMA_NAME(t.schema_id)) + N'.' + QUOTENAME(t.name) + N' DROP CONSTRAINT ' + QUOTENAME(f.name) " +
+            "FROM sys.foreign_keys f JOIN sys.tables t ON t.object_id = f.parent_object_id",
+            "SELECT N'DROP VIEW ' + QUOTENAME(SCHEMA_NAME(schema_id)) + N'.' + QUOTENAME(name) FROM sys.views WHERE is_ms_shipped = 0",
+            "SELECT N'DROP PROCEDURE ' + QUOTENAME(SCHEMA_NAME(schema_id)) + N'.' + QUOTENAME(name) FROM sys.procedures WHERE is_ms_shipped = 0",
+            "SELECT N'DROP FUNCTION ' + QUOTENAME(SCHEMA_NAME(schema_id)) + N'.' + QUOTENAME(name) FROM sys.objects WHERE type IN ('FN','IF','TF') AND is_ms_shipped = 0",
+            "SELECT N'DROP TABLE ' + QUOTENAME(SCHEMA_NAME(schema_id)) + N'.' + QUOTENAME(name) FROM sys.tables WHERE is_ms_shipped = 0",
+        };
+        using var t = v.BeginTransaction();
+        foreach (var abfrage in schritte)
+        {
+            var befehle = new List<string>();
+            using (var c = v.CreateCommand())
+            {
+                c.Transaction = t;
+                c.CommandText = abfrage;
+                using var r = c.ExecuteReader();
+                while (r.Read()) befehle.Add(r.GetString(0));
+            }
+            foreach (var b in befehle)
+            {
+                using var c = v.CreateCommand();
+                c.Transaction = t;
+                c.CommandText = b;
+                c.CommandTimeout = 120;
+                c.ExecuteNonQuery();
+            }
+        }
+        t.Commit();
+        return vorher;
+    }
+
     // =================================================================
     //  Umziehen: SQLite -> SQL Server
     // =================================================================
@@ -107,7 +212,7 @@ public static class SqlServer
     public static List<(string Tabelle, int Zeilen)> Umziehen(string sqliteDatei, string verbindungstext, Action<string>? fortschritt = null)
     {
         DatenbankAnlegenFallsNoetig(verbindungstext);
-        using (var leer = new SqlConnection(verbindungstext))
+        using (var leer = new SqlConnection(MitKennwort(verbindungstext)))
         {
             leer.Open();
             MussLeerSein(leer);
@@ -115,7 +220,7 @@ public static class SqlServer
 
         // 1) Tabellen anlegen und auf den Stand dieser Planer-Version bringen
         fortschritt?.Invoke("Tabellen anlegen …");
-        using (var v = new SqlConnection(verbindungstext))
+        using (var v = new SqlConnection(MitKennwort(verbindungstext)))
         {
             v.Open();
             using var t = v.BeginTransaction();
@@ -147,7 +252,7 @@ public static class SqlServer
             while (r.Read()) quellTabellen.Add(r.GetString(0));
         }
 
-        using var sv = new SqlConnection(verbindungstext);
+        using var sv = new SqlConnection(MitKennwort(verbindungstext));
         sv.Open();
         using var st = sv.BeginTransaction();
         void Befehl(string sql)
@@ -170,9 +275,11 @@ public static class SqlServer
         foreach (var tab in zielTabellen) { Befehl($"ALTER TABLE [{tab}] NOCHECK CONSTRAINT ALL"); Befehl($"DISABLE TRIGGER ALL ON [{tab}]"); }
         foreach (var tab in zielTabellen) Befehl($"DELETE FROM [{tab}]");   // was SchemaErgaenzen eingetragen hat
 
-        foreach (var tab in zielTabellen.Where(quellTabellen.Contains))
+        var zuKopieren = zielTabellen.Where(quellTabellen.Contains).ToList();
+        int nr = 0;
+        foreach (var tab in zuKopieren)
         {
-            fortschritt?.Invoke("Kopiere " + tab + " …");
+            fortschritt?.Invoke($"Tabelle {++nr} von {zuKopieren.Count}: {tab} …");
             foreach (var hinweis in TextspaltenAnpassen(quelle, sv, st, tab)) ergebnis.Add((hinweis, -1));
             ergebnis.Add((tab, TabelleKopieren(quelle, sv, st, tab)));
         }

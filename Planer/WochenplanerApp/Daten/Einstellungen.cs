@@ -31,8 +31,15 @@ public class Einstellungen
     /// <summary>Pfad zur SQLite-Datei. Ein relativer Pfad gilt ab dem Ordner der Einstellungsdatei.</summary>
     public string SqliteDatei { get; set; } = "wochenplaner.db";
 
-    /// <summary>Verbindungstext für SQL Server (wird erst später benutzt).</summary>
+    /// <summary>Verbindungstext für SQL Server (immer ohne Kennwort).</summary>
     public string SqlServerVerbindung { get; set; } = "";
+
+    /// <summary>
+    /// 1.287: Kennwort der SQL-Server-Anmeldung, nur wenn "merken" angehakt war. Verschlüsselt mit
+    /// dem Windows-Konto (DPAPI): Nur derselbe Windows-Benutzer auf demselben PC kann es lesen.
+    /// Kopiert jemand die json, ist der Text für ihn wertlos. Leer = bei jedem Start fragen.
+    /// </summary>
+    public string SqlServerKennwort { get; set; } = "";
 
     /// <summary>
     /// 1.175 (Wunsch 30.11.2026, Mehrnutzer-Test): gemeinsame Testdatenbank, z. B. auf einem
@@ -148,6 +155,13 @@ public class Einstellungen
     [System.Text.Json.Serialization.JsonIgnore]
     public bool TestdatenbankAusgesetzt { get; set; }
 
+    /// <summary>
+    /// 1.327: Datenbank beim Start nicht erreichbar, darum ist die Offline-Kopie dieses Rechners
+    /// geöffnet (nur lesen, Daten/OfflineKopie.cs). Gilt nur bis zum Schließen.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool OfflineGeoeffnet { get; set; }
+
     /// <summary>Welche Abteilung angezeigt wird. Heute gibt es nur Abteilung 1.</summary>
     public int AbteilungId { get; set; } = 1;
 
@@ -229,6 +243,7 @@ public class Einstellungen
                                     ?? new Einstellungen();
                 einstellungen.Ordner = kandidat;
                 einstellungen.FirmenVorgabenLesen(text);
+                einstellungen.DatenbankVorgabeAnwenden();
                 einstellungen.NetzlaufwerkVorgeben();
                 return einstellungen;
             }
@@ -259,6 +274,169 @@ public class Einstellungen
     /// Wer danach im Strg + X-Fenster "Lokal" wählt, bleibt auf lokal (Merker steht dann auf 1).
     /// </summary>
     public int NetzlaufwerkVorgabe { get; set; } = 0;
+
+    // =================================================================
+    //  Datenbank für alle vorgeben (Entscheidung Anwender 04.12.2026)
+    // =================================================================
+    //  Kollegen sollen ihre Datenbank nicht selbst umstellen (sie kommen gar nicht in die
+    //  Einstellungen). Stattdessen legt ein Administrator im Planer fest: "Diese Datenbank allen
+    //  vorgeben". Das schreibt die kleine Datei planer.datenbank.json neben das Programm und in
+    //  den gemeinsamen Quellordner (OneDrive/SharePoint). Beim nächsten Start holt
+    //  Wochenplaner_starten.bat sie wie jede andere geänderte Datei, und der Planer stellt sich
+    //  EINMAL selbst um (Merker "DatenbankVorgabeStand" in der eigenen planer.einstellungen.json).
+    //  Ein Kennwort steht nie darin; der SQL-Benutzer schon, das Kennwort fragt der Planer beim Start.
+    //  Die Datei ist bewusst NICHT planer.vorgaben.json: die kommt mit jedem Update neu und würde
+    //  die Vorgabe sonst wieder überschreiben.
+    //  VBA-Vergleich: ein Zettel im gemeinsamen Ordner "ab heute Datei X benutzen", den jedes
+    //  Makro beim Öffnen liest und sich merkt, dass es ihn schon befolgt hat.
+    // =================================================================
+
+    public const string DatenbankVorgabeDateiname = "planer.datenbank.json";
+
+    /// <summary>Stand (Zeitstempel) der zuletzt übernommenen Datenbank-Vorgabe.</summary>
+    public string DatenbankVorgabeStand { get; set; } = "";
+
+    /// <summary>Inhalt von planer.datenbank.json.</summary>
+    public sealed class DatenbankVorgabe
+    {
+        public string Stand { get; set; } = "";
+        public string Datenbanktyp { get; set; } = "SqlServer";
+        public string SqlServerVerbindung { get; set; } = "";
+        public string SqliteDatei { get; set; } = "";
+        public string Von { get; set; } = "";
+    }
+
+    private static readonly JsonSerializerOptions VorgabeOptionen = new()
+    {
+        ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true, WriteIndented = true
+    };
+
+    /// <summary>Liest planer.datenbank.json (neben der Einstellungsdatei oder dem Programm). null = keine.</summary>
+    /// <remarks>
+    /// 1.332 (05.12.2026): auch direkt im gemeinsamen Quellordner nachsehen. Die Startdatei kopiert seit
+    /// vbs 9 nur noch, wenn sich Programm oder vbs geändert haben; eine neue Vorgabe allein kam so nie an.
+    /// Gibt es mehrere, gilt die neueste (Stand). VBA-Vergleich: in mehreren Ordnern nach dem Zettel suchen
+    /// und den jüngsten nehmen.
+    /// </remarks>
+    public DatenbankVorgabe? DatenbankVorgabeLesen()
+    {
+        DatenbankVorgabe? beste = null;
+        var ordnerListe = new List<string?> { Ordner, AppContext.BaseDirectory, QuellAppOrdner() };
+        foreach (var ordner in ordnerListe.Where(o => !string.IsNullOrEmpty(o)).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            string pfad = Path.Combine(ordner!, DatenbankVorgabeDateiname);
+            try
+            {
+                if (!File.Exists(pfad)) continue;
+                var v = JsonSerializer.Deserialize<DatenbankVorgabe>(File.ReadAllText(pfad), VorgabeOptionen);
+                if (v != null && (beste == null || string.CompareOrdinal(v.Stand, beste.Stand) > 0)) beste = v;
+            }
+            catch (Exception fehler) { Fehlerprotokoll.Schreiben("Datenbank-Vorgabe lesen", fehler); }
+        }
+        return beste;
+    }
+
+    /// <summary>Gemeinsamer Quellordner des Programms (aus Wochenplaner_quelle.txt, schreibt der Installer), sonst null.</summary>
+    private string? QuellAppOrdner()
+    {
+        try
+        {
+            var wurzel = Directory.GetParent(Ordner)?.Parent?.FullName;
+            string merker = wurzel == null ? "" : Path.Combine(wurzel, "Wochenplaner_quelle.txt");
+            if (!File.Exists(merker)) return null;
+            string app = Path.Combine(File.ReadAllText(merker).Trim(), "Planer", "WochenplanerApp");
+            return Directory.Exists(app) ? app : null;
+        }
+        catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); return null; }
+    }
+
+    /// <summary>Beim Start: neue Vorgabe da? Dann einmal umstellen und merken.</summary>
+    public void DatenbankVorgabeAnwenden()
+    {
+        var v = DatenbankVorgabeLesen();
+        if (v == null || string.IsNullOrWhiteSpace(v.Stand) || v.Stand == DatenbankVorgabeStand) return;
+        bool sql = v.Datenbanktyp.Equals("SqlServer", StringComparison.OrdinalIgnoreCase);
+        if (sql ? string.IsNullOrWhiteSpace(v.SqlServerVerbindung) : string.IsNullOrWhiteSpace(v.SqliteDatei)) return;
+        Datenbanktyp = sql ? "SqlServer" : "SQLite";
+        if (sql) SqlServerVerbindung = SqlServer.OhneKennwort(v.SqlServerVerbindung);
+        else SqliteDatei = v.SqliteDatei;
+        Testdatenbank = false;
+        NetzlaufwerkVorgabe = 3;
+        DatenbankVorgabeStand = v.Stand;
+        try
+        {
+            WertSpeichern("Datenbanktyp", JsonSerializer.Serialize(Datenbanktyp));
+            if (sql) WertSpeichern("SqlServerVerbindung", JsonSerializer.Serialize(SqlServerVerbindung));
+            else WertSpeichern("SqliteDatei", JsonSerializer.Serialize(SqliteDatei));
+            WertSpeichern("Testdatenbank", "false");
+            WertSpeichern("NetzlaufwerkVorgabe", "3");
+            WertSpeichern("DatenbankVorgabeStand", JsonSerializer.Serialize(v.Stand));
+            Fehlerprotokoll.Schreiben("Datenbank-Vorgabe", new InvalidOperationException($"Hinweis, kein Fehler: übernommen (Stand {v.Stand}, von {v.Von})"));
+        }
+        catch (Exception fehler)
+        {
+            // Datei schreibgeschützt o. Ä.: gilt dann nur für diesen Start, beim nächsten wieder
+            Fehlerprotokoll.Schreiben("Datenbank-Vorgabe übernehmen", fehler);
+        }
+    }
+
+    /// <summary>
+    /// Die Datenbank dieses Planers allen vorgeben: planer.datenbank.json neben die eigene
+    /// Einstellungsdatei und, wenn es ihn gibt, in den gemeinsamen Quellordner
+    /// (Pfad aus Wochenplaner_quelle.txt, schreibt der Installer). Rückgabe: geschriebene Dateien.
+    /// sqlBenutzer: Anmeldename, den die Kollegen bekommen (leer = Windows-Anmeldung).
+    /// </summary>
+    public List<string> DatenbankVorgeben(string? sqlBenutzer, string von)
+    {
+        bool sql = Datenbanktyp.Equals("SqlServer", StringComparison.OrdinalIgnoreCase);
+        string verbindung = "";
+        if (sql)
+        {
+            var b = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(SqlServer.OhneKennwort(SqlServerVerbindung));
+            if (sqlBenutzer != null)
+            {
+                if (string.IsNullOrWhiteSpace(sqlBenutzer)) { b.Remove("User ID"); b.IntegratedSecurity = true; }
+                else { b.IntegratedSecurity = false; b.UserID = sqlBenutzer.Trim(); }
+            }
+            verbindung = b.ConnectionString;
+        }
+        var vorgabe = new DatenbankVorgabe
+        {
+            Stand = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
+            Datenbanktyp = sql ? "SqlServer" : "SQLite",
+            SqlServerVerbindung = verbindung,
+            SqliteDatei = sql ? "" : SqliteDateiVollstaendig(),
+            Von = von
+        };
+        string text = "// Datenbank für alle (Grunddaten › Einstellungen › \"Diese Datenbank allen vorgeben\").\n" +
+                      "// Jeder Planer stellt sich beim nächsten Start einmal darauf um. Kein Kennwort hier drin.\n" +
+                      JsonSerializer.Serialize(vorgabe, VorgabeOptionen);
+        var ziele = new List<string> { Ordner };
+        // Gemeinsamer Quellordner: <Benutzerordner>\Wochenplaner\Wochenplaner_quelle.txt -> <Quelle>\Planer\WochenplanerApp
+        try
+        {
+            var wurzel = Directory.GetParent(Ordner)?.Parent?.FullName;
+            string merker = wurzel == null ? "" : Path.Combine(wurzel, "Wochenplaner_quelle.txt");
+            if (File.Exists(merker))
+            {
+                string quelle = File.ReadAllText(merker).Trim();
+                string app = Path.Combine(quelle, "Planer", "WochenplanerApp");
+                if (Directory.Exists(app)) ziele.Add(app);
+            }
+        }
+        catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
+        var geschrieben = new List<string>();
+        foreach (var ordner in ziele.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            string pfad = Path.Combine(ordner, DatenbankVorgabeDateiname);
+            File.WriteAllText(pfad, text);
+            geschrieben.Add(pfad);
+        }
+        // Der eigene Planer hat die Vorgabe ja schon: merken, damit er nicht "umstellt"
+        DatenbankVorgabeStand = vorgabe.Stand;
+        WertSpeichern("DatenbankVorgabeStand", JsonSerializer.Serialize(vorgabe.Stand));
+        return geschrieben;
+    }
 
     /// <summary>
     /// 1.233: Einmalig auf die gemeinsame Testdatenbank umstellen und das in die Datei schreiben.
@@ -418,14 +596,14 @@ public class Einstellungen
             Directory.CreateDirectory(Fehlerprotokoll.Ordner);
             File.WriteAllText(Path.Combine(Fehlerprotokoll.Ordner, Dateiname), JsonSerializer.Serialize(new
             {
-                Datenbanktyp = "SqlServer", SqliteDatei = "", SqlServerVerbindung = verbindungstext, AbteilungId = 1,
+                Datenbanktyp = "SqlServer", SqliteDatei = "", SqlServerVerbindung = SqlServer.OhneKennwort(verbindungstext), AbteilungId = 1,
                 NurLesen = false, Arbeitskopie = false, Testdatenbank = false, NetzlaufwerkVorgabe = 3,
                 Benutzer = "", Bedienungshilfen = "automatisch"
             }, new JsonSerializerOptions { WriteIndented = true }));
             return;
         }
         vorhanden.WertSpeichern("Datenbanktyp", "\"SqlServer\"");
-        vorhanden.WertSpeichern("SqlServerVerbindung", JsonSerializer.Serialize(verbindungstext));
+        vorhanden.WertSpeichern("SqlServerVerbindung", JsonSerializer.Serialize(SqlServer.OhneKennwort(verbindungstext)));   // 1.287: nie mit Kennwort
         vorhanden.WertSpeichern("NurLesen", "false");
         vorhanden.WertSpeichern("Testdatenbank", "false");
         vorhanden.WertSpeichern("NetzlaufwerkVorgabe", "3");
@@ -445,6 +623,13 @@ public class Einstellungen
     /// jsonWert ist schon fertig geschrieben, z. B. true oder "\\\\server\\x.db".
     /// VBA-Vergleich: wie Replace() auf eine Zeile einer Textdatei.
     /// </summary>
+    /// <summary>
+    /// 1.287: Verschlüsseltes SQL-Kennwort speichern ("" = vergessen). Ver- und entschlüsselt wird
+    /// in Oberflaeche/KennwortFenster.cs (Windows-Funktion DPAPI), hier steht nur der fertige Text.
+    /// </summary>
+    public static void SqlKennwortSpeichern(string verschluesselt) =>
+        Laden().WertSpeichern("SqlServerKennwort", JsonSerializer.Serialize(verschluesselt));
+
     public void WertSpeichern(string name, string jsonWert)
     {
         string pfad = Path.Combine(Ordner, Dateiname);

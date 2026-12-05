@@ -58,6 +58,7 @@ public partial class HauptFenster
         "Horizontal" => "Horizontal",
         "Personen" => "Personen-Woche",
         "Fahrzeuge" => "Fahrzeug-Woche",
+        "MyPlaner" => "My-Planer",
         _ => null
     };
 
@@ -69,6 +70,7 @@ public partial class HauptFenster
         _sicht = sicht;
         _sichtBildlauf = (0, 0);
         _sichtRoller = null;
+        MenuebandSetzen();   // im My-Planer ohne Excel-Menüband
         ModusGeaendert();   // speichert, beschriftet, lädt neu -> SichtAktualisieren
     }
 
@@ -93,6 +95,7 @@ public partial class HauptFenster
             // 1.149: Schrift wie der Plan (Komplett-Design), ändert sich mit
             _sichtEbene.SetBinding(TextElement.FontFamilyProperty, new System.Windows.Data.Binding("FontFamily") { Source = Plan });
             if (Plan.Parent is Panel eltern) eltern.Children.Add(_sichtEbene);
+            SichtTouchEinrichten(_sichtEbene);   // 1.331: zwei Finger zoomen auch hier (HauptFenster.Touch.cs)
             // 1.160 (Wunsch): Strg + Mausrad zoomt die Sicht wie den Plan, Umschalt + Mausrad rollt seitlich
             _sichtEbene.PreviewMouseWheel += (_, e) =>
             {
@@ -118,6 +121,7 @@ public partial class HauptFenster
                 "Horizontal" => HorizontalBauen(),
                 "Personen" => PersonenWocheBauen(),
                 "Fahrzeuge" => FahrzeugWocheBauen(),
+                "MyPlaner" => MyPlanerZeigen(),   // HauptFenster.MyPlaner.cs
                 _ => null
             };
         }

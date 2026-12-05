@@ -26,7 +26,7 @@
       Stand (jeder Update-Zip) die zweite Zahl um 1 erhöhen und das Datum
       unten bei "Stand" anpassen. 1.18 = Runde 18 der Entwicklung.
     -->
-    <Version>1.284</Version>
+    <Version>1.355</Version>
     <!--
       Keine Wochenplaner.exe erzeugen. Auf den Firmenrechnern sind .exe-Dateien
       gesperrt; "dotnet run" startet das Programm dann über dotnet selbst
@@ -68,6 +68,6 @@
 
   <!-- Datum des Stands, steht neben der Versionsnummer (Daten/Programmversion.cs liest es) -->
   <ItemGroup>
-    <AssemblyMetadata Include="Stand" Value="02.12.2026" />
+    <AssemblyMetadata Include="Stand" Value="05.12.2026" />
   </ItemGroup>
 </Project>

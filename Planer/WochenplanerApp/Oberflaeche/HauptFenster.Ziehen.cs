@@ -253,6 +253,14 @@ public partial class HauptFenster
             }
         }
 
+        // 1.293 (Wunsch 04.12.2026): Wird ein AV-Eintrag am SELBEN Tag zu einer anderen Person gezogen,
+        // übernimmt die neue Person das Team: alle, die dem alten AV an dem Tag zugeteilt sind, bekommen
+        // die neue Person als AV (nur Einträge unserer Abteilung), sofern der alte AV dort kein
+        // weiteres AV-Eintrag mehr hat. Alles in derselben Handlung, ein Strg + Z holt alles zurück.
+        // VBA-Vergleich: nach dem Ausschneiden/Einfügen der AV-Zeile in den Zeilen der Mitarbeiter
+        // den AV-Namen per Schleife ersetzen.
+        var team = TeamZumMitnehmen(d, ziel, person);
+
         // 1.185: alle Einträge (auch die der Geschwister-Serien) in EINER Transaktion verschieben.
         // Der gezogene Eintrag wird auf seine Version geprüft; ist ein Geschwister-Termin inzwischen weg,
         // geht es ohne ihn weiter. Schlägt etwas fehl, ist gar nichts verschoben (kein halbes Verschieben mehr).
@@ -269,6 +277,8 @@ public partial class HauptFenster
                     h.Verschieben(x.Id, x.Version, x.Datum, x.Person, x.Standort);
                     erledigt.Add((x.Id, x.Datum));
                 }
+                foreach (var t in team)
+                    if (h.Gibt(t.EinsatzId!.Value)) h.Aendern(t.EinsatzId.Value, t.Version, ("av_mitarbeiter_id", person));
             }, "Der Plan wird neu geladen, dann bitte noch einmal ziehen.");
             if (e == null) return false;
         }
@@ -285,7 +295,8 @@ public partial class HauptFenster
         string text = (beiSich
             ? $"{d.Name}: {Datumshilfe.Anzeige(d.Datum)} → {Datumshilfe.Anzeige(ziel.Datum)}"
             : $"{d.Name} ({Datumshilfe.Anzeige(d.Datum)}) → {ziel.Name} ({Datumshilfe.Anzeige(ziel.Datum)})")
-                      + (erledigt.Count > 1 ? $" und {erledigt.Count - 1} weitere der Serie" : "");
+                      + (erledigt.Count > 1 ? $" und {erledigt.Count - 1} weitere der Serie" : "")
+                      + (team.Count > 0 ? $", Team ({team.Count}) mit" : "");
         ZustandMerken("Verschoben: " + text, ziel.Datum, e);
         // 1.201: Für die Historie im Auftragspool merken (nur Einträge mit Auftragsnummer, Fehler egal)
         // 1.209: nicht, wenn der Eintrag gerade erst aus dem noch offenen Pool kam (nur Zurechtrücken)
@@ -312,6 +323,30 @@ public partial class HauptFenster
                                "\n\nSie sind orange umrandet, bis sie in „Gruppe“ einen AV bekommen.",
                          "Mitarbeiter ohne AV", MessageBoxButton.OK, MessageBoxImage.Information);
         return true;
+    }
+
+    /// <summary>
+    /// 1.293: Wer zieht mit, wenn ein AV-Eintrag am selben Tag zu einer anderen Person wandert?
+    /// Die Einträge (unserer Abteilung) aller, die dem alten AV an dem Tag zugeteilt sind. Leer, wenn
+    /// es kein AV-Eintrag ist, der Tag wechselt oder der alte AV an dem Tag noch einen AV-Eintrag hat.
+    /// </summary>
+    private List<PlanZeile> TeamZumMitnehmen(ZiehDaten d, PlanZeile ziel, int? neuePerson)
+    {
+        var leer = new List<PlanZeile>();
+        if (_db == null || neuePerson == null || ziel.Datum != d.Datum) return leer;
+        try
+        {
+            var zeilen = Datumshilfe.Montag(d.Datum) == _angezeigterMontag ? _alleZeilen : Wochenplan.Laden(_db, d.Datum).Zeilen;
+            var gezogen = zeilen.FirstOrDefault(z => z.EinsatzId == d.EinsatzId);
+            if (gezogen?.MitarbeiterId is not int alt || gezogen.AvMitarbeiterId != alt || alt == neuePerson) return leer;
+            bool nochAv = zeilen.Any(z => z.Datum == d.Datum && z.MitarbeiterId == alt && z.AvMitarbeiterId == alt
+                                          && z.EinsatzId != null && z.EinsatzId != d.EinsatzId);
+            if (nochAv) return leer;
+            return zeilen.Where(z => z.Datum == d.Datum && z.AvMitarbeiterId == alt && z.MitarbeiterId != alt
+                                     && z.EinsatzId != null && z.FremdeAbteilung == null)
+                         .GroupBy(z => z.EinsatzId).Select(g => g.First()).ToList();
+        }
+        catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); return leer; }
     }
 
     /// <summary>

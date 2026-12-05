@@ -100,6 +100,13 @@ public partial class HauptFenster
     /// <summary>1.281: Meldung "X bearbeitet den Eintrag gerade". true = gesperrt (nichts tun).</summary>
     private bool GesperrtWeilBearbeitet(int? einsatzId, string was)
     {
+        // 1.285: Eintrag einer anderen Abteilung: hier nur ansehen
+        if (einsatzId != null && _alleZeilen.FirstOrDefault(z => z.EinsatzId == einsatzId)?.FremdeAbteilung is { } ab)
+        {
+            Meldung.Show($"Dieser Eintrag gehört zur Abteilung {ab}.\n\n{was} geht nur dort (oben am Abteilungsnamen umschalten).",
+                         "Andere Abteilung", MessageBoxButton.OK, MessageBoxImage.Information);
+            return true;
+        }
         if (WerBearbeitet(einsatzId) is not { } wer) return false;
         Meldung.Show($"{wer} bearbeitet diesen Eintrag gerade.\n\n{was} geht erst, wenn dort fertig getippt ist (Enter oder Esc).",
                      "Gerade in Arbeit", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -146,6 +153,11 @@ public partial class HauptFenster
             var z = Plan.CurrentCell.Item as PlanZeile;
             string? feld = (Plan.CurrentCell.Column as PlanSpalte)?.Feld;
             bool tippt = TipptGerade;
+            // Wunsch 04.12.2026: Im My-Planer zählt der angeklickte Termin (bzw. der im offenen Terminfenster)
+            if (_sicht == "MyPlaner" && MyMeldeEintrag() is var (myZeile, myBearbeitet))
+            {
+                z = myZeile; feld = myZeile == null ? null : "Taetigkeit"; tippt = myBearbeitet;
+            }
             // 1.241: der Text, der gerade in der Zelle getippt wird (nur mit Live mitlesen)
             string? entwurf = live && tippt ? EingabeText() : null;
             bool hatZelle = z != null && z.Art != Zeilenart.Tageskopf && !z.IstOutlook && feld != null;
@@ -173,7 +185,7 @@ public partial class HauptFenster
         // 2. Datenbank im Hintergrund
         _tickLaeuft = true;
         string? stand = null;
-        List<FremdeSitzung>? andere = null, alle = null;
+        List<FremdeSitzung>? andere = null, alle = null, myAndere = null;
         Exception? fehler = null;
         try
         {
@@ -186,6 +198,8 @@ public partial class HauptFenster
                 alle = db.AnwesendeSitzungen();
                 andere = alle.Where(a => !PlanerDatenbank.IstEigeneSitzung(a, eigenerAnfang, eigenerName)
                                          && a.Datum is DateOnly d && d >= montag && d < montag.AddDays(7)).ToList();
+                // My-Planer zeigt mehrere Wochen: dort alle anderen mit einem Eintrag
+                myAndere = alle.Where(a => !PlanerDatenbank.IstEigeneSitzung(a, eigenerAnfang, eigenerName) && a.EinsatzId != null).ToList();
             });
         }
         catch (Exception f) { fehler = f; }
@@ -219,6 +233,12 @@ public partial class HauptFenster
         _fehlerInFolge = 0;
         if (melden != null) { _letzteMeldung = meldung; _gemeldetUm = DateTime.Now; }
         if (alle != null && _db == db) AnwesendeSetzen(alle);   // 1.247 (HauptFenster.Statusliste.cs)
+        if (myAndere != null && _db == db && _myPlaner != null)
+        {
+            // Wer steht im My-Planer in welchem Termin? Gleiche Farben wie im Plan
+            var farben = AndereFarben(myAndere);
+            _myPlaner.AndereSetzen(myAndere.Select(a => (a.EinsatzId!.Value, a.Name, farben[a.Schluessel], a.Bearbeitet)).ToList());
+        }
         if (_db != db || _angezeigterMontag != montag) return;   // inzwischen andere Woche: nächstes Mal
         try
         {

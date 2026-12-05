@@ -109,6 +109,7 @@ public class FarbAuswahl : Window
         // Je Palette ein Knopf links daneben, der aktive ist hervorgehoben.
         var raster = new UniformGrid { Columns = 7 };
         var alle = new Dictionary<string, IReadOnlyList<string>> { ["Standard"] = Standard };
+        foreach (var (name, farben) in DesignPakete.PluginPaletten) if (farben.Count > 0) alle[name] = farben;
         foreach (var (name, farben) in DesignPakete.Paletten) if (farben.Count > 0) alle[name] = farben;
         if (!alle.ContainsKey(_palette)) _palette = "Standard";
         var palettenKnoepfe = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 6, 0) };
@@ -194,7 +195,8 @@ public class FarbAuswahl : Window
     };
 
     /// <summary>Name der Farbe im Tooltip, wenn ein Designpaket einen kennt, sonst nur der Hex-Wert.</summary>
-    private static string FarbName(string hex) => DesignPakete.Farbnamen.TryGetValue(hex, out var n) ? n : hex;
+    private static string FarbName(string hex) =>
+        DesignPakete.Farbnamen.TryGetValue(hex, out var n) || DesignPakete.PluginFarbnamen.TryGetValue(hex, out n) ? n : hex;
 
     private static Button PalettenKnopf(Style? stil) => new()
     {

@@ -108,6 +108,7 @@ public partial class HauptFenster
             Resources["KopfUnterlinie"] = Farbumwandler.Pinsel("#D0D0D0");
             Resources["KopfUnterlinieDicke"] = new Thickness(0, 0, 0, 1);
             Resources["KopfGewicht"] = FontWeights.Bold;
+            Resources["AussenLinie"] = Brushes.Transparent;
         }
         else
         {
@@ -122,6 +123,7 @@ public partial class HauptFenster
             Resources["KopfUnterlinie"] = Brushes.Transparent;
             Resources["KopfUnterlinieDicke"] = new Thickness(0);
             Resources["KopfGewicht"] = FontWeights.SemiBold;
+            Resources["AussenLinie"] = Resources["Licht3D"];
         }
         // 1.89 Old Robert: Datum senkrecht am Rand (HauptFenster.TagRand.cs), Tageskopf wie im Excel
         bool senkrecht = Wirksam?.TagSenkrecht == true;
@@ -129,6 +131,7 @@ public partial class HauptFenster
         Resources["TagKopfLangSichtbar"] = senkrecht ? Visibility.Visible : Visibility.Collapsed;
         Resources["TagEndeSichtbar"] = senkrecht ? Visibility.Visible : Visibility.Collapsed;   // 1.94 Schlusszeile
         if (senkrecht) TagOben.Visibility = Visibility.Collapsed;   // 1.94: kein stehender Tagesbalken, wie im Excel
+        SpalteRandRechts.Visibility = Wirksam?.RandRechts == true ? Visibility.Visible : Visibility.Collapsed;
         // 1.187 Old Robert: Zeilen, Spaltenkopf und großes Datum so hoch wie im Excel
         Plan.MinRowHeight = Wirksam?.ZeilenMindesthoehe ?? 0;
         Plan.ColumnHeaderHeight = Wirksam?.KopfHoehe ?? double.NaN;

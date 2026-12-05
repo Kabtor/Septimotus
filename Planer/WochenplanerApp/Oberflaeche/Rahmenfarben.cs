@@ -103,7 +103,7 @@ public static class Rahmenfarben
         "Cupertino", "Cupertino dunkel", "Win 3.11", "Jump & Run", "Klötzchenwelt", "Vice Sunset", "Matrix", "Zero Day", "Cyberpunk", "Schwarz-Rot-Gold",
         "Grau (klassisch)", "Dunkelblau", "Hellblau", "Dunkelrot", "Hellrot",
         "Nordlicht", "Salbei", "Soft UI", "Tiefsee", "Kupfer & Schiefer",
-        "Bento", "Redaktion", "Glas", "Glas Robert", "Glas Kante", "Blaupause", "Knete", "DOS", "Regenbogen"
+        "Bento", "Redaktion", "Glas", "Glas Robert", "Glas Kante", "Blaupause", "Knete", "DOS", "Regenbogen", "Maulwurf", "TeleText"
     });
 
     /// <summary>Erst die Namen aus der Liste in dieser Reihenfolge, dann der Rest in der alten Reihenfolge.</summary>
@@ -214,6 +214,15 @@ public static class Rahmenfarben
               Flaeche = "#FFE3D3", Titel = "#FFF1E8", TitelSchrift = "#3D2E3A", TitelDunkel = false, Rundung = 18,
               KnopfRandDicke = new Thickness(1, 1, 1, 4), KnopfSchriftart = "Segoe UI Variable Display, Segoe UI",
               KwAktiv = "#E5738F", KwHeute = "#6FA8DC", Zahnrad = "Pikto_ZahnradFein" },
+        new("Maulwurf",          false, "#F2F2F2", "#8A8A8A", "#111111", "#3D3D3D", "#FFFFFF", "#5A5A5A", "#0050B3", "#0050B3", "#5A5A5A", "#FFE066", "#8A8A8A", "#9A9A9A", "#5A5A5A", "#0050B3", "#FFFFFF", "#0050B3")
+            { KnopfSchrift = "#111111", Menue = "#FFFFFF", MenueSchrift = "#111111", MenueSchriftLeise = "#3D3D3D", MenueAkzent = "#0050B3",
+              Flaeche = "#E4E4E4", Titel = "#F2F2F2", TitelSchrift = "#111111", TitelDunkel = false, Rundung = 4,
+              KnopfRandDicke = new Thickness(2), KnopfSchriftart = "Verdana", KwAktiv = "#0050B3", KwHeute = "#C25E00" },
+        new("TeleText",          true,  "#000000", "#0000FF", "#FFFFFF", "#00FFFF", "#0000FF", "#0000FF", "#FFFF00", "#FFFF00", "#FFFFFF", "#0000FF", "#808080", "#0000FF", "#00FFFF", "#FFFF00", "#000000", "#FF00FF")
+            { KnopfSchrift = "#FFFF00", Menue = "#000000", MenueSchrift = "#FFFFFF", MenueSchriftLeise = "#00FFFF", MenueAkzent = "#FF0000",
+              Flaeche = "#0000FF", Titel = "#000000", TitelSchrift = "#FFFF00", Status = "#0000FF", StatusSchrift = "#FFFF00", Rundung = 0,
+              KnopfRandDicke = new Thickness(0), KnopfSchriftart = "Consolas, Lucida Console", OhneSymbole = true,
+              KwAktiv = "#FF0000", KwHeute = "#00FF00", Logo = "#FFFFFF" },
     };
 
     /// <summary>Alte Namen (bis 1.83) auf die neuen abbilden.</summary>

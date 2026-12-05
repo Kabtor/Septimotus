@@ -129,6 +129,38 @@ public static class Wochenplan
             foreach (var (k, v) in eigeneFarben) if (k.StartsWith("farbe_")) werte[k] = v;
         var farben = FarbenAusEinstellungen(werte);
 
+        // 1.285: Mehrere Abteilungen in einer Datenbank. Einträge der ANDEREN Abteilungen, die uns
+        // betreffen (eigene Leute dort eingeteilt, fremde AVs unserer Leute, fremde Leute bei unseren
+        // AVs), kommen dazu und sind markiert (FremdeAbteilung). Bei nur einer Abteilung: nichts.
+        var fremdePersonen = new Dictionary<int, FremdePerson>();
+        if (db.MehrereAbteilungen)
+        {
+            try
+            {
+                var eigeneLeute = daten.Personen.SelectMany(p => p).Select(p => p.MitarbeiterId).ToHashSet();
+                var gesucht = eigeneLeute.Concat(einsaetze.Where(e => e.AvMitarbeiterId != null).Select(e => e.AvMitarbeiterId!.Value))
+                                         .Concat(einsaetze.Where(e => e.MitarbeiterId != null).Select(e => e.MitarbeiterId!.Value))
+                                         .ToHashSet();
+                // Fremde Einträge zeigen Urlaub/Krank nie echt (Datenschutz: nur Steuerer DER Abteilung)
+                var fremde = UrlaubAnpassen(db.LadeFremdeEinsaetze(montag, montag.AddDays(6), gesucht), null);
+                einsaetze = einsaetze.Concat(fremde).ToList();
+                var nichtImPlan = einsaetze.Where(e => e.MitarbeiterId is int m && !eigeneLeute.Contains(m))
+                                           .Select(e => e.MitarbeiterId!.Value).ToHashSet();
+                // 1.290: auch fremde AVs (ohne eigenen Eintrag hier), damit "Gruppe" sie als fremd erkennt
+                nichtImPlan.UnionWith(einsaetze.Where(e => e.AvMitarbeiterId is int av && !eigeneLeute.Contains(av))
+                                               .Select(e => e.AvMitarbeiterId!.Value));
+                fremdePersonen = db.LadeFremdePersonen(nichtImPlan, montag);
+                // nur wer wirklich zu einer anderen Abteilung gehört (Ausgeschiedene bleiben "nicht im Plan")
+                foreach (var k in fremdePersonen.Keys.ToList())
+                    if (fremdePersonen[k].AbteilungId is not int ab || ab == db.AbteilungId) fremdePersonen.Remove(k);
+            }
+            catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); /* dann eben ohne fremde Einträge */ }
+        }
+        // Feste Infozeilen je Plangruppe (Grunddaten › Standorte und Gruppen), 1.285
+        List<Infozeile> infozeilen;
+        try { infozeilen = db.LadeInfozeilen(); }
+        catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); infozeilen = new List<Infozeile>(); }
+
         var zeilen = new List<PlanZeile>();
 
         for (int i = 0; i < 7; i++)
@@ -147,7 +179,7 @@ public static class Wochenplan
             zeilen.AddRange(BaueTag(tag, plangruppen, personen,
                                     einsaetze.Where(e => e.Datum == tag).ToList(),
                                     ausruestung, bereitschaft, feiertage, hervorhebungen, warnungen, farben,
-                                    extraZeilen ?? Array.Empty<ExtraZeile>()));
+                                    extraZeilen ?? Array.Empty<ExtraZeile>(), fremdePersonen, infozeilen));
         }
 
         // Jeder Tageskopf kennt die Farbe des Vortags (Schlusszeile im Design "Old Robert")
@@ -217,8 +249,12 @@ public static class Wochenplan
         Dictionary<int, Dictionary<string, Hervorhebung>> hervorhebungen,
         Dictionary<int, List<string>> warnungen,
         Farben farben,
-        IReadOnlyCollection<ExtraZeile> extraZeilen)
+        IReadOnlyCollection<ExtraZeile> extraZeilen,
+        IReadOnlyDictionary<int, FremdePerson>? fremdePersonen = null,
+        IReadOnlyList<Infozeile>? infozeilen = null)
     {
+        fremdePersonen ??= new Dictionary<int, FremdePerson>();
+        infozeilen ??= Array.Empty<Infozeile>();
         var zeilen = new List<PlanZeile>();
 
         // Wie viele zusätzliche leere Zeilen wurden für diese Person/Infozeile angefordert?
@@ -250,7 +286,7 @@ public static class Wochenplan
             .Where(e => e.MitarbeiterId != null)
             .ToLookup(e => e.MitarbeiterId!.Value);
         var nachStandort = einsaetzeDesTages
-            .Where(e => e.StandortId != null)
+            .Where(e => e.StandortId != null && e.FremdeAbteilung == null)   // Infos anderer Abteilungen nicht
             .ToLookup(e => e.StandortId!.Value);
         // Wer ist heute welchem AV als Gruppe zugeteilt? (für den Tooltip beim AV)
         var nachAv = einsaetzeDesTages
@@ -405,6 +441,7 @@ public static class Wochenplan
                 // Wie in Excel die ID des AV; hat er keine, sein Name
                 Gruppe = e?.GruppeAvId ?? e?.GruppeAv,
                 AvMitarbeiterId = e?.AvMitarbeiterId,
+                GruppeFremd = e?.AvMitarbeiterId is int avFremd && fremdePersonen.ContainsKey(avFremd),
                 // Zugeteilt, aber der AV ist heute gar nicht (mehr) AV: orange umranden (Plan/Anordnung.cs)
                 OhneAv = e is { AvMitarbeiterId: int zugeteilt } && zugeteilt != e.MitarbeiterId
                          && !nachPerson[zugeteilt].Any(x => x.IstAv),
@@ -479,13 +516,27 @@ public static class Wochenplan
                 var infos = nachStandort[standort].ToList();
                 string infoName = "Info " + gruppe.Name;
                 int n = 0;
+                // 1.285: feste Infozeilen dieser Gruppe zuerst, jede mit ihren Einträgen (gleicher info_titel),
+                // ohne Eintrag als leere Zeile mit ihrem Namen. VBA-Vergleich: feste Zeilen mit Überschrift.
+                var feste = infozeilen.Where(f => f.PlangruppeId == gruppe.Id).ToList();
+                foreach (var fest in feste)
+                {
+                    var passend = infos.Where(x => string.Equals(x.InfoTitel?.Trim(), fest.Name, StringComparison.OrdinalIgnoreCase)).ToList();
+                    foreach (var info in passend)
+                        zeilen.Add(NeueZeile(Zeilenart.Info, fest.Name, gruppe.Farbe, null, gruppe.Name,
+                                             gruppe.Farbe, null, info, false, n++, standort) with { InfoTitelFest = fest.Name });
+                    if (passend.Count == 0)
+                        zeilen.Add(NeueZeile(Zeilenart.Info, fest.Name, gruppe.Farbe, null, gruppe.Name,
+                                             gruppe.Farbe, null, null, false, n++, standort) with { InfoTitelFest = fest.Name });
+                    infos.RemoveAll(passend.Contains);
+                }
                 foreach (var info in infos)
                     zeilen.Add(NeueZeile(Zeilenart.Info,
                                          string.IsNullOrWhiteSpace(info.InfoTitel) ? infoName : info.InfoTitel!,   // eigener Titel
                                          gruppe.Farbe, null, gruppe.Name,
                                          gruppe.Farbe, null, info, false, n++, standort));
                 // keine Info da: eine leere Zeile; dazu die "weiteren Zeilen", die man angefordert hat
-                int leere = (infos.Count == 0 ? 1 : 0) + Extra(tag, null, standort);
+                int leere = (infos.Count == 0 && feste.Count == 0 ? 1 : 0) + Extra(tag, null, standort);
                 for (int k = 0; k < leere; k++)
                     zeilen.Add(NeueZeile(Zeilenart.Info, infoName, gruppe.Farbe, null, gruppe.Name,
                                          gruppe.Farbe, null, null, false, n++, standort));
@@ -494,11 +545,13 @@ public static class Wochenplan
             // Personen dieser Gruppe (Reihenfolge kommt schon richtig aus der Abfrage)
             foreach (var person in personen.Where(p => p.PlangruppeId == gruppe.Id))
             {
-                var eigene = nachPerson[person.MitarbeiterId].OrderBy(e => e.Reihenfolge).ToList();
-                for (int n = 0; n < eigene.Count; n++)
-                    zeilen.Add(NeueZeile(Zeilenart.Person, person.Name, person.Farbe,
+                // Eigene Einträge zuerst, dann die der anderen Abteilungen (orange, nur lesen; 1.285)
+                var alle = nachPerson[person.MitarbeiterId].OrderBy(e => e.FremdeAbteilung != null).ThenBy(e => e.Reihenfolge).ToList();
+                for (int n = 0; n < alle.Count; n++)
+                    zeilen.Add(FremdMarkieren(NeueZeile(Zeilenart.Person, person.Name, person.Farbe,
                                          person.MitarbeiterId, gruppe.Name, gruppe.Farbe, person.IdNummer,
-                                         eigene[n], n == 0, n, personStandortId: person.StandortId));
+                                         alle[n], n == 0, n, personStandortId: person.StandortId), alle[n], false));
+                var eigene = alle.Where(e => e.FremdeAbteilung == null).ToList();
 
                 // Leere Zeile(n): werden nur angezeigt, nicht gespeichert. Eine, wenn die
                 // Person nichts hat, dazu die "weiteren Zeilen" (Doppelklick auf den Namen).
@@ -506,7 +559,7 @@ public static class Wochenplan
                 for (int k = 0; k < leere; k++)
                     zeilen.Add(NeueZeile(Zeilenart.Person, person.Name, person.Farbe,
                                          person.MitarbeiterId, gruppe.Name, gruppe.Farbe, person.IdNummer,
-                                         null, eigene.Count == 0 && k == 0, eigene.Count + k,
+                                         null, alle.Count == 0 && k == 0, alle.Count + k,
                                          personStandortId: person.StandortId));
             }
         }
@@ -516,8 +569,25 @@ public static class Wochenplan
         var bekannteStandorte = plangruppen.Where(g => g.StandortId != null)
                                            .Select(g => g.StandortId!.Value).ToHashSet();
 
+        // 1.285: Leute anderer Abteilungen: eigene Gruppe "Andere Abteilungen" ganz unten. Haben sie nur
+        // Einträge DORT (z. B. fremder AV eines unserer Leute), stehen sie nur im Gruppen- und Me-Modus.
+        foreach (var grp in einsaetzeDesTages.Where(e => e.MitarbeiterId is int m && !imPlan.Contains(m) && fremdePersonen.ContainsKey(m))
+                                             .GroupBy(e => e.MitarbeiterId!.Value))
+        {
+            var fp = fremdePersonen[grp.Key];
+            var liste = grp.OrderBy(e => e.FremdeAbteilung != null).ThenBy(e => e.Reihenfolge).ToList();
+            bool nurDort = liste.All(e => e.FremdeAbteilung != null);
+            string gruppeName = "Abteilung " + (fp.Abteilung ?? "?");
+            for (int n = 0; n < liste.Count; n++)
+                zeilen.Add(FremdMarkieren(NeueZeile(Zeilenart.Person, fp.Name, "#FFFFFF", fp.Id, gruppeName, "#FFFFFF",
+                                                    fp.IdNummer, liste[n], n == 0, n), liste[n], true)
+                           with { NurInGruppen = nurDort });
+            imPlan.Add(fp.Id);
+        }
+
         foreach (var e in einsaetzeDesTages)
         {
+            if (e.FremdeAbteilung != null) continue;   // Einträge anderer Abteilungen nie als "nicht im Plan"
             bool personFehlt   = e.MitarbeiterId != null && !imPlan.Contains(e.MitarbeiterId.Value);
             bool standortFehlt = e.StandortId != null && !bekannteStandorte.Contains(e.StandortId.Value);
             if (personFehlt || standortFehlt)
@@ -530,6 +600,23 @@ public static class Wochenplan
 
         return zeilen;
     }
+
+    /// <summary>
+    /// 1.285: Zeile mit einem Eintrag einer anderen Abteilung markieren (Name kursiv in der Fremd-Farbe,
+    /// nur lesen). personFremd = die Person selbst gehört zu einer anderen Abteilung (dann ist der Name
+    /// immer markiert, auch bei Einträgen in unserer Abteilung).
+    /// </summary>
+    private static PlanZeile FremdMarkieren(PlanZeile z, Einsatz e, bool personFremd) =>
+        e.FremdeAbteilung == null && !personFremd ? z
+        : z with
+        {
+            FremdeAbteilung = e.FremdeAbteilung,
+            FremdVonId = e.FremdVonId,
+            NameFremd = true,
+            NameKursiv = true,
+            Hinweis = e.FremdeAbteilung == null ? z.Hinweis
+                      : $"Abteilung {e.FremdeAbteilung}" + (string.IsNullOrWhiteSpace(z.Hinweis) ? "" : "\n" + z.Hinweis)
+        };
 
     /// <summary>"Eingetragen von" in zwei Zeilen: Name, darunter Datum und Uhrzeit.</summary>
     private static string? EingetragenText(Einsatz e)

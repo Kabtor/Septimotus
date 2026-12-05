@@ -47,6 +47,7 @@ public partial class HauptFenster : Window
         try
         {
             einstellungen = Einstellungen.Laden();
+            if (OfflineKopie.Modus) OfflineKopie.Umstellen(einstellungen);   // 1.327: Netz weg, nur lesen (HauptFenster.Offline.cs)
             PlanTabelle.Modus = PlanTabelle.ModusAusText(einstellungen.Bedienungshilfen);
             Leistungsprotokoll.Schalten(einstellungen.Leistungsprotokoll);   // 1.210, schaltet nur beim ersten Fenster
         }
@@ -55,8 +56,10 @@ public partial class HauptFenster : Window
             startfehler = fehler;   // merken und zeigen, sobald das Fenster steht
         }
 
+        // 1.291: Jeder Schritt beim Öffnen wird gemessen (Messprotokoll, ab 50 ms), damit man sieht,
+        // wo die etwa 6 Sekunden beim Öffnen eines weiteren Fensters hängen.
         // Baut das Fenster aus HauptFenster.xaml auf
-        InitializeComponent();
+        using (Leistungsprotokoll.Messen("Fenster öffnen: Aufbau aus XAML")) InitializeComponent();
         // Vorgaben für die Tageszeile, SchmalAnpassen (HauptFenster.Schmal.cs) rechnet sie später nach
         Resources["TagNameBreite"] = 154.0;   // Rand 16 + B 20 + Name 124 - 6
         Resources["TagKopfKante"] = new Thickness(14, 0, 0, 0);
@@ -66,6 +69,7 @@ public partial class HauptFenster : Window
         // Obere Leiste: bei schmalem Fenster stufenweise zusammenrücken (HauptFenster.Leiste.cs).
         // Auch wenn rechts das Namensfeld erscheint oder ein Text sich ändert.
         Loaded += (_, _) => LeisteAnpassen();
+        Loaded += (_, _) => OutlookKalenderStarten();   // 1.303: Termine in Outlook-Kalender (nur wer es eingeschaltet hat)
         // 1.107: Nach dem Start alle Knöpfe noch einmal mit dem Rahmen dieses Fensters setzen
         // (Zahnrad saß bei manchen Stilen beim Start nicht mittig, nach einem Rahmenwechsel schon)
         Loaded += (_, _) => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
@@ -84,15 +88,20 @@ public partial class HauptFenster : Window
             return;
         }
 
-        bool testdatenbankNeu = TestdatenbankVorbereiten(einstellungen);   // 1.232: Netzlaufwerk
-        _db = new PlanerDatenbank(einstellungen);
+        bool testdatenbankNeu;
+        using (Leistungsprotokoll.Messen("Fenster öffnen: Testdatenbank prüfen"))
+            testdatenbankNeu = TestdatenbankVorbereiten(einstellungen);   // 1.232: Netzlaufwerk
+        using (Leistungsprotokoll.Messen("Fenster öffnen: Datenbank verbinden"))
+            _db = new PlanerDatenbank(einstellungen);
         if (testdatenbankNeu)
             Meldung.Show("Die gemeinsame Testdatenbank wurde auf dem Netzlaufwerk angelegt (Kopie der Testdatenbank):\n\n" +
                          einstellungen.SqliteDateiVollstaendig() + "\n\n" +
                          "Alle Kollegen mit diesem Planer arbeiten ab jetzt in dieser Datei.",
                          "Wochenplaner", MessageBoxButton.OK, MessageBoxImage.Information);
-        BearbeitenEinrichten(einstellungen);   // HauptFenster.Bearbeiten.cs
-        AnsichtEinrichten(einstellungen);      // HauptFenster.Ansicht.cs (Haken WES, NOR ...)
+        using (Leistungsprotokoll.Messen("Fenster öffnen: Bearbeiten einrichten (Listen, Rechte)"))
+            BearbeitenEinrichten(einstellungen);   // HauptFenster.Bearbeiten.cs
+        using (Leistungsprotokoll.Messen("Fenster öffnen: Ansicht einrichten (Haken, Design)"))
+            AnsichtEinrichten(einstellungen);      // HauptFenster.Ansicht.cs (Haken WES, NOR ...)
 
         // Beim Scrollen den Tagesbalken oben nachführen.
         // AddHandler, weil das Ereignis aus dem Inneren der Tabelle kommt.
@@ -103,12 +112,21 @@ public partial class HauptFenster : Window
         SizeChanged += (_, _) => MaskottchenSetzen();
         Activated += (_, _) => RahmenBeiAktivierung();   // 1.106: Dialoge und Menüs im Rahmen dieses Fensters
         Plan.SelectedCellsChanged += (_, _) => ExcelRahmenSetzen();   // 1.101 Excel-Markierung
-        Loaded += (_, _) => MehrnutzerStarten();   // 1.174: andere Nutzer sehen, Änderungen nachladen
-        BildschirmBeobachten();   // Bildschirm gedreht/umgesteckt: Fenster neu einpassen (HauptFenster.Bildschirm.cs)
-        MausZoomEinrichten();   // Strg + Mausrad über Leisten = Blindfisch, Strg + Radklick = 100 %
-        AutoRollenEinrichten(); // 1.195: Rad-Klick = Steuerkreuz, rollen in alle Richtungen (HauptFenster.AutoRollen.cs)
-        LeistenTouchEinrichten();   // zwei Finger über Knöpfen/Leisten = Blindfisch (HauptFenster.Touch.cs)
-        TouchEinrichten();   // Finger: zwei Finger zoomen, lange drücken = Menü (HauptFenster.Touch.cs)
+        Loaded += (_, _) => OfflineEinrichten();   // 1.327: Offline-Kopie schreiben bzw. rote Warnung (HauptFenster.Offline.cs)
+        Loaded += (_, _) =>
+        {
+            if (OfflineKopie.Modus) return;   // Offline-Kopie: keine anderen Nutzer, nichts nachladen
+            using var m = Leistungsprotokoll.Messen("Fenster öffnen: Mehrnutzer starten");
+            MehrnutzerStarten();   // 1.174: andere Nutzer sehen, Änderungen nachladen
+        };
+        using (Leistungsprotokoll.Messen("Fenster öffnen: Bildschirm, Maus, Touch"))
+        {
+            BildschirmBeobachten();   // Bildschirm gedreht/umgesteckt: Fenster neu einpassen (HauptFenster.Bildschirm.cs)
+            MausZoomEinrichten();   // Strg + Mausrad über Leisten = Blindfisch, Strg + Radklick = 100 %
+            AutoRollenEinrichten(); // 1.195: Rad-Klick = Steuerkreuz, rollen in alle Richtungen (HauptFenster.AutoRollen.cs)
+            LeistenTouchEinrichten();   // zwei Finger über Knöpfen/Leisten = Blindfisch (HauptFenster.Touch.cs)
+            TouchEinrichten();   // Finger: zwei Finger zoomen, lange drücken = Menü (HauptFenster.Touch.cs)
+        }
 
         // Der Kalender holt sich die Feiertage selbst aus der Datenbank
         Kalender.FeiertageLaden = (von, bis) => _db.LadeFeiertage(von, bis);
@@ -119,7 +137,8 @@ public partial class HauptFenster : Window
         };
 
         // Beim Start die gewünschte Woche zeigen (Hauptfenster: heute, beim heutigen Tag)
-        ZeigeWoche(startTag, zumTag: true);
+        using (Leistungsprotokoll.Messen("Fenster öffnen: erste Woche zeigen"))
+            ZeigeWoche(startTag, zumTag: true);
     }
 
     /// <summary>Das heutige Datum (ohne Uhrzeit).</summary>
@@ -263,8 +282,47 @@ public partial class HauptFenster : Window
     /// VBA-Vergleich: wie ActiveWindow.ScrollRow, nur dass man die Zeilenhöhen
     /// erst beim Hinsehen erfährt und darum ein paarmal nachkorrigiert.
     /// </summary>
+    // 1.333 (Meldung 05.12.2026: "startet beim heutigen Datum, aber weit runtergescrollt"):
+    // Nach dem Hinscrollen kommen oft noch Zeilen dazu oder fallen weg (Outlook-Termine, frisch geladene
+    // Woche statt der gemerkten). Dann stand der Tag nicht mehr oben. Darum den Tag merken, bis die Person
+    // selbst scrollt, klickt oder tippt, und nach jedem Austausch der Zeilen wieder hin.
+    // VBA-Vergleich: nach dem Nachladen noch einmal Application.Goto auf die Tageszeile.
+    private DateOnly? _ankerTag;
+    private DateTime _ankerBis;
+    private bool _ankerEingerichtet;
+
+    private void AnkerEinrichten()
+    {
+        if (_ankerEingerichtet) return;
+        _ankerEingerichtet = true;
+        void Los(object? _, EventArgs __) => _ankerTag = null;
+        Plan.PreviewMouseDown += Los;
+        Plan.PreviewMouseWheel += Los;
+        Plan.PreviewKeyDown += Los;
+        Plan.PreviewTouchDown += Los;
+        // Beim Programmstart bekommt das Fenster erst NACH dem Hinscrollen seine endgültige Größe
+        // (Vollbild/gemerkte Größe, Leisten bauen sich auf). Dann stimmt die Stelle nicht mehr:
+        // bei Größenänderung, beim ersten Zeichnen und kurz danach noch einmal hin.
+        Plan.SizeChanged += (_, _) => AnkerNachholen(immer: true);
+        ContentRendered += (_, _) => AnkerNachholen(immer: true);
+        var nachher = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
+        int runden = 0;
+        nachher.Tick += (_, _) => { AnkerNachholen(immer: true); if (++runden >= 3) nachher.Stop(); };
+        nachher.Start();
+    }
+
+    /// <summary>Nach einem Austausch der Zeilen: steht noch ein gemerkter Tag an, wieder dorthin.</summary>
+    private void AnkerNachholen(bool immer = false)
+    {
+        if (_ankerTag is not DateOnly tag || DateTime.Now > _ankerBis || (!immer && Plan.CurrentCell.Item != null)) return;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => { if (_ankerTag == tag) ScrolleZuTag(tag); });
+    }
+
     private void ScrolleZuTag(DateOnly tag)
     {
+        AnkerEinrichten();
+        if (_ankerTag != tag) _ankerBis = DateTime.Now.AddSeconds(30);
+        _ankerTag = tag;
         if (_zeilen.Count == 0) return;
         var kopf = _zeilen.FirstOrDefault(z => z.Art == Zeilenart.Tageskopf && z.Datum == tag) ?? _zeilen[0];
 
@@ -417,10 +475,12 @@ public partial class HauptFenster : Window
             // 1.157: wie im Plan auf der waagrechten Bildlaufleiste der Sicht stehen (sonst auf dem Boden),
             // rechts neben der senkrechten. Die Sicht wird mitgezoomt, darum zählt die echte Größe.
             double rechts = 4, boden = 0;
-            if (_sichtRoller != null)
+            // 1.297: im My-Planer hat jede Ansicht ihren eigenen Bildlauf
+            var sichtRoller = _sicht == "MyPlaner" ? _myPlaner?.Roller : _sichtRoller;
+            if (sichtRoller != null)
             {
-                if (SucheLeiste(_sichtRoller, Orientation.Vertical) is { IsVisible: true } s) rechts += s.ActualWidth;
-                if (SucheLeiste(_sichtRoller, Orientation.Horizontal) is { IsVisible: true } w) boden = w.ActualHeight;
+                if (SucheLeiste(sichtRoller, Orientation.Vertical) is { IsVisible: true } s) rechts += s.ActualWidth;
+                if (SucheLeiste(sichtRoller, Orientation.Horizontal) is { IsVisible: true } w) boden = w.ActualHeight;
             }
             Maskottchen.Margin = new Thickness(0, 0, rechts, boden);
             return;
@@ -535,7 +595,7 @@ public partial class HauptFenster : Window
         var zelle = SucheEltern<DataGridCell>(element);
         var zeile = SucheEltern<DataGridRow>(element);
 
-        if (zelle?.Column == SpalteRand || zeile?.Item is PlanZeile { Art: Zeilenart.Tageskopf })
+        if (zelle?.Column == SpalteRand || zelle?.Column == SpalteRandRechts || zeile?.Item is PlanZeile { Art: Zeilenart.Tageskopf })
         {
             e.Handled = true;
             KwUebersichtZeigen();
@@ -603,6 +663,9 @@ public partial class HauptFenster : Window
                 erledigt = true; SkillTreeZeigen(planZeile); break;
             case "Name":           erledigt = true; WeitereZeile(planZeile); break;
             case "Bereitschaft":   erledigt = true; DienstUmschalten(planZeile); break;
+            // 1.289: Steht schon jemand drin: Fenster mit allen Änderungen der Zeile (HauptFenster.Verlauf.cs)
+            case "EingetragenVon" when planZeile.EinsatzId is int verlaufId && !string.IsNullOrWhiteSpace(planZeile.EingetragenVon):
+                erledigt = true; VerlaufZeigen(verlaufId, planZeile); break;
             case "EingetragenVon": erledigt = true; MichEintragen(planZeile); break;
             // Ort/Auftrag leer: Fenster "Link bearbeiten" (Text, Link, bei Ort Koordinaten)
             case "Ort" or "Auftrag" when string.IsNullOrWhiteSpace(spalte.Feld == "Ort" ? planZeile.Ort : planZeile.Auftrag)
@@ -642,6 +705,18 @@ public partial class HauptFenster : Window
     };
 
     /// <summary>Öffnet die Liste aller Wochen; die gewählte wird angezeigt.</summary>
+    /// <summary>1.317: KW-Übersicht für den My-Planer (Klick auf Datum/KW oben): gewählte Woche zurückgeben statt selbst springen.</summary>
+    internal void MyKwAuswahl(DateOnly aktuell, Action<DateOnly> gewaehlt)
+    {
+        if (_db == null) return;
+        var zeitraum = _db.LadeZeitraum() ?? (Heute(), Heute());
+        DateOnly bis = zeitraum.Bis > Heute().AddYears(1) ? zeitraum.Bis : Heute().AddYears(1);
+        var fenster = new KwUebersicht(zeitraum.Von, bis, Datumshilfe.Montag(aktuell), Heute()) { Owner = this };
+        NebenDieMaus(fenster);
+        fenster.Closed += (_, _) => { if (fenster.GewaehlterMontag is DateOnly montag) gewaehlt(montag); };
+        fenster.Show();
+    }
+
     private void KwUebersichtZeigen()
     {
         if (_db == null) return;
@@ -817,7 +892,7 @@ public partial class HauptFenster : Window
         {
             // Die oberen 16 Bit von wParam sagen, wie weit gekippt wurde (120 = eine Raste)
             int weite = (short)((wParam.ToInt64() >> 16) & 0xFFFF);
-            SeitlichScrollen(weite);
+            if (!MyGekippt(weite)) SeitlichScrollen(weite);   // 1.294: im My-Planer Strg + kippen = strecken
             erledigt = true;
             return (IntPtr)1;
         }
@@ -868,7 +943,9 @@ public partial class HauptFenster : Window
         var gegenZoom = new ScaleTransform(BlindFaktor / faktor, BlindFaktor / faktor);
         if (_senkrechteLeiste != null) _senkrechteLeiste.LayoutTransform = gegenZoom;
         if (_waagrechteLeiste != null) _waagrechteLeiste.LayoutTransform = gegenZoom;
+        _myPlaner?.LeisteZoomen();   // 1.294: Knopfleiste im My-Planer zoomt nicht mit
         MaskottchenSetzen();   // 1.112: Eckbild bleibt beim Zoomen gleich groß
+        TippGroesseSetzen();   // 1.289: Tooltips im Plan wachsen mit (HauptFenster.Verlauf.cs)
     }
 
     // Klick auf die Zoomanzeige: Menü mit Stufen (HauptFenster.Touch.cs)
@@ -894,12 +971,24 @@ public partial class HauptFenster : Window
         // Ist im Plan eine Zelle markiert und steht der Cursor in keinem Eingabefeld,
         // dann gilt Entf trotzdem für die markierte Zelle.
         if (e.Key == Key.Delete && Keyboard.Modifiers == ModifierKeys.None
+            && _sicht == null   // 1.294: in einer Sicht (z. B. My-Planer) ist der Plan nicht zu sehen
             && Plan.SelectedCells.Count > 0
             && Keyboard.FocusedElement is not System.Windows.Controls.Primitives.TextBoxBase and not ComboBox
             && !(Keyboard.FocusedElement is DependencyObject fokus && SucheEltern<DataGrid>(fokus) == Plan))
         {
             Plan_PreviewKeyDown(Plan, e);   // HauptFenster.Bearbeiten.cs: leert die markierten Zellen
             Plan.Focus();
+            return;
+        }
+
+        // 1.336 (Anwender 05.12.2026): Alt + Pfeil links/rechts = eine KW zurück/vor (wie Zurück/Vor im Browser).
+        // Die Pfeile allein bleiben für das Wandern von Zelle zu Zelle. WPF meldet Tasten mit Alt als
+        // Key.System, die eigentliche Taste steht in SystemKey (VBA-Vergleich: Shift-Argument in KeyDown).
+        if (e.Key == Key.System && e.SystemKey is Key.Left or Key.Right && Keyboard.Modifiers == ModifierKeys.Alt
+            && _sicht == null && !_bearbeitetGerade && Keyboard.FocusedElement is not System.Windows.Controls.Primitives.TextBoxBase)
+        {
+            ZeigeWoche(_angezeigterMontag.AddDays(e.SystemKey == Key.Left ? -7 : 7), imHintergrund: true);
+            e.Handled = true;
             return;
         }
 

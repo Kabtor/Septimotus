@@ -230,6 +230,8 @@ public partial class HauptFenster
                 else if (GemerkteWoche(montag) is { } gemerkt) AuffrischenAnwenden(gemerkt, null, _auffrischNummer);
                 else WocheImHintergrundAuffrischen(montag);
             }
+            // 04.12.2026: Der My-Planer zeigt auch andere Wochen; deren Outlook-Termine dort nachzeichnen
+            if (eigeneNeu && _sicht == "MyPlaner") _myPlaner?.OutlookDa(montag);
             if (_outlookMelden) { _outlookMelden = false; OutlookErgebnisMelden(); }
         }
         finally { _outlookLaeuft.Remove(montag); }
@@ -354,7 +356,12 @@ public partial class HauptFenster
             {
                 int status = 0;
                 try { status = (int)t.MeetingStatus; } catch { }
-                if (status is not (5 or 7))   // abgesagte Besprechungen weglassen
+                // 1.304: Termine, die der Planer selbst in den Kalender geschrieben hat (Kategorie
+                // "Wochenplaner"), nicht noch einmal als Outlook-Termin zeigen
+                string kategorien = "";
+                try { kategorien = (string?)t.Categories ?? ""; } catch { }
+                bool vomPlaner = kategorien.Split(new[] { ',', ';' }).Any(k => k.Trim().Equals(OutlookKalender.Kategorie, StringComparison.OrdinalIgnoreCase));
+                if (status is not (5 or 7) && !vomPlaner)   // abgesagte Besprechungen weglassen
                 {
                     string id = "";
                     try { id = (string)t.EntryID ?? ""; } catch { }
