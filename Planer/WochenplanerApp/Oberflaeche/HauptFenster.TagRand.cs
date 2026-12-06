@@ -59,7 +59,11 @@ public partial class HauptFenster
         double spalten = Plan.Columns.Where(s => s != SpalteFueller && s != SpalteRand && s != SpalteRandRechts && s.Visibility == Visibility.Visible)
                                      .Sum(s => s.ActualWidth);
         double sicht = Math.Max(200, streifen + spalten);
-        if (Resources["TagKopfSichtBreite"] is not double alt || Math.Abs(alt - sicht) >= 1) Resources["TagKopfSichtBreite"] = sicht;
+        if (Resources["TagKopfSichtBreite"] is not double alt || Math.Abs(alt - sicht) >= 1)
+        {
+            Resources["TagKopfSichtBreite"] = sicht;
+            if (_musterAnteil > 0) Resources["TagKopfMusterBreite"] = sicht * _musterAnteil;
+        }
         if (Resources["TagKopfEinzug"] is not Thickness einzug || Math.Abs(einzug.Left - streifen) >= 1)
             Resources["TagKopfEinzug"] = new Thickness(streifen, 0, 0, 0);
 
@@ -442,6 +446,8 @@ public partial class HauptFenster
     /// (Kästchenpapier) vom Plan auf die Fläche darunter, der Plan selbst wird durchsichtig,
     /// dazwischen liegt das Bild. Die Zeilen der Blaupause sind ohnehin fast durchsichtig.
     /// </summary>
+    private double _musterAnteil;
+
     private void PlanBildSetzen(EigenesDesign? w)
     {
         var quelle = w?.PlanBild is { Length: > 0 } wert ? Eckbild.Laden(wert) : null;

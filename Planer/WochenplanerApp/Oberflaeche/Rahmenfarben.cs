@@ -116,7 +116,7 @@ public static class Rahmenfarben
     public static Rahmenstil[] Alle => _alle ??= Reihenfolge(AbWerk, s => s.Name, DesignPakete.RahmenFolge);
     private static Rahmenstil[] AbWerk => Reihenfolge(DesignPakete.MitPaketen(Feste.Concat(Farbschemata.Stile()), DesignPakete.Rahmen, s => s.Name), s => s.Name, new[]
     {
-        "Dunkel", "Hell", "Tabelle", "Septimotus", "Septimotus hell",
+        "Dunkel", "Hell", "Tabelle", "Septimotus", "Septimotus hell", "Septimotus Balken",
         "Cupertino", "Cupertino dunkel", "Win 3.11", "Jump & Run", "Klötzchenwelt", "Vice Sunset", "Matrix", "Zero Day", "Cyberpunk", "Cyberpunk Neon", "Schwarz-Rot-Gold", "Bayern",
         "Grau (klassisch)", "Dunkelblau", "Hellblau", "Dunkelrot", "Hellrot",
         "Nordlicht", "Salbei", "Soft UI", "Tiefsee", "Kupfer & Schiefer",
@@ -261,6 +261,10 @@ public static class Rahmenfarben
             { KnopfSchrift = "#E6EEF2", Menue = "#14202B", MenueSchrift = "#E6EEF2", MenueSchriftLeise = "#8FA6B4", MenueAkzent = "#2EC4B6",
               Flaeche = "#1F3140", Titel = "#14202B", TitelSchrift = "#E6EEF2", Rundung = 12, Status = "#0E1820",
               KwAktiv = "#2EC4B6", KwHeute = "#F4B942" },
+        new("Septimotus Balken", true,  "#14202B", "#0E1820", "#E6EEF2", "#8FA6B4", "#1F3140", "#2EC4B6", "#F4B942", "#2EC4B6", "#2B4558", "#1F4A52", "#5B7080", "#2B4558", "#3C5A70", "#2EC4B6", "#1A2833", "#F4B942")
+            { KnopfSchrift = "#E6EEF2", Menue = "#14202B", MenueSchrift = "#E6EEF2", MenueSchriftLeise = "#8FA6B4", MenueAkzent = "#2EC4B6",
+              Flaeche = "#1F3140", Titel = "#14202B", TitelSchrift = "#E6EEF2", Rundung = 12, Status = "#0E1820",
+              KwAktiv = "#2EC4B6", KwHeute = "#F4B942", Banner = Eckbild.Eingebaut + "Banner_Septimotus.png", BannerHoehe = 30 },
         new("Septimotus hell",   false, "#FFFFFF", "#E6EEF2", "#14202B", "#5B7080", "#14202B", "#14202B", "#2EC4B6", "#14202B", "#C9D6DF", "#E6F7F5", "#9AA9B5", "#C9D6DF", "#9FB3C1", "#2EC4B6", "#FFFFFF", "#F4B942")
             { KnopfSchrift = "#FFFFFF", Menue = "#FFFFFF", MenueSchrift = "#14202B", MenueSchriftLeise = "#5B7080", MenueAkzent = "#2EC4B6",
               Flaeche = "#F4F7F9", Titel = "#14202B", TitelSchrift = "#FFFFFF", TitelDunkel = true, Status = "#14202B", StatusSchrift = "#E6EEF2",

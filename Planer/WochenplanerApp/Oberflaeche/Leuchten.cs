@@ -25,6 +25,17 @@ public static class Leuchten
         return e;
     }
 
+    /// <summary>Ausblenden nach links (nur Rauten): rechts deckend, links ganz durchsichtig. Sonst null.</summary>
+    public static Brush? MusterMaske(string? wert)
+    {
+        if (wert?.Split(':', 2)[0].Trim().ToLowerInvariant() != "rauten") return null;
+        var aus = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
+        aus.GradientStops.Add(new GradientStop(Colors.Transparent, 0));
+        aus.GradientStops.Add(new GradientStop(Colors.Black, 1));
+        aus.Freeze();
+        return aus;
+    }
+
     /// <summary>
     /// Muster für die Tageszeile: "Streifen:#1A1A1A" (Warnstreifen), "Baken:#E30613" (rot-weiß wie
     /// Absperrbaken), "Schiene:#1F3A5F" (Sammelschiene mit Knoten), "Freileitung:#1F3A5F" (Masten mit Leiterseilen), "Balken:#2EC4B6,#F4B942" (Septimotus-Zeichen), "Rauten:#0066B3"
@@ -140,31 +151,29 @@ public static class Leuchten
                 break;
             case "rauten":
             {
-                // Weiß-blaue Rauten wie in der bayerischen Flagge (leicht schräg), als Band in voller
-                // Zeilenhöhe, nach links weich ausgeblendet. Keine Kachel, damit die Rauten nicht zerschnitten werden.
-                var flaeche = new Rect(0, 0, 330, 36);
-                double rh = 36 * 0.62, rb = rh * 0.72, schraeg = 0.30;
-                Point P(double x, double y) => new(x + schraeg * (y - 18), y);
-                gruppe.Children.Add(new GeometryDrawing(Brushes.White, null, new RectangleGeometry(flaeche)));
+                // Nur die weißen Rauten der bayerischen Flagge (leicht schräg), dazwischen durchsichtig;
+                // rechts bündig über zwei Drittel der Tageszeile, nach links ausgeblendet (MusterMaske)
+                double rh = 26, rb = rh * 0.72, schraeg = 0.30, hoehe = rh * 3, breite = 2600;
+                Point P(double x, double y) => new(x + schraeg * (y - hoehe / 2), y);
                 var rauten = new StreamGeometry();
                 using (var g = rauten.Open())
-                    for (int r = -2; r <= 4; r += 2)
-                        for (int c = -2; c * rb < flaeche.Width + 2 * rb; c++)
+                    for (int r = -1; r <= 7; r += 2)
+                        for (int c = -4; c * rb < breite + 4 * rb; c++)
                         {
-                            double cx = c * rb, cy = r * rh / 2;
+                            double cx = breite - c * rb - rb / 2, cy = r * rh / 2;
                             g.BeginFigure(P(cx, cy - rh / 2), true, true);
                             g.PolyLineTo(new[] { P(cx + rb / 2, cy), P(cx, cy + rh / 2), P(cx - rb / 2, cy) }, false, false);
                         }
                 rauten.Freeze();
                 gruppe.Children.Add(new GeometryDrawing(farbe, null, rauten));
-                var aus = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
-                aus.GradientStops.Add(new GradientStop(Colors.Transparent, 0));
-                aus.GradientStops.Add(new GradientStop(Colors.Black, 0.45));
-                gruppe.OpacityMask = aus;
-                gruppe.ClipGeometry = new RectangleGeometry(flaeche);
-                var bandR = new DrawingBrush(gruppe) { Stretch = Stretch.Fill, Viewbox = flaeche, ViewboxUnits = BrushMappingMode.Absolute };
+                gruppe.ClipGeometry = new RectangleGeometry(new Rect(0, 0, breite, hoehe));
+                var bandR = new DrawingBrush(gruppe)
+                {
+                    Stretch = Stretch.None, AlignmentX = AlignmentX.Right, AlignmentY = AlignmentY.Center,
+                    Viewbox = new Rect(0, 0, breite, hoehe), ViewboxUnits = BrushMappingMode.Absolute
+                };
                 bandR.Freeze();
-                return (bandR, 330);
+                return (bandR, -0.67);
             }
             case "flagge":
                 // Fahnenband: drei waagrechte Streifen (Farben mit Komma), links schräg angeschnitten,

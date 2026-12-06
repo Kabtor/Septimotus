@@ -86,6 +86,7 @@
         <Visibility x:Key="TagKopfStriche">Collapsed</Visibility>
         <x:Null x:Key="TagKopfMuster"/>
         <sys:Double x:Key="TagKopfMusterBreite">0</sys:Double>
+        <x:Null x:Key="TagKopfMusterMaske"/>
         <SolidColorBrush x:Key="FremdFarbe" Color="#FF8C00"/>
         <SolidColorBrush x:Key="KopfHintergrund" Color="#3E3E42"/>
         <SolidColorBrush x:Key="KopfSchrift" Color="#F0F0F0"/>
@@ -449,7 +450,8 @@
                 <!-- Muster rechts in der Tageszeile (Warnstreifen, Baken, Sammelschiene; Design, Leuchten.cs) -->
                 <Border HorizontalAlignment="Left" Width="{DynamicResource TagKopfSichtBreite}" IsHitTestVisible="False"
                         RenderTransform="{DynamicResource TagKopfVerschiebung}">
-                    <Rectangle HorizontalAlignment="Right" Width="{DynamicResource TagKopfMusterBreite}" Fill="{DynamicResource TagKopfMuster}"/>
+                    <Rectangle HorizontalAlignment="Right" Width="{DynamicResource TagKopfMusterBreite}" Fill="{DynamicResource TagKopfMuster}"
+                               OpacityMask="{DynamicResource TagKopfMusterMaske}"/>
                 </Border>
                 <!-- RenderTransform: bleibt beim seitlichen Scrollen stehen (wie der Balken oben) -->
                 <!-- 1.89 Old Robert: ganzes Datum groß, mittig im sichtbaren Bereich (wie die verbundene Zeile im Excel) -->
@@ -775,9 +777,10 @@
                 <Button x:Name="KnopfModus" DockPanel.Dock="Left" Content="Liste ▾" Margin="0,0,10,0"
                         Padding="8,3" Style="{StaticResource DunklerKnopf}" Click="KnopfModus_Click"
                         ToolTip="Modus: Liste, Gruppen, ABC, nur meine Gruppe (Me), Blindfisch"/>
-                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                    <StackPanel x:Name="KwLeiste" Orientation="Horizontal"/>
-                </ScrollViewer>
+                <!-- KW-Knöpfe: kein Bildlauf; was nicht passt, wird ausgeblendet (KwKnoepfeKuerzen) -->
+                <Border x:Name="KwBereich" ClipToBounds="True" SizeChanged="KwBereich_SizeChanged">
+                    <StackPanel x:Name="KwLeiste" Orientation="Horizontal" HorizontalAlignment="Left"/>
+                </Border>
             </DockPanel>
         </Border>
 

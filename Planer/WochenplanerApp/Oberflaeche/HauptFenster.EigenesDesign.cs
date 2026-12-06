@@ -275,7 +275,10 @@ public partial class HauptFenster
         Resources["TagKopfStriche"] = e?.TagKopfStriche == true ? Visibility.Visible : Visibility.Collapsed;
         var muster = Leuchten.Muster(e?.TagKopfMuster);
         Resources["TagKopfMuster"] = muster.Pinsel;
-        Resources["TagKopfMusterBreite"] = muster.Breite;
+        // negative Breite = Anteil der sichtbaren Tageszeile (Rauten: zwei Drittel)
+        _musterAnteil = muster.Breite < 0 ? -muster.Breite : 0;
+        Resources["TagKopfMusterBreite"] = _musterAnteil > 0 && Resources["TagKopfSichtBreite"] is double sb ? sb * _musterAnteil : muster.Breite;
+        Resources["TagKopfMusterMaske"] = Leuchten.MusterMaske(e?.TagKopfMuster);
         Resources["PlanSchrift"] = Farbumwandler.Pinsel(e?.PlanSchrift) ?? System.Windows.Media.Brushes.Black;
     }
 

@@ -20,8 +20,23 @@ public partial class App : Application
     /// (Erst beim ersten Fenster geladen: "pack://"-Adressen gehen erst, wenn die App läuft.)
     private static readonly Lazy<System.Windows.Media.ImageSource?> Symbol = new(LadeSymbol);
 
+    /// <summary>
+    /// Eigene Kennung für die Taskleiste. Ohne sie zählt Windows den Planer manchmal zu
+    /// "dotnet.exe" und zeigt dann dessen leeres Symbol. Die Verknüpfung aus dem Setup
+    /// trägt dieselbe Kennung (Installer/Septimotus.iss, AppUserModelID).
+    /// </summary>
+    public const string TaskleistenKennung = "Septimotus.Planer";
+
+    [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern int SetCurrentProcessExplicitAppUserModelID(string kennung);
+
     public App()
     {
+        // Muss vor dem ersten Fenster passieren, sonst merkt sich die Taskleiste die alte Gruppe.
+        // VBA-Vergleich: wie ein "Declare Function ... Lib "shell32"" – wir rufen Windows direkt auf.
+        try { SetCurrentProcessExplicitAppUserModelID(TaskleistenKennung); }
+        catch (Exception f) { Wochenplaner.Daten.Fehlerprotokoll.Schreiben("Taskleisten-Kennung", f); }
+
         // Jedes Fenster (Hauptfenster, Serie, Link, Meldungen ...) bekommt beim Öffnen unser
         // Symbol. Sonst zeigt Windows das .NET-Logo, weil das Programm über "dotnet" läuft.
         // RegisterClassHandler = "bei JEDEM Fenster, das geladen wird, das hier ausführen".

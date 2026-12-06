@@ -380,8 +380,9 @@ public static class Symbole
         // KW-Leiste unten: erste wie sie ist, dazwischen eckig, die letzte gedreht
         if (form == null && LogicalTreeHelper.GetParent(k) is Panel { Name: "KwLeiste" } reihe)
         {
-            int i = reihe.Children.IndexOf(k);
-            form = i <= 0 ? null : i == reihe.Children.Count - 1 ? "R" : "0";
+            var sichtbar = reihe.Children.OfType<UIElement>().Where(c => c.Visibility == Visibility.Visible).ToList();
+            int i = sichtbar.IndexOf(k);
+            form = i <= 0 ? null : i == sichtbar.Count - 1 ? "R" : "0";
         }
         // Designs-Fenster: "Speichern unter …" eckig, "Löschen" gedreht
         if (form == null && Window.GetWindow(k) is EigenesDesignFenster)

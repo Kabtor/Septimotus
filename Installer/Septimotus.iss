@@ -49,8 +49,8 @@ Source: "{#Quelle}\Lizenzen\*"; DestDir: "{app}\Lizenzen"; Flags: ignoreversion 
 Source: "{#Quelle}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\Septimotus"; Filename: "{app}\Programm\Wochenplaner.exe"; WorkingDir: "{app}\Programm"; IconFilename: "{app}\Programm\Wochenplaner.exe"
-Name: "{autodesktop}\Septimotus"; Filename: "{app}\Programm\Wochenplaner.exe"; WorkingDir: "{app}\Programm"; IconFilename: "{app}\Programm\Wochenplaner.exe"; Tasks: desktopicon
+Name: "{autoprograms}\Septimotus"; Filename: "{app}\Programm\Wochenplaner.exe"; WorkingDir: "{app}\Programm"; IconFilename: "{app}\Programm\Wochenplaner.exe"; AppUserModelID: "Septimotus.Planer"
+Name: "{autodesktop}\Septimotus"; Filename: "{app}\Programm\Wochenplaner.exe"; WorkingDir: "{app}\Programm"; IconFilename: "{app}\Programm\Wochenplaner.exe"; AppUserModelID: "Septimotus.Planer"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\Programm\Wochenplaner.exe"; Description: "{cm:LaunchProgram,Septimotus}"; Flags: nowait postinstall skipifsilent

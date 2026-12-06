@@ -210,7 +210,7 @@ public static class KomplettDesigns
                 Kopf = "#003C71", KopfSchrift = "#FFFFFF", Linie = "#DCE8F4", OhneLinieRechts = AlleFelder,
                 Markierung = "#D6E8F7", MeStrich = "#C8102E", MeBreite = 2, AktiveZeile = "#003C71", AktiveBreite = 2, OhneAv = "#F28C00",
                 ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRundung = 4, OrgPassend = true,
-                TagBlockRahmen = 2, TagBlockFarbe = "#0066B3", TagAbstand = 8, TagKopfMuster = "Rauten:#0066B3",
+                TagBlockRahmen = 2, TagBlockFarbe = "#0066B3", TagAbstand = 8, TagKopfMuster = "Rauten:#FFFFFF",
                 Farben = new(Tage("#0066B3", "#0066B3", "#0066B3", "#0066B3", "#0066B3", "#003C71", "#003C71", "#C8102E", "#F7C6CE"))
                          { ["farbe_tag_schrift"] = "#FFFFFF" }
             },
@@ -462,16 +462,16 @@ public static class KomplettDesigns
             },
             new TonRegel { Toene = new double[] { 175, 40, 210 }, Faktor = 0.5 }),
 
-        new("Septimotus Balken", "Das Septimotus-Zeichen im Plan: sieben Balken rechts in jeder Tageszeile, Nachtblau mit Türkis und Gold, helle Zeilen",
+        new("Septimotus Balken", "Das Septimotus-Zeichen oben in der Leiste: sieben Balken in Türkis und Gold, nachtblaue Tageszeilen, helle Zeilen",
             new EigenesDesign
             {
-                Rahmen = "Septimotus", Grunddesign = "Standard", Schrift = "Segoe UI Variable Display, Segoe UI",
+                Rahmen = "Septimotus Balken", Grunddesign = "Standard", Schrift = "Segoe UI Variable Display, Segoe UI",
                 PlanHintergrund = new() { "#FFFFFF" },
                 Kopf = "#14202B", KopfSchrift = "#FFFFFF", Linie = "#E3E9EE",
                 OhneLinieRechts = new() { "IdNummer", "Org", "Gruppe", "Fahrzeug" },
                 ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRundung = 6, OrgPassend = true,
                 Markierung = "#D5F3F0", MeStrich = "#F4B942", MeBreite = 3, AktiveZeile = "#14202B", AktiveBreite = 2, OhneAv = "#FF8A3D",
-                TagAbstand = 6, TagKopfMuster = "Balken:#2EC4B6,#F4B942",
+                TagAbstand = 6,
                 Farben = new(Tage("#14202B", "#14202B", "#14202B", "#14202B", "#14202B", "#1F3A4D", "#1F3A4D", "#F4B942", "#FFD6D6"))
                          { ["farbe_tag_schrift"] = "#FFFFFF" }
             },

@@ -410,6 +410,49 @@ public partial class HauptFenster : Window
             knopf.Click += (sender, e) => ZeigeWoche((DateOnly)((Button)sender).Tag, imHintergrund: true);
             KwLeiste.Children.Add(knopf);
         }
+        KwKnoepfeKuerzen();
+    }
+
+    private void KwBereich_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.WidthChanged) KwKnoepfeKuerzen();
+    }
+
+    /// <summary>
+    /// Ursprünglich gedacht: kein Bildlauf in der KW-Leiste, bei wenig Platz einfach weniger KWs.
+    /// Ausgehend von der angezeigten Woche kommen abwechselnd Wochen danach (bevorzugt) und davor
+    /// dazu, solange sie in die Breite passen; der Rest wird ausgeblendet.
+    /// VBA-Vergleich: wie Spalten ausblenden, bis die Tabelle auf die Seite passt.
+    /// </summary>
+    private void KwKnoepfeKuerzen()
+    {
+        var knoepfe = KwLeiste.Children.OfType<Button>().ToList();
+        double frei = KwBereich.ActualWidth;
+        if (knoepfe.Count == 0 || frei <= 0) return;
+        int aktiv = Math.Max(0, knoepfe.FindIndex(k => k.Tag is DateOnly m && m == _angezeigterMontag));
+        if (aktiv >= knoepfe.Count) aktiv = 0;
+        var breite = new double[knoepfe.Count];
+        for (int i = 0; i < knoepfe.Count; i++)
+        {
+            knoepfe[i].Visibility = Visibility.Visible;
+            knoepfe[i].Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            breite[i] = knoepfe[i].DesiredSize.Width;   // mit Rand (Margin)
+        }
+        int von = aktiv, bis = aktiv;
+        double summe = breite[aktiv];
+        // Reihenfolge: zwei Wochen nach vorn, eine zurück, ...
+        int schritt = 0;
+        while (von > 0 || bis < knoepfe.Count - 1)
+        {
+            bool vor = bis < knoepfe.Count - 1 && (schritt % 3 != 2 || von == 0);
+            int neu = vor ? bis + 1 : von - 1;
+            if (summe + breite[neu] > frei) break;
+            summe += breite[neu];
+            if (vor) bis = neu; else von = neu;
+            schritt++;
+        }
+        for (int i = 0; i < knoepfe.Count; i++)
+            knoepfe[i].Visibility = i >= von && i <= bis ? Visibility.Visible : Visibility.Collapsed;
     }
 
     // -----------------------------------------------------------------

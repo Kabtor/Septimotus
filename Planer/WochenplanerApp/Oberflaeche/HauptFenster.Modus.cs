@@ -285,7 +285,7 @@ public partial class HauptFenster
 
         bool insMenue = rest - hakenBreite < 9 * kwVoll;
         double fuerKw = insMenue ? rest - Breite(KnopfAnzeigen, 110) : rest - hakenBreite;
-        bool nurZahl = fuerKw < 9 * kwVoll;   // bei noch weniger Platz scrollt die KW-Leiste wie bisher
+        bool nurZahl = fuerKw < 9 * kwVoll;   // bei noch weniger Platz werden es weniger KWs (KwKnoepfeKuerzen)
 
         HakenUmstellen(insMenue);
         if (nurZahl != _kwNurZahl)

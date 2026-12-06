@@ -464,6 +464,7 @@ public sealed class EigenesDesignFenster : Window
         double begrenzt = bereich.MaxHeight;
         if (_aufgeklappt.Contains(schluessel)) bereich.MaxHeight = double.PositiveInfinity;
         // rechts unten neben dem Bereich (Markierung im Screenshot 29.11.2026)
+        DockPanel? reihe = null;
         var knopf = new Button { Content = double.IsInfinity(bereich.MaxHeight) ? "Weniger ▴" : "Alle ▾", Margin = new Thickness(8, 0, 0, 6),
                                  VerticalAlignment = VerticalAlignment.Bottom, MinWidth = 80, Cursor = Cursors.Hand,
                                  ToolTip = "Alle auf einmal zeigen (ohne Bildlauf)" };
@@ -474,7 +475,13 @@ public sealed class EigenesDesignFenster : Window
             bool zu = double.IsInfinity(bereich.MaxHeight);
             bereich.MaxHeight = zu ? begrenzt : double.PositiveInfinity;
             knopf.Content = zu ? "Alle ▾" : "Weniger ▴";
-            if (zu) { bereich.ScrollToTop(); _aufgeklappt.Remove(schluessel); }
+            if (zu)
+            {
+                bereich.ScrollToTop(); _aufgeklappt.Remove(schluessel);
+                // nach dem Zuklappen wieder zu diesem Bereich (samt Überschrift) springen, nicht unten im Fenster bleiben
+                reihe!.Dispatcher.BeginInvoke(() => reihe.BringIntoView(new Rect(0, -40, reihe.ActualWidth, reihe.ActualHeight + 40)),
+                                              System.Windows.Threading.DispatcherPriority.Loaded);
+            }
             else _aufgeklappt.Add(schluessel);
         };
         // Knopf nur zeigen, wenn wirklich mehr da ist, als in den Bereich passt.
@@ -486,7 +493,7 @@ public sealed class EigenesDesignFenster : Window
         bereich.SizeChanged += (_, _) => Pruefen();
         bereich.ScrollChanged += (_, _) => Pruefen();
         bereich.Loaded += (_, _) => bereich.Dispatcher.BeginInvoke(Pruefen, System.Windows.Threading.DispatcherPriority.Loaded);
-        var reihe = new DockPanel();
+        reihe = new DockPanel();
         DockPanel.SetDock(knopf, Dock.Right);
         reihe.Children.Add(knopf);
         reihe.Children.Add(bereich);
