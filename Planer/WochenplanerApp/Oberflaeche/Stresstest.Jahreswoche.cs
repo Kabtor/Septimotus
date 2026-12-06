@@ -206,7 +206,10 @@ public partial class Stresstest
         lock (Laufende) Laufende.Remove(this);
         var db = new PlanerDatenbank(_einstellungen);
         string bericht;
-        try { bericht = await Task.Run(() => JahrPruefenUndLeeren(db)); }
+        // 1.468: Tempo hier im Fenster-Thread lesen. Der Regler gehört dem Fenster; im Hintergrund
+        // gelesen gab es "Der aufrufende Thread kann nicht auf dieses Objekt zugreifen".
+        double tempo = _tempo.Value;
+        try { bericht = await Task.Run(() => JahrPruefenUndLeeren(db, tempo)); }
         catch (Exception fehler)
         {
             FehlerZaehlen(fehler);
@@ -534,7 +537,7 @@ public partial class Stresstest
     //  Am Ende: prüfen, Woche leeren, Bericht
     // =================================================================
 
-    private string JahrPruefenUndLeeren(PlanerDatenbank db)
+    private string JahrPruefenUndLeeren(PlanerDatenbank db, double tempo)
     {
         // 1. Jeder gemerkte Eintrag: steht noch genau das drin, was zuletzt gespeichert wurde?
         Dictionary<int, (long Version, Dictionary<string, object?> Stand)> erwartet;
@@ -615,7 +618,7 @@ public partial class Stresstest
             b.AppendLine("STRESSTEST: 7 Steuerer, Woche in einem Jahr");
             b.AppendLine($"Rechner {Environment.MachineName}, Version {Programmversion.Nummer}, Start {_jStart:dd.MM.yyyy HH:mm}, Laufzeit {_laufzeit.Elapsed:hh\\:mm\\:ss}");
             b.AppendLine($"Datenbank: {(_einstellungen.Datenbanktyp.Equals("sqlserver", StringComparison.OrdinalIgnoreCase) ? "SQL Server" : _einstellungen.SqliteDateiImBetrieb())}");
-            b.AppendLine($"Woche {Datumshilfe.Anzeige(_jahrVon)} bis {Datumshilfe.Anzeige(_jahrBis)}, eingestellt {_tempo.Value:0} Aktionen/min je Steuerer");
+            b.AppendLine($"Woche {Datumshilfe.Anzeige(_jahrVon)} bis {Datumshilfe.Anzeige(_jahrBis)}, eingestellt {tempo:0} Aktionen/min je Steuerer");
             b.AppendLine();
             b.AppendLine("ERGEBNIS");
             b.AppendLine($"  Fehler (Ausnahmen):      {_fehler}" + (_fehlerArten.Count > 0 ? "   " + string.Join(", ", _fehlerArten.Where(f => f.Key != "Konflikt").Select(f => $"{f.Key} {f.Value}")) : ""));
