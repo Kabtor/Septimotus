@@ -305,7 +305,7 @@ public partial class StammdatenFenster
             if (zeigtKomplett && KomplettDesigns.Alle.FirstOrDefault(k => k.Name == name) is { } kd)
             {
                 stil = Rahmenfarben.Alle.FirstOrDefault(r => r.Name == kd.Werte.Rahmen) ?? Rahmenfarben.Alle[0];
-                oben = Farbumwandler.Pinsel(kd.Werte.Kopf ?? stil.Akzent) ?? Brushes.Gray;
+                oben = KomplettDesigns.KopfPinsel(kd.Werte) ?? Farbumwandler.Pinsel(kd.Werte.Kopf ?? stil.Akzent) ?? Brushes.Gray;
                 inhalt.Children.Add(new TextBlock { Text = name, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center,
                                                     Foreground = Farbumwandler.Pinsel(stil.Schrift), TextTrimming = TextTrimming.CharacterEllipsis });
                 var tage = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 5, 0, 0) };

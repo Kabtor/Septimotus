@@ -210,7 +210,7 @@ public sealed class EigenesDesignFenster : Window
             {
                 Width = 150, Height = 56, Margin = new Thickness(0, 0, 6, 6), Cursor = Cursors.Hand,
                 Background = Farbumwandler.Pinsel(stil.Leiste), Foreground = Farbumwandler.Pinsel(stil.Schrift),
-                BorderBrush = Farbumwandler.Pinsel(kd.Werte.Kopf ?? stil.Akzent), BorderThickness = new Thickness(0, 4, 0, 0),
+                BorderBrush = KomplettDesigns.KopfPinsel(kd.Werte) ?? Farbumwandler.Pinsel(kd.Werte.Kopf ?? stil.Akzent), BorderThickness = new Thickness(0, 4, 0, 0),
                 Template = FlacherKnopf(), ToolTip = kd.Beschreibung + "\n\nKlick = als Ausgangspunkt laden (Vorschau), danach kann man alles anpassen.",
                 Content = new StackPanel
                 {

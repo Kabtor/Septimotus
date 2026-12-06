@@ -27,7 +27,7 @@ public static class Leuchten
 
     /// <summary>
     /// Muster für die Tageszeile: "Streifen:#1A1A1A" (Warnstreifen), "Baken:#E30613" (rot-weiß wie
-    /// Absperrbaken), "Schiene:#1F3A5F" (Sammelschiene mit Knoten wie im Netzplan), "Rauten:#0066B3"
+    /// Absperrbaken), "Schiene:#1F3A5F" (Sammelschiene mit Knoten), "Freileitung:#1F3A5F" (Masten mit Leiterseilen), "Balken:#2EC4B6,#F4B942" (Septimotus-Zeichen), "Rauten:#0066B3"
     /// (weiß-blaue Rauten), "Flagge:#000000,#DD0000,#FFCE00" (Fahnenband in voller Zeilenhöhe).
     /// </summary>
     public static (Brush? Pinsel, double Breite) Muster(string? wert)
@@ -41,14 +41,97 @@ public static class Leuchten
         {
             case "streifen":
             case "baken":
-                kachel = new Rect(0, 0, 24, 24);
-                if (teile[0].Trim().Equals("baken", StringComparison.OrdinalIgnoreCase))
-                    gruppe.Children.Add(new GeometryDrawing(Brushes.White, null, new RectangleGeometry(kachel)));
-                else
-                    gruppe.Children.Add(new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(kachel)));
+            {
+                // Warnstreifen breit (40er Kachel), Baken wie gehabt (24er)
+                bool baken = teile[0].Trim().Equals("baken", StringComparison.OrdinalIgnoreCase);
+                double g = baken ? 24 : 40;
+                kachel = new Rect(0, 0, g, g);
+                gruppe.Children.Add(new GeometryDrawing(baken ? Brushes.White : Brushes.Transparent, null, new RectangleGeometry(kachel)));
                 // ein schräges Band von links unten nach rechts oben, nahtlos über die Kachelgrenze
-                gruppe.Children.Add(new GeometryDrawing(farbe, null, Geometry.Parse("M0,24 L12,24 L24,12 L24,0 Z M0,12 L12,0 L0,0 Z")));
+                var schraegBand = Geometry.Parse("M0,24 L12,24 L24,12 L24,0 Z M0,12 L12,0 L0,0 Z").Clone();
+                schraegBand.Transform = new ScaleTransform(g / 24, g / 24);
+                gruppe.Children.Add(new GeometryDrawing(farbe, null, schraegBand));
                 break;
+            }
+            case "balken":
+            {
+                // Sieben Balken wie im Septimotus-Zeichen (fünf in der ersten, zwei in der zweiten Farbe),
+                // rechts in der Tageszeile, nach links weich ausgeblendet
+                var balkenFarben = (teile.Length > 1 ? teile[1] : "#2EC4B6,#F4B942").Split(',')
+                    .Select(f => Farbumwandler.Pinsel(f.Trim()) ?? Brushes.Gray).ToList();
+                var flaeche = new Rect(0, 0, 300, 40);
+                gruppe.Children.Add(new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(flaeche)));
+                double[] laengen = { 200, 150, 180, 130, 170, 100, 80 };
+                for (int i = 0; i < laengen.Length; i++)
+                {
+                    var farbeBalken = i < 5 ? balkenFarben[0] : balkenFarben[Math.Min(1, balkenFarben.Count - 1)];
+                    gruppe.Children.Add(new GeometryDrawing(farbeBalken, null,
+                        new RectangleGeometry(new Rect(90, 3 + i * 5, laengen[i], 3.4), 1.7, 1.7)));
+                }
+                var ausblenden = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
+                ausblenden.GradientStops.Add(new GradientStop(Colors.Transparent, 0.25));
+                ausblenden.GradientStops.Add(new GradientStop(Colors.Black, 0.55));
+                gruppe.OpacityMask = ausblenden;
+                var balken = new DrawingBrush(gruppe) { Stretch = Stretch.Uniform, AlignmentX = AlignmentX.Right,
+                                                        Viewbox = flaeche, ViewboxUnits = BrushMappingMode.Absolute };
+                balken.Freeze();
+                return (balken, 300);
+            }
+            case "freileitung":
+            {
+                // Freileitung: Gittermasten mit durchhängenden Leiterseilen, als Band in voller Zeilenhöhe,
+                // nach links weich ausgeblendet
+                var flaeche = new Rect(0, 0, 400, 40);
+                gruppe.Children.Add(new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(flaeche)));
+                var mastStift = new Pen(farbe, 1.6) { LineJoin = PenLineJoin.Round };
+                var seilStift = new Pen(farbe, 1.1);
+                double[] maste = { 40, 160, 280, 400 };
+                var masten = new StreamGeometry();
+                using (var m = masten.Open())
+                {
+                    void Linie(double x1, double y1, double x2, double y2)
+                    { m.BeginFigure(new Point(x1, y1), false, false); m.LineTo(new Point(x2, y2), true, true); }
+                    foreach (double x in maste)
+                    {
+                        // Schaft (unten breit, oben schmal), Spitze, zwei Querträger mit Streben, Fachwerk
+                        Linie(x - 7, 40, x - 2, 6); Linie(x + 7, 40, x + 2, 6);
+                        Linie(x - 2, 6, x, 1); Linie(x + 2, 6, x, 1);
+                        Linie(x - 16, 11, x + 16, 11); Linie(x - 12, 21, x + 12, 21);
+                        Linie(x - 16, 11, x - 2, 7); Linie(x + 16, 11, x + 2, 7);
+                        Linie(x - 12, 21, x - 3.5, 17); Linie(x + 12, 21, x + 3.5, 17);
+                        for (double y = 40; y > 15; y -= 8)
+                        {
+                            double b1 = 2 + 5 * (y - 6) / 34, b2 = 2 + 5 * (y - 8 - 6) / 34;
+                            Linie(x - b1, y, x + b2, y - 8); Linie(x + b1, y, x - b2, y - 8);
+                        }
+                    }
+                }
+                masten.Freeze();
+                var seile = new StreamGeometry();
+                using (var sg = seile.Open())
+                    for (int i = 0; i < maste.Length; i++)
+                    {
+                        double von = i == 0 ? -80 : maste[i - 1], bis = maste[i];
+                        foreach (var (dx, y) in new[] { (-16.0, 11.0), (16.0, 11.0), (-12.0, 21.0), (12.0, 21.0) })
+                        {
+                            sg.BeginFigure(new Point(von + dx, y + 1), false, false);
+                            sg.QuadraticBezierTo(new Point((von + bis) / 2 + dx, y + 9), new Point(bis + dx, y + 1), true, true);
+                        }
+                    }
+                seile.Freeze();
+                gruppe.Children.Add(new GeometryDrawing(null, seilStift, seile));
+                gruppe.Children.Add(new GeometryDrawing(null, mastStift, masten));
+                var ausblenden = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
+                ausblenden.GradientStops.Add(new GradientStop(Colors.Transparent, 0));
+                ausblenden.GradientStops.Add(new GradientStop(Colors.Black, 0.3));
+                gruppe.OpacityMask = ausblenden;
+                gruppe.ClipGeometry = new RectangleGeometry(flaeche);
+                var leitung = new DrawingBrush(gruppe) { Stretch = Stretch.Uniform, AlignmentX = AlignmentX.Right,
+                                                         Viewbox = flaeche, ViewboxUnits = BrushMappingMode.Absolute };
+                leitung.Freeze();
+                return (leitung, 420);
+            }
+
             case "schiene":
                 kachel = new Rect(0, 0, 40, 24);
                 gruppe.Children.Add(new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(kachel)));
@@ -116,7 +199,7 @@ public static class Leuchten
             AlignmentY = AlignmentY.Center
         };
         pinsel.Freeze();
-        return (pinsel, teile[0].Trim().Equals("schiene", StringComparison.OrdinalIgnoreCase) ? 480 : 240);
+        return (pinsel, teile[0].Trim().ToLowerInvariant() switch { "schiene" => 480, "streifen" => 320, _ => 240 });
     }
 
     /// <summary>Rechteck mit abgeschrägter Ecke oben links und unten rechts.</summary>
