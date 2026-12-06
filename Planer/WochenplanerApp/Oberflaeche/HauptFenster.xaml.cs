@@ -512,7 +512,9 @@ public partial class HauptFenster : Window
         // 1.112: Das Bild liegt im gezoomten Bereich. Durch den Zoom teilen, dann bleibt es
         // beim Zoomen gleich groß und hängt nur an der Fenstergröße (Wunsch 29.11.2026)
         double zoom = PlanZoom.ScaleY > 0 ? PlanZoom.ScaleY : 1;
-        Maskottchen.Height = Math.Max(40, ActualHeight * 0.15) / zoom;
+        // Ein Design kann sein Eckbild größer oder kleiner wünschen (EckbildGroesse, 1 = normal)
+        double faktor = Wirksam?.EckbildGroesse is > 0 and var g ? g : 1;
+        Maskottchen.Height = Math.Max(40, ActualHeight * 0.15 * faktor) / zoom;
         // 1.154: In einer Sicht (Horizontal ...) liegt das Bild über der Sicht-Ebene, neben deren Bildlaufleisten
         Panel.SetZIndex(Maskottchen, _sicht != null ? 1001 : 0);
         if (_sicht != null)
@@ -702,6 +704,11 @@ public partial class HauptFenster : Window
         switch (spalte.Feld)
         {
             case "Produkt":        erledigt = true; AuftragsordnerOeffnen(planZeile); break;
+            // 1.448 (Wunsch 06.12.2026): Zeit mit einem Balken 6 bis 17 Uhr einstellen (Oberflaeche/ZeitBalken.cs)
+            case "Zeit" when !Plan.IsReadOnly && Aenderbar(planZeile, spalte):
+                erledigt = true;
+                Dispatcher.BeginInvoke(() => ZeitBalkenOeffnen(planZeile, spalte, zelle));
+                break;
             case "Org" when planZeile.UrlaubBeantragt: erledigt = true; UrlaubDoppelklick(planZeile); break;
             // Doppelklick auf die ID: Skill Tree (HauptFenster.Ausruestung.cs)
             case "IdNummer" when planZeile.MitarbeiterId != null:
@@ -732,6 +739,44 @@ public partial class HauptFenster : Window
         return erledigt;
     }
 
+    /// <summary>
+    /// Wunsch 06.12.2026: Was die Person an dem Tag schon mit Uhrzeit hat (andere Einträge, auch Outlook-Termine),
+    /// für den Zeit-Balken. Der Eintrag selbst zählt nicht mit.
+    /// </summary>
+    internal static List<(TimeSpan Von, TimeSpan Bis, string Text)> BelegteZeiten(IEnumerable<PlanZeile> zeilen, PlanZeile zeile) =>
+        zeile.MitarbeiterId is not int person ? new()
+        : zeilen.Where(z => z.Datum == zeile.Datum && z.MitarbeiterId == person && !ReferenceEquals(z, zeile)
+                            && (z.EinsatzId == null || z.EinsatzId != zeile.EinsatzId))
+                .Select(z => (Zeit: Zeittext.Erkennen(z.Zeit), z.Taetigkeit))
+                .Where(x => x.Zeit != null)
+                .Select(x => (x.Zeit!.Value.Von, x.Zeit!.Value.Bis, Texte.ErsteZeile(x.Taetigkeit) ?? ""))
+                .ToList();
+
+    /// <summary>
+    /// 1.448: Balken 6 bis 17 Uhr neben der Zelle öffnen; "Übernehmen" schreibt die Uhrzeit in "Zeit"
+    /// (übriger Text bleibt). Tippt ein Kollege gerade in dieser Zelle, geht es nicht (wie beim Tippen).
+    /// VBA-Vergleich: UserForm.Show, danach Range("Zeit").Value = UserForm.Ergebnis.
+    /// </summary>
+    private void ZeitBalkenOeffnen(PlanZeile zeile, PlanSpalte spalte, DataGridCell zelle)
+    {
+        if (WerSchreibtInZelle(zeile, spalte.Feld) is { } wer)
+        {
+            Meldung.Show(this, $"{wer} tippt gerade in dieser Zelle.", "Gerade in Arbeit", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var balken = new ZeitBalken(zeile.Zeit, $"Zeit – {zeile.Name}", BelegteZeiten(_alleZeilen, zeile)) { Owner = this };
+        FensterGroesse.Anpassen(balken, BlindFaktor);
+        balken.NebenSetzen(zelle);
+        // nicht modal: ein Klick daneben (z. B. in eine andere Zelle) übernimmt und schließt den Balken
+        balken.Closed += (_, _) =>
+        {
+            if (balken.Ergebnis is not { } neu || neu == (zeile.Zeit ?? "")) return;
+            Speichern(zeile, new (string, object?)[] { ("zeit", neu.Length == 0 ? null : neu) },
+                      $"Zeit bei {zeile.Name} ({Datumshilfe.Anzeige(zeile.Datum)}): {(neu.Length == 0 ? "leer" : neu)}");
+        };
+        balken.Show();
+    }
+
     /// <summary>Doppelklick-Zeit aus den Windows-Einstellungen (ms), wie lange zwei Klicks auseinander sein dürfen.</summary>
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern uint GetDoubleClickTime();
@@ -740,6 +785,7 @@ public partial class HauptFenster : Window
     private bool DoppelklickHatAktion(PlanSpalte spalte, PlanZeile z) => spalte.Feld switch
     {
         "Produkt" or "Name" or "Bereitschaft" or "EingetragenVon" => true,
+        "Zeit" => !Plan.IsReadOnly && Aenderbar(z, spalte),
         "IdNummer" => z.MitarbeiterId != null,
         "Org" => z.UrlaubBeantragt,
         "Ort" => string.IsNullOrWhiteSpace(z.Ort) || !string.IsNullOrWhiteSpace(z.OrtLink),
@@ -845,7 +891,7 @@ public partial class HauptFenster : Window
     private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
 
     /// <summary>Arbeitsbereich (ohne Taskleiste) des Bildschirms an dieser Stelle, in Pixeln.</summary>
-    private static Rect ArbeitsbereichAn(Point pixel)
+    internal static Rect ArbeitsbereichAn(Point pixel)
     {
         const uint NaechsterBildschirm = 2;   // MONITOR_DEFAULTTONEAREST
         var monitor = MonitorFromPoint(new Punkt { X = (int)pixel.X, Y = (int)pixel.Y }, NaechsterBildschirm);

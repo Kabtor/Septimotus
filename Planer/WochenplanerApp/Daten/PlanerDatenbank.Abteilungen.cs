@@ -50,10 +50,16 @@ public partial class PlanerDatenbank
     /// <summary>Alle aktiven Abteilungen, nach Name.</summary>
     public List<AbteilungInfo> LadeAbteilungen()
     {
+        var liste = GrunddatenGemerkt("abteilungen", AbteilungenLesen, l => new List<AbteilungInfo>(l));   // 1.444
+        _mehrere = liste.Count > 1;
+        return liste;
+    }
+
+    private List<AbteilungInfo> AbteilungenLesen()
+    {
         var liste = new List<AbteilungInfo>();
         Abfrage("SELECT id, name FROM abteilung WHERE aktiv = 1 ORDER BY name",
                 r => liste.Add(new AbteilungInfo(Zahl(r, "id")!.Value, Text(r, "name") ?? "")));
-        _mehrere = liste.Count > 1;
         return liste;
     }
 
@@ -86,7 +92,10 @@ public partial class PlanerDatenbank
     /// deshalb die größte Priorität = Stammstandort zuletzt ... hier: der Stammstandort).
     /// null = kein Standort.
     /// </summary>
-    public int? HeimAbteilung(int mitarbeiterId)
+    public int? HeimAbteilung(int mitarbeiterId) =>
+        GrunddatenWert($"heim|{mitarbeiterId}|{HeuteText}", () => HeimAbteilungLesen(mitarbeiterId));   // 1.444
+
+    private int? HeimAbteilungLesen(int mitarbeiterId)
     {
         int? abteilung = null;
         Abfrage("""
@@ -109,7 +118,8 @@ public partial class PlanerDatenbank
     {
         if (_einstellungen.AbteilungId == abteilungId) return;
         _einstellungen.AbteilungId = abteilungId;
-        ZwischenspeicherLeeren();
+        SpeicherNeuWaehlen();   // 1.423: Gemerktes der neuen Abteilung (gemeinsam für alle Fenster)
+        _lagerGemerkt = null;
     }
 
     /// <summary>
@@ -280,7 +290,11 @@ public partial class PlanerDatenbank
     /// anderen Abteilung sieht nur, wer dort Steuerer ist).
     /// </summary>
     /// <param name="abteilungId">1.328: statt der gezeigten eine bestimmte Abteilung prüfen (z. B. ob man dort Rollen vergeben darf).</param>
-    public bool HatRechtHier(int mitarbeiterId, string recht, bool adminUeberall = true, int? abteilungId = null)
+    public bool HatRechtHier(int mitarbeiterId, string recht, bool adminUeberall = true, int? abteilungId = null) =>
+        GrunddatenWert($"rechthier|{mitarbeiterId}|{recht}|{adminUeberall}|{abteilungId ?? _einstellungen.AbteilungId}|{HeuteText}",
+                       () => HatRechtHierLesen(mitarbeiterId, recht, adminUeberall, abteilungId));   // 1.444
+
+    private bool HatRechtHierLesen(int mitarbeiterId, string recht, bool adminUeberall, int? abteilungId)
     {
         string admin = adminUeberall
             ? " OR EXISTS (SELECT 1 FROM rolle_recht ad WHERE ad.rolle_id = mr.rolle_id AND ad.recht_code = 'benutzer_wechseln')"
@@ -410,7 +424,7 @@ public partial class PlanerDatenbank
                 liste.Add(new Auswahlwert(id, Text(r, "qs_nummer") is { Length: > 0 } q ? q : Text(r, "anzeigename") ?? "?",
                                           (Text(r, "anzeigename") ?? "") + (av ? ", AV" : ""))
                 {
-                    AbteilungId = Zahl(r, "abteilung_id"), Fremd = true, Info = Text(r, "abteilung"), KeinAv = !av
+                    AbteilungId = Zahl(r, "abteilung_id"), Fremd = true, Info = Text(r, "abteilung"), KeinAv = !av, Av = av
                 });
             },
             ("@a", _einstellungen.AbteilungId), ("@tag", Datumshilfe.FuerDatenbank(tag)));
@@ -513,7 +527,10 @@ public partial class PlanerDatenbank
     // =================================================================
 
     /// <summary>Feste Infozeilen der Plangruppen der gezeigten Abteilung, nach Gruppe und Reihenfolge.</summary>
-    public List<Infozeile> LadeInfozeilen()
+    public List<Infozeile> LadeInfozeilen() =>
+        GrunddatenGemerkt("infozeilen", InfozeilenLesen, l => new List<Infozeile>(l));   // 1.423: gemerkt bis zur nächsten Grunddaten-Änderung (wie Plangruppen)
+
+    private List<Infozeile> InfozeilenLesen()
     {
         var liste = new List<Infozeile>();
         if (!TabelleDa("infozeile")) return liste;

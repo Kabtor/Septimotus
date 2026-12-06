@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  HauptFenster.Fenster.cs – mehrere Planer-Fenster gleichzeitig
 // =====================================================================
 //  Mit dem Knopf "＋ Fenster" (ganz rechts oben, oder Strg + N) öffnet
@@ -39,6 +39,13 @@ namespace Wochenplaner.Oberflaeche;
 
 public partial class HauptFenster
 {
+    // JSON-Optionen für planer.ansicht.json einmal anlegen und wiederverwenden (neu anlegen kostet jedes Mal)
+    private static readonly JsonSerializerOptions AnsichtOptionen = new()
+    {
+        WriteIndented = true,
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
+    };
+
     // -----------------------------------------------------------------
     //  Was in planer.ansicht.json steht
     // -----------------------------------------------------------------
@@ -60,6 +67,10 @@ public partial class HauptFenster
 
         /// <summary>1.292: Me-Planer (Ansicht, Zoom, Größe), siehe HauptFenster.MePlaner.cs.</summary>
         public MyPlanerDaten? MyPlaner { get; set; }
+
+        /// <summary>Alte Stelle für die Designs im Wechsel (galt für alle Fenster). Wird beim Laden zu Fenster 1 verschoben.</summary>
+        public List<string>? Rotation { get; set; }
+        public int RotationNaechste { get; set; }
 
         // Aus der Zeit vor den mehreren Fenstern (nur noch gelesen, für Fenster 1)
         public List<string>? Ausgeblendet { get; set; }
@@ -100,6 +111,9 @@ public partial class HauptFenster
         public EigenesDesign? Eigen { get; set; }
         /// <summary>1.106: Rahmen und Menüs dieses Fensters (null = wie oben in der Datei).</summary>
         public string? Rahmen { get; set; }
+        /// <summary>Komplett-Designs im Wechsel für dieses Fenster: bei jedem Öffnen das nächste (ab zwei Designs).</summary>
+        public List<string>? Rotation { get; set; }
+        public int RotationNaechste { get; set; }
 
         /// <summary>Eigener Name (Zusatzfenster), z. B. "Team-Planung". null = "Fenster 2".</summary>
         public string? Name { get; set; }
@@ -113,6 +127,9 @@ public partial class HauptFenster
         public double Breite { get; set; }
         public double Hoehe { get; set; }
         public bool Maximiert { get; set; }
+        /// <summary>1.442: Mitte des maximierten Fensters (WPF-Einheiten) = auf welchem Bildschirm es maximiert war.</summary>
+        public double? MaxMitteX { get; set; }
+        public double? MaxMitteY { get; set; }
     }
 
     // -----------------------------------------------------------------
@@ -185,16 +202,31 @@ public partial class HauptFenster
     /// Beim Programmstart (App.xaml.cs): die Zusatzfenster wieder öffnen,
     /// die beim letzten Beenden offen waren.
     /// </summary>
+    /// <summary>1.423: Nummern gemerkter Fenster, die beim Start noch geöffnet werden (nicht neu vergeben).</summary>
+    private static readonly HashSet<int> NochZuOeffnen = new();
+
     public void GemerkteFensterOeffnen()
     {
         if (_ansicht == null || !IstHauptfenster) return;
-        foreach (var daten in _ansicht.Fenster.Where(f => f.Nummer > 1).OrderBy(f => f.Nummer).ToList())
+        var liste = _ansicht.Fenster.Where(f => f.Nummer > 1).OrderBy(f => f.Nummer).ToList();
+        foreach (var f in liste) NochZuOeffnen.Add(f.Nummer);
+        // 1.423 (Tempo-Prüfung T2): nicht mehr alle sofort beim Start. Erst wenn das Hauptfenster
+        // steht und nichts mehr zu tun hat ("ApplicationIdle"), eins nach dem anderen. So kann man
+        // im Hauptfenster schon arbeiten; die Zusatzfenster nehmen die Woche aus dem gemeinsamen
+        // Gedächtnis. VBA-Vergleich: Application.OnTime statt alles im Workbook_Open.
+        void Naechstes(int i)
         {
+            if (i >= liste.Count || !IsVisible) { NochZuOeffnen.Clear(); return; }
+            bool vorne = IsActive;
+            var daten = liste[i];
+            NochZuOeffnen.Remove(daten.Nummer);
             var fenster = new HauptFenster(daten.Nummer, _angezeigterMontag.AddDays(7 * daten.KwAbstand));
             fenster.ShowActivated = false;   // 1.200: nicht nach vorn springen, das Hauptfenster bleibt vorne
             fenster.Show();
+            if (vorne) Activate();   // das Hauptfenster soll vorne bleiben (nur wenn es vorne war)
+            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => Naechstes(i + 1));
         }
-        Activate();   // das Hauptfenster soll vorne sein
+        if (liste.Count > 0) Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => Naechstes(0));
     }
 
     // -----------------------------------------------------------------
@@ -277,7 +309,61 @@ public partial class HauptFenster
             _meineDaten = new FensterDaten { Nummer = Nummer };
             _ansicht.Fenster.Add(_meineDaten);
         }
+        RotationAnwenden(_meineDaten);
         return _meineDaten;
+    }
+
+    /// <summary>Die Komplett-Designs im Wechsel für dieses Fenster (Designs-Fenster › "Rotieren …").</summary>
+    internal IReadOnlyList<string> RotationsDesigns => _meineDaten?.Rotation ?? new List<string>();
+
+    /// <summary>Neue Liste für den Wechsel dieses Fensters merken (leer = aus) und gleich in die Datei schreiben.</summary>
+    internal void RotationSetzen(IEnumerable<string> namen)
+    {
+        if (_meineDaten == null) return;
+        var liste = namen.Distinct().ToList();
+        _meineDaten.Rotation = liste.Count > 0 ? liste : null;
+        _meineDaten.RotationNaechste = 0;
+        AnsichtDateiSchreiben(null);
+    }
+
+    /// <summary>"Für alle Fenster übernehmen": die Rotation dieses Fensters gilt dann für jedes Fenster.</summary>
+    private void RotationAnAlle()
+    {
+        if (_ansicht == null || _meineDaten == null) return;
+        foreach (var f in _ansicht.Fenster)
+        {
+            if (ReferenceEquals(f, _meineDaten)) continue;
+            f.Rotation = _meineDaten.Rotation?.ToList();
+            f.RotationNaechste = 0;
+        }
+        AnsichtDateiSchreiben(null);
+    }
+
+    /// <summary>
+    /// Stehen mindestens zwei Komplett-Designs im Wechsel, bekommt dieses Fenster beim Öffnen das
+    /// nächste davon (samt Rahmen). Der Zähler steht in der Datei, so geht es beim nächsten Start weiter.
+    /// VBA-Vergleich: wie ein Zähler in einer Zelle, der bei jedem Öffnen um eins weiterläuft (Mod Anzahl).
+    /// </summary>
+    private static void RotationAnwenden(FensterDaten daten)
+    {
+        if (_ansicht == null) return;
+        // Bis 1.449 galt die Rotation für alle Fenster (oben in der Datei): einmal zu Fenster 1 verschieben
+        if (_ansicht.Rotation != null)
+        {
+            if (_ansicht.Fenster.FirstOrDefault(f => f.Nummer == 1) is { Rotation: null } erstes)
+                erstes.Rotation = _ansicht.Rotation;
+            _ansicht.Rotation = null;
+            _ansicht.RotationNaechste = 0;
+        }
+        var namen = (daten.Rotation ?? new()).Where(n => KomplettDesigns.Finde(n) != null).ToList();
+        if (namen.Count < 2) return;
+        int i = Math.Abs(daten.RotationNaechste) % namen.Count;
+        var kd = KomplettDesigns.Finde(namen[i])!;
+        daten.Design = kd.Name;
+        daten.Eigen = null;
+        daten.Rahmen = kd.Werte.Rahmen ?? daten.Rahmen;
+        daten.RotationNaechste = i + 1;
+        AnsichtDateiSchreiben(null);
     }
 
     /// <summary>Trägt den jetzigen Zustand dieses Fensters in seinen Teil der Datei ein.</summary>
@@ -317,6 +403,10 @@ public partial class HauptFenster
                 d.Hoehe = Math.Round(platz.Height);
             }
             d.Maximiert = WindowState == WindowState.Maximized;
+            // 1.442: Wird ein maximiertes Fenster (z. B. mit Win + Umschalt + Pfeil) auf einen anderen
+            // Bildschirm gelegt, bleibt RestoreBounds auf dem alten. Darum die echte Lage mit merken.
+            d.MaxMitteX = d.MaxMitteY = null;
+            if (d.Maximiert && MaximiertMitte() is { } mitte) { d.MaxMitteX = Math.Round(mitte.X); d.MaxMitteY = Math.Round(mitte.Y); }
         }
     }
 
@@ -327,18 +417,22 @@ public partial class HauptFenster
         try
         {
             _ansicht.Fenster = _ansicht.Fenster.OrderBy(f => f.Nummer).ToList();
-            var optionen = new JsonSerializerOptions
-            {
-                WriteIndented = true,
-                DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
-            };
-            File.WriteAllText(_ansichtDatei, JsonSerializer.Serialize(_ansicht, optionen));
+            File.WriteAllText(_ansichtDatei, JsonSerializer.Serialize(_ansicht, AnsichtOptionen));
         }
         catch (Exception fehler)
         {
             if (fuerMeldung != null)
                 fuerMeldung.Statuszeile.Text = "Ansicht konnte nicht gemerkt werden: " + Fehlerprotokoll.VerstaendlichKurz(fehler);
         }
+    }
+
+    /// <summary>1.442: Mitte des Fensters, wie es gerade wirklich auf dem Bildschirm liegt (in WPF-Einheiten).</summary>
+    private Point? MaximiertMitte()
+    {
+        var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero || !GetWindowRect(hwnd, out var r)) return null;
+        var mitte = new Point((r.Links + r.Rechts) / 2.0, (r.Oben + r.Unten) / 2.0);
+        return PresentationSource.FromVisual(this)?.CompositionTarget?.TransformFromDevice.Transform(mitte) ?? mitte;
     }
 
     /// <summary>
@@ -355,13 +449,27 @@ public partial class HauptFenster
         var alle = new Rect(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop,
                             SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);
         var titel = new Rect(d.Links, d.Oben, Math.Min(d.Breite, 100), 50);
-        if (!alle.Contains(titel)) return;
+        // 1.447: Ein Fenster ganz am linken oder oberen Rand ragt mit seinem unsichtbaren Rahmen (ca. 7 Punkte)
+        // über die Bildschirmkante. Darum nur verlangen, dass genug von der Titelleiste sichtbar ist.
+        var sichtbar = Rect.Intersect(alle, titel);
+        if (sichtbar.IsEmpty || sichtbar.Width < 40 || sichtbar.Height < 20) return;
 
         WindowStartupLocation = WindowStartupLocation.Manual;
         Left = d.Links;
         Top = d.Oben;
         Width = d.Breite;
         Height = d.Hoehe;
+        // 1.442: maximiert auf einem anderen Bildschirm als der gemerkte Normal-Platz:
+        // das Fenster klein in die Mitte jenes Bildschirms legen, dann maximiert es dort.
+        if (d is { Maximiert: true, MaxMitteX: double mx, MaxMitteY: double my }
+            && !new Rect(d.Links, d.Oben, d.Breite, d.Hoehe).Contains(new Point(mx, my))
+            && alle.Contains(new Point(mx, my)))
+        {
+            Width = Math.Min(d.Breite, 400);
+            Height = Math.Min(d.Hoehe, 300);
+            Left = mx - Width / 2;
+            Top = my - Height / 2;
+        }
         // Maximieren erst, wenn das Fenster steht: dann auf dem Bildschirm, auf dem es liegt
         if (d.Maximiert)
             SourceInitialized += (_, _) => WindowState = WindowState.Maximized;
@@ -381,7 +489,7 @@ public partial class HauptFenster
 
         // Kleinste freie Nummer ab 2 (ein neues Fenster bekommt noch keinen Namen)
         int nummer = 2;
-        while (AlleFenster.Any(f => f.Nummer == nummer)) nummer++;
+        while (AlleFenster.Any(f => f.Nummer == nummer) || NochZuOeffnen.Contains(nummer)) nummer++;
 
         // Das neue Fenster übernimmt die Ansicht von diesem (Haken, Breiten, Zoom),
         // steht etwas versetzt daneben und zeigt die Woche danach.

@@ -163,10 +163,14 @@ public static class Abwesenheit
 
         // Wer gehört im Zeitraum dazu? Jeden Montag fragen (Ein- und Austritte, Wechsel der Gruppe)
         var personen = new Dictionary<int, PlanPerson>();
-        for (var tag = von; tag <= bis; tag = tag.AddDays(7))
-            foreach (var p in db.LadePersonen(tag))
-                personen.TryAdd(p.MitarbeiterId, p);
-        foreach (var p in db.LadePersonen(bis)) personen.TryAdd(p.MitarbeiterId, p);
+        var stichtage = new List<DateOnly>();
+        for (var tag = von; tag <= bis; tag = tag.AddDays(7)) stichtage.Add(tag);
+        stichtage.Add(bis);
+        // 1.423: alle Stichtage in einer Abfrage (je höchstens 60, damit der Befehl nicht riesig wird)
+        foreach (var teil in stichtage.Chunk(60))
+            foreach (var liste in db.LadePersonenTage(teil))
+                foreach (var p in liste)
+                    personen.TryAdd(p.MitarbeiterId, p);
 
         var zeilen = new List<PlanerZeile>();
         foreach (var gruppe in plangruppen.OrderBy(g => g.Sortierung))

@@ -25,8 +25,6 @@ namespace Wochenplaner.Oberflaeche;
 
 public class SkillTreeFenster : Window
 {
-    private readonly PlanerDatenbank _db;
-    private readonly int _id;
     private readonly bool _darfAendern;
     private readonly Brush _schrift = (Brush)Application.Current.FindResource("LeisteSchrift");
     private readonly Brush _leise = (Brush)Application.Current.FindResource("LeisteSchriftLeise");
@@ -46,8 +44,6 @@ public class SkillTreeFenster : Window
 
     public SkillTreeFenster(PlanerDatenbank db, Window besitzer, int mitarbeiterId, DateOnly heute, bool darfAendern)
     {
-        _db = db;
-        _id = mitarbeiterId;
         _darfAendern = darfAendern && !db.NurLesen;
 
         var person = db.LadeMitarbeiterStamm().First(m => m.Id == mitarbeiterId);

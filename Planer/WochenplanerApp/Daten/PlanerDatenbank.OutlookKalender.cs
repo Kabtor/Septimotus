@@ -33,7 +33,7 @@ public partial class PlanerDatenbank
                 wer            NVARCHAR(200) NULL,
                 seit           BIGINT NULL)
             """), ohneVersion: true);
-        lock (_spaltenCache) _spaltenCache.Remove(OutlookKalenderTabelle);
+        SpaltenVergessen();   // 1.423: Tabelle ist neu, beim nächsten Nachsehen kennen
     }
 
     /// <summary>Will diese Person ihre Termine im Outlook-Kalender haben?</summary>

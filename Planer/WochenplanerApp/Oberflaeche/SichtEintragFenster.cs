@@ -177,7 +177,7 @@ public class SichtEintragFenster : Window
         DunkleTitelleiste.Anwenden(this);
     }
 
-    private static string? ErsteZeile(string? text) => text?.Split('\n')[0].Trim();
+    private static string? ErsteZeile(string? text) => Texte.ErsteZeile(text);
 
     private static string? Feld(PlanZeile? z, string feld) => z == null ? null : feld switch
     {

@@ -33,7 +33,7 @@ public partial class HauptFenster
                                   .ToList();
         var avs = personen.Where(p => p.Av)
                           .OrderBy(p => p.Zeile.Name, StringComparer.CurrentCultureIgnoreCase)
-                          .Select(p => new Auswahlwert(p.Zeile.MitarbeiterId!.Value, p.Zeile.IdNummer ?? p.Zeile.Name, p.Zeile.Name + ", AV"));
+                          .Select(p => new Auswahlwert(p.Zeile.MitarbeiterId!.Value, p.Zeile.IdNummer ?? p.Zeile.Name, p.Zeile.Name + ", AV") { Av = true });
         var rest = personen.Where(p => !p.Av && p.Zeile.MitarbeiterId != zeile.MitarbeiterId)
                            .OrderBy(p => p.Zeile.Name, StringComparer.CurrentCultureIgnoreCase)
                            .Select(p => new Auswahlwert(p.Zeile.MitarbeiterId!.Value, p.Zeile.IdNummer ?? p.Zeile.Name, p.Zeile.Name)

@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  MyPlaner.Planung.cs – Planungsansicht im My-Planer (1.296, Zeitstrahl seit 1.306)
 // =====================================================================
 //  Wunsch 04.12.2026: wie die Planungsansicht in Outlook.
@@ -38,6 +38,8 @@ public partial class MyPlaner
 
     /// <summary>Planungsansicht: Person der gewählten Zeile (neuer Termin, Enter). null = keine gewählt.</summary>
     private int? _planPerson;
+    /// <summary>1.454: Zeile dieser Person nach dem Aufbau in die Mitte rollen (einmal, beim Wechsel aus der Liste).</summary>
+    private int? _planZielPerson;
 
     /// <summary>Namen für den Hinweis beim Ziehen.</summary>
     private readonly Dictionary<int, string> _planNamen = new();
@@ -442,7 +444,13 @@ public partial class MyPlaner
             // "Loaded" stehen: ein Neuzeichnen dazwischen (der neue Bildlauf steht noch auf 0) nimmt dasselbe Ziel.
             void Hinrollen(bool fertig)
             {
-                if (oben0) _roller?.ScrollToVerticalOffset(0);
+                if (_planZielPerson is int zp && _roller != null
+                    && _planZeilen.FirstOrDefault(z => z.Person == zp) is { Hoehe: > 0 } zeile)
+                {
+                    _roller.ScrollToVerticalOffset(Math.Max(0, zeile.Oben - (_roller.ViewportHeight - zeile.Hoehe) / 2));
+                    if (fertig) _planZielPerson = null;
+                }
+                else if (oben0) _roller?.ScrollToVerticalOffset(0);
                 if (_planLinks is (DateOnly lt, double la))
                 {
                     int li = Array.IndexOf(_planTage, lt);
@@ -693,7 +701,7 @@ public partial class MyPlaner
             Background = Deckend(z.OrgFarbe, "#D9D9D9"), CornerRadius = new CornerRadius(3), Padding = new Thickness(4, 1, 3, 1),
             BorderThickness = new Thickness(1), BorderBrush = new SolidColorBrush(Color.FromArgb(90, 0, 0, 0)), ToolTip = Tipp(z),
             Cursor = Ziehbar(z) ? Cursors.SizeAll : Cursors.Hand,
-            Child = new TextBlock { Text = text, FontSize = 11.5, Foreground = Pinsel(z.OrgSchrift, "#000000"), TextTrimming = TextTrimming.CharacterEllipsis,
+            Child = new TextBlock { Text = text, FontSize = 11.5, Foreground = Lesbar(z.OrgSchrift, "#000000", Deckend(z.OrgFarbe, "#D9D9D9")), TextTrimming = TextTrimming.CharacterEllipsis,
                                     FontStyle = z.FremdeAbteilung != null ? FontStyles.Italic : FontStyles.Normal, IsHitTestVisible = false }
         };
         // Wunsch 04.12.2026: Ist genug Platz, steht rechts im Balken das Fahrzeug (in seiner Farbe, wie im Plan).
@@ -705,7 +713,7 @@ public partial class MyPlaner
                 Background = Deckend(z.FahrzeugFarbe, "#D6C1B5"), CornerRadius = new CornerRadius(2), Padding = new Thickness(4, 0, 4, 0),
                 Margin = new Thickness(6, 0, 0, 0), IsHitTestVisible = false, Tag = "Fahrzeug",
                 Child = new TextBlock { Text = string.Join(", ", z.Fahrzeug.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)),
-                                        FontSize = 10.5, Foreground = Pinsel(z.FahrzeugSchrift, "#000000"), VerticalAlignment = VerticalAlignment.Center }
+                                        FontSize = 10.5, Foreground = Lesbar(z.FahrzeugSchrift, "#000000", Deckend(z.FahrzeugFarbe, "#D6C1B5")), VerticalAlignment = VerticalAlignment.Center }
             };
             DockPanel.SetDock(fahrzeug, Dock.Right);
             var dock = new DockPanel { LastChildFill = true, IsHitTestVisible = false };
@@ -756,6 +764,21 @@ public partial class MyPlaner
                     ToolTip = $"{f.Text}: {z.Name} ({ErsteZeile(z.Org)} {ErsteZeile(z.Taetigkeit)})" + (doppelt ? "\nDoppelt belegt!" : ""),
                     Child = new TextBlock { Text = z.Name, FontSize = 10, Foreground = doppelt ? Brushes.DarkRed : Brushes.Black,
                                             FontWeight = doppelt ? FontWeights.Bold : FontWeights.Normal, TextTrimming = TextTrimming.CharacterEllipsis }
+                };
+                // 1.461 (Anwender 06.12.2026): Klick auf eine Fahrzeug-Belegung öffnet den zugehörigen Termin.
+                // Ein Klick auf eine leere Stelle im Streifen tut nichts.
+                // VBA-Vergleich: wie ein Hyperlink in der Zelle, der zum Eintrag springt.
+                b.Cursor = Cursors.Hand;
+                var eintrag = z;
+                bool gedrueckt = false;   // nur öffnen, wenn auch auf diesem Balken gedrückt wurde
+                b.MouseLeftButtonDown += (_, e) => { gedrueckt = true; e.Handled = true; };
+                b.MouseLeave += (_, _) => gedrueckt = false;
+                b.MouseLeftButtonUp += (_, e) =>
+                {
+                    if (!gedrueckt) return;
+                    gedrueckt = false;
+                    e.Handled = true;
+                    Bearbeiten(eintrag.Datum, eintrag.EinsatzId, null, null);
                 };
                 Canvas.SetLeft(b, l);
                 Canvas.SetTop(b, 1);
@@ -862,6 +885,19 @@ public partial class MyPlaner
         {
             if (_balkenZug?.Balken == b && Mouse.LeftButton != MouseButtonState.Pressed) { _balkenZug = null; GeistWeg(); }
         };
+    }
+
+    /// <summary>
+    /// 1.434: Ziehen mit Esc abbrechen. Gespeichert wird erst beim Loslassen, bis dahin gibt es nur
+    /// den Geist. Also: Geist weg, Maus freigeben, nichts speichern.
+    /// VBA-Vergleich: wie Application.CutCopyMode = False – die Aktion verfällt einfach.
+    /// </summary>
+    private void BalkenZugAbbrechen()
+    {
+        var zug = _balkenZug;
+        _balkenZug = null;          // erst leeren, dann loslassen (LostMouseCapture schaut darauf)
+        zug?.Balken.ReleaseMouseCapture();
+        GeistWeg();
     }
 
     /// <summary>Beim Ziehen das Ziel als Geist zeigen; ablegen = true: speichern (erst zeigen, dann speichern).</summary>

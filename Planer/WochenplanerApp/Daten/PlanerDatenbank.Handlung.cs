@@ -202,7 +202,7 @@ public partial class PlanerDatenbank
                      namen.Select((n, i) => ("@p" + i, zeile[n])).ToArray());
     }
 
-    /// <summary>Wie IstInhaltLeer, in einer schon laufenden Transaktion.</summary>
+    /// <summary>Hat der Eintrag gar keinen Inhalt mehr? (in einer laufenden Transaktion; leere Einträge speichern wir nicht)</summary>
     private static bool IstInhaltLeerIn(Schreiber s, int einsatzId)
     {
         string bedingung = string.Join(" AND ", InhaltSpalten.Select(sp =>

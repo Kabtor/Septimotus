@@ -142,5 +142,5 @@ public static class OutlookKalender
         return schritte;
     }
 
-    private static string ErsteZeile(string? text) => (text ?? "").Split('\n')[0].Trim();
+    private static string ErsteZeile(string? text) => Wochenplaner.Daten.Texte.ErsteZeile(text) ?? "";
 }

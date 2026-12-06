@@ -44,11 +44,12 @@ public partial class HauptFenster
         var fenster = new SuchFenster(_letzteSuche?.Text ?? "", darfErsetzen: !Plan.IsReadOnly, ersetzenOffen: ersetzen)
         {
             Owner = this,
-            AlleSuchen = a => { _letzteSuche = a; return SicherSuchen(a); },
+            AlleSuchen = a => { _letzteSuche = a; return SuchenImHintergrund(a); },
             Weitersuchen = WeiterSuchen,
             Springen = ZuTreffer,
             Ersetzen = EinenErsetzen,
             AlleErsetzen = AlleErsetzen,
+            TrefferErsetzen = TrefferErsetzen,
             AngezeigterMontag = () => _angezeigterMontag,
         };
         FensterGroesse.Anpassen(fenster, BlindFaktor);
@@ -67,6 +68,34 @@ public partial class HauptFenster
             return new();
         }
     }
+
+    /// <summary>
+    /// 1.437: Suchen im Hintergrund. Solange läuft, zeigen Suchfenster und Statusleiste einen
+    /// laufenden Balken, und das Programm bleibt bedienbar. Fehler wie bei SicherSuchen.
+    /// VBA-Vergleich: wie eine Abfrage mit DoEvents dazwischen, nur sauberer.
+    /// </summary>
+    private async Task<List<SuchTreffer>> SuchenImHintergrund(SuchAnfrage a)
+    {
+        if (_db is not { } db) return new();
+        bool vertraulich = _darfUrlaub;
+        var fenster = _suchFenster;
+        fenster?.Laeuft(true);
+        LadenAn();
+        try { return await Task.Run(() => db.Suchen(a, vertraulicheZeigen: vertraulich)); }
+        catch (Exception fehler)
+        {
+            Meldung.Show("Die Suche hat nicht geklappt:\n\n" + Fehlerprotokoll.Verstaendlich(fehler), "Suchen", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return new();
+        }
+        finally
+        {
+            fenster?.Laeuft(false);
+            LadenAus();
+        }
+    }
+
+    /// <summary>Nur das Ergebnis des letzten Weitersuchens zählt (schnell mehrmals F3).</summary>
+    private int _weiterNr;
 
     // -----------------------------------------------------------------
     //  Wo stehen die Funde in der angezeigten Woche?
@@ -91,12 +120,14 @@ public partial class HauptFenster
     private static bool Nach((int Z, int S) a, (int Z, int S) b) => a.Z > b.Z || (a.Z == b.Z && a.S > b.S);
 
     /// <summary>Weitersuchen (vorwaerts = true) bzw. Zurück, ab der markierten Zelle.</summary>
-    private void WeiterSuchen(SuchAnfrage a, bool vorwaerts)
+    private async void WeiterSuchen(SuchAnfrage a, bool vorwaerts)
     {
         if (_db == null) return;
         Plan.CommitEdit();
         _letzteSuche = a;
-        var alle = SicherSuchen(a);
+        int nr = ++_weiterNr;
+        var alle = await SuchenImHintergrund(a);   // 1.437: im Hintergrund, mit Laufanzeige
+        if (nr != _weiterNr) return;               // inzwischen nochmal gedrückt
         if (alle.Count == 0)
         {
             Statuszeile.Text = $"„{a.Text}“ wurde nicht gefunden" + (a.Von != null || a.Bis != null ? " (im gewählten Bereich)." : ".");
@@ -193,12 +224,15 @@ public partial class HauptFenster
         WeiterSuchen(a, true);
     }
 
-    /// <summary>"Alle ersetzen" im gewählten Bereich, nach Rückfrage. true = es wurde etwas ersetzt.</summary>
-    private bool AlleErsetzen(SuchAnfrage a, string ersatz)
+    /// <summary>
+    /// "Alle ersetzen" im gewählten Bereich, nach Rückfrage. true = es wurde etwas ersetzt.
+    /// nurDiese: 1.436, Fundliste gefiltert = nur die sichtbaren Funde (wie Excel nur sichtbare Zellen).
+    /// </summary>
+    private bool AlleErsetzen(SuchAnfrage a, string ersatz, List<SuchTreffer>? nurDiese)
     {
         if (_db == null || Plan.IsReadOnly) return false;
         Plan.CommitEdit();
-        var alle = SicherSuchen(a);
+        var alle = nurDiese ?? SicherSuchen(a);
         var ersetzbar = alle.Where(t => PlanerDatenbank.ErsetzbareFelder.ContainsKey(t.Feld)).ToList();
         int bleiben = alle.Count - ersetzbar.Count;
         string hinweisListen = bleiben > 0
@@ -213,10 +247,11 @@ public partial class HauptFenster
         }
 
         int eintraege = ersetzbar.Select(t => t.EinsatzId).Distinct().Count();
-        string bereich = a.Von == null && a.Bis == null ? "im ganzen Plan"
+        string bereich = nurDiese != null ? "(nur die Funde, die der Filter in der Liste zeigt)"
+                       : a.Von == null && a.Bis == null ? "im ganzen Plan"
                        : a.Bis == null ? $"ab {Datumshilfe.Anzeige(a.Von!.Value)}"
                        : $"vom {Datumshilfe.Anzeige(a.Von!.Value)} bis {Datumshilfe.Anzeige(a.Bis.Value)}";
-        string zeitraum = $"{Datumshilfe.Anzeige(ersetzbar[0].Datum)} bis {Datumshilfe.Anzeige(ersetzbar[^1].Datum)}";
+        string zeitraum = $"{Datumshilfe.Anzeige(ersetzbar.Min(t => t.Datum))} bis {Datumshilfe.Anzeige(ersetzbar.Max(t => t.Datum))}";
         if (Meldung.Show(null, $"„{a.Text}“ in {ersetzbar.Count} Zelle{(ersetzbar.Count == 1 ? "" : "n")} ({eintraege} Eintr{(eintraege == 1 ? "ag" : "äge")}, " +
                          $"{zeitraum}) {bereich} durch „{ersatz}“ ersetzen?" + hinweisListen +
                          "\n\nStrg + Z nimmt alles auf einmal zurück.",
@@ -230,6 +265,26 @@ public partial class HauptFenster
             Meldung.Show($"{erg.Aenderungen.Count} Zellen ersetzt.\n\nBei {erg.FormatWeg} Zelle{(erg.FormatWeg == 1 ? "" : "n")} ging der Suchtext über " +
                          "eine Formatgrenze (z. B. halb fett). Dort ist der Text richtig, nur die Teil-Formatierung ist weg. " +
                          "Strg + Z holt alles zurück.", "Alle ersetzen", MessageBoxButton.OK, MessageBoxImage.Information);
+        return true;
+    }
+
+    /// <summary>
+    /// 1.436: genau einen Fund aus der gefilterten Liste ersetzen (ohne Rückfrage, wie "Ersetzen"),
+    /// danach dorthin springen. true = ersetzt.
+    /// </summary>
+    private bool TrefferErsetzen(SuchAnfrage a, string ersatz, SuchTreffer t)
+    {
+        if (_db == null || Plan.IsReadOnly) return false;
+        Plan.CommitEdit();
+        if (!PlanerDatenbank.ErsetzbareFelder.ContainsKey(t.Feld))
+        {
+            Statuszeile.Text = "In Name, Org und Fahrzeug wird nicht ersetzt (die kommen aus den Grunddaten).";
+            return false;
+        }
+        if (ErsetzenSpeichern(new List<SuchTreffer> { t }, a, ersatz, $"„{a.Text}“ → „{ersatz}“") is not { } erg) return false;
+        NeuLaden();
+        ZuTreffer(t);
+        if (erg.FormatWeg > 0) Statuszeile.Text = "Ersetzt. Die Teil-Formatierung dieser Zelle ist dabei weggefallen (Strg + Z holt sie zurück).";
         return true;
     }
 

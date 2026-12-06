@@ -130,7 +130,10 @@ public partial class PlanerDatenbank
     }
 
     /// <summary>1.269: Kurzname je Standort-ID (für die Haken unten rechts), leere Kurznamen fehlen.</summary>
-    public Dictionary<int, string> LadeStandortKurznamen()
+    public Dictionary<int, string> LadeStandortKurznamen() =>
+        GrunddatenGemerkt("standortkurz", StandortKurznamenLesen, d => new Dictionary<int, string>(d));   // 1.444
+
+    private Dictionary<int, string> StandortKurznamenLesen()
     {
         var d = new Dictionary<int, string>();
         Abfrage("SELECT id, kurzname FROM standort WHERE abteilung_id = @a AND aktiv = 1",
@@ -156,7 +159,10 @@ public partial class PlanerDatenbank
         return liste;
     }
 
-    public List<string> LadeFuehrerscheinklassen()
+    public List<string> LadeFuehrerscheinklassen() =>
+        GrunddatenGemerkt("fsklassen", FuehrerscheinklassenLesen, l => new List<string>(l));   // 1.423: gemerkt bis zur nächsten Grunddaten-Änderung (wie Plangruppen)
+
+    private List<string> FuehrerscheinklassenLesen()
     {
         var liste = new List<string>();
         Abfrage("SELECT klasse FROM fuehrerscheinklasse ORDER BY sortierung, klasse", r => liste.Add(Text(r, "klasse") ?? ""));
@@ -489,11 +495,7 @@ public partial class PlanerDatenbank
         return liste;
     }
 
-    /// <summary>Anhänger/Gerät an einen Eintrag hängen oder abnehmen.</summary>
-    public void EinsatzAusruestungUmschalten(int einsatzId, int ausruestungId, bool dran, int? benutzerId) =>
-        Schreiben(s => EinsatzAusruestungIn(s, einsatzId, ausruestungId, dran, benutzerId));
-
-    /// <summary>Wie EinsatzAusruestungUmschalten, in einer schon laufenden Transaktion.</summary>
+    /// <summary>Anhänger/Gerät an einen Eintrag hängen oder abnehmen, in einer laufenden Transaktion (Handlung.Ausruestung).</summary>
     private static int EinsatzAusruestungIn(Schreiber s, int einsatzId, int ausruestungId, bool dran, int? benutzerId)
     {
         if (dran)

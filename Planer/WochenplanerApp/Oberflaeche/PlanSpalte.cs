@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  PlanSpalte.cs – eine Textspalte, die Fett, Farbe und Links kann
 // =====================================================================
 //  Eine normale DataGridTextColumn zeigt nur Text. Im Wochenplan soll
@@ -91,6 +91,8 @@ public class PlanSpalte : DataGridTextColumn
 
     /// <summary>1.188: eigene Schriftgröße dieser Spalte (Old Robert: "Eingetragen von" 9 pt wie im Excel). null = wie der Plan.</summary>
     public double? Schriftgroesse { get; set; }
+    /// <summary>Hintergrund aller Zellen dieser Spalte aus dem Design (EigenesDesign.SpaltenHintergrund). null = keiner.</summary>
+    public Brush? Hintergrund { get; set; }
 
     private TextAlignment GrundAusrichtung => Rechts ? TextAlignment.Right : Mittig ? TextAlignment.Center : TextAlignment.Left;
 
@@ -154,6 +156,10 @@ public class PlanSpalte : DataGridTextColumn
         kopf.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.SemiBold));
         kopf.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension("FremdFarbe")));
         stil.Triggers.Add(kopf);
+        // 1.438 (Wunsch): in der Liste "Gruppe" stehen die AVs des Tages fett
+        var av = new DataTrigger { Binding = new Binding(nameof(Auswahlwert.Av)), Value = true };
+        av.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.Bold));
+        stil.Triggers.Add(av);
         var fremd = new DataTrigger { Binding = new Binding(nameof(Auswahlwert.FremdName)), Value = true };
         fremd.Setters.Add(new Setter(Control.FontStyleProperty, FontStyles.Italic));
         fremd.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension("FremdFarbe")));
@@ -341,9 +347,11 @@ public class PlanSpalte : DataGridTextColumn
     /// </summary>
     private void Fuellfarbe(DataGridCell? cell, PlanZeile? z)
     {
-        if (cell == null || z == null || _pFormat == null) return;
-        if (_pFormat.GetValue(z) is Hervorhebung { Hintergrund: { Length: > 0 } hex } && Farbumwandler.Pinsel(hex) is { } pinsel)
+        if (cell == null || z == null || (_pFormat == null && Hintergrund == null)) return;
+        if (_pFormat?.GetValue(z) is Hervorhebung { Hintergrund: { Length: > 0 } hex } && Farbumwandler.Pinsel(hex) is { } pinsel)
             cell.Background = pinsel;
+        else if (Hintergrund != null && z.Art != Zeilenart.Tageskopf)
+            cell.Background = Hintergrund;
         else if (cell.ReadLocalValue(Control.BackgroundProperty) != DependencyProperty.UnsetValue)
             cell.ClearValue(Control.BackgroundProperty);
     }

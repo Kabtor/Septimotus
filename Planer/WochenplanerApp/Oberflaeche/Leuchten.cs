@@ -25,10 +25,14 @@ public static class Leuchten
         return e;
     }
 
+    /// <summary>Wo das Muster in der Tageszeile steht: Baken mittig, alle anderen rechts.</summary>
+    public static HorizontalAlignment MusterStelle(string? wert) =>
+        wert?.Split(':', 2)[0].Trim().ToLowerInvariant() == "baken" ? HorizontalAlignment.Center : HorizontalAlignment.Right;
+
     /// <summary>Ausblenden nach links (nur Rauten): rechts deckend, links ganz durchsichtig. Sonst null.</summary>
     public static Brush? MusterMaske(string? wert)
     {
-        if (wert?.Split(':', 2)[0].Trim().ToLowerInvariant() != "rauten") return null;
+        if (wert?.Split(':', 2)[0].Trim().ToLowerInvariant() is not ("rauten" or "ortsnetz")) return null;
         var aus = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
         aus.GradientStops.Add(new GradientStop(Colors.Transparent, 0));
         aus.GradientStops.Add(new GradientStop(Colors.Black, 1));
@@ -51,17 +55,31 @@ public static class Leuchten
         switch (teile[0].Trim().ToLowerInvariant())
         {
             case "streifen":
+            {
+                // Warnstreifen als langes Band (keine Kachel): schwarze Schrägstreifen auf durchsichtigem Grund,
+                // links schräg abgeschnitten genau an einer Streifenkante (kein halber Streifen)
+                double bandW = 640, bandH = 40;
+                var streifen = new StreamGeometry();
+                using (var sg = streifen.Open())
+                    for (double a = 0; a < bandW + bandH; a += 40)
+                    {
+                        sg.BeginFigure(new Point(a, 0), true, true);
+                        sg.PolyLineTo(new[] { new Point(a + 20, 0), new Point(a - 20, bandH), new Point(a - 40, bandH) }, false, false);
+                    }
+                streifen.Freeze();
+                gruppe.Children.Add(new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(new Rect(0, 0, bandW, bandH))));
+                gruppe.Children.Add(new GeometryDrawing(farbe, null, streifen));
+                gruppe.ClipGeometry = Geometry.Parse($"M40,0 L{bandW},0 L{bandW},{bandH} L0,{bandH} Z");
+                var bandS = new DrawingBrush(gruppe) { Stretch = Stretch.Fill, Viewbox = new Rect(0, 0, bandW, bandH), ViewboxUnits = BrushMappingMode.Absolute };
+                bandS.Freeze();
+                return (bandS, bandW);
+            }
             case "baken":
             {
-                // Warnstreifen breit (40er Kachel), Baken wie gehabt (24er)
-                bool baken = teile[0].Trim().Equals("baken", StringComparison.OrdinalIgnoreCase);
-                double g = baken ? 24 : 40;
-                kachel = new Rect(0, 0, g, g);
-                gruppe.Children.Add(new GeometryDrawing(baken ? Brushes.White : Brushes.Transparent, null, new RectangleGeometry(kachel)));
-                // ein schräges Band von links unten nach rechts oben, nahtlos über die Kachelgrenze
-                var schraegBand = Geometry.Parse("M0,24 L12,24 L24,12 L24,0 Z M0,12 L12,0 L0,0 Z").Clone();
-                schraegBand.Transform = new ScaleTransform(g / 24, g / 24);
-                gruppe.Children.Add(new GeometryDrawing(farbe, null, schraegBand));
+                // rot-weiß wie Absperrbaken, über die ganze Zeilenhöhe (24er Kachel), in der Mitte der Zeile, 38,2 % der Zeilenbreite
+                kachel = new Rect(0, 0, 24, 24);
+                gruppe.Children.Add(new GeometryDrawing(Brushes.White, null, new RectangleGeometry(kachel)));
+                gruppe.Children.Add(new GeometryDrawing(farbe, null, Geometry.Parse("M0,24 L12,24 L24,12 L24,0 Z M0,12 L12,0 L0,0 Z")));
                 break;
             }
             case "balken":
@@ -151,16 +169,17 @@ public static class Leuchten
                 break;
             case "rauten":
             {
-                // Nur die weißen Rauten der bayerischen Flagge (leicht schräg), dazwischen durchsichtig;
-                // rechts bündig über zwei Drittel der Tageszeile, nach links ausgeblendet (MusterMaske)
-                double rh = 26, rb = rh * 0.72, schraeg = 0.30, hoehe = rh * 3, breite = 2600;
+                // Nur die weißen Rauten der bayerischen Flagge (leicht schräg), dazwischen durchsichtig.
+                // Genau eine Rautenreihe hoch und mit UniformToFill auf die Zeilenhöhe gezogen: bei jedem
+                // Zoom ganze Rauten, rechts bündig an einer ganzen Raute; nach links ausgeblendet (MusterMaske)
+                double rh = 26, rb = rh * 0.72, schraeg = 0.30, hoehe = rh, breite = 6000;
                 Point P(double x, double y) => new(x + schraeg * (y - hoehe / 2), y);
                 var rauten = new StreamGeometry();
                 using (var g = rauten.Open())
-                    for (int r = -1; r <= 7; r += 2)
-                        for (int c = -4; c * rb < breite + 4 * rb; c++)
+                    for (int r = -1; r <= 3; r += 2)
+                        for (int c = 0; c * rb < breite + 4 * rb; c++)
                         {
-                            double cx = breite - c * rb - rb / 2, cy = r * rh / 2;
+                            double cx = breite - c * rb - (r == 1 ? rb / 2 : 0), cy = r * rh / 2;
                             g.BeginFigure(P(cx, cy - rh / 2), true, true);
                             g.PolyLineTo(new[] { P(cx + rb / 2, cy), P(cx, cy + rh / 2), P(cx - rb / 2, cy) }, false, false);
                         }
@@ -169,11 +188,79 @@ public static class Leuchten
                 gruppe.ClipGeometry = new RectangleGeometry(new Rect(0, 0, breite, hoehe));
                 var bandR = new DrawingBrush(gruppe)
                 {
-                    Stretch = Stretch.None, AlignmentX = AlignmentX.Right, AlignmentY = AlignmentY.Center,
+                    Stretch = Stretch.UniformToFill, AlignmentX = AlignmentX.Right, AlignmentY = AlignmentY.Center,
                     Viewbox = new Rect(0, 0, breite, hoehe), ViewboxUnits = BrushMappingMode.Absolute
                 };
                 bandR.Freeze();
                 return (bandR, -0.67);
+            }
+            case "ortsnetz":
+            {
+                // Ortsnetzplan wie im Netzplan des Netzbetreibers: oben das Mittelspannungskabel (zweite Farbe),
+                // darunter Ortsnetzstationen (Trafo-Zeichen) mit Niederspannungskabeln, Kabelverteilern und
+                // Hausanschlüssen, Trennstelle vor der nächsten Station. Rechts bündig, nach links ausgeblendet.
+                var farbenO = (teile.Length > 1 ? teile[1] : "#1F3A5F,#C0392B").Split(',')
+                    .Select(f => Farbumwandler.Pinsel(f.Trim()) ?? Brushes.Black).ToList();
+                var ns = farbenO[0]; var ms = farbenO.Count > 1 ? farbenO[1] : farbenO[0];
+                double breiteO = 2400, hoeheO = 36;
+                var msStift = new Pen(ms, 1.6); var nsStift = new Pen(ns, 1.2); var hausStift = new Pen(ns, 1);
+                var msLinien = new StreamGeometry(); var nsLinien = new StreamGeometry();
+                var kaesten = new StreamGeometry(); var haeuser = new StreamGeometry();
+                using (var m = msLinien.Open())
+                using (var n = nsLinien.Open())
+                using (var k = kaesten.Open())
+                using (var hs = haeuser.Open())
+                {
+                    void L(StreamGeometryContext c, double x1, double y1, double x2, double y2)
+                    { c.BeginFigure(new Point(x1, y1), false, false); c.LineTo(new Point(x2, y2), true, false); }
+                    void Kasten(StreamGeometryContext c, double x1, double y1, double x2, double y2, bool fuellen)
+                    { c.BeginFigure(new Point(x1, y1), fuellen, true); c.PolyLineTo(new[] { new Point(x2, y1), new Point(x2, y2), new Point(x1, y2) }, true, false); }
+                    void Haus(double x, double yBoden, bool oben)
+                    {
+                        double r = oben ? -1 : 1;   // oben: Haus steht auf dem Kopf zum Kabel hin gespiegelt
+                        hs.BeginFigure(new Point(x - 3, yBoden), false, true);
+                        hs.PolyLineTo(new[] { new Point(x - 3, yBoden + 4 * r), new Point(x, yBoden + 6.5 * r), new Point(x + 3, yBoden + 4 * r), new Point(x + 3, yBoden) }, true, false);
+                    }
+                    L(m, 0, 5, breiteO, 5);
+                    for (double x = breiteO - 60; x > 0; x -= 470)
+                    {
+                        L(m, x, 5, x, 12);
+                        Kasten(k, x - 8, 12, x + 8, 28, false);                       // Station
+                        k.BeginFigure(new Point(x, 14.5), false, true);                // Trafo: zwei Kreise
+                        k.ArcTo(new Point(x, 21.5), new Size(3.5, 3.5), 0, false, SweepDirection.Clockwise, true, false);
+                        k.ArcTo(new Point(x, 14.5), new Size(3.5, 3.5), 0, false, SweepDirection.Clockwise, true, false);
+                        k.BeginFigure(new Point(x, 18.5), false, true);
+                        k.ArcTo(new Point(x, 25.5), new Size(3.5, 3.5), 0, false, SweepDirection.Clockwise, true, false);
+                        k.ArcTo(new Point(x, 18.5), new Size(3.5, 3.5), 0, false, SweepDirection.Clockwise, true, false);
+                        double ende = x - 400;
+                        L(n, x - 8, 20, ende, 20);                                      // NS-Kabel nach links
+                        L(n, ende - 2, 16, ende - 2, 24); L(n, ende - 6, 16, ende - 6, 24);   // Trennstelle
+                        for (int i = 1; i <= 4; i++)
+                        {
+                            double kx = x - 8 - i * 78;
+                            Kasten(k, kx - 3, 16.5, kx + 3, 23.5, true);               // Kabelverteiler
+                            for (int j = -1; j <= 1; j += 2)
+                            {
+                                double hx = kx + j * 14;
+                                L(n, kx, 20, kx, 29); L(n, kx, 29, hx, 29); Haus(hx, 29, false);
+                            }
+                            L(n, kx + 20, 20, kx + 20, 13); Haus(kx + 20, 13, true);   // Hausanschluss nach oben
+                        }
+                    }
+                }
+                foreach (var g in new Geometry[] { msLinien, nsLinien, kaesten, haeuser }) g.Freeze();
+                gruppe.Children.Add(new GeometryDrawing(null, msStift, msLinien));
+                gruppe.Children.Add(new GeometryDrawing(null, nsStift, nsLinien));
+                gruppe.Children.Add(new GeometryDrawing(ns, nsStift, kaesten));
+                gruppe.Children.Add(new GeometryDrawing(null, hausStift, haeuser));
+                gruppe.ClipGeometry = new RectangleGeometry(new Rect(0, 0, breiteO, hoeheO));
+                var bandO = new DrawingBrush(gruppe)
+                {
+                    Stretch = Stretch.None, AlignmentX = AlignmentX.Right, AlignmentY = AlignmentY.Center,
+                    Viewbox = new Rect(0, 0, breiteO, hoeheO), ViewboxUnits = BrushMappingMode.Absolute
+                };
+                bandO.Freeze();
+                return (bandO, -0.67);
             }
             case "flagge":
                 // Fahnenband: drei waagrechte Streifen (Farben mit Komma), links schräg angeschnitten,
@@ -208,7 +295,7 @@ public static class Leuchten
             AlignmentY = AlignmentY.Center
         };
         pinsel.Freeze();
-        return (pinsel, teile[0].Trim().ToLowerInvariant() switch { "schiene" => 480, "streifen" => 320, _ => 240 });
+        return (pinsel, teile[0].Trim().ToLowerInvariant() switch { "schiene" => 480, "baken" => -0.382, _ => 240 });   // Baken: goldener Schnitt der Zeilenbreite
     }
 
     /// <summary>Rechteck mit abgeschrägter Ecke oben links und unten rechts.</summary>

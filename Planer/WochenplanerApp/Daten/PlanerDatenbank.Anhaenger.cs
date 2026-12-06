@@ -35,11 +35,17 @@ public partial class PlanerDatenbank
         if (!SpaltenVon("ausruestung").Contains("klein_ohne_e")) return;   // ältere Datenbank (nur lesen)
 
         // Welche Klasse deckt welche? ("CE" -> {"CE","C","C1E","C1","BE","B"})
-        var deckt = new HashSet<(string, string)>();
-        Abfrage("SELECT vorhanden, erforderlich FROM fuehrerschein_deckt",
-                r => deckt.Add(((Text(r, "vorhanden") ?? "").ToUpperInvariant(), (Text(r, "erforderlich") ?? "").ToUpperInvariant())));
-        var bekannt = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        Abfrage("SELECT klasse FROM fuehrerscheinklasse", r => bekannt.Add(Text(r, "klasse") ?? ""));
+        // 1.423: beide Listen gemerkt bis zur nächsten Grunddaten-Änderung (vorher 2 Abfragen je Woche)
+        var (deckt, bekannt) = GrunddatenGemerkt("fsdeckt", () =>
+            {
+                var d = new HashSet<(string, string)>();
+                Abfrage("SELECT vorhanden, erforderlich FROM fuehrerschein_deckt",
+                        r => d.Add(((Text(r, "vorhanden") ?? "").ToUpperInvariant(), (Text(r, "erforderlich") ?? "").ToUpperInvariant())));
+                var b = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                Abfrage("SELECT klasse FROM fuehrerscheinklasse", r => b.Add(Text(r, "klasse") ?? ""));
+                return Tuple.Create(d, b);
+            },
+            t => Tuple.Create(new HashSet<(string, string)>(t.Item1), new HashSet<string>(t.Item2, StringComparer.OrdinalIgnoreCase)));
 
         Abfrage("""
                 SELECT e.id AS einsatz_id, m.anzeigename AS name, m.fuehrerscheinklasse AS hat,

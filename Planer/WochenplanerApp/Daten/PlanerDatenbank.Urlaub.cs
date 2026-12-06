@@ -88,7 +88,10 @@ public partial class PlanerDatenbank
         return ja;
     }
 
-    public bool HatRecht(int mitarbeiterId, string recht)
+    public bool HatRecht(int mitarbeiterId, string recht) =>
+        GrunddatenWert($"recht|{mitarbeiterId}|{recht}|{HeuteText}", () => HatRechtLesen(mitarbeiterId, recht));   // 1.444
+
+    private bool HatRechtLesen(int mitarbeiterId, string recht)
     {
         const string sql = """
             SELECT COUNT(*) FROM mitarbeiter_rolle mr
@@ -105,7 +108,10 @@ public partial class PlanerDatenbank
     }
 
     /// <summary>Alle Mitarbeiter, die heute diese Rolle haben (z. B. "Ausbilder").</summary>
-    public HashSet<int> MitRolle(string rolle)
+    public HashSet<int> MitRolle(string rolle) =>
+        GrunddatenGemerkt($"mitrolle|{rolle}|{HeuteText}", () => MitRolleLesen(rolle), s => new HashSet<int>(s));   // 1.444
+
+    private HashSet<int> MitRolleLesen(string rolle)
     {
         var ids = new HashSet<int>();
         Abfrage("""
@@ -235,8 +241,6 @@ public partial class PlanerDatenbank
                                       int? qualifikationId = null)
     {
         if (bis < von) throw new ArgumentException("Das Ende liegt vor dem Anfang.");
-        if (qualifikationId != null && !HatSperreFuerTeam)
-            throw new InvalidOperationException("Diese Datenbank kennt noch keine Sperre für ein Team (Datenbankmodell Version 8).");
         string neueId = IstSqlite ? "SELECT last_insert_rowid();" : "SELECT CAST(SCOPE_IDENTITY() AS INT);";
         string spalte = qualifikationId != null ? ", qualifikation_id" : "";
         string wert = qualifikationId != null ? ", @quali" : "";
@@ -413,16 +417,6 @@ public partial class PlanerDatenbank
         Abfrage("SELECT id, datum FROM einsatz WHERE urlaubsantrag_id = @id ORDER BY datum",
                 r => { antrag.EinsatzIds.Add(Zahl(r, "id")!.Value); antrag.Tage.Add(Datum(r, "datum")); }, ("@id", id));
         return antrag;
-    }
-
-    /// <summary>Alle offenen Anträge (für die Liste im Zahnrad-Menü / Abwesenheitsplaner).</summary>
-    public List<int> LadeOffeneUrlaubsantraege()
-    {
-        var ids = new List<int>();
-        if (!HatUrlaub) return ids;
-        Abfrage("SELECT id FROM urlaubsantrag WHERE abteilung_id = @abteilung AND status = 'beantragt' ORDER BY von",
-                r => ids.Add(Zahl(r, "id")!.Value), ("@abteilung", _einstellungen.AbteilungId));
-        return ids;
     }
 
     // =================================================================

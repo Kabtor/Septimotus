@@ -16,7 +16,7 @@ public class VerlaufTests
         int id = t.Db.Handeln(Ich, h => h.Neu(Tag, Testdatenbank.Monteur, null, ("taetigkeit", "Zähler tauschen"))).NeueId!.Value;
         var aendern = t.Db.Handeln(Ich, h => h.Aendern(id, null, ("taetigkeit", "Kabel legen"), ("ort", "Nordhafen")));
         t.Db.ZustaendeSetzen(aendern.Rueckgaengig, Ich);   // Strg + Z
-        var verlauf = t.Db.LadeVerlauf(id);
+        var verlauf = t.Db.LadeVerlauf(id, true);
         Assert.AreEqual("Eintrag angelegt", verlauf[0].Feld);
         Assert.IsTrue(verlauf.Any(x => x.Feld == "Tätigkeit" && x.Alt == "Zähler tauschen" && x.Neu == "Kabel legen"));
         Assert.IsTrue(verlauf.Any(x => x.Feld == "Ort" && x.Alt == null && x.Neu == "Nordhafen"));
@@ -24,7 +24,7 @@ public class VerlaufTests
         Assert.IsTrue(verlauf.All(x => x.Wer.Length > 0 && x.Wer != "unbekannt"));
 
         t.Db.Handeln(Ich, h => h.Loeschen(id, null));
-        Assert.AreEqual("Eintrag gelöscht", t.Db.LadeVerlauf(id).Last().Feld, "Verlauf bleibt nach dem Löschen");
+        Assert.AreEqual("Eintrag gelöscht", t.Db.LadeVerlauf(id, true).Last().Feld, "Verlauf bleibt nach dem Löschen");
     }
 
     [TestMethod]

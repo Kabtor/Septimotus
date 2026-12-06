@@ -38,6 +38,10 @@ public static class OfflineKopie
 
     public static string Datei => Path.Combine(Ordner, "wochenplaner_offline.db");
     private static string StandDatei => Path.Combine(Ordner, "wochenplaner_offline.stand");
+    /// <summary>1.465: Gibt es diese Datei, ist in der Kopie Urlaub/Krank schon zu "Abwesend" abgedeckt.</summary>
+    private static string AbgedecktDatei => Path.Combine(Ordner, "wochenplaner_offline.abgedeckt");
+    /// <summary>1.465: Ist die vorhandene Kopie abgedeckt (ohne Urlaub/Krank)?</summary>
+    public static bool Abgedeckt => File.Exists(AbgedecktDatei);
 
     /// <summary>Gibt es eine Kopie?</summary>
     public static bool Vorhanden => File.Exists(Datei);
@@ -128,7 +132,9 @@ public static class OfflineKopie
     /// Kopie neu schreiben (läuft im Hintergrund, nie im Fenster-Thread aufrufen).
     /// Rückgabe: Anzahl kopierter Zeilen (SQL Server) bzw. -1 (SQLite als Ganzes kopiert).
     /// </summary>
-    public static int Erstellen(PlanerDatenbank quelle)
+    /// <param name="mitUrlaub">1.465: false = Urlaub/Krank schon in der Datei zu "Abwesend" machen (wer kein Recht "urlaub" hat).</param>
+    /// <param name="ich">Der angemeldete Mitarbeiter (seine eigenen Urlaubsanträge bleiben in der Kopie).</param>
+    public static int Erstellen(PlanerDatenbank quelle, bool mitUrlaub = true, int? ich = null)
     {
         var e = quelle.Einstellungen;
         if (e.OfflineGeoeffnet) return 0;   // die Kopie nie aus sich selbst erneuern
@@ -143,8 +149,10 @@ public static class OfflineKopie
                 zeilen = e.Datenbanktyp.Equals("SqlServer", StringComparison.OrdinalIgnoreCase)
                     ? AusSqlServer(e, zwischen)
                     : AusSqlite(e.SqliteDateiImBetrieb(), zwischen);
+                if (!mitUrlaub) UrlaubAbdecken(zwischen, ich);
                 SqliteConnection.ClearAllPools();
                 File.Move(zwischen, Datei, overwrite: true);
+                if (mitUrlaub) File.Delete(AbgedecktDatei); else File.WriteAllText(AbgedecktDatei, "");
                 File.WriteAllText(StandDatei, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + "|" + quelle.Beschreibung);
             }
             finally
@@ -153,6 +161,59 @@ public static class OfflineKopie
             }
             return zeilen;
         }
+    }
+
+    /// <summary>
+    /// 1.465 (Anwender 07.12.2026: die Offline-Kopie bekommt jeder, mit denselben Rechten wie online).
+    /// Für alle ohne Recht "urlaub" wird die Kopie vorher abgedeckt, damit Urlaub/Krank auch mit einem
+    /// SQLite-Werkzeug nicht in der Datei zu lesen sind:
+    ///   * Einträge mit Urlaub/Krank (org.nur_steuerer = 1) bekommen die Org "Abwesend", ohne Formatierung,
+    ///   * beantragter Urlaub anderer verschwindet, Urlaubsanträge anderer ebenso,
+    ///   * der Änderungsverlauf fällt weg (dort stünde "Krank" als alter Wert),
+    ///   * danach VACUUM, damit nichts davon in freien Seiten der Datei übrig bleibt.
+    /// VBA-Vergleich: vor dem Verschicken einer Excel-Kopie die vertraulichen Spalten überschreiben und
+    /// "Speichern unter" (statt nur ausblenden).
+    /// </summary>
+    internal static void UrlaubAbdecken(string datei, int? ich)
+    {
+        using var v = new SqliteConnection(new SqliteConnectionStringBuilder
+            { DataSource = datei, Mode = SqliteOpenMode.ReadWrite, Pooling = false }.ToString());
+        v.Open();
+        void Befehl(string sql)
+        {
+            using var c = v.CreateCommand();
+            c.CommandText = sql;
+            c.Parameters.AddWithValue("@ich", (object?)ich ?? DBNull.Value);
+            c.ExecuteNonQuery();
+        }
+        bool Gibt(string tabelle)
+        {
+            using var c = v.CreateCommand();
+            c.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = @t";
+            c.Parameters.AddWithValue("@t", tabelle);
+            return Convert.ToInt64(c.ExecuteScalar()) > 0;
+        }
+        Befehl("PRAGMA secure_delete = ON");
+        using (var t = v.BeginTransaction())
+        {
+            if (Gibt("urlaubsantrag"))
+            {
+                const string fremdBeantragt = "SELECT id FROM urlaubsantrag WHERE status = 'beantragt' AND mitarbeiter_id IS NOT @ich";
+                Befehl($"DELETE FROM einsatz_format WHERE einsatz_id IN (SELECT id FROM einsatz WHERE urlaubsantrag_id IN ({fremdBeantragt}))");
+                Befehl($"DELETE FROM einsatz_ausruestung WHERE einsatz_id IN (SELECT id FROM einsatz WHERE urlaubsantrag_id IN ({fremdBeantragt}))");
+                Befehl($"DELETE FROM einsatz WHERE urlaubsantrag_id IN ({fremdBeantragt})");
+                Befehl("UPDATE einsatz SET urlaubsantrag_id = NULL WHERE urlaubsantrag_id IN (SELECT id FROM urlaubsantrag WHERE mitarbeiter_id IS NOT @ich)");
+                Befehl("DELETE FROM urlaubsantrag WHERE mitarbeiter_id IS NOT @ich");
+            }
+            const string geheim = "SELECT id FROM org WHERE nur_steuerer = 1";
+            const string abwesend = "(SELECT MIN(id) FROM org WHERE ist_abwesend = 1 AND nur_steuerer = 0)";
+            Befehl($"DELETE FROM einsatz_format WHERE einsatz_id IN (SELECT id FROM einsatz WHERE org_id IN ({geheim}))");
+            Befehl($"UPDATE einsatz SET org_id = {abwesend} WHERE org_id IN ({geheim})");
+            if (Gibt("serientermin")) Befehl($"UPDATE serientermin SET org_id = {abwesend} WHERE org_id IN ({geheim})");
+            if (Gibt("einsatz_verlauf")) Befehl("DELETE FROM einsatz_verlauf");
+            t.Commit();
+        }
+        Befehl("VACUUM");
     }
 
     /// <summary>SQLite: die Datei kopiert sich selbst (Backup-Funktion von SQLite, sicher auch während andere schreiben).</summary>

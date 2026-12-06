@@ -71,4 +71,35 @@ public class DatenbankVorgabeTests
         Assert.AreEqual("SqlServer", k.Datenbanktyp);
         Assert.AreEqual("2026-12-05 00:50:00", k.DatenbankVorgabeStand);
     }
+
+    [TestMethod]
+    public void Kollegen_Kennwort_wird_verschleiert_mitgeliefert_und_nur_der_passenden_Anmeldung_gegeben()
+    {
+        string admin = Ordner();
+        File.WriteAllText(Path.Combine(admin, Einstellungen.Dateiname),
+            "{ \"Datenbanktyp\": \"SqlServer\", \"SqlServerVerbindung\": \"Data Source=x.database.windows.net;Initial Catalog=wp;User ID=chef\" }");
+        var a = new Einstellungen { Ordner = admin, Datenbanktyp = "SqlServer",
+                                    SqlServerVerbindung = "Data Source=x.database.windows.net;Initial Catalog=wp;User ID=chef" };
+        string kennwort = "Kollegen-Kw'1!";
+        var dateien = a.DatenbankVorgeben("wp_kollegen", "test", kennwort);
+        string inhalt = File.ReadAllText(dateien[0]);
+        Assert.IsFalse(inhalt.Contains(kennwort), "nicht im Klartext");
+        StringAssert.Contains(inhalt, "\"Kennwort\": \"v1:");
+        Assert.IsNull(a.VorgabeKennwort(), "der Administrator (User chef) bekommt das Kennwort nie untergeschoben");
+
+        // Kollege übernimmt die Vorgabe und bekommt das Kennwort
+        string kollege = Ordner();
+        File.WriteAllText(Path.Combine(kollege, Einstellungen.Dateiname), "{ \"Datenbanktyp\": \"SQLite\" }");
+        File.Copy(dateien[0], Path.Combine(kollege, Einstellungen.DatenbankVorgabeDateiname));
+        var k = new Einstellungen { Ordner = kollege };
+        k.DatenbankVorgabeAnwenden();
+        Assert.AreEqual(kennwort, k.VorgabeKennwort());
+
+        // Andere Datenbank oder anderer Benutzer: kein Kennwort
+        var anders = new Einstellungen { Ordner = kollege, Datenbanktyp = "SqlServer",
+                                         SqlServerVerbindung = "Data Source=x.database.windows.net;Initial Catalog=andere;User ID=wp_kollegen" };
+        Assert.IsNull(anders.VorgabeKennwort());
+        Assert.IsNull(Einstellungen.Entschleiern("v1:kaputt"));
+        Assert.AreEqual("äöü ß", Einstellungen.Entschleiern(Einstellungen.Verschleiern("äöü ß")));
+    }
 }

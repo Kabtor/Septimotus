@@ -50,6 +50,48 @@ public class OfflineKopieTests
         }
     }
 
+    /// <summary>1.465: Kopie für Leser: Urlaub/Krank steht schon in der Datei als "Abwesend", Verlauf und fremde Anträge fehlen.</summary>
+    [TestMethod]
+    public void Kopie_fuer_Leser_ohne_Urlaub_und_Krank()
+    {
+        string alt = OfflineKopie.Ordner;
+        string ordner = Path.Combine(Path.GetTempPath(), "wp_offline_" + Guid.NewGuid().ToString("N"));
+        OfflineKopie.Ordner = ordner;
+        try
+        {
+            using var t = new Testdatenbank();
+            // sicher mindestens ein Krank-Eintrag (mit Hervorhebung) und ein Verlaufseintrag
+            long krank = Zahl(t.Datei, "SELECT MIN(id) FROM org WHERE nur_steuerer = 1");
+            var tag = new DateOnly(2031, 2, 3);
+            var e = t.Db.Handeln(Testdatenbank.Steuerer, h => h.Neu(tag, Testdatenbank.Monteur, null, ("org_id", (int)krank), ("hinweis", "Arzt")));
+            Assert.IsTrue(e.Gespeichert);
+            long gesamt = Zahl(t.Datei, "SELECT COUNT(*) FROM einsatz");
+            Assert.IsTrue(Zahl(t.Datei, "SELECT COUNT(*) FROM einsatz WHERE org_id IN (SELECT id FROM org WHERE nur_steuerer = 1)") > 0);
+
+            OfflineKopie.Erstellen(t.Db, mitUrlaub: false, ich: Testdatenbank.Monteur);
+            Assert.IsTrue(OfflineKopie.Abgedeckt);
+            string k = OfflineKopie.Datei;
+            Assert.AreEqual(0, Zahl(k, "SELECT COUNT(*) FROM einsatz WHERE org_id IN (SELECT id FROM org WHERE nur_steuerer = 1)"), "kein Urlaub/Krank");
+            Assert.AreEqual(Zahl(k, "SELECT MIN(id) FROM org WHERE ist_abwesend = 1 AND nur_steuerer = 0"),
+                            Zahl(k, $"SELECT org_id FROM einsatz WHERE id = {e.NeueId}"), "Krank -> Abwesend");
+            Assert.AreEqual(0, Zahl(k, "SELECT COUNT(*) FROM urlaubsantrag WHERE mitarbeiter_id <> " + Testdatenbank.Monteur));
+            Assert.AreEqual(0, Zahl(k, "SELECT COUNT(*) FROM einsatz_verlauf"));
+            Assert.AreEqual(0, Zahl(k, "SELECT COUNT(*) FROM einsatz e JOIN urlaubsantrag a ON a.id = e.urlaubsantrag_id WHERE a.status = 'beantragt' AND a.mitarbeiter_id <> " + Testdatenbank.Monteur));
+            Assert.IsTrue(Zahl(k, "SELECT COUNT(*) FROM einsatz") > gesamt / 2, "sonst alles da");
+
+            // Steuerer-Kopie danach wieder vollständig
+            OfflineKopie.Erstellen(t.Db);
+            Assert.IsFalse(OfflineKopie.Abgedeckt);
+            Assert.AreEqual(gesamt, Zahl(OfflineKopie.Datei, "SELECT COUNT(*) FROM einsatz"));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            OfflineKopie.Ordner = alt;
+            try { Directory.Delete(ordner, true); } catch { }
+        }
+    }
+
     [TestMethod]
     public void Werte_wie_SQLite()
     {

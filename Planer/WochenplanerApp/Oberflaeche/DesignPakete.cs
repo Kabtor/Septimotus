@@ -147,7 +147,8 @@ public static class DesignPakete
             string[] Folge(string schluessel) => string.Join("|", Enumerable.Range(1, FolgeStuecke)
                     .Select(i => werte.TryGetValue($"{schluessel}_{i}", out var w) ? w : null)
                     .Where(w => !string.IsNullOrWhiteSpace(w)))
-                .Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                .Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(n => n == "Retro 90er" ? "Retro 3.11" : n).ToArray();   // umbenannt, Platz in der Reihenfolge bleibt
             KomplettFolge = Folge("design_reihenfolge");
             RahmenFolge = Folge("rahmen_reihenfolge");
         }

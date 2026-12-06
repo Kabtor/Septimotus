@@ -26,7 +26,13 @@ public partial class StammdatenFenster
         var (rechts, knoepfe, inhalt) = RechteSeite();
         rechts.Margin = new Thickness(0, 10, 0, 0);
         bool darf = false;
-        try { darf = BenutzerId is int b && !_db.NurLesen && _db.HatErweiterungen && _db.HatRecht(b, "erweiterungen"); }
+        bool sqlGesperrt = false;
+        try
+        {
+            darf = BenutzerId is int b && !_db.NurLesen && _db.HatErweiterungen && _db.HatRecht(b, "erweiterungen");
+            // Sicherheit P4: Mit dem eingeschränkten SQL-Benutzer sperrt der Server die Tabelle erweiterung
+            if (darf && !_db.DarfErweiterungenSchreiben()) { darf = false; sqlGesperrt = true; }
+        }
         catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
 
         var einspielen = Knopf("Plugin einspielen …", () => { if (PluginEinspielen()) ErweiterungenNeuBauen(); },
@@ -40,13 +46,18 @@ public partial class StammdatenFenster
         inhalt.Children.Add(Hinweis("Plugins erweitern den Planer um eigene Regeln, Fenster oder Auswertungen. " +
                                     "Sie stehen in der Datenbank. Freigegebene Plugins lädt jeder Planer beim nächsten Start. " +
                                     "Einspielen, Freigeben und Entfernen nur mit dem Recht „Erweiterungen verwalten“.", 13));
+        if (sqlGesperrt)
+            inhalt.Children.Add(Hinweis("Mit dieser Datenbank-Anmeldung lassen sich keine Plugins oder Designs für alle einspielen. " +
+                                        "Dafür den Planer mit dem Administrator-Zugang zur Datenbank starten.", 13));
+        SignaturAbschnitt(inhalt, darf);
         var ausDb = Sicher(() => _db.LadeErweiterungen("plugin")) ?? new();
+        var vertraut = Sicher(() => PluginSignatur.VertrauteSchluessel()) ?? new();
         if (!_db.HatErweiterungen)
             inhalt.Children.Add(Hinweis("Diese Datenbank kann noch keine Plugins speichern (ältere Datenbank oder Web-Testserver).", 13));
         else if (ausDb.Count == 0)
             inhalt.Children.Add(Hinweis("Es sind keine Plugins eingespielt.", 13));
         foreach (var e in ausDb)
-            inhalt.Children.Add(PluginKasten(e, darf));
+            inhalt.Children.Add(PluginKasten(e, darf, vertraut));
 
         // ---- Designs für alle (Datenbank), StammdatenFenster.Designpakete.cs ----
         DesignAbschnitt(inhalt, darf);
@@ -100,7 +111,7 @@ public partial class StammdatenFenster
     }
 
     /// <summary>Ein Plugin aus der Datenbank: Freigabe-Haken, Angaben, Zustand, Knöpfe.</summary>
-    private FrameworkElement PluginKasten(Erweiterung e, bool darf)
+    private FrameworkElement PluginKasten(Erweiterung e, bool darf, List<string> vertraut)
     {
         var kasten = new StackPanel { Margin = new Thickness(0, 4, 0, 10) };
         var haken = Haken($"{e.Name}" + (e.Version != null ? $"  (Version {e.Version})" : "") + "  – für alle freigegeben", e.Aktiv,
@@ -123,7 +134,7 @@ public partial class StammdatenFenster
         kasten.Children.Add(Hinweis($"Herausgeber: {e.Herausgeber ?? "–"}   ·   Datei: {e.DateiName}"));
         kasten.Children.Add(Hinweis($"Eingespielt von {e.EingespieltVon ?? "–"}" +
                                     (e.EingespieltAm is DateTime am ? $" am {am:dd.MM.yyyy HH:mm}" : "") +
-                                    $"   ·   Prüfsumme: {e.Pruefsumme[..16]}…"));
+                                    $"   ·   Prüfsumme: {e.Pruefsumme[..16]}…   ·   Unterschrift: {SignaturZustand(e, vertraut)}"));
         var geladen = PluginLader.Alle.FirstOrDefault(p => p.ErweiterungId == e.Id);
         string zustand = geladen != null ? geladen.Zustand : e.Aktiv ? "wird beim nächsten Start geladen" : "gesperrt";
         var z = Hinweis("Zustand hier: " + zustand);
@@ -192,7 +203,12 @@ public partial class StammdatenFenster
         if (!Sicher(() => _db.ErweiterungEinspielen("plugin", a.Name, a.Version, a.Herausgeber, a.Beschreibung,
                                                     datei, inhalt, aktiv: true, BenutzerId))) return false;
         Gespeichert();
-        Meldung.Show(this, $"„{a.Name}“ ist eingespielt und für alle freigegeben. Es wird beim nächsten Start des Planers geladen.",
+        // Sicherheit P2: ErweiterungEinspielen unterschreibt selbst, wenn hier ein Signierschlüssel liegt
+        string ohneUnterschrift = PluginLader.SignaturPflicht && !PluginSignatur.HatEigenenSchluessel
+            ? "\n\nAuf diesem Rechner liegt kein Signierschlüssel. Das Plugin ist darum nicht unterschrieben und läuft bei den anderen erst, " +
+              "wenn es auf dem Rechner mit dem Schlüssel unterschrieben wird („Alle Plugins signieren“)."
+            : "";
+        Meldung.Show(this, $"„{a.Name}“ ist eingespielt und für alle freigegeben. Es wird beim nächsten Start des Planers geladen." + ohneUnterschrift,
                      "Erweiterungen", MessageBoxButton.OK, MessageBoxImage.Information);
         return true;
     }

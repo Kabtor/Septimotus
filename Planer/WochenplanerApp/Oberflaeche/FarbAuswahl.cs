@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  FarbAuswahl.cs – Farbrad mit R/G/B-Feldern (Grunddaten, alle Farbfelder)
 // =====================================================================
 //  Ein kleines Fenster:
@@ -130,7 +130,7 @@ public class FarbAuswahl : Window
             {
                 bool an = palette == name;
                 k.FontWeight = an ? FontWeights.Bold : FontWeights.Normal;
-                if (an) k.Foreground = Rahmenfarben.Pinsel("AktivFarbe"); else k.ClearValue(ForegroundProperty);
+                if (an) k.Foreground = Rahmenfarben.Pinsel("AktivKnopfSchrift"); else k.ClearValue(ForegroundProperty);
             }
         }
         if (alle.Count > 1)   // nur eine Palette: keine Knöpfe nötig

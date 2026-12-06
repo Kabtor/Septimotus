@@ -57,89 +57,8 @@ public partial class HauptFenster
     {
         if (_db == null || Plan.IsReadOnly || zeile.Art == Zeilenart.Tageskopf) return false;
         nummer = nummer.Trim();
-        Dictionary<string, string?> einst;
-        try { einst = _db.LadeEinstellungswerte(); }
-        catch (Exception fehler) { Hinweis("Einstellungen konnten nicht gelesen werden:\n\n" + Fehlerprotokoll.Verstaendlich(fehler)); return false; }
-
-        string benutzerordner = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        string Pfad(string? wert) => (wert ?? "").Trim().Replace("{USERPROFILE}", benutzerordner, StringComparison.OrdinalIgnoreCase);
-
-        List<(string Spalte, object? Wert)> werte;
-        string quelle;
-
-        // ---- 1) Plugins: eigene Nummern (z. B. Listen-Nummer in einer Auftragsliste) ----
-        (bool Zustaendig, NachschlagErgebnis? Ergebnis) plugin;
-        try
-        {
-            Mouse.OverrideCursor = Cursors.Wait;   // VBA: Application.Cursor = xlWait
-            plugin = Erweiterungen.Nachschlagen.Suchen(new NachschlagAnfrage(nummer, zeile.Datum, zeile.Name, automatisch));
-        }
-        catch (Exception fehler)
-        {
-            Hinweis("Beim Nachschlagen ist ein Fehler aufgetreten:\n\n" + Fehlerprotokoll.Verstaendlich(fehler));
-            return false;
-        }
-        finally { Mouse.OverrideCursor = null; }
-
-        if (plugin.Zustaendig)
-        {
-            if (plugin.Ergebnis is not { } ergebnis) return false;   // nicht gefunden oder abgebrochen (Meldung kam vom Plugin)
-            werte = ergebnis.Werte.Select(w => (w.Spalte, (object?)w.Wert)).ToList();
-            quelle = ergebnis.Quelle;
-        }
-        else if (Auftragssuche.IstOrdnerNummer(nummer, MinZiffern(einst)) && PoolTreffer(nummer) is { } ausPool)
-        {
-            // ---- 1.204: Nummer steht im Auftragspool (als Auftrags- ODER Bestellnummer) ----
-            // Dann gilt eine Bestellnummer genauso wie die Auftragsnummer, auch wenn der Ordner
-            // nach der anderen Nummer benannt ist. Die getippte Nummer bleibt in der Zelle.
-            return PoolUebernehmen(ausPool, zeile, nummer.Trim(), fragen: false);
-        }
-        else if (Auftragssuche.IstOrdnerNummer(nummer, MinZiffern(einst)))
-        {
-            // ---- 2) Auftragsordner in den Bereichsordnern ---------------------
-            var bereiche = (einst.GetValueOrDefault("auftragsordner_bereiche") ?? "")
-                           .Split(';', StringSplitOptions.RemoveEmptyEntries).Select(Pfad)
-                           .Select(b => OneDriveSuche.Finden(b, benutzerordner, ordner: true)).ToList();   // 1.182
-            int tiefe = int.TryParse(einst.GetValueOrDefault("auftragsordner_tiefe"), out int t) && t > 0 ? t : 2;
-
-            List<OrdnerTreffer> ordner;
-            try
-            {
-                Mouse.OverrideCursor = Cursors.Wait;
-                Statuszeile.Text = $"Suche Ordner mit {nummer} …";
-                ordner = Auftragssuche.OrdnerSuchen(bereiche, nummer, tiefe);
-            }
-            finally { Mouse.OverrideCursor = null; }
-
-            if (ordner.Count == 0)
-            {
-                string bereichNamen = string.Join(" oder ", bereiche.Select(Path.GetFileName));
-                if (automatisch)
-                    Statuszeile.Text = $"Kein Auftragsordner mit {nummer} in {bereichNamen} gefunden; die Nummer wurde so gespeichert.";
-                else
-                    Hinweis($"Kein Ordner mit der Nummer {nummer} in {bereichNamen} gefunden.");
-                return false;
-            }
-
-            // Anzeige in der Auswahl: Pfad ab dem Bereich (z. B. "Bereich\Ort\...")
-            string Anzeige(OrdnerTreffer o) =>
-                bereiche.Select(b => Path.GetDirectoryName(b.TrimEnd('\\')) ?? b)
-                        .FirstOrDefault(b => o.Pfad.StartsWith(b, StringComparison.OrdinalIgnoreCase)) is { } basis
-                    ? o.Pfad[basis.Length..].TrimStart('\\') : o.Pfad;
-
-            var o = ordner.Count == 1 ? ordner[0]
-                  : Auswahl("Ordner auswählen", $"Mehrere Ordner mit {nummer} gefunden:", ordner, Anzeige);
-            if (o == null) return false;
-
-            // 1.263: Ort, Tätigkeit usw. aus dem Ordnernamen (Muster aus einem Plugin, sonst ganzer Name),
-            // eingetragen wie ein Auftrag aus dem Pool (Plugins können z. B. eine Org dazugeben)
-            var auftrag = Auftraege.OrdnerZerlegen(o.Name) ?? new PoolAuftrag { Taetigkeit = o.Name };
-            auftrag.OrdnerName = o.Name;
-            auftrag.OrdnerPfad = o.Pfad;
-            auftrag.Quelle = "ordner";
-            return PoolUebernehmen(auftrag, zeile, o.VolleNummer, fragen: false, quelle: "aus dem Auftragsordner");
-        }
-        else return false;
+        if (NachschlagFinden(nummer, zeile.Datum, zeile.Name, zeile.Art, automatisch) is not { } fund) return false;
+        var werte = fund.Werte;
 
         // Eingetragen von: eigener Name und Uhrzeit, wenn noch leer (wie DoppelklickNameDatum)
         if (_benutzer is { } ich && string.IsNullOrWhiteSpace(zeile.EingetragenVon))
@@ -148,10 +67,114 @@ public partial class HauptFenster
             werte.Add(("eingetragen_am", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")));
         }
 
-        string was = $"Auftrag {nummer} {quelle} bei {zeile.Name} ({Datumshilfe.Anzeige(zeile.Datum)})";
-        if (Speichern(zeile, werte.ToArray(), was) == null) return true;   // Fehler wurde schon gemeldet
+        string was = $"Auftrag {nummer} {fund.Quelle} bei {zeile.Name} ({Datumshilfe.Anzeige(zeile.Datum)})";
+        if (Speichern(zeile, werte.ToArray(), was) is not int neueId) return true;   // Fehler wurde schon gemeldet
+        // Aus dem Pool oder Ordner: im offenen Pool-Fenster als eingeplant zeigen
+        if (fund.WiePool && (_poolFenster != null || Application.Current.Windows.OfType<Window>().Any(w => w.Title == "Auftragspool")))
+            _ausPoolEingeplant.Add(neueId);
         Statuszeile.Text = "Übernommen: " + was;
         return true;
+    }
+
+    /// <summary>1.445: Was das Nachschlagen gefunden hat (Spalten der Tabelle einsatz), woher, und ob es ein Pool-/Ordnerauftrag ist.</summary>
+    private sealed record NachschlagFund(List<(string Spalte, object? Wert)> Werte, string Quelle, bool WiePool);
+
+    /// <summary>
+    /// 1.445: Nur nachschlagen, nicht speichern: Plugin (z. B. AuS-MS-Nummer), dann Auftragspool, dann Auftragsordner.
+    /// Mehrere Treffer: Auswahl. null = nichts gefunden oder abgebrochen (Meldung kam schon).
+    /// Genutzt vom Plan (AuftragNachschlagen) und vom Terminfenster im My-Planer.
+    /// VBA-Vergleich: eine Function, die die Werte zurückgibt, statt sie gleich in die Zellen zu schreiben.
+    /// </summary>
+    private NachschlagFund? NachschlagFinden(string nummer, DateOnly datum, string name, Zeilenart art, bool automatisch)
+    {
+        if (_db == null) return null;
+        nummer = nummer.Trim();
+        Dictionary<string, string?> einst;
+        try { einst = _db.LadeEinstellungswerte(); }
+        catch (Exception fehler) { Hinweis("Einstellungen konnten nicht gelesen werden:\n\n" + Fehlerprotokoll.Verstaendlich(fehler)); return null; }
+
+        string benutzerordner = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        string Pfad(string? wert) => (wert ?? "").Trim().Replace("{USERPROFILE}", benutzerordner, StringComparison.OrdinalIgnoreCase);
+
+        // ---- 1) Plugins: eigene Nummern (z. B. Listen-Nummer in einer Auftragsliste) ----
+        (bool Zustaendig, NachschlagErgebnis? Ergebnis) plugin;
+        try
+        {
+            Mouse.OverrideCursor = Cursors.Wait;   // VBA: Application.Cursor = xlWait
+            plugin = Erweiterungen.Nachschlagen.Suchen(new NachschlagAnfrage(nummer, datum, name, automatisch));
+        }
+        catch (Exception fehler)
+        {
+            Hinweis("Beim Nachschlagen ist ein Fehler aufgetreten:\n\n" + Fehlerprotokoll.Verstaendlich(fehler));
+            return null;
+        }
+        finally { Mouse.OverrideCursor = null; }
+
+        if (plugin.Zustaendig)
+        {
+            if (plugin.Ergebnis is not { } ergebnis) return null;   // nicht gefunden oder abgebrochen (Meldung kam vom Plugin)
+            return new NachschlagFund(ergebnis.Werte.Select(w => (w.Spalte, (object?)w.Wert)).ToList(), ergebnis.Quelle, false);
+        }
+        if (!Auftragssuche.IstOrdnerNummer(nummer, MinZiffern(einst))) return null;
+
+        // ---- 1.204: Nummer steht im Auftragspool (als Auftrags- ODER Bestellnummer) ----
+        // Dann gilt eine Bestellnummer genauso wie die Auftragsnummer, auch wenn der Ordner
+        // nach der anderen Nummer benannt ist. Die getippte Nummer bleibt in der Zelle.
+        if (PoolTreffer(nummer) is { } ausPool)
+            return new NachschlagFund(PoolWerteBauen(ausPool, nummer, art), "aus dem Pool", true);
+
+        // ---- 2) Auftragsordner in den Bereichsordnern ---------------------
+        var bereiche = (einst.GetValueOrDefault("auftragsordner_bereiche") ?? "")
+                       .Split(';', StringSplitOptions.RemoveEmptyEntries).Select(Pfad)
+                       .Select(b => OneDriveSuche.Finden(b, benutzerordner, ordner: true)).ToList();   // 1.182
+        int tiefe = int.TryParse(einst.GetValueOrDefault("auftragsordner_tiefe"), out int t) && t > 0 ? t : 2;
+
+        List<OrdnerTreffer> ordner;
+        try
+        {
+            Mouse.OverrideCursor = Cursors.Wait;
+            Statuszeile.Text = $"Suche Ordner mit {nummer} …";
+            ordner = Auftragssuche.OrdnerSuchen(bereiche, nummer, tiefe);
+        }
+        finally { Mouse.OverrideCursor = null; }
+
+        if (ordner.Count == 0)
+        {
+            string bereichNamen = string.Join(" oder ", bereiche.Select(Path.GetFileName));
+            if (automatisch)
+                Statuszeile.Text = $"Kein Auftragsordner mit {nummer} in {bereichNamen} gefunden; die Nummer wurde so gespeichert.";
+            else
+                Hinweis($"Kein Ordner mit der Nummer {nummer} in {bereichNamen} gefunden.");
+            return null;
+        }
+
+        // Anzeige in der Auswahl: Pfad ab dem Bereich (z. B. "Bereich\Ort\...")
+        string Anzeige(OrdnerTreffer o) =>
+            bereiche.Select(b => Path.GetDirectoryName(b.TrimEnd('\\')) ?? b)
+                    .FirstOrDefault(b => o.Pfad.StartsWith(b, StringComparison.OrdinalIgnoreCase)) is { } basis
+                ? o.Pfad[basis.Length..].TrimStart('\\') : o.Pfad;
+
+        var o = ordner.Count == 1 ? ordner[0]
+              : Auswahl("Ordner auswählen", $"Mehrere Ordner mit {nummer} gefunden:", ordner, Anzeige);
+        if (o == null) return null;
+
+        // 1.263: Ort, Tätigkeit usw. aus dem Ordnernamen (Muster aus einem Plugin, sonst ganzer Name),
+        // eingetragen wie ein Auftrag aus dem Pool (Plugins können z. B. eine Org dazugeben)
+        var auftrag = Auftraege.OrdnerZerlegen(o.Name) ?? new PoolAuftrag { Taetigkeit = o.Name };
+        auftrag.OrdnerName = o.Name;
+        auftrag.OrdnerPfad = o.Pfad;
+        auftrag.Quelle = "ordner";
+        return new NachschlagFund(PoolWerteBauen(auftrag, o.VolleNummer, art), "aus dem Auftragsordner", true);
+    }
+
+    /// <summary>
+    /// 1.445 (Wunsch 06.12.2026): Für das Terminfenster im My-Planer: Nummer nachschlagen wie im Plan
+    /// (Enter in Tätigkeit oder Auftrag) und die Werte zurückgeben, ohne zu speichern. null = nichts.
+    /// </summary>
+    internal List<(string Spalte, object? Wert)>? TerminNachschlagen(string text, DateOnly datum, string name, Zeilenart art, bool automatisch)
+    {
+        if (!IstNachschlagbar(text)) return null;
+        return NachschlagFinden(text, datum, name, art, automatisch)?.Werte;
     }
 
     /// <summary>
@@ -231,6 +254,62 @@ public partial class HauptFenster
         inhalt.Children.Add(knoepfe);
         fenster.Content = inhalt;
         fenster.Loaded += (_, _) => liste.Focus();
+        fenster.ShowDialog();
+        return ergebnis;
+    }
+
+    /// <summary>
+    /// 1.439: Kurze Auswahl aus wenigen Wörtern als Knöpfe nebeneinander. Ein Klick wählt,
+    /// Esc bricht ab (Ergebnis null). Tasten 1 bis 9 wählen das n-te Wort.
+    /// VBA-Vergleich: wie eine kleine UserForm mit einem CommandButton je Wort.
+    /// </summary>
+    internal string? WortWahl(string titel, string text, IReadOnlyList<string> woerter)
+    {
+        string? ergebnis = null;
+        var fenster = new Window
+        {
+            Title = titel, Owner = this, SizeToContent = SizeToContent.WidthAndHeight,
+            ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Background = (Brush)Application.Current.FindResource("LeisteHintergrund")
+        };
+        fenster.SourceInitialized += (_, _) => DunkleTitelleiste.Anwenden(fenster);
+
+        var reihe = new WrapPanel { Margin = new Thickness(0, 10, 0, 0), MaxWidth = 700 };
+        Button? erster = null;
+        int nr = 0;
+        foreach (var wort in woerter)
+        {
+            nr++;
+            // 1.446 (Wunsch 06.12.2026): Ziffer vorne zeigt, dass Taste 1, 2, 3 ... das Wort wählt
+            var inhaltKnopf = new TextBlock();
+            if (nr <= 9) inhaltKnopf.Inlines.Add(new System.Windows.Documents.Run(nr + "  ") { FontWeight = FontWeights.Light });
+            inhaltKnopf.Inlines.Add(new System.Windows.Documents.Run(wort));
+            var knopf = new Button { Content = inhaltKnopf, MinWidth = 90, Padding = new Thickness(14, 6, 14, 6),
+                                     Margin = new Thickness(0, 0, 8, 8), FontSize = 13,
+                                     Style = (Style)Application.Current.FindResource("DunklerKnopf") };
+            knopf.Click += (_, _) => { ergebnis = wort; fenster.Close(); };
+            erster ??= knopf;
+            reihe.Children.Add(knopf);
+        }
+        // Tasten 1 bis 9 sollen sofort gehen: das Fenster holt sich die Tastatur beim Öffnen
+        fenster.ContentRendered += (_, _) => { fenster.Activate(); erster?.Focus(); Keyboard.Focus(erster); };
+        fenster.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape) { e.Handled = true; fenster.Close(); return; }
+            int n = e.Key >= Key.D1 && e.Key <= Key.D9 ? e.Key - Key.D1
+                  : e.Key >= Key.NumPad1 && e.Key <= Key.NumPad9 ? e.Key - Key.NumPad1 : -1;
+            if (n >= 0 && n < woerter.Count) { e.Handled = true; ergebnis = woerter[n]; fenster.Close(); }
+        };
+
+        var inhalt = new StackPanel { Margin = new Thickness(16, 14, 8, 8) };
+        inhalt.Children.Add(new TextBlock { Text = text, FontSize = 13, Margin = new Thickness(0, 0, 8, 0),
+                                            Foreground = (Brush)Application.Current.FindResource("LeisteSchrift") });
+        inhalt.Children.Add(reihe);
+        inhalt.Children.Add(new TextBlock { Text = "Klick oder Taste 1–" + Math.Min(woerter.Count, 9) + " wählt, Esc = ohne Angabe", FontSize = 11, Opacity = 0.7, Margin = new Thickness(0, 2, 8, 0),
+                                            Foreground = (Brush)Application.Current.FindResource("LeisteSchrift") });
+        fenster.Content = inhalt;
+        fenster.Loaded += (_, _) => erster?.Focus();
         fenster.ShowDialog();
         return ergebnis;
     }

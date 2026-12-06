@@ -18,6 +18,10 @@
 //  ins Fehlerprotokoll.
 //  Ausgeschaltete Plugins stehen in planer.einstellungen.json bei
 //  "PluginsAus" (Dateinamen, mit ; getrennt). Das gilt nur für diesen Rechner.
+//  Sicherheit P2: Gibt es eine planer.pluginschluessel.json, lädt der Planer
+//  Plugins aus der Datenbank nur noch mit passender Unterschrift
+//  (Daten/PluginSignatur.cs). Eigene Plugins und Plugins aus dem Ordner
+//  wirken nur auf diesem Rechner und brauchen keine Unterschrift.
 //  VBA-Vergleich: wie Workbooks.Open für jedes Add-In in einem Ordner,
 //  mit "On Error Resume Next" je Datei.
 // =====================================================================
@@ -52,6 +56,11 @@ public static class PluginLader
     /// <summary>Alle beim Start gefundenen Plugins (auch ausgeschaltete und fehlerhafte).</summary>
     public static List<PluginEintrag> Alle { get; } = new();
 
+    /// <summary>Sicherheit P2: true = es gibt vertraute Schlüssel, Plugins aus der Datenbank brauchen eine Unterschrift.</summary>
+    public static bool SignaturPflicht { get; private set; }
+
+    public const string NichtSigniertText = "nicht signiert – wird aus Sicherheitsgründen nicht geladen";
+
     /// <summary>Ordner, in den neue Plugins kommen (neben der Einstellungsdatei).</summary>
     public static string HauptOrdner { get; private set; } = Path.Combine(AppContext.BaseDirectory, "Plugins");
 
@@ -59,10 +68,13 @@ public static class PluginLader
     /// Plugins laden. Einmal beim Programmstart, wenn die Datenbank offen ist:
     /// erst die freigegebenen aus der Datenbank, dann die aus dem Ordner (gleicher Dateiname: die aus der Datenbank gilt).
     /// </summary>
-    public static void Laden(PlanerDatenbank? db)
+    /// <param name="vertraut">Nur für Tests: vertraute Schlüssel vorgeben statt aus planer.pluginschluessel.json lesen.</param>
+    public static void Laden(PlanerDatenbank? db, List<string>? vertraut = null)
     {
         Alle.Clear();
         var ausDb = new List<PluginEintrag>();
+        vertraut ??= PluginSignatur.VertrauteSchluessel();
+        SignaturPflicht = vertraut.Count > 0;
         if (db != null)
         {
             try
@@ -70,6 +82,15 @@ public static class PluginLader
                 foreach (var (e, inhalt) in db.LadeFreigegebenePlugins())
                 {
                     PluginEintrag eintrag;
+                    // Sicherheit P2: erst die Unterschrift prüfen, dann erst die Datei überhaupt ablegen
+                    if (SignaturPflicht && !PluginSignatur.Pruefen(inhalt, e.Signatur, vertraut))
+                    {
+                        eintrag = new PluginEintrag { Datei = e.DateiName, AusDatenbank = true, ErweiterungId = e.Id, Fehler = NichtSigniertText };
+                        Fehlerprotokoll.Schreiben("Plugin laden (Datenbank): " + e.DateiName,
+                            new System.Security.SecurityException("Plugin " + NichtSigniertText));
+                        ausDb.Add(eintrag);
+                        continue;
+                    }
                     try
                     {
                         string datei = Zwischenablegen(e.DateiName, inhalt);

@@ -33,7 +33,7 @@ public partial class HauptFenster
     private string? VerlaufTipp(PlanZeile zeile)
     {
         if (_db == null || zeile.EinsatzId is not int id) return null;
-        var verlauf = _db.LadeVerlauf(id);
+        var verlauf = _db.LadeVerlauf(id, _darfUrlaub);
         if (verlauf.Count == 0) return null;
         var zeilen = new List<string> { "**Änderungen in dieser Zeile (neueste zuerst)" };
         zeilen.AddRange(verlauf.AsEnumerable().Reverse().Take(VerlaufImTipp).Select(VerlaufZeile));
@@ -64,7 +64,7 @@ public partial class HauptFenster
     {
         if (_db == null) return;
         List<VerlaufEintrag> verlauf;
-        try { verlauf = _db.LadeVerlauf(einsatzId); }
+        try { verlauf = _db.LadeVerlauf(einsatzId, _darfUrlaub); }
         catch (Exception f)
         {
             Fehlerprotokoll.Schreiben("Verlauf laden", f);

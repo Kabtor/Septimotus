@@ -22,21 +22,6 @@ public partial class PlanerDatenbank
     /// <summary>Höchstlänge des Gruppennamens (Schlüssel darf 50 Zeichen haben).</summary>
     public const int SerienGruppeNameMax = 50 - 13;
 
-    /// <summary>Alle eigenen Gruppen: Name -> IDs der Mitarbeiter (alphabetisch nach Name).</summary>
-    public SortedDictionary<string, List<int>> LadeSerienGruppen()
-    {
-        var gruppen = new SortedDictionary<string, List<int>>(StringComparer.CurrentCultureIgnoreCase);
-        foreach (var (schluessel, wert) in LadeEinstellungswerte())
-        {
-            if (!schluessel.StartsWith(SerienGruppePrefix, StringComparison.OrdinalIgnoreCase)) continue;
-            var ids = (wert ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                                  .Select(t => int.TryParse(t, out int id) ? id : 0)
-                                  .Where(id => id > 0).Distinct().ToList();
-            gruppen[schluessel[SerienGruppePrefix.Length..]] = ids;
-        }
-        return gruppen;
-    }
-
     /// <summary>Legt eine Gruppe an oder überschreibt sie (gleicher Name).</summary>
     public void SerienGruppeSpeichern(string name, IEnumerable<int> mitarbeiterIds)
     {
@@ -57,8 +42,4 @@ public partial class PlanerDatenbank
                                 ("@b", "Eigene Gruppe für Serientermine (IDs der Mitarbeiter)"));
         });
     }
-
-    /// <summary>Löscht eine eigene Gruppe.</summary>
-    public void SerienGruppeLoeschen(string name) =>
-        Schreiben(s => s.Ausfuehren("DELETE FROM einstellung WHERE schluessel = @s", ("@s", SerienGruppePrefix + name)));
 }

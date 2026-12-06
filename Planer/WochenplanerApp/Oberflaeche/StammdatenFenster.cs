@@ -162,7 +162,7 @@ public partial class StammdatenFenster : Window
     // =================================================================
 
     /// <summary>Führt etwas aus und zeigt einen Fehler verständlich an, statt abzustürzen.</summary>
-    private T? Sicher<T>(Func<T> arbeit) where T : class
+    private T? Sicher<T>(Func<T> arbeit) where T : class?
     {
         try { return arbeit(); }
         catch (Exception f) { Fehler(f); return null; }
@@ -177,9 +177,6 @@ public partial class StammdatenFenster : Window
     private void Fehler(Exception f) =>
         Meldung.Show(this, f is InvalidOperationException ? Fehlerprotokoll.Verstaendlich(f) : "Das hat nicht geklappt:\n\n" + Fehlerprotokoll.Verstaendlich(f),
                      "Grunddaten", MessageBoxButton.OK, MessageBoxImage.Warning);
-
-    private bool Frage(string text, string titel = "Grunddaten") =>
-        Meldung.Show(this, text, titel, MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
 
     /// <summary>Frage mit sprechendem Knopf statt "Ja", z. B. FrageMit("Endgültig löschen", …); rechts steht "Abbrechen".</summary>
     private bool FrageMit(string tat, string text, string titel = "Grunddaten") =>

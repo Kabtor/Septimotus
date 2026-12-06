@@ -4,9 +4,10 @@
 //  Normaler Betrieb: Ein Takt im Hintergrund schreibt die ganze Datenbank
 //  etwa alle 30 Minuten nach %LOCALAPPDATA%\Wochenplaner\Offline
 //  (Daten/OfflineKopie.cs). Das Fenster bleibt dabei bedienbar.
-//  Datenschutz: Die Kopie enthält auch Urlaub und Krank. Darum bekommt sie
-//  nur, wer Urlaub/Krank ohnehin sehen darf (Recht "urlaub", Steuerer).
-//  Bei allen anderen wird eine alte Kopie gelöscht.
+//  Datenschutz (1.465, Anwender 07.12.2026): Die Kopie bekommt jeder, mit
+//  denselben Rechten wie online. Wer Urlaub/Krank nicht sehen darf (kein
+//  Recht "urlaub"), bekommt eine Kopie, in der dort schon "Abwesend" steht
+//  (OfflineKopie.UrlaubAbdecken), auch in der Datei selbst.
 //
 //  Offline gestartet (Netz weg, beim Start "Ja" gewählt): unten rote
 //  Warnung mit dem Stand der Kopie, alles nur lesen.
@@ -52,24 +53,27 @@ public partial class HauptFenster
     {
         var db = _db;
         if (db == null || db.Einstellungen.OfflineGeoeffnet || _offlineLaeuft) return;
-        if (!_darfUrlaub)
-        {
-            // Darf Urlaub/Krank nicht sehen: keine Kopie mit diesen Daten auf dem Rechner lassen
-            try
-            {
-                foreach (var datei in new[] { OfflineKopie.Datei, OfflineKopie.Datei + ".neu" })
-                    if (System.IO.File.Exists(datei)) System.IO.File.Delete(datei);
-            }
-            catch (Exception f) { Fehlerprotokoll.Schreiben("Offline-Kopie löschen", f); }
-            return;
-        }
+        // Liegt noch eine Kopie MIT Urlaub/Krank da (z. B. von einem Steuerer an diesem Rechner), sofort abgedeckt neu schreiben
+        if (!_darfUrlaub && OfflineKopie.Vorhanden && !OfflineKopie.Abgedeckt) sofort = true;
         if (!sofort && OfflineKopie.Stand() is var (stand, _) && DateTime.Now - stand < OfflineAbstand) return;
 
+        bool mitUrlaub = _darfUrlaub;
+        int? ich = _benutzer?.Id;
         _offlineLaeuft = true;
         try
         {
             var uhr = System.Diagnostics.Stopwatch.StartNew();
-            int zeilen = await Task.Run(() => OfflineKopie.Erstellen(db));
+            int zeilen;
+            try { zeilen = await Task.Run(() => OfflineKopie.Erstellen(db, mitUrlaub, ich)); }
+            catch (Exception erster)
+            {
+                // 1.463: Kurzer Verbindungsabbruch (z. B. Azure schließt die Verbindung beim Anmelden):
+                // nach 10 Sekunden ein zweiter Versuch, erst wenn der auch scheitert, steht es im fehler.log.
+                // VBA-Vergleich: On Error -> Application.Wait 10 s -> Resume (einmal).
+                Leistungsprotokoll.Notiz($"Offline-Kopie: erster Versuch gescheitert ({erster.Message.Split('\n')[0]}), neuer Versuch in 10 s");
+                await Task.Delay(TimeSpan.FromSeconds(10));
+                zeilen = await Task.Run(() => OfflineKopie.Erstellen(db, mitUrlaub, ich));
+            }
             Leistungsprotokoll.Notiz($"Offline-Kopie geschrieben: {uhr.ElapsedMilliseconds} ms" + (zeilen >= 0 ? $", {zeilen} Zeilen" : ""));
         }
         catch (Exception f)

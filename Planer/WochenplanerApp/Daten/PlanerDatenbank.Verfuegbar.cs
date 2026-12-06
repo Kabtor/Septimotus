@@ -49,7 +49,10 @@ public partial class PlanerDatenbank
     /// Alle nicht verfügbaren (verfuegbar = 0) mit ihrem Zeitraum. Ohne "von" gilt der Tag,
     /// an dem es gesetzt wurde (sonst heute).
     /// </summary>
-    public List<Ausfall> LadeAusfaelle(string tabelle)
+    public List<Ausfall> LadeAusfaelle(string tabelle) =>
+        GrunddatenGemerkt($"ausfaelle|{tabelle}|{DateTime.Today:yyyy-MM-dd}", () => AusfaelleLesen(tabelle), l => new List<Ausfall>(l));   // 1.423: gemerkt bis zur nächsten Grunddaten-Änderung (wie Plangruppen)
+
+    private List<Ausfall> AusfaelleLesen(string tabelle)
     {
         if (!VerfuegbarTabellen.Contains(tabelle)) throw new ArgumentException(tabelle);
         var liste = new List<Ausfall>();
@@ -80,10 +83,13 @@ public partial class PlanerDatenbank
     public int AbgelaufeneAusfaelleBeenden()
     {
         if (NurLesen) return 0;
+        // 1.444: einmal je Tag und Datenbank reicht (vorher bei jedem Fenster, ~150 ms auf Azure).
+        // Läuft der Planer über Mitternacht, erledigt es das nächste Fenster am neuen Tag.
+        string heute = $"{DatenbankZiel}|{HeuteText}";
+        lock (AusfaelleBeendet) if (!AusfaelleBeendet.Add(heute)) return 0;
         int n = 0;
         foreach (var tabelle in VerfuegbarTabellen)
         {
-            if (!HatAusfallZeitraum(tabelle)) continue;
             n += Schreiben(s => s.Ausfuehren($"""
                 UPDATE {tabelle}
                 SET verfuegbar = 1, nicht_verfuegbar_grund = NULL, nicht_verfuegbar_von_id = NULL,
@@ -94,6 +100,7 @@ public partial class PlanerDatenbank
         return n;
     }
     private static readonly string[] VerfuegbarTabellen = { "fahrzeug", "ausruestung" };
+    private static readonly HashSet<string> AusfaelleBeendet = new();
 
     private bool HatVerfuegbarGrund(string tabelle) => SpaltenVon(tabelle).Contains("nicht_verfuegbar_grund");
 
@@ -128,15 +135,13 @@ public partial class PlanerDatenbank
         if (!verfuegbar && ab != null && bis != null && bis < ab)
             throw new InvalidOperationException("Bei „nicht verfügbar“ liegt „bis“ vor „ab“.");
         if (!VerfuegbarTabellen.Contains(tabelle)) throw new ArgumentException(tabelle);
-        if (!HatVerfuegbarGrund(tabelle)) return;
         grund = string.IsNullOrWhiteSpace(grund) ? null : grund.Trim();
+        // 1.427 (Aufräumen C3): ohne Weichen für ältere Datenbanken, beim Schreiben gibt es die Spalten immer
         Schreiben(s =>
         {
-            bool zeitDa = HatAusfallZeitraum(tabelle);
-            if (zeitDa)
-                s.Ausfuehren($"UPDATE {tabelle} SET nicht_verfuegbar_von = @ab, nicht_verfuegbar_bis = @bis WHERE id = @id",
-                             ("@ab", verfuegbar || ab == null ? null : Datumshilfe.FuerDatenbank(ab.Value)),
-                             ("@bis", verfuegbar || bis == null ? null : Datumshilfe.FuerDatenbank(bis.Value)), ("@id", id));
+            s.Ausfuehren($"UPDATE {tabelle} SET nicht_verfuegbar_von = @ab, nicht_verfuegbar_bis = @bis WHERE id = @id",
+                         ("@ab", verfuegbar || ab == null ? null : Datumshilfe.FuerDatenbank(ab.Value)),
+                         ("@bis", verfuegbar || bis == null ? null : Datumshilfe.FuerDatenbank(bis.Value)), ("@id", id));
             if (verfuegbar)
                 return s.Ausfuehren($"""
                     UPDATE {tabelle} SET nicht_verfuegbar_grund = NULL, nicht_verfuegbar_von_id = NULL,
@@ -173,20 +178,6 @@ public partial class PlanerDatenbank
         if (!SpaltenVon(tabelle).Contains("bild_ausschnitt")) return;
         Schreiben(s => s.Ausfuehren($"UPDATE {tabelle} SET bild_ausschnitt = @a WHERE id = @id",
                                     ("@a", string.IsNullOrWhiteSpace(ausschnitt) ? null : ausschnitt), ("@id", id)));
-    }
-
-    /// <summary>Für die Warnungen im Planer: Bezeichnung -> Grund-Text aller nicht verfügbaren (aktiven).</summary>
-    private Dictionary<string, string> NichtVerfuegbarTexte(string tabelle)
-    {
-        var liste = new Dictionary<string, string>();
-        if (!HatVerfuegbarGrund(tabelle)) return liste;
-        Abfrage($"""
-            SELECT t.bezeichnung, t.nicht_verfuegbar_grund, m.anzeigename, t.nicht_verfuegbar_seit
-            FROM {tabelle} t LEFT JOIN mitarbeiter m ON m.id = t.nicht_verfuegbar_von_id
-            WHERE t.verfuegbar = 0
-            """, r => liste[Text(r, "bezeichnung") ?? ""] = new NichtVerfuegbar(Text(r, "nicht_verfuegbar_grund"),
-                         Text(r, "anzeigename"), r.IsDBNull(3) ? null : ZeitAus(r.GetValue(3))).Text());
-        return liste;
     }
 
     /// <summary>Zeitpunkt aus der Datenbank (SQLite: Text, SQL Server: DateTime).</summary>

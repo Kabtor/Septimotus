@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  HauptFenster.MyPlaner.cs – Verbindung zum My-Planer (1.292, Modus seit 1.294)
 // =====================================================================
 //  Wunsch 04.12.2026: "My-Planer" ist ein Modus wie Horizontal (kein
@@ -28,8 +28,8 @@ public sealed class MyPlanerDaten
     public int BisStunde { get; set; } = 17;
     /// <summary>Tag/Woche: Höhe der Ganztägig-Zeile, mit der Maus gezogen (0 = automatisch).</summary>
     public double GanzHoehe { get; set; }
-    /// <summary>Woche, 3 Wochen, Monat: nur Montag bis Freitag (Wunsch 04.12.2026).</summary>
-    public bool NurArbeitstage { get; set; }
+    /// <summary>Woche, 3 Wochen, Monat: nur Montag bis Freitag (Wunsch 04.12.2026, ab 1.431 ab Werk an).</summary>
+    public bool NurArbeitstage { get; set; } = true;
     /// <summary>Planungsansicht: Breite eines Tages in Punkten (0 = ab Werk drei Viertel des Fensters).</summary>
     public double PlanTagBreite { get; set; }
     /// <summary>1.312: Stand der gemerkten Werte. Unter 1 = Streckung stammt evtl. noch aus der Planungsansicht (1.306/1.307) und wird zurückgesetzt.</summary>
@@ -55,9 +55,10 @@ public partial class HauptFenster
     /// </summary>
     private (System.Windows.Media.Brush Grund, System.Windows.Media.Brush Schrift) MyHintergrundUndSchrift()
     {
-        static double Hell(System.Windows.Media.Color c) => 0.299 * c.R + 0.587 * c.G + 0.114 * c.B;
+        static double Hell(System.Windows.Media.Color c) => Farben.Helligkeit(c);
         static System.Windows.Media.Color Mischen((int R, int G, int B) a, (int R, int G, int B) b, double anteilB) =>
-            System.Windows.Media.Color.FromRgb((byte)(a.R + (b.R - a.R) * anteilB), (byte)(a.G + (b.G - a.G) * anteilB), (byte)(a.B + (b.B - a.B) * anteilB));
+            Farben.Mischen(System.Windows.Media.Color.FromRgb((byte)a.R, (byte)a.G, (byte)a.B),
+                           System.Windows.Media.Color.FromRgb((byte)b.R, (byte)b.G, (byte)b.B), anteilB);
         var leiste = (Rahmenfarben.Pinsel("LeisteHintergrund") as System.Windows.Media.SolidColorBrush)?.Color ?? System.Windows.Media.Color.FromRgb(0x2D, 0x2D, 0x30);
         var zeile = _zeilenGrund != null && LiesRgb(_zeilenGrund) is { } z ? z : (200, 200, 200);
         var dunkleSchrift = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x20, 0x20, 0x20));
@@ -190,8 +191,16 @@ public partial class HauptFenster
             _myPlaner = new MyPlaner(this, person.Value, name);
         }
         _myPlaner.PlanGeladen(_angezeigterMontag, MitEchtenFarben(_alleZeilen));
+        if (_myStartZiel is { } ziel)
+        {
+            _myStartZiel = null;
+            _myPlaner.ZuTagAusListe(ziel.Tag, ziel.Person);
+        }
         return _myPlaner;
     }
+
+    /// <summary>1.454: Tag (und Person) aus der Liste, die der My-Planer beim Umschalten zeigen soll.</summary>
+    private (DateOnly Tag, int? Person)? _myStartZiel;
 
     /// <summary>Gemerkte Einstellungen des My-Planers (nie null).</summary>
     internal static MyPlanerDaten MyPlanerGemerkt => _ansicht?.MyPlaner ?? new MyPlanerDaten();
@@ -226,6 +235,17 @@ public partial class HauptFenster
         var sicht = UrlaubSichtJetzt;
         var farben = EigeneFarben;
         return montag => Wochenplan.Laden(db, montag, null, sicht, farben).Zeilen;
+    }
+
+    /// <summary>
+    /// 1.423 (Tempo-Prüfung T5): mehrere Wochen auf einmal ins gemeinsame Gedächtnis laden
+    /// (läuft im Hintergrund). Danach findet der Wochen-Lader oben jede dieser Wochen dort.
+    /// </summary>
+    internal Action<List<DateOnly>>? MyWochenVorlader()
+    {
+        if (_db == null) return null;
+        var db = _db;
+        return montage => db.WochenVorladen(montage);
     }
 
     /// <summary>
@@ -349,7 +369,10 @@ public partial class HauptFenster
         var fenster = new TerminFenster(muster.Name, tag, p, _orgs, gruppen, FahrzeugAuswahl(muster, woche), orgFarben,
                                         vorgabeTaetigkeit, vorgabeZeit, nurAnsehen, geraete, geraeteDran, p != null ? _erledigt : null,
                                         personId, av => MyTeamAm(woche, tag, av, termin),
-                                        link => AuftragsordnerOeffnen(muster with { AuftragLink = link })) { Owner = this };
+                                        link => AuftragsordnerOeffnen(muster with { AuftragLink = link }),
+                                        // 1.445 (Wunsch 06.12.2026): Nummer + Enter füllt wie im Plan (AuS-MS-Nummer, Auftrag, Teil einer Nummer)
+                                        (text, leise) => TerminNachschlagen(text, tag, muster.Name, muster.Art, leise),
+                                        BelegteZeiten(woche, muster)) { Owner = this };
         FensterGroesse.Anpassen(fenster, BlindFaktor);
         fenster.Fertig += f =>
         {
@@ -359,7 +382,8 @@ public partial class HauptFenster
             // Darum wird der Sprung nur gemerkt und erst nach dem Speichern ausgeführt.
             // VBA-Vergleich: erst ActiveWorkbook.Save, dann Sheets("Tag").Activate.
             Action? danach = f.ImPlanZeigen ? () => { ZumEintrag(tag, p?.EinsatzId); Activate(); }
-                           : f.TagZeigen ? () => { MyTagZeigen(tag, personId); Activate(); }
+                           // 1.462 (Anwender 06.12.2026): Person des Termins selbst nehmen (z. B. nach Klick im Fahrzeugstreifen)
+                           : f.TagZeigen ? () => { MyTagZeigen(tag, p?.MitarbeiterId ?? personId); Activate(); }
                            : null;
             if (f.Loeschen && p != null) { EintragLoeschen(p); geaendert(tag); return; }
             if (f.Werte.Count == 0 && f.GeraeteAenderungen.Count == 0) { danach?.Invoke(); return; }
@@ -388,7 +412,12 @@ public partial class HauptFenster
         if (p != null && !nurAnsehen)
         {
             _myOffenerTermin = p;
-            fenster.Closed += (_, _) => { if (ReferenceEquals(_myOffenerTermin, p)) _myOffenerTermin = null; };
+            _myOffenesFenster = fenster;
+            fenster.Closed += (_, _) => { if (ReferenceEquals(_myOffenerTermin, p)) { _myOffenerTermin = null; _myOffenesFenster = null; SofortMelden(); } };
+            // 1.466 (Anwender 07.12.2026): Zellsperre wie im Plan, geprüft beim Speichern (eine frische Abfrage)
+            fenster.ZelleBelegt = felder => WerSchreibtInZellen(p, felder);
+            fenster.FeldGewechselt += SofortMelden;
+            SofortMelden();
         }
         fenster.Show();   // nicht modal (Wunsch: andere Fenster bleiben bedienbar)
     }
@@ -434,16 +463,17 @@ public partial class HauptFenster
 
     /// <summary>Termin, dessen Terminfenster gerade offen ist (zum Melden an die Kollegen).</summary>
     private PlanZeile? _myOffenerTermin;
+    private TerminFenster? _myOffenesFenster;
 
     /// <summary>
     /// Was meldet der My-Planer an die Kollegen? Offenes Terminfenster = "bearbeitet" (✎), sonst der
     /// angeklickte Termin. null = nichts zu melden (wie eine leere Zelle im Plan).
     /// VBA-Vergleich: statt ActiveCell die gerade markierte Karte melden.
     /// </summary>
-    private (PlanZeile? Zeile, bool Bearbeitet)? MyMeldeEintrag()
+    private (PlanZeile? Zeile, bool Bearbeitet, string Feld)? MyMeldeEintrag()
     {
-        if (_myOffenerTermin != null) return (_myOffenerTermin, true);
-        return (_myPlaner?.GewaehlterEintrag, false);
+        if (_myOffenerTermin != null) return (_myOffenerTermin, true, _myOffenesFenster?.AktivesFeld ?? "Taetigkeit");
+        return (_myPlaner?.GewaehlterEintrag, false, "Taetigkeit");
     }
 
     /// <summary>
@@ -540,7 +570,7 @@ public partial class HauptFenster
     internal void MyEckbildAnpassen() { if (_sicht == "MyPlaner") MaskottchenSetzen(); }
 
     /// <summary>Name einer Person aus der gezeigten Woche (für Meldungen), sonst "Nr. id".</summary>
-    private string MyPersonName(int personId) =>
+    internal string MyPersonName(int personId) =>
         _alleZeilen.FirstOrDefault(z => z.MitarbeiterId == personId && z.Art == Zeilenart.Person)?.Name ?? $"Nr. {personId}";
 
     /// <summary>

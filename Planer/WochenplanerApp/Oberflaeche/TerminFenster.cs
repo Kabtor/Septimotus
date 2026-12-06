@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  TerminFenster.cs – Termin im My-Planer bearbeiten, wie in Outlook (1.294)
 // =====================================================================
 //  Wunsch 04.12.2026: Das Eingabefenster sollte schöner sein, Uhrzeit
@@ -47,7 +47,6 @@ public class TerminFenster : Window
     private readonly TextBlock _ganztaegig;
     private readonly Border _kopf;
     private readonly Dictionary<string, string?> _links = new(), _linksVorher = new();
-    private readonly IList<Auswahlwert> _orgs;
     private bool _baut;
     // 1.371 (Wunsch 05.12.2026): rechts in der Kopfleiste das Team (AV-Gruppe) des Tages und seine Fahrzeuge
     private readonly string _name;
@@ -57,7 +56,28 @@ public class TerminFenster : Window
     private readonly TextBlock _teamZeile, _fahrzeugZeile;
     private readonly StackPanel _teamFeld;
     private IList<AusruestungWahl>? _geraete;
+    // 1.445: Nummer nachschlagen wie im Plan (Text, leise) -> Werte für die Felder; null = nichts gefunden
+    private readonly Func<string, bool, List<(string Spalte, object? Wert)>?>? _nachschlagen;
+    private readonly Dictionary<string, Action> _linkBeschriften = new();
+    private string? _schonGefuellt;
     private HashSet<int> _dran = new();
+    private string _letztesFeld = "Taetigkeit";
+
+    /// <summary>
+    /// 1.466 (Anwender 07.12.2026): Feld, in dem zuletzt geschrieben wurde, mit dem Namen der Plan-Spalte
+    /// (z. B. "Ort"). Das melden die Kollegen-Fenster wie eine Zelle im Plan, damit sie genau dort gesperrt ist.
+    /// VBA-Vergleich: statt ActiveCell.Column das zuletzt aktive Steuerelement im Formular.
+    /// </summary>
+    public string AktivesFeld => _letztesFeld;
+
+    /// <summary>1.466: anderes Feld angeklickt -> gleich an die Kollegen melden.</summary>
+    public event Action? FeldGewechselt;
+
+    /// <summary>
+    /// 1.466: Fragt vor dem Speichern, ob ein Kollege gerade in einer der geänderten Zellen schreibt.
+    /// Bekommt die Plan-Spalten der geänderten Felder, liefert (Name, Spalte) oder null = frei.
+    /// </summary>
+    public Func<IReadOnlyCollection<string>, (string Wer, string Feld)?>? ZelleBelegt { get; set; }
 
     /// <param name="zeile">Bestehender Termin; null = neu.</param>
     /// <param name="orgFarben">Org-Name -> Hintergrundfarbe (für die Leiste oben).</param>
@@ -68,10 +88,12 @@ public class TerminFenster : Window
                          IList<Auswahlwert> fahrzeuge, IReadOnlyDictionary<string, string> orgFarben,
                          string? vorgabeTaetigkeit = null, string? vorgabeZeit = null, bool nurLesen = false,
                          IList<AusruestungWahl>? geraete = null, ISet<int>? geraeteDran = null, IList<Auswahlwert>? status = null,
-                         int personId = 0, Func<int, IList<TeamMitglied>>? teamVon = null, Action<string?>? auftragsordner = null)
+                         int personId = 0, Func<int, IList<TeamMitglied>>? teamVon = null, Action<string?>? auftragsordner = null,
+                         Func<string, bool, List<(string Spalte, object? Wert)>?>? nachschlagen = null,
+                         IReadOnlyList<(TimeSpan Von, TimeSpan Bis, string Text)>? belegt = null)
     {
+        _nachschlagen = nachschlagen;
         _zeile = zeile;
-        _orgs = orgs;
         _name = name;
         _personId = personId;
         _teamVon = teamVon;
@@ -198,6 +220,19 @@ public class TerminFenster : Window
         _von.LostKeyboardFocus += (_, _) => FelderInZeit();
         _bis.LostKeyboardFocus += (_, _) => FelderInZeit();
         ZeitInFelder();
+        // 1.452 (Wunsch 06.12.2026): Doppelklick auf Uhrzeit (von/bis) oder "Zeit (Text)" = Zeit-Balken wie im Plan
+        if (!nurLesen)
+            foreach (var feld in new[] { _von, _bis, _zeit })
+                feld.PreviewMouseDoubleClick += (_, e) =>
+                {
+                    e.Handled = true;
+                    var balken = new ZeitBalken(_zeit.Text, $"Zeit – {name}", belegt) { Owner = this };
+                    FensterGroesse.Anpassen(balken, 1);
+                    balken.NebenSetzen(feld);
+                    // nicht modal: Klick daneben übernimmt (von/bis folgen über ZeitInFelder)
+                    balken.Closed += (_, _) => { if (balken.Ergebnis is { } neu) _zeit.Text = neu; };
+                    balken.Show();
+                };
 
         _ort = Textfeld(zeile?.Ort, 13);
         // 1.371 (Wunsch 05.12.2026): Ort kürzer, rechts daneben "Produkt" (Spalte Produkt im Plan). Doppelklick
@@ -301,9 +336,26 @@ public class TerminFenster : Window
         PreviewKeyDown += (_, e) =>
         {
             if (e.Key == Key.Escape) { Close(); e.Handled = true; }
+            // 1.445 (Wunsch 06.12.2026): wie im Plan: Nummer in Tätigkeit oder Auftrag + Enter füllt den Termin.
+            // In "Auftrag" bleibt eine unbekannte Nummer still stehen und Enter speichert wie bisher.
+            else if (!nurLesen && e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None
+                     && Keyboard.FocusedElement is TextBox feld && (feld == _betreff || feld == _auftrag)
+                     && Nachschlagen(feld)) e.Handled = true;
             // Strg + Enter oder Strg + S = Speichern (Enter allein gibt im Betreff/Hinweis eine neue Zeile)
             else if (!nurLesen && Keyboard.Modifiers == ModifierKeys.Control && e.Key is Key.Enter or Key.S) { Uebernehmen(); e.Handled = true; }
             else if (!nurLesen && e.Key == Key.Enter && Keyboard.FocusedElement is TextBox { AcceptsReturn: false }) { Uebernehmen(); e.Handled = true; }
+        };
+        // 1.466: merken, in welchem Feld man zuletzt war (für die Zellsperre bei den Kollegen)
+        var felder = new (Control Element, string Feld)[]
+        {
+            (_betreff, "Taetigkeit"), (_ort, "Ort"), (_hinweis, "Hinweis"), (_zeit, "Zeit"), (_von, "Zeit"), (_bis, "Zeit"),
+            (_auftrag, "Auftrag"), (_produkt, "Produkt"), (_org, "Org"), (_gruppe, "Gruppe"), (_fahrzeug, "Fahrzeug"), (_status, "Erledigt")
+        };
+        foreach (var (element, feld) in felder) element.GotKeyboardFocus += (_, _) =>
+        {
+            if (_letztesFeld == feld) return;
+            _letztesFeld = feld;
+            FeldGewechselt?.Invoke();
         };
         Loaded += (_, _) =>
         {
@@ -409,6 +461,7 @@ public class TerminFenster : Window
                                  ToolTip = name == "Ort" ? "Link bearbeiten (Google Maps, Koordinaten)" : "Link bearbeiten (SharePoint-Ordner)" };
         void Beschriften() => knopf.FontWeight = string.IsNullOrEmpty(_links[name]) ? FontWeights.Normal : FontWeights.Bold;
         Beschriften();
+        _linkBeschriften[name] = Beschriften;
         knopf.Click += (_, _) =>
         {
             var lf = new LinkFenster(name, feld.Text, _links[name], name == "Ort") { Owner = this };
@@ -424,6 +477,45 @@ public class TerminFenster : Window
         return d;
     }
 
+    /// <summary>
+    /// 1.445: Steht in "feld" eine Nummer, die der Planer kennt (AuS-MS-Nummer, Auftrags- oder Bestellnummer,
+    /// auch nur ein Teil), die gefundenen Werte in die Felder schreiben (wie im Plan). Gespeichert wird erst mit
+    /// "Speichern". true = gefunden (oder in der Tätigkeit: Enter nicht als neue Zeile nehmen).
+    /// VBA-Vergleich: wie Worksheet_Change, das nach der Eingabe die Nachbarzellen füllt, nur hier in der UserForm.
+    /// </summary>
+    private bool Nachschlagen(TextBox feld)
+    {
+        if (_nachschlagen == null || feld.IsReadOnly) return false;
+        string text = feld.Text.Trim();
+        if (text.Length == 0 || text.Contains('\n') || text == _schonGefuellt) return false;
+        bool leise = feld == _auftrag;
+        var werte = _nachschlagen(text, leise);
+        if (werte == null) return false;
+        foreach (var (spalte, wert) in werte)
+        {
+            string? w = wert == null ? null : Convert.ToString(wert, CultureInfo.InvariantCulture);
+            switch (spalte)
+            {
+                case "taetigkeit":   _betreff.Text = w ?? ""; break;
+                case "ort":          _ort.Text = w ?? ""; break;
+                case "ort_link":     _links["Ort"] = w; break;
+                case "hinweis":      _hinweis.Text = w ?? ""; break;
+                case "zeit":         _zeit.Text = w ?? ""; break;
+                case "auftrag_nr":   _auftrag.Text = w ?? ""; break;
+                case "auftrag_link": _links["Auftrag"] = w; break;
+                case "produkt":      _produkt.Text = w ?? ""; break;
+                case "org_id":
+                    if (wert is int orgId && _org.Items.OfType<Auswahlwert>().FirstOrDefault(o => o.Id == orgId) is { } org)
+                        _org.SelectedItem = org;
+                    break;
+            }
+        }
+        foreach (var b in _linkBeschriften.Values) b();
+        _schonGefuellt = feld.Text.Trim();   // noch ein Enter auf demselben Text schlägt nicht erneut nach
+        feld.CaretIndex = feld.Text.Length;
+        return true;
+    }
+
     private void KopfFaerben(IReadOnlyDictionary<string, string> orgFarben)
     {
         string? org = (_org.SelectedItem as Auswahlwert)?.Text;
@@ -437,7 +529,9 @@ public class TerminFenster : Window
         }
         else
         {
-            _kopf.SetResourceReference(Border.BackgroundProperty, "KopfHintergrund");
+            // Fläche des Rahmenstils: dort ist die Leistenschrift immer lesbar (Rahmenfarben.Lesbare).
+            // "KopfHintergrund" gehört dem Planfenster und fehlt hier, dann kam ein dunkles Grau.
+            _kopf.SetResourceReference(Border.BackgroundProperty, "FlaecheHintergrund");
             foreach (var t in _kopfTexte) t.SetResourceReference(TextBlock.ForegroundProperty, "LeisteSchrift");
         }
     }
@@ -553,7 +647,7 @@ public class TerminFenster : Window
 
     // ---- Speichern ---------------------------------------------------------------
 
-    private static string? ErsteZeile(string? text) => text?.Split('\n')[0].Trim();
+    private static string? ErsteZeile(string? text) => Texte.ErsteZeile(text);
 
     private void Melden()
     {
@@ -602,8 +696,40 @@ public class TerminFenster : Window
                 if (link != _linksVorher[feld]) Werte.Add((linkSpalte, link));
             }
         }
+        // 1.466 (Anwender 07.12.2026): wie im Plan. Schreibt ein Kollege gerade in einer Zelle, die hier
+        // geändert wurde, wird nicht gespeichert. Das Fenster bleibt offen, die Eingaben bleiben stehen.
+        // VBA-Vergleich: If Zelle gesperrt Then MsgBox ...: Exit Sub (UserForm bleibt offen).
+        if (_zeile != null && Werte.Count > 0 && ZelleBelegt != null)
+        {
+            var geaendert = Werte.Select(w => PlanFeld(w.Spalte)).OfType<string>().Distinct().ToList();
+            if (ZelleBelegt(geaendert) is { } belegt)
+            {
+                Werte.Clear();
+                ImPlanZeigen = TagZeigen = false;
+                Meldung.Show($"{belegt.Wer} schreibt gerade im Feld „{FeldName(belegt.Feld)}“ dieses Termins.\n\n"
+                             + $"Deine Eingaben bleiben hier stehen. Speichern geht, sobald {belegt.Wer} fertig ist (Enter oder Esc).",
+                             "Gerade in Arbeit", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+        }
         Melden();
     }
+
+    /// <summary>1.466: Datenbank-Spalte -> Plan-Spalte (Links gehören zu Ort/Auftrag, der Grund zu Erledigt).</summary>
+    private static string? PlanFeld(string spalte) => spalte switch
+    {
+        "ort_link" => "Ort",
+        "auftrag_link" => "Auftrag",
+        "neu_planen_grund" => "Erledigt",
+        _ => PlanerDatenbank.Spalten.FirstOrDefault(s => s.Value == spalte).Key
+    };
+
+    private static string FeldName(string feld) => feld switch
+    {
+        "Taetigkeit" => "Tätigkeit",
+        "Erledigt" => "Status",
+        _ => feld
+    };
 }
 
 /// <summary>

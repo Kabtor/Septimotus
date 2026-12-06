@@ -87,6 +87,8 @@
         <x:Null x:Key="TagKopfMuster"/>
         <sys:Double x:Key="TagKopfMusterBreite">0</sys:Double>
         <x:Null x:Key="TagKopfMusterMaske"/>
+        <sys:Double x:Key="TagKopfMusterFlaeche">1000</sys:Double>
+        <Thickness x:Key="TagKopfMusterRand">0</Thickness>
         <SolidColorBrush x:Key="FremdFarbe" Color="#FF8C00"/>
         <SolidColorBrush x:Key="KopfHintergrund" Color="#3E3E42"/>
         <SolidColorBrush x:Key="KopfSchrift" Color="#F0F0F0"/>
@@ -448,9 +450,9 @@
             </Border>
             <Grid Background="{Binding TagFarbe, Converter={StaticResource Farbe}, ConverterParameter=Fest}">
                 <!-- Muster rechts in der Tageszeile (Warnstreifen, Baken, Sammelschiene; Design, Leuchten.cs) -->
-                <Border HorizontalAlignment="Left" Width="{DynamicResource TagKopfSichtBreite}" IsHitTestVisible="False"
+                <Border HorizontalAlignment="Left" Width="{DynamicResource TagKopfMusterFlaeche}" IsHitTestVisible="False"
                         RenderTransform="{DynamicResource TagKopfVerschiebung}">
-                    <Rectangle HorizontalAlignment="Right" Width="{DynamicResource TagKopfMusterBreite}" Fill="{DynamicResource TagKopfMuster}"
+                    <Rectangle HorizontalAlignment="Left" Margin="{DynamicResource TagKopfMusterRand}" Width="{DynamicResource TagKopfMusterBreite}" Fill="{DynamicResource TagKopfMuster}"
                                OpacityMask="{DynamicResource TagKopfMusterMaske}"/>
                 </Border>
                 <!-- RenderTransform: bleibt beim seitlichen Scrollen stehen (wie der Balken oben) -->
@@ -1110,6 +1112,9 @@
 
         <!-- 1.98: Maskottchen des Rahmenstils, steht unten rechts auf dem Rand,
              etwa 15 % der Fensterhöhe (HauptFenster.xaml.cs, SizeChanged). Klicks gehen hindurch. -->
+        <!-- Rahmen des Tagesblocks auch um den stehenden Balken oben (runde/schräge Ecken, HauptFenster.TagRand.cs) -->
+        <Canvas x:Name="TagObenEbene" IsHitTestVisible="False" ClipToBounds="True"/>
+
         <Image x:Name="Maskottchen" Stretch="Uniform" Visibility="Collapsed"
                HorizontalAlignment="Right" VerticalAlignment="Bottom" Height="120"
                IsHitTestVisible="False" RenderOptions.BitmapScalingMode="HighQuality"/>

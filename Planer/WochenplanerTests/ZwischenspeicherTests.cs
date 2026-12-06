@@ -1,4 +1,4 @@
-// 1.245: Woche schneller laden (Daten/PlanerDatenbank.Zwischenspeicher.cs).
+﻿// 1.245: Woche schneller laden (Daten/PlanerDatenbank.Zwischenspeicher.cs).
 // Geprüft wird immer: Was der Planer aus Gemerktem + Nachgeladenem zusammensetzt,
 // ist GENAU das, was ein frisches Laden der ganzen Woche ergibt.
 // Geschrieben wird absichtlich mit reinem SQL an der Planer-Klasse vorbei:
@@ -234,5 +234,148 @@ public class ZwischenspeicherTests
         StringAssert.Contains(zeilen[0], "(voll)");
         StringAssert.Contains(zeilen[0], "Einsaetze");
         StringAssert.Contains(zeilen[0], "ein Lesevorgang");
+    }
+
+    // 1.423 (Tempo-Prüfung T1): Speichern über Handeln schreibt auch einsatz_verlauf. Das darf NICHT als
+    // Grunddaten-Änderung zählen, sonst lädt danach jedes Fenster die ganze Woche neu.
+    [TestMethod]
+    public void Speichern_ueber_Handeln_laesst_die_Grunddaten_in_Ruhe()
+    {
+        using var t = new Testdatenbank();
+        var db = t.Oeffnen();
+        int id = db.NeuerEinsatz(Montag.AddDays(1), Testdatenbank.Monteur, null, Testdatenbank.Steuerer, ("taetigkeit", "T1"));
+        Assert.AreEqual("voll", LadenUndVergleichen(t, db));
+        var andere = t.Oeffnen();   // wie ein Kollege oder ein zweites Fenster
+        andere.Handeln(Testdatenbank.Steuerer, h => h.Aendern(id, null, ("taetigkeit", "T1 geändert")));
+        Assert.AreEqual($"Text {K(Montag.AddDays(1))}", LadenUndVergleichen(t, db));
+    }
+
+    // 1.423 (T3a): Auswahllisten sind gemerkt, kommen nach einer Grunddaten-Änderung aber frisch
+    [TestMethod]
+    public void Gemerkte_Listen_kommen_nach_Grunddaten_Aenderung_frisch()
+    {
+        using var t = new Testdatenbank();
+        var db = t.Oeffnen();
+        db.WochendatenLaden(Montag);   // Grunddaten-Stand bekannt
+        var org = db.LadeOrgAuswahl(true);
+        Assert.AreEqual(string.Join(",", org.Select(o => o.Text)), string.Join(",", db.LadeOrgAuswahl(true).Select(o => o.Text)));
+        // Ein Kollege benennt eine Org um (reines SQL, der Trigger zählt hoch)
+        Sql(t, "UPDATE org SET kuerzel = 'ZZTEST' WHERE id = @id", ("@id", org[0].Id));
+        db.WochendatenLaden(Montag);   // der Mehrnutzer-Takt bemerkt den neuen Stand
+        Assert.AreEqual("ZZTEST", db.LadeOrgAuswahl(true).First(o => o.Id == org[0].Id).Text);
+        // Eigene Änderung über die Planer-Klasse: sofort frisch
+        int fz = db.LadeFahrzeugAuswahl()[0].Id;
+        var daten = db.LadeFahrzeuge().First(f => f.Id == fz);
+        db.FahrzeugSpeichern(daten with { Bezeichnung = "Testwagen 1.423" });
+        Assert.AreEqual("Testwagen 1.423", db.LadeFahrzeugAuswahl().First(f => f.Id == fz).Text);
+    }
+
+    // 1.444: Rechte werden gemerkt (kein Weg zur Datenbank), eine Rollen-Änderung gilt trotzdem
+    [TestMethod]
+    public void Rechte_gemerkt_und_nach_Rollen_Aenderung_frisch()
+    {
+        using var t = new Testdatenbank();
+        var db = t.Oeffnen();
+        db.WochendatenLaden(Montag);   // Grunddaten-Stand bekannt
+        int monteur = Testdatenbank.Monteur;
+        Assert.IsFalse(db.HatRechtHier(monteur, "urlaub", adminUeberall: false));
+        PlanerDatenbank.AbfragenSeitLetztem();
+        Assert.IsFalse(db.HatRechtHier(monteur, "urlaub", adminUeberall: false));
+        Assert.AreEqual(0L, PlanerDatenbank.AbfragenSeitLetztem(), "zweites Mal aus dem Gemerkten");
+        // Eigene Änderung (Grunddaten): sofort frisch
+        int rolle = Convert.ToInt32(t.Wert("SELECT MIN(rolle_id) FROM rolle_recht WHERE recht_code = 'urlaub'"));
+        db.RolleHinzufuegen(monteur, rolle, null, null, "Test 1.444");
+        Assert.IsTrue(db.HatRechtHier(monteur, "urlaub", adminUeberall: false));
+        Assert.IsTrue(db.HatRecht(monteur, "urlaub"));
+        // Ein Kollege nimmt die Rolle wieder weg (reines SQL, der Trigger zählt hoch)
+        Sql(t, "DELETE FROM mitarbeiter_rolle WHERE mitarbeiter_id = @m AND bemerkung = 'Test 1.444'", ("@m", monteur));
+        db.WochendatenLaden(Montag);   // der Mehrnutzer-Takt bemerkt den neuen Stand
+        Assert.IsFalse(db.HatRechtHier(monteur, "urlaub", adminUeberall: false));
+        Assert.IsFalse(db.HatRecht(monteur, "urlaub"));
+    }
+
+    // 1.444: Berechtigungswarnungen gleichzeitig geholt = dasselbe wie nacheinander
+    [TestMethod]
+    public void Berechtigungswarnungen_gleichzeitig_wie_nacheinander()
+    {
+        using var t = new Testdatenbank();
+        var db = t.Oeffnen();
+        static string Text(Dictionary<int, List<string>> d) =>
+            string.Join("|", d.OrderBy(x => x.Key).Select(x => x.Key + ":" + string.Join(";", x.Value)));
+        var von = Montag.AddDays(-60);
+        var bis = Montag.AddDays(60);
+        string nacheinander = Text(db.LadeBerechtigungswarnungen(von, bis));
+        PlanerDatenbank.ParallelAuchBeiSqlite = true;
+        try { Assert.AreEqual(nacheinander, Text(db.LadeBerechtigungswarnungen(von, bis))); }
+        finally { PlanerDatenbank.ParallelAuchBeiSqlite = false; }
+    }
+
+    // 1.423 (T3b): Personen der Woche in einer Abfrage = dasselbe wie je Tag einzeln
+    [TestMethod]
+    public void Personen_der_Woche_wie_je_Tag()
+    {
+        using var t = new Testdatenbank();
+        var db = t.Oeffnen();
+        var tage = Enumerable.Range(0, 7).Select(i => Montag.AddDays(i)).ToList();
+        var woche = db.LadePersonenTage(tage);
+        for (int i = 0; i < 7; i++)
+            CollectionAssert.AreEqual(db.LadePersonen(tage[i]), woche[i], $"Tag {i}");
+        Assert.IsTrue(woche[0].Count > 0);
+    }
+
+    // 1.423 (T2): Alle Fenster eines Programms teilen sich das Gemerkte, getrennt je Abteilung
+    [TestMethod]
+    public void Zweites_Fenster_nimmt_das_Gemerkte_des_ersten()
+    {
+        using var t = new Testdatenbank();
+        int b = t.Db.AbteilungAnlegen("Test B", "Ort B");   // vorher: neue Abteilung = Grunddaten geändert
+        var fenster1 = t.Oeffnen();
+        Assert.AreEqual("voll", LadenUndVergleichen(t, fenster1));
+        var fenster2 = t.Oeffnen();
+        Assert.AreEqual("gemerkt", LadenUndVergleichen(t, fenster2), "zweites Fenster liest nicht alles noch einmal");
+
+        // Andere Abteilung: eigenes Gemerktes, und zurück wieder das alte
+        fenster2.AbteilungWechseln(b);
+        Assert.AreEqual("voll", fenster2.WochendatenLaden(Montag).Art);
+        Assert.AreEqual("gemerkt", LadenUndVergleichen(t, fenster1), "Fenster 1 zeigt weiter seine Abteilung");
+        fenster2.AbteilungWechseln(fenster1.AbteilungId);
+        Assert.AreEqual("gemerkt", fenster2.WochendatenLaden(Montag).Art);
+    }
+
+    // 1.423 (T3c): SQL Server lädt die Teile einer Woche gleichzeitig. Hier mit SQLite erzwungen:
+    // das Ergebnis muss genau dasselbe sein wie nacheinander geladen, auch beim Nachladen einzelner Tage.
+    [TestMethod]
+    public void Gleichzeitig_laden_gibt_dasselbe_Ergebnis()
+    {
+        PlanerDatenbank.ParallelAuchBeiSqlite = true;
+        try
+        {
+            using var t = new Testdatenbank();
+            var db = t.Oeffnen();
+            Assert.AreEqual("voll", LadenUndVergleichen(t, db));
+            int id = t.Oeffnen().NeuerEinsatz(Montag.AddDays(2), Testdatenbank.Monteur, null, Testdatenbank.Steuerer, ("taetigkeit", "parallel"));
+            Assert.AreEqual($"Tag {K(Montag.AddDays(2))}", LadenUndVergleichen(t, db));
+            using (db.Lesevorgang()) db.WochendatenLaden(Montag.AddDays(7));   // im Lesevorgang: der bleibt danach nutzbar
+        }
+        finally { PlanerDatenbank.ParallelAuchBeiSqlite = false; }
+    }
+
+    // 1.423 (T5): mehrere Wochen auf einmal vorladen = genau dasselbe wie jede Woche einzeln
+    [TestMethod]
+    public void Mehrere_Wochen_vorladen_wie_einzeln()
+    {
+        using var t = new Testdatenbank();
+        var db = t.Oeffnen();
+        foreach (var start in new[] { new DateOnly(2026, 11, 2), Montag.AddDays(-14) })
+        {
+            var montage = Enumerable.Range(0, 5).Select(i => start.AddDays(7 * i)).ToList();
+            db.WochenVorladen(montage);
+            foreach (var m in montage)
+            {
+                var gemerkt = db.WochendatenLaden(m);
+                Assert.AreEqual("gemerkt", gemerkt.Art, $"Woche {m} kommt aus dem Vorladen");
+                Assert.AreEqual(Text(t.Oeffnen().AllesLaden(m)), Text(gemerkt), $"Woche {m}: anderes Ergebnis als einzeln geladen");
+            }
+        }
     }
 }

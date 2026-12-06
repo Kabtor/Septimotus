@@ -26,7 +26,7 @@
       Stand (jeder Update-Zip) die zweite Zahl um 1 erhöhen und das Datum
       unten bei "Stand" anpassen. 1.18 = Runde 18 der Entwicklung.
     -->
-    <Version>1.388</Version>
+    <Version>1.467</Version>
     <!--
       Keine Wochenplaner.exe erzeugen. Auf den Firmenrechnern sind .exe-Dateien
       gesperrt; "dotnet run" startet das Programm dann über dotnet selbst
@@ -37,6 +37,14 @@
     <ApplicationIcon>Bilder\wochenplaner.ico</ApplicationIcon>
     <!-- Der Ordner "Programm" ist die fertige .exe (exe_erstellen.bat), kein Quellcode: nicht mitbauen -->
     <DefaultItemExcludes>$(DefaultItemExcludes);Programm\**</DefaultItemExcludes>
+    <!--
+      1.423 (Tempo-Prüfung T6): Beim Veröffentlichen für Windows (dotnet publish -r win-x64) den
+      Code schon fertig übersetzen ("ReadyToRun"). Sonst übersetzt .NET beim Start erst alles
+      (JIT), das kostet Zeit beim Öffnen. Die dll wird dafür etwa doppelt so groß.
+      Werkzeug dafür kommt von Microsoft mit dem .NET SDK (Paket crossgen2 von nuget.org, nur beim Bauen).
+      VBA-Vergleich: wie "Kompilieren von VBAProject" vor dem Weitergeben.
+    -->
+    <PublishReadyToRun Condition="'$(RuntimeIdentifier)' != ''">true</PublishReadyToRun>
   </PropertyGroup>
 
   <ItemGroup>
@@ -65,10 +73,14 @@
   <!-- Bauplan einer neuen, leeren Datenbank (Daten/NeueDatenbank.cs liest ihn) -->
   <ItemGroup>
     <EmbeddedResource Include="Daten\Schema\*.sql" />
+    <!-- Anleitung für eigene Designs: der Knopf "Anleitung für KI kopieren" (EigeneErweiterungen.cs) liest sie -->
+    <EmbeddedResource Include="DESIGNS_SELBST_ERSTELLEN.md" LogicalName="DESIGNS_SELBST_ERSTELLEN.md" />
+    <!-- Sicherheit P4: Skript für den eingeschränkten SQL-Benutzer der Kollegen (Knopf in Grunddaten › Einstellungen) -->
+    <EmbeddedResource Include="SQL\planer_benutzer.sql" LogicalName="planer_benutzer.sql" />
   </ItemGroup>
 
   <!-- Datum des Stands, steht neben der Versionsnummer (Daten/Programmversion.cs liest es) -->
   <ItemGroup>
-    <AssemblyMetadata Include="Stand" Value="05.12.2026" />
+    <AssemblyMetadata Include="Stand" Value="06.12.2026" />
   </ItemGroup>
 </Project>

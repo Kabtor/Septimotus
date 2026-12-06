@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  HauptFenster.TagRand.cs – Wochentag und Datum senkrecht am Rand (1.89)
 // =====================================================================
 //  Wunsch (29.11.2026, Design "Old Robert"): Im alten Excel steht in
@@ -45,6 +45,7 @@ public partial class HauptFenster
     {
         TagBlockZeichnen();
         TagRandEbene.Children.Clear();
+        MusterFlaecheSetzen();
         if (Wirksam?.TagSenkrecht != true || _schmal)
         {
             TagRandEbene.Visibility = Visibility.Collapsed;
@@ -60,10 +61,7 @@ public partial class HauptFenster
                                      .Sum(s => s.ActualWidth);
         double sicht = Math.Max(200, streifen + spalten);
         if (Resources["TagKopfSichtBreite"] is not double alt || Math.Abs(alt - sicht) >= 1)
-        {
             Resources["TagKopfSichtBreite"] = sicht;
-            if (_musterAnteil > 0) Resources["TagKopfMusterBreite"] = sicht * _musterAnteil;
-        }
         if (Resources["TagKopfEinzug"] is not Thickness einzug || Math.Abs(einzug.Left - streifen) >= 1)
             Resources["TagKopfEinzug"] = new Thickness(streifen, 0, 0, 0);
 
@@ -142,6 +140,9 @@ public partial class HauptFenster
     private void TagBlockZeichnen()
     {
         TagBlockEbene.Children.Clear();
+        TagObenEbene.Children.Clear();
+        TagOben.RenderTransform = Transform.Identity;
+        TagOben.Clip = null;
         var e = Wirksam;
         if (e == null || e.TagBlockRahmen <= 0 || _schmal)
         {
@@ -156,7 +157,11 @@ public partial class HauptFenster
         _waagrechteLeiste ??= SucheLeiste(Plan, Orientation.Horizontal);
         double unten = Plan.ActualHeight - (_waagrechteLeiste is { IsVisible: true } l ? l.ActualHeight : 0);
         if (unten <= oben) return;
-        TagBlockEbene.Clip = new RectangleGeometry(new Rect(0, oben, TagBlockEbene.ActualWidth, unten - oben));
+        // rechts nur bis zur senkrechten Bildlaufleiste, sonst läuft der Rahmen in sie hinein
+        _senkrechteLeiste ??= SucheLeiste(Plan, Orientation.Vertical);
+        double rechts = _senkrechteLeiste is { IsVisible: true } sl
+            ? sl.TranslatePoint(new Point(0, 0), TagBlockEbene).X : TagBlockEbene.ActualWidth;
+        TagBlockEbene.Clip = new RectangleGeometry(new Rect(0, oben, Math.Max(0, rechts), unten - oben));
 
         // Je Tag: erster und letzter Index in der Liste, diesmal mit Tagesüberschrift
         var bereich = new Dictionary<DateOnly, (int Von, int Bis)>();
@@ -219,6 +224,64 @@ public partial class HauptFenster
                 Effect = e.Leuchten > 0 ? Leuchten.Effekt(farbe, e.Leuchten * 1.5) : null
             });
         }
+        TagObenRahmen(e, x0, breite, oben, rechts, tage);
+    }
+
+    /// <summary>
+    /// Der stehende Tagesbalken oben (TagOben) liegt über dem Rahmen des Tagesblocks. Damit er beim
+    /// Rollen genauso aussieht wie der Anfang des Tages, bekommt er hier dieselben runden oder
+    /// schrägen Ecken oben und die Rahmenlinie links, oben und rechts. Unten bleibt er offen,
+    /// dort geht der Rahmen des Tages weiter.
+    /// </summary>
+    private void TagObenRahmen(EigenesDesign e, double x0, double breite, double oben, double rechts,
+        Dictionary<DateOnly, (double Oben, double Unten, int ErsterIdx, int LetzterIdx, string? Farbe)> tage)
+    {
+        if (TagOben.Visibility != Visibility.Visible || TagOben.Content is not PlanZeile z || TagOben.ActualHeight <= 0) return;
+        double dicke = e.TagBlockRahmen;
+        double hoehe = TagOben.ActualHeight;
+        // Kommt der nächste Tag von unten nach, schiebt er den Balken nach oben hinaus,
+        // statt unter ihm zu verschwinden (sonst deckt der Balken dessen Ecken zu).
+        double schieben = 0;
+        foreach (var (datum, tag) in tage)
+            if (datum != z.Datum && tag.Oben > oben)
+                schieben = Math.Max(schieben, oben + hoehe - tag.Oben);
+        schieben = Math.Min(schieben, hoehe);
+        if (schieben >= hoehe - 1) { TagOben.Clip = new RectangleGeometry(Rect.Empty); return; }
+        if (schieben > 0)
+        {
+            TagOben.RenderTransform = new TranslateTransform(0, -schieben);
+            TagOben.Clip = new RectangleGeometry(new Rect(0, schieben, TagOben.ActualWidth, hoehe - schieben));
+        }
+        double y = oben - schieben;
+        double h = hoehe;
+        if (h <= dicke || breite < dicke * 2) return;
+        string? farbe = e.TagBlockFarbe ?? (tage.TryGetValue(z.Datum, out var t) ? t.Farbe : null) ?? z.TagFarbe;
+        // Form nach unten verlängern: die unteren Ecken liegen dann außerhalb und werden abgeschnitten
+        double mehr = Math.Max(e.TagBlockRundung, e.TagBlockSchraeg) * 2 + dicke + 10;
+        var aussen = new Rect(x0, y, breite, h + mehr);
+        var sichtbar = new RectangleGeometry(new Rect(0, oben, Math.Max(0, rechts), hoehe - schieben));
+        if (e.TagBlockRundung > 0 || e.TagBlockSchraeg > 0)
+        {
+            Geometry innen = e.TagBlockRundung > 0
+                ? new RectangleGeometry(aussen, e.TagBlockRundung + dicke / 2, e.TagBlockRundung + dicke / 2)
+                : Leuchten.Form(aussen, e.TagBlockSchraeg + dicke * 0.41);
+            TagObenEbene.Children.Add(new System.Windows.Shapes.Path
+            {
+                Data = new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(new Rect(x0, y, breite, h)), innen),
+                Fill = Farbumwandler.Pinsel(e.DunkleZeilen ?? e.PlanHintergrund?.FirstOrDefault()) ?? Plan.Background ?? Brushes.White,
+                Clip = sichtbar
+            });
+        }
+        var linie = new Rect(x0 + dicke / 2, y + dicke / 2, breite - dicke, h + mehr);
+        TagObenEbene.Children.Add(new System.Windows.Shapes.Path
+        {
+            Data = e.TagBlockRundung > 0 ? new RectangleGeometry(linie, e.TagBlockRundung, e.TagBlockRundung)
+                                         : Leuchten.Form(linie, e.TagBlockSchraeg),
+            Stroke = Farbumwandler.Pinsel(farbe) ?? Brushes.Gray,
+            StrokeThickness = dicke,
+            Effect = e.Leuchten > 0 ? Leuchten.Effekt(farbe, e.Leuchten * 1.5) : null,
+            Clip = sichtbar
+        });
     }
 
     // ---- Ausrichtung je Spalte (1.89, Old Robert) --------------------------
@@ -249,6 +312,17 @@ public partial class HauptFenster
             double? g = groessen != null && groessen.TryGetValue(spalte.Feld, out double w) && w >= 6 ? w : null;
             if (spalte.Schriftgroesse == g) continue;
             spalte.Schriftgroesse = g;
+            geaendert = true;
+        }
+        var hintergruende = Wirksam?.SpaltenHintergrund;
+        foreach (var spalte in _ausrichtungGebaut.Keys)
+        {
+            string? hex = hintergruende != null && hintergruende.TryGetValue(spalte.Feld, out var f) ? f : null;
+            var pinsel = hex != null ? Farbumwandler.Pinsel(hex) : null;
+            if (pinsel == null && spalte.Hintergrund == null) continue;
+            if (pinsel is SolidColorBrush neu && spalte.Hintergrund is SolidColorBrush alt && neu.Color == alt.Color) continue;
+            pinsel?.Freeze();
+            spalte.Hintergrund = pinsel;
             geaendert = true;
         }
         if (geaendert && IsLoaded) Plan.Items.Refresh();
@@ -448,6 +522,43 @@ public partial class HauptFenster
     /// </summary>
     private double _musterAnteil;
 
+    /// <summary>Muster (Warnstreifen, Rauten ...) am sichtbaren rechten Rand: bis zum Ende der letzten
+    /// Spalte, aber nicht hinter der Bildlaufleiste oder rechts außerhalb des Fensters.
+    /// Gilt für alle Designs, auch ohne senkrechten Tagesstreifen.</summary>
+    private void MusterFlaecheSetzen()
+    {
+        double streifen = SpalteRand.Visibility == Visibility.Visible ? SpalteRand.ActualWidth : 0;
+        double spalten = Plan.Columns.Where(s => s != SpalteFueller && s != SpalteRand && s != SpalteRandRechts && s.Visibility == Visibility.Visible)
+                                     .Sum(s => s.ActualWidth);
+        double sicht = Math.Max(200, streifen + spalten);
+        _senkrechteLeiste ??= SucheLeiste(Plan, Orientation.Vertical);
+        double fenster = Plan.ActualWidth - (_senkrechteLeiste is { IsVisible: true } sl ? sl.ActualWidth : 0);
+        double flaeche = fenster > 0 ? Math.Min(sicht, fenster) : sicht;
+        if (Resources["TagKopfMusterFlaeche"] is not double altF || Math.Abs(altF - flaeche) >= 1)
+        {
+            Resources["TagKopfMusterFlaeche"] = flaeche;
+            MusterLageSetzen();
+        }
+    }
+
+    private double _musterFest;
+    private bool _musterMitte;
+
+    /// <summary>
+    /// Breite und Lage des Musters in der Tageszeile. Links bleibt Platz für Tag und Datum frei:
+    /// wird das Fenster schmal, rückt das Muster nach rechts und wird schmaler, statt unter das Datum zu rutschen.
+    /// </summary>
+    private void MusterLageSetzen()
+    {
+        double flaeche = Resources["TagKopfMusterFlaeche"] is double f ? f : 1000;
+        double frei = (Resources["TagNameBreite"] is double n ? n : 154) + 160;
+        double breite = _musterAnteil > 0 ? flaeche * _musterAnteil : _musterFest;
+        breite = Math.Max(0, Math.Min(breite, flaeche - frei));
+        double x = _musterMitte ? (flaeche - breite) / 2 : flaeche - breite;
+        Resources["TagKopfMusterBreite"] = breite;
+        Resources["TagKopfMusterRand"] = new Thickness(Math.Max(frei, x), 0, 0, 0);
+    }
+
     private void PlanBildSetzen(EigenesDesign? w)
     {
         var quelle = w?.PlanBild is { Length: > 0 } wert ? Eckbild.Laden(wert) : null;
@@ -477,7 +588,7 @@ public partial class HauptFenster
 
     private void PlanHintergrundGrundSetzen(EigenesDesign? w)
     {
-        static Color F(string hex) => ((SolidColorBrush)Farbumwandler.Pinsel(hex)).Color;
+        static Color F(string hex) => (Farbumwandler.Pinsel(hex) as SolidColorBrush)?.Color ?? Colors.Transparent;
         if (w?.PlanRaster is { } linie)
         {
             // Kästchenpapier: kleines Kachelbild mit einer Linie oben und links, wiederholt
@@ -509,7 +620,7 @@ public partial class HauptFenster
 
     private void DickeLinienSetzen()
     {
-        _zellStilGebaut ??= Plan.Columns.ToDictionary(c => c, c => c.CellStyle);
+        _zellStilGebaut ??= Plan.Columns.ToDictionary(c => c, c => (Style?)c.CellStyle);
         var dick = Wirksam?.DickeLinieRechts;
         var ohne = Wirksam?.OhneLinieRechts;
         var knoepfe = Wirksam?.ZellKnoepfe;
@@ -583,7 +694,7 @@ public partial class HauptFenster
             var band = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
             for (int i = 0; i < streifen.Count; i++)
             {
-                var c = ((SolidColorBrush)Farbumwandler.Pinsel(streifen[i])).Color;
+                var c = (Farbumwandler.Pinsel(streifen[i]) as SolidColorBrush)?.Color ?? Colors.Transparent;
                 band.GradientStops.Add(new GradientStop(c, (double)i / streifen.Count));
                 band.GradientStops.Add(new GradientStop(c, (double)(i + 1) / streifen.Count));
             }
@@ -598,7 +709,7 @@ public partial class HauptFenster
             // 1.172: weicher Verlauf (moderne Designs), gleichmäßig über alle Farben verteilt
             var weich = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
             for (int i = 0; i < verlauf.Count; i++)
-                weich.GradientStops.Add(new GradientStop(((SolidColorBrush)Farbumwandler.Pinsel(verlauf[i])).Color, (double)i / (verlauf.Count - 1)));
+                weich.GradientStops.Add(new GradientStop((Farbumwandler.Pinsel(verlauf[i]) as SolidColorBrush)?.Color ?? Colors.Transparent, (double)i / (verlauf.Count - 1)));
             weich.Freeze();
             Resources["KopfHintergrund"] = weich;
         }

@@ -101,6 +101,9 @@ public partial class HauptFenster
         public T? Auswahl<T>(string titel, string text, IReadOnlyList<T> eintraege, Func<T, string> anzeige) where T : class =>
             _fenster.Dispatcher.Invoke(() => Aktiv(_fenster).Auswahl(titel, text, eintraege.ToList(), anzeige));
 
+        public string? WortWahl(string titel, string text, IReadOnlyList<string> woerter) =>
+            _fenster.Dispatcher.Invoke(() => Aktiv(_fenster).WortWahl(titel, text, woerter));
+
         public void ZumTag(DateOnly tag) => _fenster.Dispatcher.Invoke(() =>
         {
             var f = Aktiv(_fenster);

@@ -112,7 +112,7 @@ public partial class HauptFenster
                             ns = app.GetNamespace("MAPI");
                         }
                         dynamic ordner = eigener ? ns!.GetDefaultFolder(9) : FreigegebenerKalender(ns!, mail!);
-                        (int neu, int geaendert, int weg) = ((int, int, int))KalenderAbgleichen(ns!, ordner, soll);
+                        (int neu, int geaendert, int weg) = ((int, int, int))KalenderAbgleichen(ordner, soll);
                         if (neu + geaendert + weg > 0) meldungen.Add($"Nr. {id}: {neu} neu, {geaendert} geändert, {weg} gelöscht");
                     }
                     catch (Exception f)
@@ -178,7 +178,7 @@ public partial class HauptFenster
     }
 
     /// <summary>Ein Kalender: lesen, vergleichen, neu/ändern/löschen. Ergebnis: Anzahl je Art.</summary>
-    private static (int Neu, int Geaendert, int Weg) KalenderAbgleichen(dynamic ns, dynamic ordner, List<KalenderSoll> soll)
+    private static (int Neu, int Geaendert, int Weg) KalenderAbgleichen(dynamic ordner, List<KalenderSoll> soll)
     {
         List<(KalenderIst Ist, dynamic Termin)> gelesen = KalenderLesen(ordner);
         var termine = new Dictionary<string, dynamic>();

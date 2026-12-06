@@ -20,7 +20,7 @@ namespace Wochenplaner.Erweiterungen;
 /// <summary>Versionsnummer des Vertrags. Steigt, wenn IPlanerKontext neue Möglichkeiten bekommt.</summary>
 public static class PlanerSchnittstelle
 {
-    public const int Version = 4;   // 2 (1.260): Datenbank, Frage, Tagesmarkierung "Dienst"; 3 (1.262): Auswahl, ZumTag, Nachschlagen, Report-Abschnitt; 4 (1.263): Aufträge und Pool
+    public const int Version = 5;   // 2 (1.260): Datenbank, Frage, Tagesmarkierung "Dienst"; 3 (1.262): Auswahl, ZumTag, Nachschlagen, Report-Abschnitt; 4 (1.263): Aufträge und Pool; 5 (1.439): WortWahl
 }
 
 /// <summary>
@@ -137,4 +137,11 @@ public interface IPlanerKontext
     /// wie viele Aufträge neu angelegt wurden.
     /// </summary>
     void PoolKnopf(Func<string> beschriftung, Func<object, int> klick);
+
+    // ---- ab Version 5 (1.439) -----------------------------------------
+
+    /// <summary>
+    /// Wenige Wörter als Knöpfe zur Wahl: ein Klick wählt, Esc bricht ab (null).
+    /// </summary>
+    string? WortWahl(string titel, string text, IReadOnlyList<string> woerter);
 }

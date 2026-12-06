@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  HauptFenster.Schmal.cs – sehr schmales Fenster: Spalte B weg, Rand dünn
 // =====================================================================
 //  Wunsch (28.11.2026): Wird der Planer sehr schmal geschoben
@@ -70,6 +70,9 @@ public partial class HauptFenster
         // auch wenn die Namensspalte breiter gezogen wurde oder B weg ist.
         double tagBreite = Math.Max(60, SpalteRand.Width.Value + (_schmal ? 0 : b.Width.Value) + Breite(name) - 6);
         if (Resources["TagNameBreite"] is not double alt || Math.Abs(alt - tagBreite) >= 1)
+        {
             Resources["TagNameBreite"] = tagBreite;
+            MusterLageSetzen();
+        }
     }
 }

@@ -368,7 +368,8 @@ public partial class HauptFenster
         // Ein Schalter je Ablage, die im Pool vorkommt (gemerkt wird, was ausgeblendet ist)
         void AblagenSchalter()
         {
-            var namen = pool.Where(a => a.Status != "weg").Select(a => a.Bereich)   // 1.264: Ablagen, in denen alles "weg" ist, ohne Schalter.Where(b => !string.IsNullOrEmpty(b)).Select(b => b!)
+            var namen = pool.Where(a => a.Status != "weg").Select(a => a.Bereich)   // 1.264: Ablagen, in denen alles "weg" ist, ohne Schalter
+                            .Where(b => !string.IsNullOrEmpty(b)).Select(b => b!)
                             .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
             ablagen.Children.Clear();
             foreach (var name in namen)
@@ -676,20 +677,13 @@ public partial class HauptFenster
         return PoolUebernehmen(a, zeile);
     }
 
-    /// <summary>Den Auftrag in diese Planzeile schreiben (1.201: auch beim Hineinziehen).</summary>
-    private bool PoolUebernehmen(PoolAuftrag a, PlanZeile zeile, string? nummer = null, bool fragen = true, string quelle = "aus dem Pool")
+    /// <summary>
+    /// 1.445: Die Werte, die ein Auftrag (Pool oder Ordner) in eine Zeile schreibt: Tätigkeit, Ort, Auftrag mit Link,
+    /// dazu was Plugins ergänzen (Produkt, Org). Nur ausrechnen, nicht speichern (auch für das Terminfenster).
+    /// </summary>
+    private List<(string Spalte, object? Wert)> PoolWerteBauen(PoolAuftrag a, string? nummer, Zeilenart art)
     {
-        if (_db == null || Plan.IsReadOnly) { Hinweis("Hier darfst du nichts eintragen."); return false; }
-        // Steht da schon ein anderer Auftrag oder eine Tätigkeit? Dann erst fragen.
-        if (fragen && zeile.EinsatzId != null && (!string.IsNullOrWhiteSpace(zeile.Taetigkeit) || !string.IsNullOrWhiteSpace(zeile.Auftrag))
-            && !string.Equals(zeile.Auftrag?.Trim(), a.PlanNummer, StringComparison.OrdinalIgnoreCase))
-        {
-            string da = string.Join(" · ", new[] { zeile.Taetigkeit, zeile.Auftrag }.Where(t => !string.IsNullOrWhiteSpace(t)));
-            if (Meldung.Show(this, $"Bei {zeile.Name} am {Datumshilfe.Anzeige(zeile.Datum)} steht schon:\n\n{da}\n\n" +
-                                   $"Mit Auftrag {a.PlanNummer} überschreiben?", "Auftrag eintragen",
-                             MessageBoxButton.YesNo, MessageBoxImage.Question, new[] { "Überschreiben", "Abbrechen" }) != MessageBoxResult.Yes) return false;
-        }
-        var einst = _db.LadeEinstellungswerte();
+        var einst = _db!.LadeEinstellungswerte();
         string benutzer = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var zuordnungen = OneDriveSuche.VorOrt(OneDrivePfad.Zuordnungen(einst, benutzer), benutzer);
         string? link = a.OrdnerPfad is { } p ? Auftragssuche.OrdnerLink(p, zuordnungen) : null;
@@ -708,10 +702,29 @@ public partial class HauptFenster
                 werte.RemoveAll(w => w.Spalte == spalte);
                 werte.Add((spalte, wert));
             }
-            if (plugin.Org is { } org && zeile.Art == Zeilenart.Person
+            if (plugin.Org is { } org && art == Zeilenart.Person
                 && _orgs.FirstOrDefault(x => x.Text.Equals(org, StringComparison.OrdinalIgnoreCase))?.Id is int orgId)
                 werte.Insert(0, ("org_id", orgId));
         }
+        return werte;
+
+        static string? Leer(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+    }
+
+    /// <summary>Den Auftrag in diese Planzeile schreiben (1.201: auch beim Hineinziehen).</summary>
+    private bool PoolUebernehmen(PoolAuftrag a, PlanZeile zeile, string? nummer = null, bool fragen = true, string quelle = "aus dem Pool")
+    {
+        if (_db == null || Plan.IsReadOnly) { Hinweis("Hier darfst du nichts eintragen."); return false; }
+        // Steht da schon ein anderer Auftrag oder eine Tätigkeit? Dann erst fragen.
+        if (fragen && zeile.EinsatzId != null && (!string.IsNullOrWhiteSpace(zeile.Taetigkeit) || !string.IsNullOrWhiteSpace(zeile.Auftrag))
+            && !string.Equals(zeile.Auftrag?.Trim(), a.PlanNummer, StringComparison.OrdinalIgnoreCase))
+        {
+            string da = string.Join(" · ", new[] { zeile.Taetigkeit, zeile.Auftrag }.Where(t => !string.IsNullOrWhiteSpace(t)));
+            if (Meldung.Show(this, $"Bei {zeile.Name} am {Datumshilfe.Anzeige(zeile.Datum)} steht schon:\n\n{da}\n\n" +
+                                   $"Mit Auftrag {a.PlanNummer} überschreiben?", "Auftrag eintragen",
+                             MessageBoxButton.YesNo, MessageBoxImage.Question, new[] { "Überschreiben", "Abbrechen" }) != MessageBoxResult.Yes) return false;
+        }
+        var werte = PoolWerteBauen(a, nummer, zeile.Art);
         if (_benutzer is { } ich && string.IsNullOrWhiteSpace(zeile.EingetragenVon))
         {
             werte.Add(("eingetragen_von_id", ich.Id));
@@ -723,8 +736,6 @@ public partial class HauptFenster
             _ausPoolEingeplant.Add(neueId);
         Statuszeile.Text = "Übernommen: " + was;
         return true;
-
-        static string? Leer(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
     }
 
     /// <summary>
@@ -765,8 +776,7 @@ public partial class HauptFenster
             Application.Current.TryFindResource(schluessel) is SolidColorBrush b ? b.Color : sonst;
         Color feld = Farbe("FeldHintergrund", Colors.White), text = Farbe("LeisteSchrift", Colors.Black);
         Color leiste = Farbe("LeisteHintergrund", Colors.LightGray), rand = Farbe("LeisteRand", Colors.Gray);
-        static Color Mischen(Color a, Color b, double anteil) => Color.FromRgb(
-            (byte)Math.Round(a.R + (b.R - a.R) * anteil), (byte)Math.Round(a.G + (b.G - a.G) * anteil), (byte)Math.Round(a.B + (b.B - a.B) * anteil));
+        static Color Mischen(Color a, Color b, double anteil) => Farben.Mischen(a, b, anteil, runden: true);
         SolidColorBrush Pinsel(Color c) { var p = new SolidColorBrush(c); p.Freeze(); return p; }
 
         Color akzent = Farbe("MenueAkzent", Color.FromRgb(0x33, 0x99, 0xFF));

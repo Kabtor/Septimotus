@@ -66,7 +66,18 @@ public partial class PlanerDatenbank
         "einsatz", "einsatz_ausruestung", "einsatz_format", "bereitschaft",
         "sitzung", "aenderung", "grunddaten_stand", "tag_stand", "auftrag", "auftrag_verlauf",
         "outlook_kalender",   // 1.303: Ticket wird alle paar Minuten erneuert
+        // 1.423 (Tempo-Prüfung T1): Der Verlauf bekommt bei JEDEM Speichern eine Zeile. Mit Trigger galt
+        // danach bei allen "Grunddaten geändert", und jedes Fenster jedes Kollegen warf alle gemerkten
+        // Wochen weg (Neuladen 29 statt 7 Abfragen). Der Verlauf wird in der Woche nie angezeigt.
+        "einsatz_verlauf",
     };
+
+    /// <summary>
+    /// 1.423: Tabellen, die früher einen Grunddaten-Trigger bekommen haben, jetzt aber in
+    /// OhneGrunddatenZaehler stehen. Deren alte Trigger werden beim Start gelöscht.
+    /// VBA-Vergleich: ein altes Worksheet_Change-Makro wieder ausbauen.
+    /// </summary>
+    private static readonly string[] GrunddatenTriggerEntfernen = { "einsatz_verlauf" };
 
     /// <summary>
     /// Spalten von einsatz, die nur angezeigt werden und in keine Warnung eingehen. Ändert sich nur so eine
@@ -83,7 +94,53 @@ public partial class PlanerDatenbank
     /// <summary>Die vier Zähler eines Tags (siehe oben).</summary>
     private readonly record struct TagZaehler(long Zaehler, long Text, long Format, long Bereit);
 
-    // ---- gemerkte Daten (je Datenbank-Objekt, also je Fenster) -------------------------
+    // ---- gemerkte Daten -----------------------------------------------------------------
+    // 1.423 (Tempo-Prüfung T2): vorher je Datenbank-Objekt, also je Fenster. Ein zweites Fenster
+    // las darum alles noch einmal, und nach einer Änderung eines Kollegen lud jedes Fenster selbst
+    // nach. Jetzt teilen sich alle Fenster des Programms das Gemerkte, getrennt nach Datenbank und
+    // Abteilung. Sicher ist das, weil jedes Laden vorher die Zähler liest (StandLesen) und nur
+    // Gemerktes nimmt, dessen Stand passt, egal welches Fenster es geladen hat.
+    // VBA-Vergleich: statt einer Static-Variable je Formular eine öffentliche Variable im Modul,
+    // die alle Formulare benutzen.
+    private sealed class GemeinsamerSpeicher
+    {
+        public readonly object Sperre = new();
+        public GemerkteGrunddaten? Grunddaten;
+        public readonly Dictionary<DateOnly, GemerkteWoche> Wochen = new();
+        public readonly Dictionary<string, (long Stand, object Wert)> GdMerk = new();
+        /// <summary>1.444: Grunddaten-Stand nach dem eigenen Schreiben, solange noch keine Woche neu geladen ist.</summary>
+        public long? StandOhneDaten;
+    }
+    private static readonly Dictionary<string, GemeinsamerSpeicher> AlleSpeicher = new();
+    private GemeinsamerSpeicher? _speicher;
+
+    /// <summary>Welche Datenbank (Typ und Ort, ohne Kennwort): gleich für alle Fenster, die dieselbe Datenbank zeigen.</summary>
+    private string DatenbankZiel
+    {
+        get
+        {
+            string ziel = _einstellungen.Datenbanktyp.Equals("sqlserver", StringComparison.OrdinalIgnoreCase)
+                ? SqlServer.OhneKennwort(_einstellungen.SqlServerVerbindung)
+                : System.IO.Path.GetFullPath(_einstellungen.SqliteDateiImBetrieb());
+            return $"{_einstellungen.Datenbanktyp.ToLowerInvariant()}|{ziel}";
+        }
+    }
+
+    /// <summary>Das Gemerkte für diese Datenbank und Abteilung (für alle Fenster dasselbe).</summary>
+    private GemeinsamerSpeicher Speicher
+    {
+        get
+        {
+            if (_speicher is { } sp) return sp;
+            string schluessel = $"{DatenbankZiel}|{_einstellungen.AbteilungId}";
+            lock (AlleSpeicher)
+            {
+                if (!AlleSpeicher.TryGetValue(schluessel, out sp)) AlleSpeicher[schluessel] = sp = new GemeinsamerSpeicher();
+            }
+            return _speicher = sp;
+        }
+    }
+
     private sealed class GemerkteGrunddaten
     {
         public long Stand;
@@ -99,17 +156,21 @@ public partial class PlanerDatenbank
         Dictionary<int, Dictionary<string, Hervorhebung>> Hervorhebungen,
         HashSet<(DateOnly Datum, int MitarbeiterId)> Bereitschaft, Dictionary<int, List<string>> Warnungen);
 
-    private readonly object _merkSperre = new();
-    private GemerkteGrunddaten? _grunddaten;
-    private readonly Dictionary<DateOnly, GemerkteWoche> _wochen = new();
-    private const int HoechstensWochen = 16;
+    private object _merkSperre => Speicher.Sperre;
+    private GemerkteGrunddaten? _grunddaten { get => Speicher.Grunddaten; set => Speicher.Grunddaten = value; }
+    private Dictionary<DateOnly, GemerkteWoche> _wochen => Speicher.Wochen;
+    private const int HoechstensWochen = 24;   // 1.423: für alle Fenster zusammen (vorher 16 je Fenster)
 
-    /// <summary>Vergisst alles Gemerkte (z. B. nach einem Datenbankwechsel oder in Tests).</summary>
+    /// <summary>Vergisst alles Gemerkte dieser Datenbank und Abteilung, in allen Fenstern (z. B. in Tests).</summary>
     public void ZwischenspeicherLeeren()
     {
-        lock (_merkSperre) { _grunddaten = null; _wochen.Clear(); }
+        lock (_merkSperre) { _grunddaten = null; Speicher.StandOhneDaten = null; _wochen.Clear(); }
         lock (_gdMerk) _gdMerk.Clear();
     }
+
+    /// <summary>1.423: Nach einem Wechsel der Abteilung das Gemerkte der neuen Abteilung nehmen
+    /// (das der alten bleibt für andere Fenster, die sie noch zeigen).</summary>
+    private void SpeicherNeuWaehlen() => _speicher = null;
 
     // -----------------------------------------------------------------
     //  1.251: kleine Grunddaten-Abfragen merken (Einstellungen, Plangruppen,
@@ -125,14 +186,14 @@ public partial class PlanerDatenbank
     //  VBA-Vergleich: wie eine Static-Variable in einer Function, die nur
     //  neu befüllt wird, wenn sich eine Versionszelle geändert hat.
     // -----------------------------------------------------------------
-    private readonly Dictionary<string, (long Stand, object Wert)> _gdMerk = new();
+    private Dictionary<string, (long Stand, object Wert)> _gdMerk => Speicher.GdMerk;
 
     /// <summary>Wert aus dem Speicher, wenn der Grunddaten-Stand bekannt und gleich ist; sonst lesen
     /// (und merken). "kopie" sorgt dafür, dass niemand die gemerkte Liste verändert.</summary>
     private T GrunddatenGemerkt<T>(string schluessel, Func<T> lesen, Func<T, T> kopie) where T : class
     {
         long? stand;
-        lock (_merkSperre) stand = _grunddaten?.Stand;
+        lock (_merkSperre) stand = _grunddaten?.Stand ?? Speicher.StandOhneDaten;
         if (stand != null)
             lock (_gdMerk)
                 if (_gdMerk.TryGetValue(schluessel, out var g) && g.Stand == stand) return kopie((T)g.Wert);
@@ -145,6 +206,25 @@ public partial class PlanerDatenbank
             }
         return wert;
     }
+
+    // -----------------------------------------------------------------
+    //  1.444: auch Rechte, Benutzer und Heimatabteilung merken
+    // -----------------------------------------------------------------
+    //  Das Messprotokoll zeigte: Jedes weitere Fenster fragte beim Öffnen
+    //  rund 10 Rechte einzeln ab (je ~25 ms auf Azure), obwohl sich Rollen
+    //  nur mit den Grunddaten ändern (mitarbeiter_rolle, rolle_recht haben
+    //  den Grunddaten-Zähler). Der Schlüssel enthält das heutige Datum,
+    //  weil befristete Rollen am nächsten Tag anders sein können.
+    //  VBA-Vergleich: wie eine Collection als Static-Variable, Schlüssel =
+    //  "Recht|Person|Datum".
+    // -----------------------------------------------------------------
+    private sealed record Gemerkt<T>(T Wert);
+
+    /// <summary>Einzelwert (Ja/Nein, Zahl) gemerkt wie GrunddatenGemerkt.</summary>
+    private T GrunddatenWert<T>(string schluessel, Func<T> lesen) =>
+        GrunddatenGemerkt(schluessel, () => new Gemerkt<T>(lesen()), g => g).Wert;
+
+    private static string HeuteText => Datumshilfe.FuerDatenbank(DateOnly.FromDateTime(DateTime.Today));
 
     /// <summary>Grunddaten-Zähler innerhalb einer Schreib-Transaktion (null = ältere Datenbank).</summary>
     private long? GrunddatenStandIn(Schreiber s)
@@ -162,7 +242,9 @@ public partial class PlanerDatenbank
         lock (_merkSperre) bekannt = _grunddaten?.Stand;
         if (bekannt == stand) return;
         lock (_gdMerk) _gdMerk.Clear();
-        lock (_merkSperre) { _grunddaten = null; _wochen.Clear(); }   // Namen/Farben in den Wochen können anders sein
+        // Namen/Farben in den Wochen können anders sein. Den neuen Stand kennen wir aber: damit
+        // dürfen Listen (Planfarben, Rechte ...) bis zum nächsten Laden einer Woche wieder gemerkt werden.
+        lock (_merkSperre) { _grunddaten = null; Speicher.StandOhneDaten = stand; _wochen.Clear(); }
     }
 
     /// <summary>Gibt es die Zählertabellen schon? (ältere Datenbank, nur lesen: nein, dann wie früher alles laden)</summary>
@@ -179,7 +261,10 @@ public partial class PlanerDatenbank
     // =================================================================
     //  Stand lesen: EINE kleine Abfrage für Grunddaten und die 7 Tage
     // =================================================================
-    private (long Grunddaten, Dictionary<DateOnly, TagZaehler> Tage) StandLesen(DateOnly montag)
+    private (long Grunddaten, Dictionary<DateOnly, TagZaehler> Tage) StandLesen(DateOnly montag) =>
+        StandLesen(montag, montag.AddDays(6));
+
+    private (long Grunddaten, Dictionary<DateOnly, TagZaehler> Tage) StandLesen(DateOnly von, DateOnly bis)
     {
         long grunddaten = 0;
         var tage = new Dictionary<DateOnly, TagZaehler>();
@@ -194,8 +279,111 @@ public partial class PlanerDatenbank
                 if (r.IsDBNull(0)) grunddaten = Z(1);
                 else tage[Datum(r, "datum")] = new TagZaehler(Z(1), Z(2), Z(3), Z(4));
             },
-            ("@von", Datumshilfe.FuerDatenbank(montag)), ("@bis", Datumshilfe.FuerDatenbank(montag.AddDays(6))));
+            ("@von", Datumshilfe.FuerDatenbank(von)), ("@bis", Datumshilfe.FuerDatenbank(bis)));
         return (grunddaten, tage);
+    }
+
+    // =================================================================
+    //  1.423 (Tempo-Prüfung T5): mehrere Wochen auf einmal vorladen
+    // =================================================================
+    //  Der My-Planer braucht für eine Monatsansicht 5 bis 6 Wochen. Jede einzeln kostet ~14 Abfragen.
+    //  Hier werden dieselben Abfragen EINMAL für den ganzen Zeitraum gestellt und das Ergebnis auf
+    //  die Wochen verteilt, genau so, als wäre jede Woche einzeln geladen worden. Danach findet
+    //  WochendatenLaden jede dieser Wochen im Gedächtnis ("gemerkt").
+    //  VBA-Vergleich: ein Recordset für den ganzen Monat statt einem je Woche, danach in VBA aufteilen.
+    public void WochenVorladen(IEnumerable<DateOnly> montage)
+    {
+        if (!HatZwischenspeicher) return;
+        var liste = montage.Select(Datumshilfe.Montag).Distinct().OrderBy(m => m).ToList();
+        if (liste.Count < 2) return;
+        var uhr = System.Diagnostics.Stopwatch.StartNew();
+        using var lesen = Lesevorgang();
+        var (gdStand, tage) = StandLesen(liste[0], liste[^1].AddDays(6));
+        DateTime jetzt = DateTime.Now;
+        GemerkteGrunddaten g;
+        List<DateOnly> fehlend;
+        lock (_merkSperre)
+        {
+            if (_grunddaten == null || _grunddaten.Stand != gdStand)
+            {
+                _grunddaten = new GemerkteGrunddaten { Stand = gdStand };
+                _wochen.Clear();
+            }
+            g = _grunddaten;
+            // nur Wochen, die noch nicht (gültig) gemerkt sind; geänderte Tage holt WochendatenLaden selbst nach
+            fehlend = liste.Where(m => !_wochen.TryGetValue(m, out var alt)
+                                       || alt.Grunddaten != gdStand || jetzt - alt.VollGeladen > VollLadenNach).ToList();
+        }
+        // Zusammenhängende Stücke (höchstens 6 Wochen), damit nicht ein riesiger Zeitraum geladen wird
+        var stuecke = new List<List<DateOnly>>();
+        foreach (var m in fehlend)
+        {
+            if (stuecke.Count > 0 && stuecke[^1][^1].AddDays(7) == m && stuecke[^1].Count < 6) stuecke[^1].Add(m);
+            else stuecke.Add(new List<DateOnly> { m });
+        }
+        foreach (var stueck in stuecke.Where(x => x.Count >= 2))
+            StueckVorladen(stueck, g, gdStand, tage, jetzt);
+        Messprotokoll?.Invoke($"{fehlend.Count} von {liste.Count} Wochen auf einmal vorgeladen: {uhr.ElapsedMilliseconds} ms" +
+                              (lesen == null ? "" : " (ein Lesevorgang)"));
+    }
+
+    private void StueckVorladen(List<DateOnly> montage, GemerkteGrunddaten g, long gdStand,
+                                Dictionary<DateOnly, TagZaehler> tage, DateTime jetzt)
+    {
+        DateOnly von = montage[0], bis = montage[^1].AddDays(6);
+        var alleTage = Enumerable.Range(0, bis.DayNumber - von.DayNumber + 1).Select(von.AddDays).ToList();
+        List<Plangruppe>? plangruppen; Dictionary<string, string?>? werte;
+        lock (_merkSperre) { plangruppen = g.Plangruppen; werte = g.Werte; }
+
+        // Dieselben Abfragen wie WochendatenLaden, nur über den ganzen Zeitraum
+        Dictionary<DateOnly, Feiertag>? feiertage = null; List<PlanPerson>[]? personen = null;
+        List<Einsatz>? einsaetze = null; Dictionary<int, List<string>>? ausruestung = null, warnungen = null;
+        Dictionary<int, Dictionary<string, Hervorhebung>>? hervor = null; HashSet<(DateOnly, int)>? bereitschaft = null;
+        var tagVon = new Dictionary<int, DateOnly>();   // Eintrag -> Tag (alle Abteilungen), zum Verteilen auf die Wochen
+        var arbeiten = new List<(string Name, Action Tun)>
+        {
+            ("Feiertage", () => feiertage = LadeFeiertage(von, bis)),
+            ("Personen", () => personen = LadePersonenTage(alleTage)),
+            ("Einsaetze", () => einsaetze = LadeEinsaetze(von, bis)),
+            ("Ausruestung", () => ausruestung = LadeAusruestung(von, bis)),
+            ("Berechtigungswarnungen", () => warnungen = LadeBerechtigungswarnungen(von, bis)),
+            ("Hervorhebungen", () => hervor = LadeHervorhebungen(von, bis)),
+            ("Bereitschaft", () => bereitschaft = LadeBereitschaft(von, bis)),
+            ("Tage", () => Abfrage("SELECT id, datum FROM einsatz WHERE datum BETWEEN @von AND @bis",
+                                   r => tagVon[Zahl(r, "id")!.Value] = Datum(r, "datum"),
+                                   ("@von", Datumshilfe.FuerDatenbank(von)), ("@bis", Datumshilfe.FuerDatenbank(bis)))),
+        };
+        if (plangruppen == null) arbeiten.Add(("Plangruppen", () => plangruppen = LadePlangruppen()));
+        if (werte == null) arbeiten.Add(("Einstellungswerte", () => werte = LadeEinstellungswerte()));
+        AlleAusfuehren(arbeiten);
+
+        foreach (var montag in montage)
+        {
+            DateOnly sonntag = montag.AddDays(6);
+            bool Drin(DateOnly d) => d >= montag && d <= sonntag;
+            bool IdDrin(int id) => tagVon.TryGetValue(id, out var d) && Drin(d);
+            var woche = new GemerkteWoche(gdStand,
+                tage.Where(x => Drin(x.Key)).ToDictionary(x => x.Key, x => x.Value), jetzt, jetzt,
+                einsaetze!.Where(e => Drin(e.Datum)).ToList(),
+                ausruestung!.Where(x => IdDrin(x.Key)).ToDictionary(x => x.Key, x => x.Value),
+                hervor!.Where(x => IdDrin(x.Key)).ToDictionary(x => x.Key, x => x.Value),
+                bereitschaft!.Where(x => Drin(x.Item1)).ToHashSet(),
+                warnungen!.Where(x => IdDrin(x.Key)).ToDictionary(x => x.Key, x => x.Value));
+            var feiertageWoche = feiertage!.Where(x => Drin(x.Key)).ToDictionary(x => x.Key, x => x.Value);
+            lock (_merkSperre)
+            {
+                if (!ReferenceEquals(_grunddaten, g)) return;   // Grunddaten inzwischen geändert: nichts merken
+                g.Plangruppen ??= plangruppen;
+                g.Werte ??= werte;
+                g.Feiertage[montag] = feiertageWoche;
+                if (g.Feiertage.Count > 60) g.Feiertage.Clear();
+                if (g.Personen.Count > 400) g.Personen.Clear();
+                for (int i = 0; i < 7; i++) g.Personen[montag.AddDays(i)] = personen![montag.DayNumber - von.DayNumber + i];
+                _wochen[montag] = woche;
+                if (_wochen.Count > HoechstensWochen)
+                    _wochen.Remove(_wochen.Where(w => !montage.Contains(w.Key)).MinBy(w => w.Value.Benutzt).Key);
+            }
+        }
     }
 
     // =================================================================
@@ -265,12 +453,14 @@ public partial class PlanerDatenbank
         if (plangruppen == null) arbeiten.Add(("Plangruppen", () => plangruppen = LadePlangruppen()));
         if (werte == null) arbeiten.Add(("Einstellungswerte", () => werte = LadeEinstellungswerte()));
         if (feiertage == null) arbeiten.Add(("Feiertage", () => feiertage = LadeFeiertage(montag, sonntag)));
-        for (int i = 0; i < 7; i++)
-            if (personen[i] == null)
+        // 1.423: fehlende Tage in EINER Abfrage holen statt einer je Tag
+        var fehlendeTage = Enumerable.Range(0, 7).Where(i => personen[i] == null).ToList();
+        if (fehlendeTage.Count > 0)
+            arbeiten.Add(("Personen", () =>
             {
-                int t = i;
-                arbeiten.Add(("Personen", () => personen[t] = LadePersonen(montag.AddDays(t))));
-            }
+                var geladen = LadePersonenTage(fehlendeTage.Select(i => montag.AddDays(i)).ToList());
+                for (int k = 0; k < fehlendeTage.Count; k++) personen[fehlendeTage[k]] = geladen[k];
+            }));
         List<Einsatz>? nEinsaetze = null; Dictionary<int, List<string>>? nAusruestung = null, nWarnungen = null;
         Dictionary<int, Dictionary<string, Hervorhebung>>? nHervor = null; HashSet<(DateOnly, int)>? nBereitschaft = null;
         if (eintrag is var (ev, eb)) arbeiten.Add(("Einsaetze", () => nEinsaetze = LadeEinsaetze(ev, eb)));
@@ -360,8 +550,11 @@ public partial class PlanerDatenbank
             art);
     }
 
+    /// <summary>Nur für Tests: den SQL-Server-Weg (gleichzeitig laden) auch mit SQLite prüfen.</summary>
+    public static bool ParallelAuchBeiSqlite { get; set; }
+
     /// <summary>
-    /// Führt die Abfragen nacheinander aus (im Lesevorgang).
+    /// Führt die Abfragen aus: SQLite nacheinander im Lesevorgang, SQL Server bis zu 4 gleichzeitig (1.423).
     /// Gibt je Teil die Zeit zurück (Personen zusammengezählt) fürs Messprotokoll.
     /// </summary>
     private List<(string Name, long Ms)> AlleAusfuehren(List<(string Name, Action Tun)> arbeiten)
@@ -373,7 +566,44 @@ public partial class PlanerDatenbank
             arbeiten[i].Tun();
             zeiten[i] = (arbeiten[i].Name, u.ElapsedMilliseconds);
         }
-        for (int i = 0; i < arbeiten.Count; i++) Eins(i);
+        if ((IstSqlite && !ParallelAuchBeiSqlite) || arbeiten.Count < 3 || _inSitzungsdatei.Value)
+        {
+            for (int i = 0; i < arbeiten.Count; i++) Eins(i);
+        }
+        else
+        {
+            // 1.423 (Tempo-Prüfung T3c): Bei SQL Server/Azure kostet jede Abfrage vor allem den Weg
+            // zum Server (~35 ms). Darum bis zu 4 Abfragen gleichzeitig, jede mit eigener Verbindung
+            // aus dem Pool. Richtig bleibt es, weil der Stand (StandLesen) VOR dem Laden gelesen wurde:
+            // ändert jemand während des Ladens, lädt das nächste Mal den Tag nach (wie bisher).
+            // SQLite bleibt nacheinander in einem Lesevorgang (eine Datei, eine Lesesperre).
+            // VBA-Vergleich: wie mehrere Abfragen asynchron starten (adAsyncExecute) und auf alle warten.
+            // Task.Run: jede Aufgabe hat ihre eigene Kopie der "AsyncLocal"-Werte, das Ändern unten
+            // wirkt also nur in der Aufgabe, nicht beim Aufrufer (der behält seinen Lesevorgang).
+            using var tor = new SemaphoreSlim(4);
+            var aufgaben = new Task[arbeiten.Count];
+            for (int i = 0; i < arbeiten.Count; i++)
+            {
+                int nr = i;
+                aufgaben[nr] = Task.Run(() =>
+                {
+                    tor.Wait();
+                    try
+                    {
+                        _geteilt.Value = null;            // eigene Verbindung statt der gemeinsamen
+                        _ohneLesevorgang.Value = true;    // und keinen eigenen Lesevorgang öffnen
+                        Eins(nr);
+                    }
+                    finally { tor.Release(); }
+                });
+            }
+            try { Task.WaitAll(aufgaben); }
+            catch (AggregateException f) when (f.InnerExceptions.Count > 0)
+            {
+                // den ersten echten Fehler weitergeben (sonst stünde nur "One or more errors occurred" da)
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(f.InnerExceptions[0]).Throw();
+            }
+        }
         return zeiten.GroupBy(z => z.Name).Select(g => (g.Key, g.Sum(x => x.Ms))).ToList();
     }
 
@@ -404,7 +634,7 @@ public partial class PlanerDatenbank
             ("Bereitschaft", () => bereitschaft = LadeBereitschaft(montag, sonntag)),
             ("Berechtigungswarnungen", () => warnungen = LadeBerechtigungswarnungen(montag, sonntag)),
         };
-        for (int i = 0; i < 7; i++) { int t = i; arbeiten.Add(("Personen", () => personen[t] = LadePersonen(montag.AddDays(t)))); }
+        arbeiten.Add(("Personen", () => LadePersonenTage(Enumerable.Range(0, 7).Select(i => montag.AddDays(i)).ToList()).CopyTo(personen, 0)));
         using (Lesevorgang()) AlleAusfuehren(arbeiten);
         return new WochenDaten(plangruppen!, werte!, personen.Select(p => p!).ToArray(), feiertage!, einsaetze!,
                                ausruestung!, hervor!, bereitschaft!, warnungen!, "voll");
@@ -458,12 +688,17 @@ public partial class PlanerDatenbank
 
         foreach (var t in tabellen.Where(t => t.Length > 0 && !OhneGrunddatenZaehler.Contains(t)))
             befehle.AddRange(GrunddatenTrigger(t, trigger));
+        // 1.423: alte Trigger auf Tabellen, die nicht mehr zählen sollen, wieder entfernen
+        // (SQLite: trg_gd_<tabelle>_ins/_upd/_del, SQL Server: trg_gd_<tabelle>)
+        foreach (var t in GrunddatenTriggerEntfernen)
+            foreach (var name in new[] { $"trg_gd_{t}_ins", $"trg_gd_{t}_upd", $"trg_gd_{t}_del", $"trg_gd_{t}" })
+                if (trigger.Contains(name)) befehle.Add($"DROP TRIGGER {name}");
         if (tabellen.Contains("einsatz", StringComparer.OrdinalIgnoreCase))
             befehle.AddRange(TagTrigger(trigger));
 
         if (befehle.Count == 0) return;
         Schreiben(s => { foreach (var sql in befehle) s.Ausfuehren(sql); return 0; });
-        lock (_spaltenCache) { _spaltenCache.Remove("grunddaten_stand"); _spaltenCache.Remove("tag_stand"); }
+        SpaltenVergessen();   // 1.423: neue Tabellen beim nächsten Nachsehen kennen
         _hatZwischenspeicher = null;
     }
 

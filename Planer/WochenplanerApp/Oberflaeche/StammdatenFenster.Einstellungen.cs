@@ -295,10 +295,12 @@ public partial class StammdatenFenster
         // ---- Nur dieser Rechner -----------------------------------------
         inhalt.Children.Add(Ueberschrift("Nur dieser Rechner"));
         string ordner = "";
+        bool sqlServer = false;
         try
         {
             var e = Einstellungen.Laden();
             ordner = e.Ordner;
+            sqlServer = e.Datenbanktyp.Equals("SqlServer", StringComparison.OrdinalIgnoreCase);
             inhalt.Children.Add(Hinweis("Datenbank: " + _db.Beschreibung, 13));
         }
         catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
@@ -324,11 +326,74 @@ public partial class StammdatenFenster
         if (darfVorgeben)
             rechnerKnoepfe.Children.Add(Knopf("Diese Datenbank allen vorgeben …", DatenbankAllenVorgeben,
                 "Alle Planer stellen sich beim nächsten Start einmal auf diese Datenbank um (kommt mit dem Update über den gemeinsamen Ordner)"));
+        // Sicherheit P4: eigener SQL-Benutzer für die Kollegen. Der Planer führt das Skript selbst mit der
+        // eigenen (Administrator-)Anmeldung aus, dafür braucht es kein Azure-Portal und kein SSMS.
+        if (darfVorgeben && sqlServer)
+            rechnerKnoepfe.Children.Add(Knopf("Kollegen-Zugang einrichten …", KollegenZugangEinrichten,
+                "Eigener SQL-Benutzer wp_kollegen: darf Einträge ändern, aber keine Tabellen und keine Plugins (Sicherheit)"));
         inhalt.Children.Add(rechnerKnoepfe);
 
         rechts.MaxWidth = 900;
         rechts.HorizontalAlignment = HorizontalAlignment.Left;
         return rechts;
+    }
+
+    /// <summary>
+    /// Sicherheit P4: SQL-Benutzer wp_kollegen anlegen (oder sein Kennwort ändern). Das Skript
+    /// SQL\planer_benutzer.sql steckt im Programm und läuft über die eigene Anmeldung. Das Kennwort
+    /// wird nur an den Server geschickt und nirgends gespeichert.
+    /// VBA-Vergleich: ein Makro, das den Blattschutz für die Kollegen einrichtet, statt es von Hand zu tun.
+    /// </summary>
+    private async void KollegenZugangEinrichten()
+    {
+        if (!_db.DarfAufbauAendern())
+        {
+            Fehler(new InvalidOperationException("Mit dieser Datenbank-Anmeldung geht das nicht. Bitte den Planer mit deinem eigenen " +
+                                                 "Zugang (db_owner) starten, nicht mit dem Kollegen-Zugang."));
+            return;
+        }
+        if (!FrageMit("Weiter",
+                "Der Planer legt in dieser Datenbank den Benutzer „wp_kollegen“ an (gibt es ihn schon, bekommt er ein neues Kennwort).\n\n" +
+                "wp_kollegen darf Einträge lesen, anlegen, ändern und löschen, aber keine Tabellen ändern und keine Plugins oder Designs für alle einspielen.\n\n" +
+                "Danach kann der Planer diese Datenbank gleich allen vorgeben, mit dem Kennwort darin: Die Kollegen müssen dann nichts eintippen.\n\n" +
+                "Nach jedem Update den Planer zuerst einmal selbst mit deinem Zugang starten.", "Kollegen-Zugang")) return;
+        string? kennwort = SchluesselKennwortFenster.Fragen(this, "Kollegen-Zugang",
+            "Kennwort für wp_kollegen (mindestens 10 Zeichen, mit Groß- und Kleinbuchstaben, Ziffer und Sonderzeichen). " +
+            "Es wird nirgends gespeichert, bitte nicht in Chats oder Dateien schreiben.", zweimal: true);
+        if (kennwort == null) return;
+        try
+        {
+            Mouse.OverrideCursor = Cursors.Wait;
+            var (aufbau, plugins, eintraege) = await System.Threading.Tasks.Task.Run(() => _db.KollegenZugangEinrichten(kennwort));
+            Mouse.OverrideCursor = null;
+            bool gut = !aufbau && !plugins && eintraege;
+            if (!gut)
+            {
+                Meldung.Show(this, $"Der Benutzer ist angelegt, aber die Kontrolle passt nicht (Tabellen ändern: {aufbau}, Plugins: {plugins}, Einträge: {eintraege}). " +
+                                   "Bitte so noch nicht allen vorgeben.", "Kollegen-Zugang", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            if (!FrageMit("Allen vorgeben",
+                    "Der Kollegen-Zugang „wp_kollegen“ ist eingerichtet. Kontrolle: darf keine Tabellen ändern, keine Plugins einspielen, aber Einträge ändern.\n\n" +
+                    "Jetzt diese Datenbank allen vorgeben, mit wp_kollegen und dem Kennwort? Jeder Planer stellt sich beim nächsten Start um, " +
+                    "die Kollegen müssen nichts eintippen.\n\n" +
+                    "Das Kennwort steht dann verschleiert in planer.datenbank.json im gemeinsamen Ordner. Wer diesen Ordner lesen kann und gezielt sucht, " +
+                    "kann es herausfinden und damit am Planer vorbei Einträge lesen und ändern (aber keine Tabellen und Plugins).",
+                    "Kollegen-Zugang")) return;
+            var dateien = Einstellungen.Laden().DatenbankVorgeben("wp_kollegen", Environment.UserName, kennwort);
+            Meldung.Show(this, "Gespeichert in:\n" + string.Join("\n", dateien) + "\n\n" +
+                         (dateien.Count > 1
+                             ? "Die Kollegen bekommen die Datei beim nächsten Start über den gemeinsamen Ordner."
+                             : $"Einen gemeinsamen Quellordner habe ich nicht gefunden. Bitte die Datei {Einstellungen.DatenbankVorgabeDateiname} " +
+                               "von Hand in den Ordner Planer\\WochenplanerApp im gemeinsamen Ordner (Wochenplaner Hilfe) legen."),
+                         "Kollegen-Zugang", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception f)
+        {
+            Mouse.OverrideCursor = null;
+            Fehlerprotokoll.Schreiben("Kollegen-Zugang einrichten", f);
+            Fehler(f);
+        }
     }
 
     /// <summary>
@@ -342,23 +407,33 @@ public partial class StammdatenFenster
         {
             var e = Einstellungen.Laden();
             bool sql = e.Datenbanktyp.Equals("SqlServer", StringComparison.OrdinalIgnoreCase);
-            string? benutzer = null;
+            string? benutzer = null, kennwort = null;
             if (sql)
             {
                 string bisher = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(e.SqlServerVerbindung).UserID;
                 benutzer = Eingabe.Frage(this,
                     "Mit welchem SQL-Benutzer sollen sich die Kollegen anmelden?\n\n" +
-                    "Am besten ein eigener Benutzer nur zum Lesen und Schreiben, nicht deiner (db_owner). " +
-                    "Das Kennwort steht nicht in der Datei: Jeder gibt es beim ersten Start einmal ein.\n" +
+                    "Am besten wp_kollegen (Knopf „Kollegen-Zugang einrichten …“), nicht deiner (db_owner). " +
+                    "Das Kennwort kannst du gleich mitliefern, sonst gibt es jeder beim ersten Start einmal ein.\n" +
                     "Leer lassen = Anmeldung mit dem Windows-Konto (geht nicht bei Azure).",
                     "Datenbank allen vorgeben", bisher);
                 if (benutzer == null) return;
+                // Kennwort mitliefern (Entscheidung 06.12.2026), aber nie das eigene (Administrator-)Kennwort
+                if (!string.IsNullOrWhiteSpace(benutzer) && !benutzer.Trim().Equals(bisher, StringComparison.OrdinalIgnoreCase)
+                    && Meldung.Show(this, $"Kennwort von „{benutzer.Trim()}“ in die Vorgabe schreiben? Dann müssen die Kollegen nichts eintippen.\n\n" +
+                                          "Es steht dort nur verschleiert. Wer den gemeinsamen Ordner lesen kann und gezielt sucht, kann es herausfinden.",
+                                    "Datenbank allen vorgeben", MessageBoxButton.YesNo, MessageBoxImage.Question,
+                                    new[] { "Kennwort mitliefern", "Jeder tippt es ein" }) == MessageBoxResult.Yes)
+                {
+                    kennwort = SchluesselKennwortFenster.Fragen(this, "Datenbank allen vorgeben", $"Kennwort von „{benutzer.Trim()}“:", zweimal: true);
+                    if (kennwort == null) return;
+                }
             }
             if (Meldung.Show(this, $"Alle Planer stellen sich beim nächsten Start einmal auf diese Datenbank um:\n\n{_db.Beschreibung}" +
                              (sql ? $"\nAnmeldung: {(string.IsNullOrWhiteSpace(benutzer) ? "Windows-Konto" : benutzer)}" : "") +
                              "\n\nDanach kann jeder (mit Recht) wieder eine andere wählen; erst eine neue Vorgabe stellt wieder alle um.\n\nVorgeben?",
                              "Datenbank allen vorgeben", MessageBoxButton.YesNo, MessageBoxImage.Question, new[] { "Allen vorgeben", "Abbrechen" }) != MessageBoxResult.Yes) return;
-            var dateien = e.DatenbankVorgeben(benutzer, Environment.UserName);
+            var dateien = e.DatenbankVorgeben(benutzer, Environment.UserName, kennwort);
             bool gemeinsam = dateien.Count > 1;
             Meldung.Show(this, "Gespeichert in:\n" + string.Join("\n", dateien) + "\n\n" +
                          (gemeinsam

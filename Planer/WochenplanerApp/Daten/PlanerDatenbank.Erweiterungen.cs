@@ -20,7 +20,7 @@ namespace Wochenplaner.Daten;
 /// <summary>Eine Zeile der Tabelle erweiterung (ohne den Dateiinhalt).</summary>
 public sealed record Erweiterung(int Id, string Art, string Name, string? Version, string? Herausgeber,
                                  string? Beschreibung, string DateiName, string Pruefsumme, bool Aktiv,
-                                 string? EingespieltVon, DateTime? EingespieltAm);
+                                 string? EingespieltVon, DateTime? EingespieltAm, string? Signatur = null);
 
 public partial class PlanerDatenbank
 {
@@ -37,14 +37,25 @@ public partial class PlanerDatenbank
         }
     }
 
+    /// <summary>Gibt es schon die Spalte signatur (seit Sicherheit P2)?</summary>
+    public bool HatSignaturSpalte
+    {
+        get
+        {
+            try { return SpaltenVon("erweiterung").Contains("signatur"); }
+            catch (Exception) { return false; }
+        }
+    }
+
     /// <summary>Alle Erweiterungen einer Art, ohne Dateiinhalt (für die Liste im Reiter).</summary>
     public List<Erweiterung> LadeErweiterungen(string art = "plugin")
     {
         var liste = new List<Erweiterung>();
         if (!HatErweiterungen) return liste;
-        Abfrage("""
+        string signatur = HatSignaturSpalte ? "e.signatur" : "NULL AS signatur";
+        Abfrage($"""
             SELECT e.id, e.art, e.name, e.version, e.herausgeber, e.beschreibung, e.datei_name, e.pruefsumme, e.aktiv,
-                   m.anzeigename, e.eingespielt_am
+                   m.anzeigename, e.eingespielt_am, {signatur}
             FROM erweiterung e LEFT JOIN mitarbeiter m ON m.id = e.eingespielt_von_id
             WHERE e.art = @a
             ORDER BY e.name
@@ -54,7 +65,8 @@ public partial class PlanerDatenbank
                 r.IsDBNull(5) ? null : Convert.ToString(r.GetValue(5)), Convert.ToString(r.GetValue(6))!,
                 Convert.ToString(r.GetValue(7))!, Convert.ToInt32(r.GetValue(8)) != 0,
                 r.IsDBNull(9) ? null : Convert.ToString(r.GetValue(9)),
-                r.IsDBNull(10) ? null : Convert.ToDateTime(r.GetValue(10)))),
+                r.IsDBNull(10) ? null : Convert.ToDateTime(r.GetValue(10)),
+                r.IsDBNull(11) ? null : Convert.ToString(r.GetValue(11)))),
             ("@a", art));
         return liste;
     }
@@ -135,12 +147,30 @@ public partial class PlanerDatenbank
     /// <summary>
     /// Plugin einspielen. Gibt es schon eins mit diesem Dateinamen, wird es ersetzt (neue Version).
     /// Liefert die id.
+    /// Sicherheit P2: Ein Plugin ohne mitgegebene Unterschrift unterschreibt der Planer selbst, wenn es
+    /// auf diesem Rechner einen Signierschlüssel gibt (nur beim Administrator). Sonst bleibt es
+    /// unsigniert und läuft bei den Kollegen nicht mehr, sobald planer.pluginschluessel.json da ist.
     /// </summary>
     public int ErweiterungEinspielen(string art, string name, string? version, string? herausgeber, string? beschreibung,
-                                     string dateiName, byte[] inhalt, bool aktiv, int? vonId) => Schreiben(s =>
+                                     string dateiName, byte[] inhalt, bool aktiv, int? vonId, DateTime? am = null,
+                                     string? signatur = null)
+    {
+        if (art == "plugin" && signatur == null)
+        {
+            using var schluessel = PluginSignatur.EigenerSchluessel();
+            if (schluessel != null) signatur = PluginSignatur.Signieren(inhalt, schluessel);
+        }
+        bool mitSignatur = HatSignaturSpalte;
+        return Schreiben(s => EinspielenIn(s, art, name, version, herausgeber, beschreibung, dateiName, inhalt, aktiv, vonId, am,
+                                           mitSignatur ? signatur : null, mitSignatur));
+    }
+
+    private int EinspielenIn(Schreiber s, string art, string name, string? version, string? herausgeber, string? beschreibung,
+                             string dateiName, byte[] inhalt, bool aktiv, int? vonId, DateTime? am, string? signatur, bool mitSignatur)
     {
         string summe = Pruefsumme(inhalt);
-        string jetzt = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+        // am: Zeitpunkt vorgeben (PaketeMitUpdate.cs legt so die Reihenfolge fest: später eingespielt gewinnt)
+        string jetzt = (am ?? DateTime.Now).ToString("yyyy-MM-dd HH:mm:ss");
         var vorhanden = s.Wert("SELECT id FROM erweiterung WHERE art = @a AND datei_name = @d", ("@a", art), ("@d", dateiName));
         if (vorhanden != null)
         {
@@ -151,16 +181,23 @@ public partial class PlanerDatenbank
                 WHERE id = @id
                 """, ("@n", name), ("@v", Leer(version)), ("@h", Leer(herausgeber)), ("@b", Leer(beschreibung)),
                 ("@i", inhalt), ("@p", summe), ("@ak", aktiv ? 1 : 0), ("@von", vonId), ("@am", jetzt), ("@id", id));
+            if (mitSignatur) s.Ausfuehren("UPDATE erweiterung SET signatur = @sig WHERE id = @id", ("@sig", signatur), ("@id", id));
             return id;
         }
-        return Convert.ToInt32(s.Wert($"""
+        int neueId = Convert.ToInt32(s.Wert($"""
             INSERT INTO erweiterung (art, name, version, herausgeber, beschreibung, datei_name, inhalt, pruefsumme, aktiv,
                                      eingespielt_von_id, eingespielt_am)
             VALUES (@a, @n, @v, @h, @b, @d, @i, @p, @ak, @von, @am);
             {NeueIdSql}
             """, ("@a", art), ("@n", name), ("@v", Leer(version)), ("@h", Leer(herausgeber)), ("@b", Leer(beschreibung)),
             ("@d", dateiName), ("@i", inhalt), ("@p", summe), ("@ak", aktiv ? 1 : 0), ("@von", vonId), ("@am", jetzt)));
-    });
+        if (mitSignatur) s.Ausfuehren("UPDATE erweiterung SET signatur = @sig WHERE id = @id", ("@sig", signatur), ("@id", neueId));
+        return neueId;
+    }
+
+    /// <summary>Sicherheit P2: Unterschrift eines eingespielten Plugins setzen (null = entfernen).</summary>
+    public void ErweiterungSignaturSetzen(int id, string? signatur) => Schreiben(s =>
+        s.Ausfuehren("UPDATE erweiterung SET signatur = @sig WHERE id = @id", ("@sig", signatur), ("@id", id)));
 
     /// <summary>Für alle freigeben oder sperren (wirkt beim nächsten Start).</summary>
     public void ErweiterungFreigeben(int id, bool aktiv) => Schreiben(s =>
@@ -174,7 +211,12 @@ public partial class PlanerDatenbank
     private List<string> ErweiterungenSchemaErgaenzen()
     {
         var neu = new List<string>();
-        if (HatErweiterungen) return neu;
+        if (HatErweiterungen)
+        {
+            // Sicherheit P2: Spalte für die Unterschrift nachrüsten
+            if (!HatSignaturSpalte) neu.Add("ALTER TABLE erweiterung ADD signatur NVARCHAR(200) NULL");
+            return neu;
+        }
         string id = IstSqlite ? "id INTEGER PRIMARY KEY" : "id INT IDENTITY(1,1) PRIMARY KEY";
         string datei = IstSqlite ? "BLOB" : "VARBINARY(MAX)";
         string zeit = IstSqlite ? "DATETIME" : "DATETIME2(0)";
@@ -191,7 +233,8 @@ public partial class PlanerDatenbank
                 pruefsumme         NVARCHAR(64)   NOT NULL,
                 aktiv              BIT            NOT NULL DEFAULT 1,
                 eingespielt_von_id INT            NULL REFERENCES mitarbeiter (id),
-                eingespielt_am     {zeit}         NULL)
+                eingespielt_am     {zeit}         NULL,
+                signatur           NVARCHAR(200)  NULL)
             """);
         neu.Add("CREATE UNIQUE INDEX ux_erweiterung_datei ON erweiterung (art, datei_name)");
         neu.Add("""

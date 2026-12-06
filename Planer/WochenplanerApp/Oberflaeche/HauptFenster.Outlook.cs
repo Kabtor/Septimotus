@@ -349,24 +349,25 @@ public partial class HauptFenster
         string filter = $"[Start] < '{bis.ToString("g")}' AND [End] > '{von.ToString("g")}'";
         dynamic gefunden = eintraege.Restrict(filter);
         var liste = new List<OutlookTermin>();
-        dynamic? t = gefunden.GetFirst();
+        dynamic t = gefunden.GetFirst();
         while (t != null && liste.Count < 500)
         {
+            dynamic termin = t!;   // nach der Prüfung auf null sicher vorhanden
             try
             {
                 int status = 0;
-                try { status = (int)t.MeetingStatus; } catch { }
+                try { status = (int)termin.MeetingStatus; } catch { }
                 // 1.304: Termine, die der Planer selbst in den Kalender geschrieben hat (Kategorie
                 // "Wochenplaner"), nicht noch einmal als Outlook-Termin zeigen
                 string kategorien = "";
-                try { kategorien = (string?)t.Categories ?? ""; } catch { }
+                try { kategorien = (string?)termin.Categories ?? ""; } catch { }
                 bool vomPlaner = kategorien.Split(new[] { ',', ';' }).Any(k => k.Trim().Equals(OutlookKalender.Kategorie, StringComparison.OrdinalIgnoreCase));
                 if (status is not (5 or 7) && !vomPlaner)   // abgesagte Besprechungen weglassen
                 {
                     string id = "";
-                    try { id = (string)t.EntryID ?? ""; } catch { }
-                    liste.Add(new OutlookTermin((DateTime)t.Start, (DateTime)t.End, (bool)t.AllDayEvent,
-                                                ((string?)t.Subject ?? "").Trim(), ((string?)t.Location ?? "").Trim(), id));
+                    try { id = (string)termin.EntryID ?? ""; } catch { }
+                    liste.Add(new OutlookTermin((DateTime)termin.Start, (DateTime)termin.End, (bool)termin.AllDayEvent,
+                                                ((string?)termin.Subject ?? "").Trim(), ((string?)termin.Location ?? "").Trim(), id));
                 }
             }
             catch { /* einzelner kaputter Termin: überspringen */ }

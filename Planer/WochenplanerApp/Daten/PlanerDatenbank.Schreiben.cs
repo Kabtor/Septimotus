@@ -8,7 +8,7 @@
 //
 //  Regeln, die hier gelten:
 //    * Leere Zeilen werden nicht gespeichert. Wird ein Eintrag ganz
-//      geleert, löscht ihn das Fenster (siehe IstInhaltLeer).
+//      geleert, löscht ihn das Fenster (siehe IstInhaltLeerIn).
 //    * Jede Änderung setzt geaendert_am und geaendert_von_id.
 //    * Gleichzeitige Änderungen: Beim Speichern wird geprüft, ob
 //      geaendert_am noch so ist wie beim Laden. Hat inzwischen jemand
@@ -244,6 +244,26 @@ public partial class PlanerDatenbank
         {
             using var befehl = Befehl(sql, parameter);
             using var leser = befehl.ExecuteReader();
+            return AlleZeilen(leser);
+        }
+
+        /// <summary>
+        /// 1.423 (Tempo-Prüfung T3d): mehrere SELECTs (mit ; getrennt) in EINEM Befehl, ein Ergebnis je SELECT.
+        /// Spart auf Azure je Abfrage einen Weg zum Server (~35 ms).
+        /// VBA-Vergleich: ADO-Recordset mit rs.NextRecordset statt drei einzelner Recordsets.
+        /// </summary>
+        public List<List<Dictionary<string, object?>>> ZeilenMehrfach(string sql, params (string, object?)[] parameter)
+        {
+            using var befehl = Befehl(sql, parameter);
+            using var leser = befehl.ExecuteReader();
+            var ergebnisse = new List<List<Dictionary<string, object?>>>();
+            do ergebnisse.Add(AlleZeilen(leser));
+            while (leser.NextResult());
+            return ergebnisse;
+        }
+
+        private static List<Dictionary<string, object?>> AlleZeilen(DbDataReader leser)
+        {
             var liste = new List<Dictionary<string, object?>>();
             while (leser.Read())
             {
@@ -262,10 +282,32 @@ public partial class PlanerDatenbank
 
     /// <summary>
     /// Sucht den Mitarbeiter zum Windows-Benutzer (Spalte windows_user, z. B. "MUSTERE").
-    /// Steht in den Einstellungen "Benutzer", gilt dieser (Anzeigename oder Windows-Kennung),
-    /// praktisch zum Testen. null = nicht gefunden.
+    /// Steht in vorgabe etwas, gilt dieser (Anzeigename oder Windows-Kennung). null = nicht gefunden.
+    /// Für den Start immer SucheAngemeldeten nehmen (prüft, ob die Vorgabe erlaubt ist).
     /// </summary>
-    public (int Id, string Name)? SucheBenutzer(string windowsBenutzer, string? vorgabe)
+    /// <summary>
+    /// Sicherheitsprüfung P1 (06.12.2026): Wer sitzt am Rechner? Wie SucheBenutzer, aber der Eintrag
+    /// "Benutzer" aus planer.einstellungen.json gilt nur noch, wenn die ECHTE Windows-Kennung das Recht
+    /// 'benutzer_wechseln' hat (Rolle Administrator). Vorher konnte jeder mit einer Zeile in seiner
+    /// eigenen json-Datei als beliebige Person arbeiten, auch als Administrator.
+    /// Sonst wird der Eintrag ignoriert und ein Hinweis kommt ins Fehlerprotokoll.
+    /// VBA-Vergleich: If IstAdmin(Environ("USERNAME")) Then wer = Zelle Else wer = Environ("USERNAME").
+    /// </summary>
+    public (int Id, string Name)? SucheAngemeldeten(string windowsBenutzer, string? vorgabe)
+    {
+        var echt = SucheBenutzer(windowsBenutzer, null);
+        if (string.IsNullOrWhiteSpace(vorgabe)) return echt;
+        if (echt is { } e && HatRecht(e.Id, "benutzer_wechseln")) return SucheBenutzer(windowsBenutzer, vorgabe);
+        Fehlerprotokoll.Schreiben(new UnauthorizedAccessException(
+            $"Der Eintrag \"Benutzer\" in planer.einstellungen.json wird ignoriert: Nur Administratoren dürfen als andere Person arbeiten."));
+        return echt;
+    }
+
+    public (int Id, string Name)? SucheBenutzer(string windowsBenutzer, string? vorgabe) =>
+        GrunddatenWert($"benutzer|{windowsBenutzer.ToLowerInvariant()}|{vorgabe?.Trim().ToLowerInvariant()}",
+                       () => SucheBenutzerLesen(windowsBenutzer, vorgabe));   // 1.444
+
+    private (int Id, string Name)? SucheBenutzerLesen(string windowsBenutzer, string? vorgabe)
     {
         string gesucht = string.IsNullOrWhiteSpace(vorgabe) ? windowsBenutzer : vorgabe.Trim();
         const string sql = """
@@ -286,7 +328,10 @@ public partial class PlanerDatenbank
     /// Org-Liste zum Auswählen. mitVertraulichen = false: ohne Urlaub/Krank (org.nur_steuerer),
     /// die wählen und sehen nur Steuerer (Recht 'urlaub').
     /// </summary>
-    public List<Auswahlwert> LadeOrgAuswahl(bool mitVertraulichen = false)
+    public List<Auswahlwert> LadeOrgAuswahl(bool mitVertraulichen = false) =>
+        GrunddatenGemerkt($"orgauswahl|{mitVertraulichen}", () => OrgAuswahlLesen(mitVertraulichen), l => new List<Auswahlwert>(l));   // 1.423: gemerkt bis zur nächsten Grunddaten-Änderung (wie Plangruppen)
+
+    private List<Auswahlwert> OrgAuswahlLesen(bool mitVertraulichen)
     {
         string ohne = mitVertraulichen || !SpaltenVon("org").Contains("nur_steuerer") ? "" : "AND nur_steuerer = 0";
         string sql = $"""
@@ -305,7 +350,9 @@ public partial class PlanerDatenbank
     /// 1.290: Id der Org mit Haken "AV" (für diese Abteilung oder für alle), sonst null.
     /// VBA-Vergleich: wie ein DLookup("id", "org", "ist_av = 1").
     /// </summary>
-    public int? AvOrgId()
+    public int? AvOrgId() => GrunddatenWert("avorg", AvOrgIdLesen);   // 1.444
+
+    private int? AvOrgIdLesen()
     {
         int? id = null;
         Abfrage("""
@@ -320,7 +367,10 @@ public partial class PlanerDatenbank
     /// 1.261: Kürzel aller aktiven Orgs mit Haken "Team" (z. B. "Team"). Wer am Tag so eine Org hat,
     /// gehört zu ihrem Team (Gruppenmodus, Me-Modus, Horizontal, Tooltip über Org).
     /// </summary>
-    public List<string> LadeTeamOrgs()
+    public List<string> LadeTeamOrgs() =>
+        GrunddatenGemerkt("teamorgs", TeamOrgsLesen, l => new List<string>(l));   // 1.423: gemerkt bis zur nächsten Grunddaten-Änderung (wie Plangruppen)
+
+    private List<string> TeamOrgsLesen()
     {
         var liste = new List<string>();
         if (!SpaltenVon("org").Contains("ist_team")) return liste;
@@ -353,7 +403,11 @@ public partial class PlanerDatenbank
         return liste;
     }
 
-    public List<Auswahlwert> LadeFahrzeugAuswahl()
+    public List<Auswahlwert> LadeFahrzeugAuswahl() =>
+        // "heute" im Schlüssel: ein Ausfall ohne Datum gilt ab heute (siehe LadeAusfaelle)
+        GrunddatenGemerkt($"fahrzeugauswahl|{DateTime.Today:yyyy-MM-dd}", FahrzeugAuswahlLesen, l => new List<Auswahlwert>(l));   // 1.423: gemerkt bis zur nächsten Grunddaten-Änderung (wie Plangruppen)
+
+    private List<Auswahlwert> FahrzeugAuswahlLesen()
     {
         const string sql = """
             SELECT f.id, f.bezeichnung, f.standort_id, fg.farbe_hintergrund,
@@ -428,7 +482,10 @@ public partial class PlanerDatenbank
         return liste.OrderBy(f => f.Fremd).ToList();
     }
 
-    public List<Auswahlwert> LadeErledigtAuswahl()
+    public List<Auswahlwert> LadeErledigtAuswahl() =>
+        GrunddatenGemerkt("erledigtauswahl", ErledigtAuswahlLesen, l => new List<Auswahlwert>(l));   // 1.423: gemerkt bis zur nächsten Grunddaten-Änderung (wie Plangruppen)
+
+    private List<Auswahlwert> ErledigtAuswahlLesen()
     {
         const string sql = "SELECT id, symbol, beschreibung, ist_neu_planen FROM erledigt_status WHERE aktiv = 1 ORDER BY sortierung";
         var liste = new List<Auswahlwert>();
@@ -472,56 +529,8 @@ public partial class PlanerDatenbank
     }
 
     /// <summary>
-    /// Ändert eine oder mehrere Spalten eines Eintrags.
-    /// version = Versionsnummer beim Laden (1.185, vorher geaendert_am); null = nicht prüfen.
-    /// </summary>
-    public Speicherergebnis AendereFelder(int einsatzId, long? version, int? benutzerId,
-                                          params (string Spalte, object? Wert)[] werte)
-    {
-        if (werte.Length == 0) return Speicherergebnis.Gespeichert;
-        LaengenPruefen(werte);
-
-        // SET org_id = @w0, taetigkeit = @w1, ...  (Spaltennamen geprüft, Werte als Parameter)
-        var teile = werte.Select((w, i) => $"{PruefeSpalte(w.Spalte)} = @w{i}");
-        string sql = $"""
-            UPDATE einsatz
-            SET {string.Join(", ", teile)}, geaendert_am = @jetzt, geaendert_von_id = @ich,
-                -- Termin einer Serie von Hand geändert: merken (beim Entfernen der Serie bleibt er stehen)
-                serie_geaendert = CASE WHEN serientermin_id IS NULL THEN 0 ELSE 1 END
-            WHERE id = @id AND (@version IS NULL OR {(HatVersion ? "version" : "0")} = @version)
-            """;
-        var parameter = werte.Select((w, i) => ($"@w{i}", Leer(w.Wert)))
-                             .Append(("@jetzt", Jetzt()))
-                             .Append(("@ich", (object?)benutzerId))
-                             .Append(("@id", einsatzId))
-                             .Append(("@version", version))
-                             .ToArray();
-
-        return Schreiben(s =>
-        {
-            if (s.Ausfuehren(sql, parameter) == 1) return Speicherergebnis.Gespeichert;
-            bool gibtEs = s.Wert("SELECT COUNT(*) FROM einsatz WHERE id = @id", ("@id", einsatzId)) is { } n
-                          && Convert.ToInt32(n) > 0;
-            return gibtEs ? Speicherergebnis.Veraltet : Speicherergebnis.Fehlt;
-        });
-    }
-
-    /// <summary>
-    /// Legt einen neuen Eintrag an: für eine Person (mitarbeiterId) ODER als
-    /// Infozeile eines Standorts (standortId). Er kommt hinter die schon
-    /// vorhandenen Einträge dieses Tages (reihenfolge + 1). Ergebnis: die neue ID.
-    /// </summary>
-    public int NeuerEinsatz(DateOnly datum, int? mitarbeiterId, int? standortId, int? benutzerId,
-                            params (string Spalte, object? Wert)[] werte)
-    {
-        if ((mitarbeiterId == null) == (standortId == null))
-            throw new ArgumentException("Ein Eintrag gehört entweder zu einer Person oder zu einem Standort.");
-        return Schreiben(s => EinsatzEinfuegen(s, datum, mitarbeiterId, standortId, benutzerId, null, werte));
-    }
-
-    /// <summary>
     /// Das eigentliche INSERT, innerhalb einer schon laufenden Transaktion.
-    /// NeuerEinsatz benutzt es für einen Eintrag, SerieAnlegen für viele auf einmal.
+    /// Handlung.Neu benutzt es für einen Eintrag, SerieAnlegen für viele auf einmal.
     /// serienId: gefüllt = der Eintrag gehört zu dieser Serie.
     /// </summary>
     private int EinsatzEinfuegen(Schreiber s, DateOnly datum, int? mitarbeiterId, int? standortId, int? benutzerId,
@@ -534,9 +543,9 @@ public partial class PlanerDatenbank
         // Neue ID abfragen: SQLite und SQL Server sagen es verschieden
         string neueId = IstSqlite ? "SELECT last_insert_rowid();" : "SELECT CAST(SCOPE_IDENTITY() AS INT);";
         // 1.185: neuer Eintrag bekommt gleich die neue Versionsnummer
-        bool mitVersion = HatVersion;
-        string versionSpalte = mitVersion ? ", version" : "";
-        string versionWert = mitVersion ? ", @neueversion_i" : "";
+        // 1.427 (Aufräumen C3): ohne Weiche, beim Schreiben gibt es die Spalte immer (Schema-Prüfung beim Start)
+        const bool mitVersion = true;
+        const string versionSpalte = ", version", versionWert = ", @neueversion_i";
 
         string sql = $"""
             INSERT INTO einsatz (abteilung_id, datum, mitarbeiter_id, standort_id, reihenfolge,
@@ -563,22 +572,6 @@ public partial class PlanerDatenbank
         return Convert.ToInt32(s.Wert(sql, parameter));
     }
 
-    /// <summary>Hat der Eintrag gar keinen Inhalt mehr? Dann soll er weg (leere Zeilen speichern wir nicht).</summary>
-    public bool IstInhaltLeer(int einsatzId)
-    {
-        // "(taetigkeit IS NULL OR taetigkeit = '') AND (...)" für alle Inhaltsspalten
-        string bedingung = string.Join(" AND ", InhaltSpalten.Select(s =>
-            s.EndsWith("_id") ? $"{s} IS NULL" : $"({s} IS NULL OR {s} = '')"));
-        bool leer = false;
-        Abfrage($"""
-                 SELECT COUNT(*) AS n FROM einsatz e
-                 WHERE id = @id AND {bedingung}
-                   AND NOT EXISTS (SELECT 1 FROM einsatz_ausruestung ea WHERE ea.einsatz_id = e.id)
-                 """,
-                r => leer = Convert.ToInt32(r.GetValue(0)) > 0, ("@id", einsatzId));
-        return leer;
-    }
-
     /// <summary>Holt den kompletten Eintrag mit Hervorhebungen und Geräten (vor dem Löschen).</summary>
     public EinsatzSicherung? Sichern(int einsatzId)
     {
@@ -589,12 +582,14 @@ public partial class PlanerDatenbank
     /// <summary>Wie Sichern, aber innerhalb einer schon laufenden Transaktion.</summary>
     private static EinsatzSicherung? SichernIn(Schreiber s, int einsatzId)
     {
-        var einsatz = s.Zeilen("SELECT * FROM einsatz WHERE id = @id", ("@id", einsatzId));
-        if (einsatz.Count == 0) return null;
-        return new EinsatzSicherung(
-            einsatz[0],
-            s.Zeilen("SELECT * FROM einsatz_format WHERE einsatz_id = @id", ("@id", einsatzId)),
-            s.Zeilen("SELECT * FROM einsatz_ausruestung WHERE einsatz_id = @id", ("@id", einsatzId)));
+        // 1.423 (T3d): die drei Abfragen in einem Befehl (vorher drei Wege zur Datenbank)
+        var teile = s.ZeilenMehrfach("""
+            SELECT * FROM einsatz WHERE id = @id;
+            SELECT * FROM einsatz_format WHERE einsatz_id = @id;
+            SELECT * FROM einsatz_ausruestung WHERE einsatz_id = @id
+            """, ("@id", einsatzId));
+        if (teile.Count < 3 || teile[0].Count == 0) return null;
+        return new EinsatzSicherung(teile[0][0], teile[1], teile[2]);
     }
 
     /// <summary>Löscht einen Eintrag samt Hervorhebungen und Geräten.</summary>
@@ -633,7 +628,7 @@ public partial class PlanerDatenbank
         if (!IstSqlite) s.Ausfuehren("SET IDENTITY_INSERT einsatz ON");
         var zeile = new Dictionary<string, object?>(sicherung.Einsatz);
         // 1.185: zurückgeholt = geändert, also neue Versionsnummer (nie wieder die alte)
-        if (HatVersion) zeile["version"] = s.Stand;
+        zeile["version"] = s.Stand;
         Einfuegen(s, "einsatz", zeile);
         if (!IstSqlite) s.Ausfuehren("SET IDENTITY_INSERT einsatz OFF");
         foreach (var f in sicherung.Formate) Einfuegen(s, "einsatz_format", f);
@@ -646,26 +641,6 @@ public partial class PlanerDatenbank
                          $"VALUES ({string.Join(", ", namen.Select((_, i) => "@p" + i))})";
             s.Ausfuehren(sql, namen.Select((n, i) => ("@p" + i, zeile[n])).ToArray());
         }
-    }
-
-    /// <summary>
-    /// Bereitschaft an diesem Tag ein- oder ausschalten (Doppelklick auf "B").
-    /// Ergebnis: true = hat jetzt Bereitschaft.
-    /// </summary>
-    public bool BereitschaftUmschalten(DateOnly datum, int mitarbeiterId, int? benutzerId)
-    {
-        var tag = Datumshilfe.FuerDatenbank(datum);
-        return Schreiben(s =>
-        {
-            int weg = s.Ausfuehren("DELETE FROM bereitschaft WHERE datum = @d AND mitarbeiter_id = @m",
-                                   ("@d", tag), ("@m", mitarbeiterId));
-            if (weg > 0) return false;
-            s.Ausfuehren("""
-                INSERT INTO bereitschaft (datum, mitarbeiter_id, automatisch, eingetragen_von_id, eingetragen_am)
-                VALUES (@d, @m, 0, @ich, @jetzt)
-                """, ("@d", tag), ("@m", mitarbeiterId), ("@ich", benutzerId), ("@jetzt", Jetzt()));
-            return true;
-        });
     }
 
     /// <summary>
@@ -900,6 +875,17 @@ public partial class PlanerDatenbank
             lock (SchemaGeprueft) SchemaGeprueft.Add(schluessel);
             return;
         }
+        // Sicherheit P4: Mit einem eingeschränkten SQL-Benutzer (Skript SQL\planer_benutzer.sql)
+        // darf dieser Planer keine Tabellen ändern. Dann nicht versuchen (es gäbe nur Fehler), sondern
+        // weiterarbeiten; den Aufbau ergänzt der nächste Start mit dem Administrator-Zugang.
+        if (!DarfAufbauAendern())
+        {
+            Fehlerprotokoll.Schreiben("Tabellen prüfen", new UnauthorizedAccessException(
+                "Hinweis, kein Fehler: Dieser SQL-Benutzer darf den Tabellenaufbau nicht ändern. " +
+                "Nach einem Update bitte zuerst einmal mit dem Administrator-Zugang starten."));
+            lock (SchemaGeprueft) SchemaGeprueft.Add(schluessel);
+            return;
+        }
         SchemaErgaenzenAlles();
         // Stempel nur schreiben, wenn er sich ändert (eine Änderung in "einstellung" lässt alle Planer neu laden)
         if (da != stempel) try
@@ -914,6 +900,93 @@ public partial class PlanerDatenbank
         }
         catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
         lock (SchemaGeprueft) SchemaGeprueft.Add(schluessel);
+    }
+
+    /// <summary>
+    /// Sicherheit P4: Darf die Anmeldung den Tabellenaufbau ändern (neue Spalten, neue Tabellen)?
+    /// SQLite: immer ja (eine Datei hat keine Benutzerrechte). SQL Server: fragt den Server selbst
+    /// (HAS_PERMS_BY_NAME). Kann der Server die Frage nicht beantworten, gilt "ja" wie bisher.
+    /// VBA-Vergleich: vor dem Ändern nachsehen, ob das Blatt geschützt ist (ActiveSheet.ProtectContents).
+    /// </summary>
+    public bool DarfAufbauAendern()
+    {
+        if (IstSqlite) return true;
+        try
+        {
+            object? wert = null;
+            Abfrage("SELECT HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'ALTER')", r => wert = r.IsDBNull(0) ? null : r.GetValue(0));
+            return wert == null || Convert.ToInt32(wert) == 1;
+        }
+        catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); return true; }
+    }
+
+    /// <summary>Sicherheit P4: Text des Skripts SQL\planer_benutzer.sql (steckt im Programm).</summary>
+    public static string KollegenZugangSkript()
+    {
+        using var strom = typeof(PlanerDatenbank).Assembly.GetManifestResourceStream("planer_benutzer.sql")
+                          ?? throw new System.IO.FileNotFoundException("planer_benutzer.sql fehlt im Programm.");
+        using var leser = new System.IO.StreamReader(strom);
+        return leser.ReadToEnd();
+    }
+
+    /// <summary>
+    /// Sicherheit P4: Kollegen-Zugang wp_kollegen mit diesem Kennwort anlegen (oder Kennwort ändern),
+    /// über die eigene Anmeldung (muss db_owner sein). Führt SQL\planer_benutzer.sql Block für Block aus
+    /// (Blöcke sind durch GO getrennt, wie in SSMS) und prüft dann, was wp_kollegen darf.
+    /// Das Kennwort steht nur im Befehl an den Server, nie in einer Datei.
+    /// Rückgabe: (Tabellen ändern, Plugins einspielen, Einträge ändern) – richtig ist (false, false, true).
+    /// VBA-Vergleich: ein Makro, das eine SQL-Datei Abschnitt für Abschnitt an den Server schickt.
+    /// </summary>
+    public (bool Aufbau, bool Plugins, bool Eintraege) KollegenZugangEinrichten(string kennwort)
+    {
+        if (IstSqlite) throw new InvalidOperationException("Den Kollegen-Zugang gibt es nur beim SQL Server.");
+        if (string.IsNullOrEmpty(kennwort)) throw new ArgumentException("Kennwort fehlt.");
+        // In einem SQL-Text stehen Kennwörter zwischen ' ... '; ein ' im Kennwort wird darum verdoppelt.
+        string skript = KollegenZugangSkript().Replace("HIER_KENNWORT", kennwort.Replace("'", "''"));
+        using var v = new Microsoft.Data.SqlClient.SqlConnection(SqlServerText());
+        v.Open();
+        foreach (var block in System.Text.RegularExpressions.Regex.Split(skript, @"^\s*GO\s*$", System.Text.RegularExpressions.RegexOptions.Multiline))
+        {
+            if (block.Trim().Length == 0 || block.Contains("EXECUTE AS", StringComparison.OrdinalIgnoreCase)) continue;   // Kontrolle macht unten der Planer
+            using var c = v.CreateCommand();
+            c.CommandText = block;
+            c.ExecuteNonQuery();
+        }
+        using var pruefen = v.CreateCommand();
+        pruefen.CommandText = """
+            EXECUTE AS USER = 'wp_kollegen';
+            SELECT HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'ALTER'),
+                   HAS_PERMS_BY_NAME('dbo.erweiterung', 'OBJECT', 'INSERT'),
+                   HAS_PERMS_BY_NAME('dbo.einsatz', 'OBJECT', 'UPDATE');
+            REVERT;
+            """;
+        bool a = true, p = true, e = false;
+        using (var r = pruefen.ExecuteReader())
+            if (r.Read())
+            {
+                a = !r.IsDBNull(0) && Convert.ToInt32(r.GetValue(0)) == 1;
+                p = !r.IsDBNull(1) && Convert.ToInt32(r.GetValue(1)) == 1;
+                e = !r.IsDBNull(2) && Convert.ToInt32(r.GetValue(2)) == 1;
+            }
+        // Sicherheitshalber diese Verbindung nicht wiederverwenden (falls REVERT nicht gelaufen wäre)
+        Microsoft.Data.SqlClient.SqlConnection.ClearPool(v);
+        return (a, p, e);
+    }
+
+    /// <summary>
+    /// Sicherheit P4: Darf die Anmeldung Plugins und Designs für alle einspielen (Tabelle erweiterung schreiben)?
+    /// Mit dem eingeschränkten SQL-Benutzer nicht, auch wenn die Rolle im Planer das Recht hätte.
+    /// </summary>
+    public bool DarfErweiterungenSchreiben()
+    {
+        if (IstSqlite) return true;
+        try
+        {
+            object? wert = null;
+            Abfrage("SELECT HAS_PERMS_BY_NAME('dbo.erweiterung', 'OBJECT', 'INSERT')", r => wert = r.IsDBNull(0) ? null : r.GetValue(0));
+            return wert == null || Convert.ToInt32(wert) == 1;
+        }
+        catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); return true; }
     }
 
     private void SchemaErgaenzenAlles()
@@ -1084,7 +1157,11 @@ public partial class PlanerDatenbank
         Schreiben(s =>
         {
             foreach (var sql in neu) s.Ausfuehren(sql);
-            foreach (var (schluessel, wert, beschreibung) in NeueEinstellungen)
+            // 1.423 (T7): erst EINMAL alle vorhandenen Schlüssel lesen, dann nur die fehlenden eintragen
+            // (vorher je Einstellung ein Befehl, auch wenn alle schon da waren)
+            var schonDa = new HashSet<string>(s.Zeilen("SELECT schluessel FROM einstellung")
+                                               .Select(z => Convert.ToString(z["schluessel"]) ?? ""), StringComparer.OrdinalIgnoreCase);
+            foreach (var (schluessel, wert, beschreibung) in NeueEinstellungen.Where(e => !schonDa.Contains(e.Item1)))
                 s.Ausfuehren("""
                     INSERT INTO einstellung (schluessel, wert, beschreibung)
                     SELECT @schluessel, @wert, @beschreibung
@@ -1111,19 +1188,17 @@ public partial class PlanerDatenbank
             GrunddatenNachtragen(s);
             return 0;
         }, ohneVersion: true);   // 1.286: Umbau, keine Änderung an Einträgen
-        _spaltenCache.Clear();
+        SpaltenVergessen();
         // 1.245: Zähler für "Woche schneller laden" (PlanerDatenbank.Zwischenspeicher.cs). Erst NACH dem
         // Anlegen oben, damit auch Tabellen, die gerade neu dazugekommen sind, ihren Trigger bekommen.
         ZwischenspeicherSchemaErgaenzen();
+        // Sicherheit P4: auch diese Tabelle schon beim Start mit Administrator-Zugang anlegen, sonst scheitert
+        // der erste Kollege mit dem eingeschränkten SQL-Benutzer beim Einschalten des Outlook-Kalenders.
+        try { OutlookKalenderTabelleSicherstellen(); }
+        catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
     }
 
-    /// <summary>
-    /// Schreibt die Hervorhebung eines Felds. null oder "nichts hervorgehoben" löscht die Zeile
-    /// in einsatz_format (die meisten Einträge haben keine, so bleibt die Tabelle klein).
-    /// </summary>
-    public void SchreibeFormat(int einsatzId, string feld, Hervorhebung? h) => Schreiben(s => SchreibeFormatIn(s, einsatzId, feld, h));
-
-    /// <summary>Wie SchreibeFormat, in einer schon laufenden Transaktion.</summary>
+    /// <summary>Hervorhebung eines Feldes schreiben, in einer schon laufenden Transaktion (Handlung.Format).</summary>
     private static int SchreibeFormatIn(Schreiber s, int einsatzId, string feld, Hervorhebung? h)
     {
         {
@@ -1150,6 +1225,17 @@ public partial class PlanerDatenbank
         string merkName = _inSitzungsdatei.Value ? "sitzungsdatei:" + tabelle : tabelle;   // 1.251
         lock (_spaltenCache)
             if (_spaltenCache.TryGetValue(merkName, out var bekannt)) return bekannt;
+        // 1.423 (Tempo-Prüfung T7): statt je Tabelle eine Abfrage EINMAL alle Tabellen mit ihren
+        // Spalten holen ("Katalog"). Fehlt die Tabelle darin, gibt es sie nicht: Fehler wie früher,
+        // aber ohne Weg zur Datenbank. Nach 5 Minuten wird wieder richtig nachgesehen, falls ein
+        // Kollege mit neuerer Version die Tabelle inzwischen angelegt hat.
+        if (!_inSitzungsdatei.Value && KatalogLaden())
+            lock (_spaltenCache)
+            {
+                if (_spaltenCache.TryGetValue(merkName, out var ausKatalog)) return ausKatalog;
+                if (DateTime.Now - _katalogUm < TimeSpan.FromMinutes(5))
+                    throw new InvalidOperationException($"Die Tabelle „{tabelle}“ gibt es in dieser Datenbank (noch) nicht.");
+            }
         var spalten = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var geteilt = _inSitzungsdatei.Value ? null : _geteilt.Value;   // 1.246: im Lesevorgang dessen Verbindung
         using (var eigene = geteilt == null ? VerbindungOeffnen() : null)
@@ -1162,6 +1248,70 @@ public partial class PlanerDatenbank
         }
         lock (_spaltenCache) return _spaltenCache[merkName] = spalten;
     }
+
+    /// <summary>1.423: Zeitpunkt, zu dem der Katalog aller Tabellen und Spalten gelesen wurde (null = nicht gelesen).</summary>
+    private DateTime? _katalogUm;
+    private bool _katalogGehtNicht;
+
+    /// <summary>
+    /// 1.423: Alle Tabellen und Spalten in EINER Abfrage holen und in _spaltenCache merken.
+    /// Ergebnis false = ging nicht (dann fragt SpaltenVon wie früher je Tabelle).
+    /// VBA-Vergleich: einmal durch CurrentDb.TableDefs laufen statt für jede Tabelle einzeln nachzusehen.
+    /// </summary>
+    private bool KatalogLaden()
+    {
+        if (_katalogGehtNicht) return false;
+        lock (_spaltenCache) if (_katalogUm is { } um && DateTime.Now - um < TimeSpan.FromMinutes(5)) return true;
+        // 1.464 (leistung.log 06.12.2026): Hat ein anderes Fenster dieselbe Datenbank in den letzten 5 Minuten
+        // schon nachgesehen, dessen Ergebnis nehmen (Azure braucht für die Abfrage bis zu 1 s je Fenster).
+        // VBA-Vergleich: öffentliche Variable im Modul statt Static-Variable je Formular.
+        string ziel = DatenbankZiel;
+        lock (KatalogeGeteilt)
+            if (KatalogeGeteilt.TryGetValue(ziel, out var geteilt) && DateTime.Now - geteilt.Um < TimeSpan.FromMinutes(5))
+                lock (_spaltenCache)
+                {
+                    foreach (var (t, spalten) in geteilt.Tabellen) _spaltenCache[t] = spalten;
+                    _katalogUm = geteilt.Um;
+                    return true;
+                }
+        var katalog = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+        string sql = IstSqlite
+            ? "SELECT m.name AS tabelle, p.name AS spalte FROM sqlite_master m JOIN pragma_table_info(m.name) p WHERE m.type IN ('table', 'view')"
+            : "SELECT TABLE_NAME AS tabelle, COLUMN_NAME AS spalte FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA IN (SCHEMA_NAME(), 'dbo')";
+        try
+        {
+            Abfrage(sql, r =>
+            {
+                string t = r.GetString(0);
+                if (!katalog.TryGetValue(t, out var spalten)) katalog[t] = spalten = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                spalten.Add(r.GetString(1));
+            });
+        }
+        catch (Exception stillerFehler)
+        {
+            Fehlerprotokoll.Schreiben(stillerFehler);
+            _katalogGehtNicht = true;   // z. B. sehr alte SQLite-Fassung: wie früher je Tabelle fragen
+            return false;
+        }
+        if (katalog.Count == 0) { _katalogGehtNicht = true; return false; }
+        lock (_spaltenCache)
+        {
+            foreach (var (t, spalten) in katalog) _spaltenCache[t] = spalten;
+            _katalogUm = DateTime.Now;
+        }
+        lock (KatalogeGeteilt) KatalogeGeteilt[ziel] = (_katalogUm.Value, katalog);
+        return true;
+    }
+
+    /// <summary>1.423: Gemerkte Spalten und Katalog vergessen (nach dem Anlegen neuer Tabellen oder Spalten).</summary>
+    private void SpaltenVergessen()
+    {
+        lock (_spaltenCache) { _spaltenCache.Clear(); _katalogUm = null; }
+        lock (KatalogeGeteilt) KatalogeGeteilt.Remove(DatenbankZiel);
+    }
+
+    /// <summary>1.464: Katalog je Datenbank (Typ und Ort), für alle Fenster des Programms gemeinsam.</summary>
+    private static readonly Dictionary<string, (DateTime Um, Dictionary<string, HashSet<string>> Tabellen)> KatalogeGeteilt = new();
 
     /// <summary>Leerer Text wird NULL (in der Datenbank gibt es dann kein "" neben NULL).</summary>
     private static object? Leer(object? wert) => wert is string t && string.IsNullOrWhiteSpace(t) ? null : wert;

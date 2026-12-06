@@ -137,7 +137,8 @@ public static class Farbschemata
         Zahnrad = s.Design switch
         {
             "Waldboden" => "Pikto_ZahnradBlatt", "Stahl" => "Pikto_ZahnradHart", "Toskana" => "Pikto_Rosette", _ => null
-        }
+        },
+        Banner = s.Design == "Elektro" ? Eckbild.Eingebaut + "Banner_Elektro.png" : null
     });
 
     /// <summary>1.127: Besonderheiten einzelner Designs (Wünsche).</summary>
@@ -148,6 +149,9 @@ public static class Farbschemata
             case "Stahl":   // Org und Fahrzeug wie kleine Stahlplatten
                 d.ZellKnoepfe = new() { "Org", "Fahrzeug" };
                 d.ZellKnopf3D = 0.6; d.ZellKnopfRundung = 2; d.ZellKnopfAbstand = 2; d.OrgPassend = true;
+                break;
+            case "Elektro":
+                d.Eckbild = Eckbild.Eingebaut + "Elektro_Eckbild.png";
                 break;
             case "Mitternacht":   // links bis zur ID und rechts gleich breit dunkler
                 d.RandSchatten = 0.5;
@@ -204,16 +208,13 @@ public static class Farbschemata
     /// <summary>Helle Farbe? Gleiche Grenze wie überall im Planer (Y &gt; 150 = schwarze Schrift).</summary>
     private static bool Hell(string hex)
     {
-        var c = Farbe(hex);
-        return 0.299 * c.R + 0.587 * c.G + 0.114 * c.B > 150;
+        return Farben.Helligkeit(Farbe(hex)) > 150;
     }
 
     private static string Lesbar(string hex) => Hell(hex) ? "#1A1A1A" : "#FFFFFF";
 
     private static string Mischen(string a, string b, double anteil)
     {
-        var x = Farbe(a); var y = Farbe(b);
-        byte M(byte p, byte q) => (byte)(p + (q - p) * anteil);
-        return $"#{M(x.R, y.R):X2}{M(x.G, y.G):X2}{M(x.B, y.B):X2}";
+        return Farben.Hex(Farben.Mischen(Farbe(a), Farbe(b), anteil));
     }
 }

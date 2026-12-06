@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  Rahmenfarben.cs – Farben für Leisten, Knöpfe, Menüs und Titelleiste
 // =====================================================================
 //  Wunsch (29.11.2026, Version 1.83): Fensterrahmen mit den
@@ -102,6 +102,11 @@ public sealed record Rahmenstil(
     public double? BannerHoehe { get; init; }
     /// <summary>Welcher Streifen des Banners zu sehen ist: 0 = oben, 0,5 = Mitte, 1 = unten.</summary>
     public double BannerStelle { get; init; } = 0.5;
+    /// <summary>Banner als Hintergrund der ganzen oberen Leiste statt im freien Platz.</summary>
+    public bool BannerLeiste { get; init; }
+    /// <summary>Banner höchstens so viel breiter als das Bild selbst (1,5 = oben/unten höchstens ein Drittel weg),
+    /// mittig im freien Platz und an den Rändern weich ausgeblendet. null = ganzer freier Platz.</summary>
+    public double? BannerStreckung { get; init; }
     /// <summary>Abgeschrägte Ecken der Knöpfe (oben links und unten rechts) in Pixel. 0 = keine.</summary>
     public double KnopfSchraeg { get; init; }
     /// <summary>Leuchten um die Knöpfe (Farbe). null = keins.</summary>
@@ -116,11 +121,11 @@ public static class Rahmenfarben
     public static Rahmenstil[] Alle => _alle ??= Reihenfolge(AbWerk, s => s.Name, DesignPakete.RahmenFolge);
     private static Rahmenstil[] AbWerk => Reihenfolge(DesignPakete.MitPaketen(Feste.Concat(Farbschemata.Stile()), DesignPakete.Rahmen, s => s.Name), s => s.Name, new[]
     {
-        "Dunkel", "Hell", "Tabelle", "Septimotus", "Septimotus hell", "Septimotus Balken",
-        "Cupertino", "Cupertino dunkel", "Win 3.11", "Jump & Run", "Klötzchenwelt", "Vice Sunset", "Matrix", "Zero Day", "Cyberpunk", "Cyberpunk Neon", "Schwarz-Rot-Gold", "Bayern",
+        "Dunkel", "Hell", "Tabelle", "Septimotus", "Septimotus hell", "Septimotus Balken", "Septimotus Glas",
+        "Cupertino", "Cupertino dunkel", "Retro 3.11", "Jump & Run", "Klötzchenwelt", "Vice Sunset", "Matrix", "Zero Day", "Cyberpunk", "Cyberpunk Neon", "Schwarz-Rot-Gold", "Bayern",
         "Grau (klassisch)", "Dunkelblau", "Hellblau", "Dunkelrot", "Hellrot",
         "Nordlicht", "Salbei", "Soft UI", "Tiefsee", "Kupfer & Schiefer",
-        "Bento", "Redaktion", "Glas", "Glas Robert", "Glas Kante", "Blaupause", "Knete", "DOS", "Regenbogen", "Maulwurf", "Maulwurf dunkel", "TeleText", "Netzplan", "Warnfarben", "Kabelfarben", "Baustelle"
+        "Bento", "Redaktion", "Glas", "Glas Robert", "Glas Kante", "Blaupause", "Knete", "DOS", "Regenbogen", "Maulwurf", "Maulwurf dunkel", "TeleText", "Netzplan", "Warnfarben", "Kabelfarben", "Baustelle", "Hochspannung", "Windpark", "Solarfeld", "Umspannwerk", "Ortsnetz", "Trafostation", "Vektor"
     });
 
     /// <summary>Erst die Namen aus der Liste in dieser Reihenfolge, dann der Rest in der alten Reihenfolge.</summary>
@@ -231,7 +236,8 @@ public static class Rahmenfarben
         new("Blaupause",         true,  "#173A6B", "#0F2A50", "#FFFFFF", "#B9CCE6", "#1F4E8C", "#7FA6DA", "#FFFFFF", "#9CC3F5", "#0F2A50", "#E8F0FB", "#5A7AA6", "#2A5A96", "#7FA6DA", "#FFFFFF", "#123058", "#FFD166")
             { KnopfSchrift = "#FFFFFF", Menue = "#F4F8FD", MenueSchrift = "#173A6B", MenueSchriftLeise = "#5A7AA6", MenueAkzent = "#E4572E",
               Flaeche = "#1F4E8C", Titel = "#0F2A50", TitelSchrift = "#FFFFFF", Rundung = 0,
-              KnopfSchriftart = "Bahnschrift", KwAktiv = "#E4572E", KwHeute = "#FFD166", Zahnrad = "Pikto_ZahnradHart" },
+              KnopfSchriftart = "Bahnschrift", KwAktiv = "#E4572E", KwHeute = "#FFD166", Zahnrad = "Pikto_ZahnradHart",
+              Banner = Eckbild.Eingebaut + "Banner_Blaupause.png", BannerHoehe = 40 },
         // Knete: Pastell-Pfirsich, dicke weiche Knöpfe wie aus Knetmasse (Claymorphism)
         new("Knete",             false, "#FFF1E8", "#F2D7C9", "#3D2E3A", "#7A6670", "#FFFFFF", "#F2D7C9", "#FF8FAB", "#E5738F", "#F2D7C9", "#FFE3EA", "#C9B3AA", "#F2D7C9", "#E7C3B3", "#E5738F", "#FFFFFF", "#6CC3A0")
             { KnopfSchrift = "#3D2E3A", Menue = "#FFF8F3", MenueSchrift = "#3D2E3A", MenueSchriftLeise = "#7A6670", MenueAkzent = "#E5738F",
@@ -260,7 +266,11 @@ public static class Rahmenfarben
         new("Septimotus",        true,  "#14202B", "#0E1820", "#E6EEF2", "#8FA6B4", "#1F3140", "#2EC4B6", "#F4B942", "#2EC4B6", "#2B4558", "#1F4A52", "#5B7080", "#2B4558", "#3C5A70", "#2EC4B6", "#1A2833", "#F4B942")
             { KnopfSchrift = "#E6EEF2", Menue = "#14202B", MenueSchrift = "#E6EEF2", MenueSchriftLeise = "#8FA6B4", MenueAkzent = "#2EC4B6",
               Flaeche = "#1F3140", Titel = "#14202B", TitelSchrift = "#E6EEF2", Rundung = 12, Status = "#0E1820",
-              KwAktiv = "#2EC4B6", KwHeute = "#F4B942" },
+              KwAktiv = "#2EC4B6", KwHeute = "#F4B942", Banner = Eckbild.Eingebaut + "Banner_Septimotus.png", BannerHoehe = 30 },
+        new("Septimotus Glas",   true,  "#14202B", "#0E1820", "#E6EEF2", "#8FA6B4", "#1F3140", "#2EC4B6", "#F4B942", "#2EC4B6", "#2B4558", "#1F4A52", "#5B7080", "#2B4558", "#3C5A70", "#2EC4B6", "#1A2833", "#F4B942")
+            { KnopfSchrift = "#E6EEF2", Menue = "#14202B", MenueSchrift = "#E6EEF2", MenueSchriftLeise = "#8FA6B4", MenueAkzent = "#2EC4B6",
+              Flaeche = "#1F3140", Titel = "#14202B", TitelSchrift = "#E6EEF2", Rundung = 12, Status = "#0E1820",
+              KwAktiv = "#2EC4B6", KwHeute = "#F4B942", Banner = Eckbild.Eingebaut + "Banner_Septimotus.png", BannerHoehe = 30, KnopfLeuchten = "#2EC4B6" },
         new("Septimotus Balken", true,  "#14202B", "#0E1820", "#E6EEF2", "#8FA6B4", "#1F3140", "#2EC4B6", "#F4B942", "#2EC4B6", "#2B4558", "#1F4A52", "#5B7080", "#2B4558", "#3C5A70", "#2EC4B6", "#1A2833", "#F4B942")
             { KnopfSchrift = "#E6EEF2", Menue = "#14202B", MenueSchrift = "#E6EEF2", MenueSchriftLeise = "#8FA6B4", MenueAkzent = "#2EC4B6",
               Flaeche = "#1F3140", Titel = "#14202B", TitelSchrift = "#E6EEF2", Rundung = 12, Status = "#0E1820",
@@ -268,7 +278,42 @@ public static class Rahmenfarben
         new("Septimotus hell",   false, "#FFFFFF", "#E6EEF2", "#14202B", "#5B7080", "#14202B", "#14202B", "#2EC4B6", "#14202B", "#C9D6DF", "#E6F7F5", "#9AA9B5", "#C9D6DF", "#9FB3C1", "#2EC4B6", "#FFFFFF", "#F4B942")
             { KnopfSchrift = "#FFFFFF", Menue = "#FFFFFF", MenueSchrift = "#14202B", MenueSchriftLeise = "#5B7080", MenueAkzent = "#2EC4B6",
               Flaeche = "#F4F7F9", Titel = "#14202B", TitelSchrift = "#FFFFFF", TitelDunkel = true, Status = "#14202B", StatusSchrift = "#E6EEF2",
-              Rundung = 12, KwAktiv = "#2EC4B6", KwHeute = "#F4B942" },
+              Rundung = 12, KwAktiv = "#2EC4B6", KwHeute = "#F4B942", Banner = Eckbild.Eingebaut + "Banner_Septimotus.png", BannerHoehe = 30 },
+        new("Hochspannung",      true,  "#070B1A", "#13285A", "#E6F0FF", "#8EA3C8", "#13285A", "#2B4A8A", "#5BE7FF", "#5BE7FF", "#2B4A8A", "#1B3A7A", "#56688F", "#2B4A8A", "#3E5FA8", "#5BE7FF", "#0B1633", "#FFC94A")
+            { KnopfSchrift = "#E6F0FF", Menue = "#0B1633", MenueSchrift = "#E6F0FF", MenueSchriftLeise = "#8EA3C8", MenueAkzent = "#5BE7FF",
+              Flaeche = "#111934", Titel = "#070B1A", TitelSchrift = "#E6F0FF", Rundung = 10, Status = "#070B1A",
+              KwAktiv = "#1F6FEB", KwHeute = "#5BE7FF", KnopfLeuchten = "#5BE7FF",
+              Banner = Eckbild.Eingebaut + "Banner_Hochspannung.png", BannerLeiste = true },
+        new("Windpark",          true,  "#0F2A33", "#1C4E5A", "#EAF6F5", "#A9C9C7", "#1C4E5A", "#3E8C8C", "#F6CB8E", "#3E8C8C", "#C9DEDC", "#E3F1EF", "#8AA7A6", "#A9C9C7", "#6FA6A3", "#3E8C8C", "#FFFFFF", "#F6CB8E")
+            { KnopfSchrift = "#EAF6F5", Menue = "#FFFFFF", MenueSchrift = "#0F2A33", MenueSchriftLeise = "#4F6F73", MenueAkzent = "#3E8C8C",
+              Flaeche = "#EEF6F5", Titel = "#0F2A33", TitelSchrift = "#EAF6F5", Rundung = 14, Status = "#0F2A33", StatusSchrift = "#EAF6F5",
+              KwAktiv = "#3E8C8C", KwHeute = "#E8A96B",
+              Banner = Eckbild.Eingebaut + "Banner_Windpark.png", BannerLeiste = true },
+        new("Solarfeld",         true,  "#14182E", "#23264A", "#FFF4E3", "#C9B8C9", "#23264A", "#6B3F6E", "#FFC56B", "#E07A4F", "#D9CFD9", "#FBEDE3", "#9A8F9F", "#C9B8C9", "#A98FA9", "#E07A4F", "#FFFFFF", "#FFC56B")
+            { KnopfSchrift = "#FFF4E3", Menue = "#FFFFFF", MenueSchrift = "#14182E", MenueSchriftLeise = "#5D5A72", MenueAkzent = "#E07A4F",
+              Flaeche = "#FBF4EC", Titel = "#14182E", TitelSchrift = "#FFF4E3", Rundung = 8, Status = "#14182E", StatusSchrift = "#FFF4E3",
+              KwAktiv = "#E07A4F", KwHeute = "#FFC56B",
+              Banner = Eckbild.Eingebaut + "Banner_Solarfeld.png", BannerLeiste = true },
+        new("Umspannwerk",       true,  "#0E1726", "#1B2B45", "#EEF2F8", "#A9B6CC", "#1B2B45", "#4A5F86", "#FFD58A", "#FFD58A", "#D3DAE6", "#EEF2F8", "#8A96AB", "#A9B6CC", "#7F8FAD", "#FFD58A", "#FFFFFF", "#FFD58A")
+            { KnopfSchrift = "#EEF2F8", Menue = "#FFFFFF", MenueSchrift = "#0E1726", MenueSchriftLeise = "#4F5D75", MenueAkzent = "#4A5F86",
+              Flaeche = "#F1F4F9", Titel = "#0E1726", TitelSchrift = "#EEF2F8", Rundung = 6, Status = "#0E1726", StatusSchrift = "#EEF2F8",
+              KwAktiv = "#4A5F86", KwHeute = "#FFD58A",
+              Banner = Eckbild.Eingebaut + "Banner_Umspannwerk.png", BannerLeiste = true },
+        new("Ortsnetz",          true,  "#0C1622", "#16283C", "#EAF4FA", "#9FB4C6", "#16283C", "#2F4C6B", "#3FD0FF", "#3FD0FF", "#C9D6E2", "#EAF4FA", "#7F93A6", "#9FB4C6", "#5E7A96", "#FFC66B", "#FFFFFF", "#3FD0FF")
+            { KnopfSchrift = "#EAF4FA", Menue = "#FFFFFF", MenueSchrift = "#0C1622", MenueSchriftLeise = "#4A5D70", MenueAkzent = "#2F4C6B",
+              Flaeche = "#F2F6F9", Titel = "#0C1622", TitelSchrift = "#EAF4FA", Rundung = 6, Status = "#0C1622", StatusSchrift = "#EAF4FA",
+              KwAktiv = "#2F4C6B", KwHeute = "#FFC66B",
+              Banner = Eckbild.Eingebaut + "Banner_Ortsnetz.png", BannerLeiste = true },
+        new("Trafostation",      true,  "#101A1C", "#1E3236", "#EEF1F1", "#A3B0B2", "#1E3236", "#4C5658", "#FFD200", "#FFD200", "#C9D0D1", "#EEF1F1", "#7E8A8C", "#A3B0B2", "#6F7A7C", "#FFD200", "#FFFFFF", "#FFD200")
+            { KnopfSchrift = "#EEF1F1", Menue = "#FFFFFF", MenueSchrift = "#101A1C", MenueSchriftLeise = "#4C5658", MenueAkzent = "#4C5658",
+              Flaeche = "#F1F3F3", Titel = "#101A1C", TitelSchrift = "#EEF1F1", Rundung = 4, Status = "#101A1C", StatusSchrift = "#EEF1F1",
+              KwAktiv = "#4C5658", KwHeute = "#FFD200",
+              Banner = Eckbild.Eingebaut + "Banner_Trafostation.png", BannerLeiste = true },
+        new("Vektor",            true,  "#000A03", "#06331A", "#4DF07A", "#2FA552", "#021A0A", "#1FBF5A", "#4DF07A", "#39FF7A", "#0B4A22", "#06331A", "#2E6B40", "#0B4A22", "#1FBF5A", "#39FF7A", "#021A0A", "#39FF7A")
+            { KnopfSchrift = "#4DF07A", Menue = "#010D05", MenueSchrift = "#4DF07A", MenueSchriftLeise = "#2FA552", MenueAkzent = "#39FF7A",
+              Flaeche = "#03170A", Titel = "#000A03", TitelSchrift = "#39FF7A", Rundung = 4, Status = "#000A03", StatusSchrift = "#4DF07A",
+              KwAktiv = "#0E7A35", KwHeute = "#39FF7A", KnopfLeuchten = "#39FF7A",
+              Banner = Eckbild.Eingebaut + "Banner_Vektor.png", BannerLeiste = true },
         new("Baustelle",         true,  "#262626", "#F5C400", "#F5C400", "#BFA000", "#333333", "#F5C400", "#FFFFFF", "#F5C400", "#F5C400", "#3A3300", "#666666", "#4A4A4A", "#F5C400", "#FFFFFF", "#2E2E2E", "#F5C400")
             { KnopfSchrift = "#F5C400", Menue = "#262626", MenueSchrift = "#EDEDED", MenueSchriftLeise = "#BFBFBF", MenueAkzent = "#F5C400",
               Flaeche = "#3A3A3A", Titel = "#262626", TitelSchrift = "#F5C400", Rundung = 2, KnopfRandDicke = new Thickness(2),
@@ -284,7 +329,7 @@ public static class Rahmenfarben
     private static string? NeuerName(string? name) => name switch
     {
         "MS-DOS" => "DOS",
-        "Retro 3.1" or "Win 3.11" => "Retro 90er",
+        "Retro 3.1" or "Win 3.11" or "Retro 90er" => "Retro 3.11",
         "Excel" or "Excel (dunkel)" => "Tabelle",
         _ => name
     };
@@ -346,14 +391,17 @@ public static class Rahmenfarben
         Setze("GriffFarbe", s.Griff);
         Setze("GriffHover", s.GriffHover);
         Setze("GriffZiehen", s.GriffZiehen);
-        Setze("FeldHintergrund", s.Feld);
+        // Karten in Fenstern und Eingabefelder zeigen die Leistenschrift auf dieser Farbe: ist sie zu
+        // schwach (helle Fläche bei heller Schrift), lieber eine Fläche nahe der Leiste nehmen
+        Setze("FeldHintergrund", Lesbare(s.Feld, s.Schrift, s.Leiste));
         Setze("AktivFarbe", s.Aktiv);
+        Setze("AktivKnopfSchrift", AktivAufKnopf(s));
         Setze("MenueHintergrund", s.Menue ?? s.Leiste);
         Setze("MenueSchrift", s.MenueSchrift ?? (s.Menue == null ? s.Schrift : Lesbar(s.Menue)));
         Setze("MenueSchriftLeise", s.MenueSchriftLeise ?? (s.Menue == null ? s.SchriftLeise : Lesbar(s.Menue, leise: true)));
         Setze("MenueAkzent", s.MenueAkzent ?? s.Akzent);
         Setze("KnopfSchrift", s.KnopfSchrift ?? s.Schrift);
-        Setze("FlaecheHintergrund", s.Flaeche ?? s.Knopf);
+        Setze("FlaecheHintergrund", Lesbare(s.Flaeche ?? s.Knopf, s.Schrift, s.Leiste));
         Setze("ReiterAktivSchrift", Lesbar(s.Akzent));
         Setze("ReiterHoverSchrift", Lesbar(s.MenueHover));
         r["KnopfRundung"] = s.Ecken ?? new CornerRadius(s.Rundung);
@@ -412,6 +460,41 @@ public static class Rahmenfarben
         return hell ? (leise ? "#5A5A5A" : "#1E1E1E") : (leise ? "#B0B0B0" : "#F0F0F0");
     }
 
-    private static Color Mischen(Color a, Color b, double anteil) =>
-        Color.FromRgb((byte)(a.R + (b.R - a.R) * anteil), (byte)(a.G + (b.G - a.G) * anteil), (byte)(a.B + (b.B - a.B) * anteil));
+    /// <summary>
+    /// Hintergrund, auf dem die Schrift gut lesbar ist (Kontrast nach WCAG mindestens 3 : 1). Reicht der
+    /// gewünschte Hintergrund nicht, wird eine Fläche aus der Leistenfarbe mit etwas Schrift gemischt.
+    /// VBA-Vergleich: wie eine Prüfung "If Kontrast < 3 Then Farbe = Ersatz".
+    /// </summary>
+    internal static string Lesbare(string hintergrund, string schrift, string leiste)
+    {
+        if (Kontrast(hintergrund, schrift) >= 3) return hintergrund;
+        var l = (Farbumwandler.Pinsel(leiste) as SolidColorBrush)?.Color ?? Colors.Black;
+        var t = (Farbumwandler.Pinsel(schrift) as SolidColorBrush)?.Color ?? Colors.White;
+        var m = Mischen(l, t, 0.10);
+        return $"#{m.R:X2}{m.G:X2}{m.B:X2}";
+    }
+
+    /// <summary>
+    /// Schrift für den gewählten Knopf (z. B. "Monat" im My-Planer): die Aktiv-Farbe, wenn sie auf dem
+    /// Knopf lesbar ist (Kontrast mindestens 3 : 1), sonst Akzent oder die normale Knopfschrift.
+    /// Halb durchsichtige Knöpfe werden dafür mit der Leistenfarbe gemischt.
+    /// </summary>
+    internal static string AktivAufKnopf(Rahmenstil s)
+    {
+        var leiste = Farben.Aus(s.Leiste, Colors.Black);
+        var knopf = Farben.Aus(s.Knopf, leiste);
+        var grund = Farben.Hex(Farben.Mischen(leiste, Color.FromRgb(knopf.R, knopf.G, knopf.B), knopf.A / 255.0));
+        foreach (var kandidat in new[] { s.Aktiv, s.Akzent, s.KnopfSchrift ?? s.Schrift })
+            if (!string.IsNullOrEmpty(kandidat) && Kontrast(kandidat, grund) >= 3) return kandidat;
+        return Lesbar(grund);
+    }
+
+    /// <summary>Kontrastverhältnis zweier Farben nach WCAG (1 = gleich, 21 = Schwarz auf Weiß).</summary>
+    internal static double Kontrast(string a, string b)
+    {
+        static double Leuchtkraft(string farbe) => Farben.Leuchtdichte(Farben.Aus(farbe, Colors.Gray));
+        return Farben.Kontrast(Leuchtkraft(a), Leuchtkraft(b));
+    }
+
+    private static Color Mischen(Color a, Color b, double anteil) => Farben.Mischen(a, b, anteil);
 }

@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  HauptFenster.EigenesDesign.cs – Zahnrad › Designs › Eigene Einstellungen
 // =====================================================================
 //  Wunsch (29.11.2026, Version 1.83): Unter "Designs" ein Punkt
@@ -107,6 +107,8 @@ public sealed class EigenesDesign
     public bool OrgPassend { get; set; }
     /// <summary>1.102: Bild unten rechts (siehe Eckbild.cs). null = wie der Rahmenstil, "" = keins.</summary>
     public string? Eckbild { get; set; }
+    /// <summary>Größe des Eckbilds als Faktor (1 = etwa 15 % der Fensterhöhe).</summary>
+    public double EckbildGroesse { get; set; } = 1;
     /// <summary>1.195: großes Bild hinter dem Plan, mittig (Blaupause: Mast-Zeichnung). Werte wie Eckbild. null = keins.</summary>
     public string? PlanBild { get; set; }
     /// <summary>true = Hintergrundbild füllt die ganze Fläche (eigene Fotos), false = mittig mit Rand, ganz sichtbar (Blaupause).</summary>
@@ -140,6 +142,8 @@ public sealed class EigenesDesign
     public double? KopfGroesse { get; set; }
     /// <summary>1.188: Schriftgröße je Spalte (Feld → Pixel), z. B. Old Robert "Eingetragen von" 12 = 9 pt wie im Excel.</summary>
     public Dictionary<string, double>? SpaltenSchrift { get; set; }
+    /// <summary>Hintergrund je Spalte (Feld → Farbe, gern halb durchsichtig "#AARRGGBB"), z. B. Vektor: Zeit leicht grün.</summary>
+    public Dictionary<string, string>? SpaltenHintergrund { get; set; }
     /// <summary>1.189: Menüband wie im Excel zwischen Navigationsleiste und Plan (HauptFenster.Menueband.cs).</summary>
     public bool Menueband { get; set; }
     /// <summary>1.190: Abstand in Pixel zwischen zwei Plangruppen (Old Robert 14 = schmale Leerzeile im Excel). 0 = keiner.</summary>
@@ -277,8 +281,10 @@ public partial class HauptFenster
         Resources["TagKopfMuster"] = muster.Pinsel;
         // negative Breite = Anteil der sichtbaren Tageszeile (Rauten: zwei Drittel)
         _musterAnteil = muster.Breite < 0 ? -muster.Breite : 0;
-        Resources["TagKopfMusterBreite"] = _musterAnteil > 0 && Resources["TagKopfSichtBreite"] is double sb ? sb * _musterAnteil : muster.Breite;
+        _musterFest = Math.Max(0, muster.Breite);
+        _musterMitte = Leuchten.MusterStelle(e?.TagKopfMuster) == HorizontalAlignment.Center;
         Resources["TagKopfMusterMaske"] = Leuchten.MusterMaske(e?.TagKopfMuster);
+        MusterLageSetzen();
         Resources["PlanSchrift"] = Farbumwandler.Pinsel(e?.PlanSchrift) ?? System.Windows.Media.Brushes.Black;
     }
 
@@ -327,13 +333,9 @@ public partial class HauptFenster
         return $"#{f.R:X2}{f.G:X2}{f.B:X2}";
     }
 
-    private static double Kontrast(double a, double b) => (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
+    private static double Kontrast(double a, double b) => Farben.Kontrast(a, b);
 
-    private static double Leuchtdichte((int R, int G, int B) c)
-    {
-        static double K(int v) { double x = v / 255.0; return x <= 0.03928 ? x / 12.92 : Math.Pow((x + 0.055) / 1.055, 2.4); }
-        return 0.2126 * K(c.R) + 0.7152 * K(c.G) + 0.0722 * K(c.B);
-    }
+    private static double Leuchtdichte((int R, int G, int B) c) => Farben.Leuchtdichte(c);
 
     /// <summary>Farbe für Namen aus anderen Abteilungen (Text "#RRGGBB", siehe FremdFarbeSetzen).</summary>
     private string _fremdFarbe = "#FF8C00";
@@ -376,7 +378,7 @@ public partial class HauptFenster
         catch (Exception) { return null; }
     }
 
-    private static double Helligkeit((int R, int G, int B) c) => 0.299 * c.R + 0.587 * c.G + 0.114 * c.B;
+    private static double Helligkeit((int R, int G, int B) c) => Farben.Helligkeit(c);
 
     private static double Farbabstand((int R, int G, int B) a, (int R, int G, int B) b)
     {
@@ -502,7 +504,7 @@ public partial class HauptFenster
         }
 
         var fenster = new EigenesDesignFenster(start, standard, plangruppen, orgs, grund, Designs[0].Name,
-                                               VorlagenOrdner, Vorschau) { Owner = this };
+                                               VorlagenOrdner, Vorschau, RotationsDesigns, RotationSetzen) { Owner = this };
         _designFenster = fenster;
         // Nicht modal (Wunsch 29.11.2026): der Planer bleibt bedienbar, ausgewertet wird beim Schließen
         fenster.Closed += (_, _) => { _designFenster = null; Schliessen(fenster); };
@@ -557,6 +559,7 @@ public partial class HauptFenster
     private void DesignAnAlleWeitergeben()
     {
         if (_ansicht != null) _ansicht.Rahmen = _rahmen;
+        RotationAnAlle();
         foreach (var f in AlleFenster.ToList())
         {
             if (ReferenceEquals(f, this)) continue;

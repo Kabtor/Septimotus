@@ -88,6 +88,19 @@ public class EigeneErweiterungen : StackPanel
             Zeile(beschreibung, () => Entfernen(datei, plugin: false));
         }
         Knoepfe(("Design oder Paket hinzufügen …", DesignHinzufuegen), ("Ordner öffnen", () => OrdnerOeffnen(DesignPakete.EigenerOrdner)));
+
+        // ---- Anleitung für eine KI (Copilot ...) ----
+        Text("Ein eigenes Design kann eine KI (z. B. Copilot) für dich erstellen.", leise: true);
+        Knoepfe(("Eigenes Design mit KI …", KiFensterOeffnen));
+    }
+
+    // ---- Anleitung für eine KI ---------------------------------------------
+
+    /// <summary>Fenster mit Anleitung, Tipps und Feld für den eigenen Wunsch (KiDesignFenster.cs).</summary>
+    private void KiFensterOeffnen()
+    {
+        try { new KiDesignFenster { Owner = Besitzer }.Show(); }
+        catch (Exception f) { Fehler(f); }
     }
 
     // ---- Aktionen --------------------------------------------------------
@@ -211,7 +224,7 @@ public class EigeneErweiterungen : StackPanel
 
     private Button Knopf(string text, Action aktion)
     {
-        var k = new Button { Content = text, Margin = new Thickness(0, 0, 6, 0) };
+        var k = new Button { Content = text, Margin = new Thickness(0, 0, 6, 4) };
         k.SetResourceReference(StyleProperty, "DunklerKnopf");
         global::Wochenplaner.Oberflaeche.Knoepfe.Normal(k);
         k.Click += (_, _) => aktion();

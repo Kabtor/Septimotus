@@ -92,6 +92,8 @@ public partial class PlanerDatenbank
         foreach (var (spalte, name) in VerlaufSpalten)
         {
             object? alt = vorher?.Einsatz.GetValueOrDefault(spalte), neu = nachher.Einsatz.GetValueOrDefault(spalte);
+            // 1.423 (T3d): Namen (Org, Standort ...) nur nachschlagen, wenn sich der Wert überhaupt geändert hat
+            if (Roh(alt) == Roh(neu)) continue;
             string? altText = WertAlsText(s, spalte, alt), neuText = WertAlsText(s, spalte, neu);
             if (altText != neuText) Zeile(name, altText, neuText);
         }
@@ -108,9 +110,16 @@ public partial class PlanerDatenbank
         // Anhänger und Geräte
         string Geraete(EinsatzSicherung? e) => e == null ? "" : string.Join(", ",
             e.Ausruestung.Select(a => WertAlsText(s, "ausruestung_id", a.GetValueOrDefault("ausruestung_id")) ?? "").OrderBy(x => x));
+        static string GeraeteRoh(EinsatzSicherung? e) => e == null ? "" : string.Join(",",
+            e.Ausruestung.Select(a => Roh(a.GetValueOrDefault("ausruestung_id"))).OrderBy(x => x));
+        if (GeraeteRoh(vorher) == GeraeteRoh(nachher)) return;   // 1.423: gleiche Geräte, nichts nachschlagen
         string gAlt = Geraete(vorher), gNeu = Geraete(nachher);
         if (gAlt != gNeu) Zeile("Anhänger/Geräte", gAlt.Length == 0 ? null : gAlt, gNeu.Length == 0 ? null : gNeu);
     }
+
+    /// <summary>1.423: Wert als Text ohne Nachschlagen (nur zum Vergleichen vorher/nachher).</summary>
+    private static string Roh(object? wert) =>
+        wert == null || wert is DBNull ? "" : Convert.ToString(wert, CultureInfo.InvariantCulture) ?? "";
 
     private static string? Kuerzen(string? text) => text is { Length: > 1000 } ? text[..997] + "…" : text;
 
@@ -157,7 +166,48 @@ public partial class PlanerDatenbank
     /// Verlauf eines Eintrags, älteste Änderung zuerst. Steht noch nichts im Verlauf (Eintrag älter als
     /// 1.289), kommt eine Zeile aus "eingetragen am/von" und "zuletzt geändert am/von", soweit bekannt.
     /// </summary>
-    public List<VerlaufEintrag> LadeVerlauf(int einsatzId)
+    /// <param name="vertraulicheZeigen">
+    /// Sicherheitsprüfung P5 (06.12.2026): false = für alle ohne Recht 'urlaub'. Dann steht statt einer
+    /// vertraulichen Org (Urlaub, Krank: org.nur_steuerer = 1) das Tarn-Kürzel ("Abwesend") im Verlauf,
+    /// genau wie im Plan selbst. Vorher sah jeder Leser beim Tooltip z. B. „Abwesend“ → „Krank“.
+    /// </param>
+    public List<VerlaufEintrag> LadeVerlauf(int einsatzId, bool vertraulicheZeigen)
+    {
+        var liste = LadeVerlaufRoh(einsatzId);
+        return vertraulicheZeigen ? liste : VerlaufTarnen(liste);
+    }
+
+    /// <summary>
+    /// P5: vertrauliche Org-Kürzel im Verlauf durch das Tarn-Kürzel ersetzen. Betroffen sind die Zeilen
+    /// "Org" und die Kurzfassung gelöschter Einträge ("Krank · Ort · …").
+    /// VBA-Vergleich: wie Replace() über eine Liste, aber nur ganze Werte, nicht Teile eines Wortes.
+    /// </summary>
+    private List<VerlaufEintrag> VerlaufTarnen(List<VerlaufEintrag> liste)
+    {
+        if (liste.Count == 0 || !SpaltenVon("org").Contains("nur_steuerer")) return liste;
+        var vertraulich = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        Abfrage("SELECT kuerzel FROM org WHERE nur_steuerer = 1", r => { if (Text(r, "kuerzel") is { Length: > 0 } k) vertraulich.Add(k.Trim()); });
+        if (vertraulich.Count == 0) return liste;
+        string tarn = "Abwesend";
+        Abfrage("""
+            SELECT kuerzel FROM org
+            WHERE id = (SELECT MIN(x.id) FROM org x WHERE x.ist_abwesend = 1 AND x.nur_steuerer = 0 AND x.aktiv = 1)
+            """, r => tarn = Text(r, "kuerzel") ?? tarn);
+
+        string? Tarnen(string? wert)
+        {
+            if (wert == null) return null;
+            if (vertraulich.Contains(wert.Trim())) return tarn;
+            // Kurzfassung gelöschter Einträge: Teile mit " · " getrennt
+            if (!wert.Contains(" · ")) return wert;
+            return string.Join(" · ", wert.Split(" · ").Select(t => vertraulich.Contains(t.Trim()) ? tarn : t));
+        }
+        return liste.Select(v => v.Feld is "Org" or "Eintrag gelöscht"
+            ? v with { Alt = Tarnen(v.Alt), Neu = Tarnen(v.Neu) }
+            : v).ToList();
+    }
+
+    private List<VerlaufEintrag> LadeVerlaufRoh(int einsatzId)
     {
         var liste = new List<VerlaufEintrag>();
         if (VerlaufDa)

@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  HauptFenster.Modus.cs – Knopf "Modus" unten links, Blindfischmodus
 //                           und die untere Leiste bei schmalem Fenster
 // =====================================================================
@@ -136,7 +136,7 @@ public partial class HauptFenster
             else k.ClearValue(ForegroundProperty);   // zurück zur Farbe aus dem Stil
         }
     }
-    private static Brush AktivSchrift => Rahmenfarben.Pinsel("AktivFarbe");   // 1.83: aus dem Rahmenstil
+    private static Brush AktivSchrift => Rahmenfarben.Pinsel("AktivKnopfSchrift");   // 1.83: aus dem Rahmenstil
 
     // -----------------------------------------------------------------
     //  Das Menü am Knopf "Modus"

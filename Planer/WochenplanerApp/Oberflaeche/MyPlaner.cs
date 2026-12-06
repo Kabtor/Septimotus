@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  MyPlaner.cs – My-Planer: Kalender wie in Outlook (1.292, Modus seit 1.294)
 // =====================================================================
 //  Wunsch 04.12.2026:
@@ -181,7 +181,9 @@ public partial class MyPlaner : DockPanel
         _personName = personName;
         var gemerkt = HauptFenster.MyPlanerGemerkt;
         // Früher gab es "Arbeitswoche" als eigene Ansicht: wird zu Woche mit nur Arbeitstagen
-        _nurArbeitstage = gemerkt.NurArbeitstage || gemerkt.Ansicht == "Arbeitswoche";
+        // 1.431: Arbeitswoche ist jetzt die Vorgabe. Gemerkte Werte von vor 1.431 (Stand unter 3)
+        // einmal auf Arbeitswoche stellen; wer danach "Ganze Woche" wählt, behält das.
+        _nurArbeitstage = gemerkt.NurArbeitstage || gemerkt.Ansicht == "Arbeitswoche" || gemerkt.Stand < 3;
         _art = gemerkt.Ansicht == "Arbeitswoche" ? Art.Woche
              : Enum.TryParse<Art>(gemerkt.Ansicht, out var a) ? a : Art.Monat;
         // 1.312: In 1.306/1.307 hat Strecken in der Planungsansicht die gemeinsame Streckung verstellt
@@ -523,7 +525,7 @@ public partial class MyPlaner : DockPanel
         {
             bool aktiv = art == _art;
             k.FontWeight = aktiv ? FontWeights.Bold : FontWeights.Normal;
-            if (aktiv) k.Foreground = Rahmenfarben.Pinsel("AktivFarbe"); else k.ClearValue(Control.ForegroundProperty);
+            if (aktiv) k.Foreground = Rahmenfarben.Pinsel("AktivKnopfSchrift"); else k.ClearValue(Control.ForegroundProperty);
         }
         // Planungsansicht zeigt alle Leute: die Personenwahl oben braucht es dort nicht
         if (_personWahl != null) _personWahl.Visibility = _art == Art.Planung ? Visibility.Collapsed : Visibility.Visible;
@@ -546,15 +548,45 @@ public partial class MyPlaner : DockPanel
     /// </summary>
     internal void TagZeigen(DateOnly tag, int personId)
     {
-        if (personId != _personId && _personWahl?.ItemsSource is IEnumerable<PersonWahl> personen
-            && personen.FirstOrDefault(p => p.Id == personId) is { } wahl)
+        if (personId != _personId && _personWahl?.ItemsSource is IEnumerable<PersonWahl> personen)
         {
+            // 1.462 (Anwender 06.12.2026): Steht die Person nicht in der Auswahlliste (die Liste stammt aus der
+            // Woche, in der der My-Planer geöffnet wurde), wird sie ergänzt, damit wirklich sie gewählt ist.
+            // VBA-Vergleich: ComboBox.AddItem, wenn der Wert fehlt, dann .Value setzen.
+            var liste = personen.ToList();
+            var wahl = liste.FirstOrDefault(p => p.Id == personId);
+            if (wahl == null)
+            {
+                wahl = new PersonWahl(personId, _plan.MyPersonName(personId));
+                liste.Add(wahl);
+                liste.Sort((a, b) => StringComparer.CurrentCultureIgnoreCase.Compare(a.Name, b.Name));
+                _personWahl.ItemsSource = liste;
+            }
             _personId = wahl.Id; _personName = wahl.Name;
             _personWahl.SelectedItem = wahl;   // zeichnet neu (SelectionChanged)
         }
         _gewaehlt = tag;
         _anker = tag;
         ArtSetzen(Art.Tag);
+    }
+
+    /// <summary>
+    /// 1.454 (Wunsch 06.12.2026): Beim Wechsel aus der Liste den dort markierten Tag zeigen (Ansicht bleibt).
+    /// In der Planungsansicht wird außerdem die Person dieser Zeile gewählt und ihre Zeile in die Mitte gerollt.
+    /// VBA-Vergleich: Application.Goto auf die passende Zelle im anderen Blatt.
+    /// </summary>
+    internal void ZuTagAusListe(DateOnly tag, int? personId)
+    {
+        // Mo–Fr eingestellt, aber Samstag/Sonntag markiert: dann ganze Woche, sonst wäre der Tag nicht zu sehen
+        if (_nurArbeitstage && tag.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday && _art is Art.Woche)
+        {
+            _nurArbeitstage = false;
+            Merken();
+        }
+        _anker = tag;
+        _gewaehlt = tag;
+        if (_art == Art.Planung && personId is int p) { _planPerson = p; _planZielPerson = p; }
+        Zeigen(zuAnker: true);
     }
 
     private void ZuHeute()
@@ -594,7 +626,7 @@ public partial class MyPlaner : DockPanel
 
     private void Merken()
     {
-        try { HauptFenster.MyPlanerMerken(new MyPlanerDaten { Ansicht = _art.ToString(), NurArbeitstage = _nurArbeitstage, Streckung = Math.Round(_streckung, 3), VonStunde = _vonStunde, BisStunde = _bisStunde, GanzHoehe = Math.Round(_ganzHoehe), PlanTagBreite = Math.Round(_planTagBreite), Stand = 2 }); }
+        try { HauptFenster.MyPlanerMerken(new MyPlanerDaten { Ansicht = _art.ToString(), NurArbeitstage = _nurArbeitstage, Streckung = Math.Round(_streckung, 3), VonStunde = _vonStunde, BisStunde = _bisStunde, GanzHoehe = Math.Round(_ganzHoehe), PlanTagBreite = Math.Round(_planTagBreite), Stand = 3 }); }
         catch (Exception f) { Fehlerprotokoll.Schreiben("My-Planer merken", f); }
     }
 
@@ -929,6 +961,8 @@ public partial class MyPlaner : DockPanel
         bool strg = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
         bool imText = Keyboard.FocusedElement is TextBox;
         if (e.Key == Key.Escape && _zug != null) { ZugAbbrechen(); e.Handled = true; }
+        // 1.434: Esc bricht auch das Ziehen eines Balkens in der Planungsansicht ab (Wunsch Anwender)
+        else if (e.Key == Key.Escape && _balkenZug != null) { BalkenZugAbbrechen(); e.Handled = true; }
         else if (strg && e.Key == Key.Z && !imText) { RueckgaengigSchritt(vor: false); e.Handled = true; }   // 1.368
         else if (strg && e.Key == Key.Y && !imText) { RueckgaengigSchritt(vor: true); e.Handled = true; }
         // Strg + 0: Streckung zurück auf normal (Planungsansicht: Tagesbreite ab Werk)
@@ -1104,8 +1138,32 @@ public partial class MyPlaner : DockPanel
 
     private void Weiterladen()
     {
+        if (_vorladenLaeuft) return;   // erst warten, bis das gemeinsame Vorladen fertig ist
+        // 1.423 (Tempo-Prüfung T5): Warten mehrere Wochen, erst alle zusammen in EINEM Durchgang
+        // vorladen (ein Monat: ~15 statt ~70 Abfragen). Die einzelnen Wochen kommen danach aus dem
+        // Gedächtnis. Klappt das Vorladen nicht, lädt jede Woche wie bisher selbst.
+        var vorlader = _plan.MyWochenVorlader();
+        var buendel = _schlange.Where(m => !_laeuft.Contains(m)).Take(6).ToList();
+        if (vorlader != null && buendel.Count >= 2 && !_vorgeladen.IsSupersetOf(buendel))
+        {
+            _vorladenLaeuft = true;
+            foreach (var m in buendel) _vorgeladen.Add(m);
+            _plan.LadenAn();
+            Task.Run(() => vorlader(buendel)).ContinueWith(t =>
+            {
+                _plan.LadenAus();
+                _vorladenLaeuft = false;
+                if (t.Exception != null) Fehlerprotokoll.Schreiben("My-Planer Wochen vorladen", t.Exception.GetBaseException());
+                Weiterladen();
+            }, TaskScheduler.FromCurrentSynchronizationContext());
+            return;
+        }
         while (_laeuft.Count < GleichzeitigLaden && _schlange.Count > 0 && _lader != null) EineWocheLaden();
+        if (_schlange.Count == 0 && _laeuft.Count == 0) _vorgeladen.Clear();   // alles da: beim nächsten Mal wieder bündeln
     }
+    private bool _vorladenLaeuft;
+    /// <summary>Wochen, die schon einmal im Bündel vorgeladen wurden (nicht gleich noch einmal bündeln).</summary>
+    private readonly HashSet<DateOnly> _vorgeladen = new();
 
     private void EineWocheLaden()
     {
@@ -1412,6 +1470,19 @@ public partial class MyPlaner : DockPanel
     /// dahinter). Wird es dabei zu dunkel für die dunkle Kartenschrift, wird aufgehellt.
     /// VBA-Vergleich: Farbe per RGB() aus zwei Farben mischen.
     /// </summary>
+    /// <summary>
+    /// Schrift auf einer Karte/einem Balken: die Farbe aus dem Plan, wenn sie auf dem Hintergrund lesbar ist
+    /// (Kontrast mindestens 3 : 1), sonst Schwarz oder Weiß, je nachdem, was besser lesbar ist.
+    /// </summary>
+    private Brush Lesbar(string? hex, string ersatz, Brush grund)
+    {
+        var schrift = Pinsel(hex, ersatz);
+        if (schrift is not SolidColorBrush { Color: var s } || grund is not SolidColorBrush { Color: var g }) return schrift;
+        string sh = Farben.Hex(s), gh = Farben.Hex(g);
+        if (Rahmenfarben.Kontrast(sh, gh) >= 3) return schrift;
+        return Rahmenfarben.Kontrast("#000000", gh) >= Rahmenfarben.Kontrast("#FFFFFF", gh) ? Brushes.Black : Brushes.White;
+    }
+
     private Brush Deckend(string? hex, string ersatz)
     {
         var p = Pinsel(hex, ersatz);
@@ -1465,7 +1536,7 @@ public partial class MyPlaner : DockPanel
         }
     }
 
-    private static string ErsteZeile(string? text) => (text ?? "").Split('\n')[0].Trim();
+    private static string ErsteZeile(string? text) => Texte.ErsteZeile(text) ?? "";
 
     /// <summary>Spalten der oberen Teile genau so breit wie die darunter (sonst passen sie nicht übereinander).</summary>
     private static void BreitenAbgleichen(Grid quelle, params Grid[] ziele)
@@ -1516,7 +1587,7 @@ public partial class MyPlaner : DockPanel
                 Child = new TextBlock
                 {
                     Text = string.Join(" · ", z.Fahrzeug.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)),
-                    FontSize = klein ? 10 : 11, Foreground = Pinsel(z.FahrzeugSchrift, "#000000"),
+                    FontSize = klein ? 10 : 11, Foreground = Lesbar(z.FahrzeugSchrift, "#000000", Deckend(z.FahrzeugFarbe, "#D6C1B5")),
                     TextTrimming = TextTrimming.CharacterEllipsis, HorizontalAlignment = HorizontalAlignment.Center
                 }
             };
@@ -1561,7 +1632,7 @@ public partial class MyPlaner : DockPanel
                 {
                     Background = Deckend(z.OrgFarbe, "#D9D9D9"), CornerRadius = new CornerRadius(2), Padding = new Thickness(3, 0, 3, 0),
                     Margin = new Thickness(0, 0, 4, 0), MaxWidth = 70, VerticalAlignment = VerticalAlignment.Center,
-                    Child = new TextBlock { Text = ErsteZeile(z.Org), FontSize = 11, FontWeight = FontWeights.Bold, Foreground = Pinsel(z.OrgSchrift, "#000000"),
+                    Child = new TextBlock { Text = ErsteZeile(z.Org), FontSize = 11, FontWeight = FontWeights.Bold, Foreground = Lesbar(z.OrgSchrift, "#000000", Deckend(z.OrgFarbe, "#D9D9D9")),
                                             TextTrimming = TextTrimming.CharacterEllipsis }
                 };
                 SetDock(schild, Dock.Left);
@@ -1676,7 +1747,7 @@ public partial class MyPlaner : DockPanel
     {
         var tb = new TextBlock
         {
-            FontSize = klein ? 11 : 12, Foreground = Pinsel(z.OrgSchrift, "#000000"), TextTrimming = TextTrimming.CharacterEllipsis,
+            FontSize = klein ? 11 : 12, Foreground = Lesbar(z.OrgSchrift, "#000000", Deckend(z.OrgFarbe, "#D9D9D9")), TextTrimming = TextTrimming.CharacterEllipsis,
             // 1.305: Klicks gehen an die Karte, nicht an die einzelnen Textstücke (Run). Ein Run ist kein
             // "Visual"; Programmteile, die vom angeklickten Element aus nach oben suchen, stürzten daran ab.
             IsHitTestVisible = false
@@ -2270,7 +2341,13 @@ public partial class MyPlaner : DockPanel
         // Oben: Tageskopf (Wochentagsfarbe) und ganztägige Termine (ohne Uhrzeit)
         var kopf = TageSpalten(tage);
         var ganz = TageSpalten(tage);
-        var ganzText = new TextBlock { Text = "ganztägig", FontSize = 10, Opacity = 0.7, Margin = new Thickness(4, 4, 2, 2), TextWrapping = TextWrapping.Wrap };
+        // Bei breiter Design-Schrift wird das Wort kleiner statt umzubrechen ("ganztägi / g")
+        var ganzText = new Viewbox
+        {
+            Child = new TextBlock { Text = "ganztägig", FontSize = 10, Opacity = 0.7 },
+            StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(4, 4, 2, 2)
+        };
         ganz.Children.Add(ganzText);
         var mitZeit = new Dictionary<DateOnly, List<(PlanZeile Z, TimeSpan Von, TimeSpan Bis)>>();
         var ganzZellen = new List<GanzZelle>();   // 1.377: Karten je Tag, die sich dem Platz anpassen

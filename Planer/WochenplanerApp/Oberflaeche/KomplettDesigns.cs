@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  KomplettDesigns.cs – fertige Gesamt-Looks (1.84)
 // =====================================================================
 //  Wunsch (29.11.2026): unter "Rahmen und Menüs" auch eine
@@ -62,7 +62,7 @@ public static class KomplettDesigns
         // Sonst alte Namen auf die neuen abbilden (gemerkt in planer.ansicht.json)
         name = name switch
         {
-            "Retro 3.1" or "Win 3.11" => "Retro 90er",
+            "Retro 3.1" or "Win 3.11" or "Retro 90er" => "Retro 3.11",
             "Robert Reload" => "Robert Reloaded",
             "MS-DOS" => "DOS",
             _ => name
@@ -76,10 +76,10 @@ public static class KomplettDesigns
     public static KomplettDesign[] Alle => _alle ??= Rahmenfarben.Reihenfolge(AbWerk, k => k.Name, DesignPakete.KomplettFolge);
     private static KomplettDesign[] AbWerk => Rahmenfarben.Reihenfolge(DesignPakete.MitPaketen(Feste.Concat(Kreativ).Concat(Modern).Concat(Farbschemata.Komplett()), DesignPakete.Komplett, k => k.Name), k => k.Name, new[]
     {
-        "Robert Reloaded", "Old Robert", "Septimotus", "Septimotus hell", "Septimotus Balken",
-        "Cupertino", "Cupertino dunkel", "Win 3.11", "Klötzchenwelt", "Jump & Run",
+        "Robert Reloaded", "Old Robert", "Septimotus", "Septimotus hell", "Septimotus Balken", "Septimotus Glas",
+        "Cupertino", "Cupertino dunkel", "Retro 3.11", "Klötzchenwelt", "Jump & Run",
         "Vice Sunset", "Matrix", "Zero Day", "Cyberpunk", "Cyberpunk Neon", "Schwarz-Rot-Gold", "Bayern", "Waldboden", "Toskana", "Myrte Nacht",
-        "Bento", "Redaktion", "Glas", "Glas Robert", "Glas Kante", "Blaupause", "Knete", "DOS", "Regenbogen", "Maulwurf", "Maulwurf dunkel", "TeleText", "Netzplan", "Warnfarben", "Kabelfarben", "Baustelle",
+        "Bento", "Redaktion", "Glas", "Glas Robert", "Glas Kante", "Blaupause", "Knete", "DOS", "Regenbogen", "Maulwurf", "Maulwurf dunkel", "TeleText", "Netzplan", "Warnfarben", "Kabelfarben", "Baustelle", "Hochspannung", "Windpark", "Solarfeld", "Umspannwerk", "Ortsnetz", "Trafostation", "Vektor",
         "Nordlicht", "Salbei", "Soft UI", "Tiefsee", "Kupfer & Schiefer"
     });
     private static KomplettDesign[]? _alle;
@@ -395,14 +395,14 @@ public static class KomplettDesigns
             },
             new TonRegel { Faktor = 0.35 }),
 
-        new("Netzplan", "Wie ein Schaltplan: Papierweiß, Linien und Knoten in Netzblau, Tage als Sammelschiene mit dünnem Rahmen",
+        new("Netzplan", "Wie ein Ortsnetzplan: Papierweiß, Tage mit Mittelspannungskabel, Stationen, Kabelverteilern und Hausanschlüssen in Netzblau und Rot",
             new EigenesDesign
             {
                 Rahmen = "Netzplan", Grunddesign = "Standard", Schrift = "Segoe UI",
                 PlanHintergrund = new() { "#F4F7FB" }, Kopf = "#DCE6F2", KopfSchrift = "#1F3A5F", Linie = "#C9D6E6",
                 ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRundung = 2, OrgPassend = true,
                 Markierung = "#CFE0F5", MeStrich = "#C0392B", AktiveZeile = "#1F3A5F", OhneAv = "#E67E22",
-                TagBlockRahmen = 2, TagBlockFarbe = "#1F3A5F", TagKopfMuster = "Freileitung:#1F3A5F", TagAbstand = 8,
+                TagBlockRahmen = 2, TagBlockFarbe = "#1F3A5F", TagKopfMuster = "Ortsnetz:#1F3A5F,#C0392B", TagAbstand = 8,
                 Farben = new(Tage("#FFFFFF", "#FFFFFF", "#FFFFFF", "#FFFFFF", "#FFFFFF", "#E6ECF4", "#E6ECF4", "#C0392B", "#C0392B"))
                          { ["farbe_tag_schrift"] = "#1F3A5F" }
             },
@@ -476,6 +476,119 @@ public static class KomplettDesigns
                          { ["farbe_tag_schrift"] = "#FFFFFF" }
             },
             new TonRegel { Toene = new double[] { 175, 40, 210 }, Faktor = 0.6 }),
+
+        new("Septimotus Glas", "Glas in Septimotus-Farben: Verlauf von Türkis nach Gold hinter durchscheinenden Zeilen, nachtblauer Kopf, leuchtende Balken oben",
+            new EigenesDesign
+            {
+                Rahmen = "Septimotus Glas", Grunddesign = "Standard", Schrift = "Segoe UI Variable Display, Segoe UI",
+                PlanHintergrund = new() { "#8FD3D8", "#CDEDEA", "#F6E2B3" }, ZeilenDeckkraft = 0.42, InfoImmerKraeftig = true,
+                Kopf = "#14202B", KopfSchrift = "#FFFFFF", KopfVerlauf = new() { "#24384A", "#0E1820" }, Linie = "#FFFFFF",
+                OhneLinieRechts = new() { "IdNummer", "Org", "Gruppe", "Fahrzeug" },
+                ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRand = "#FFFFFF", ZellKnopfRundung = 12, ZellKnopf3D = 0.7, OrgPassend = true,
+                ZellKnopfSchattenUnten = 2,
+                Markierung = "#BFEFEA", MeStrich = "#F4B942", MeBreite = 3, AktiveZeile = "#14202B", AktiveBreite = 2, OhneAv = "#FF8A3D",
+                TagBlockRahmen = 3, TagBlockFarbe = "#FFFFFF", TagBlockRundung = 22, TagAbstand = 12,
+                Farben = new(Tage("#1E9E93", "#1E9E93", "#1E9E93", "#1E9E93", "#1E9E93", "#C9952F", "#C9952F", "#F4B942", "#FFD6D6"))
+                         { ["farbe_tag_schrift"] = "#FFFFFF" }
+            },
+            new TonRegel { Toene = new double[] { 175, 40, 210 }, Faktor = 0.6 }),
+
+        new("Hochspannung", "Nacht über der Freileitung: tiefblauer Plan, leuchtend türkise Leiterseile im Banner über der ganzen Leiste, Tage mit leuchtendem Rahmen",
+            new EigenesDesign
+            {
+                Rahmen = "Hochspannung", Grunddesign = "Standard", Schrift = "Segoe UI Variable Display, Segoe UI",
+                PlanHintergrund = new() { "#0A0F22" }, DunkleZeilen = "#111934", PlanSchrift = "#E6F0FF",
+                Kopf = "#0B1633", KopfSchrift = "#5BE7FF", Linie = "#1C2647", OhneLinieRechts = AlleFelder,
+                Markierung = "#1B3A7A", MeStrich = "#FFC94A", MeBreite = 2, AktiveZeile = "#5BE7FF", AktiveBreite = 2, OhneAv = "#FF8A3D",
+                TagBlockRahmen = 2, TagBlockFarbe = "#5BE7FF", TagBlockRundung = 10, TagAbstand = 10, TagKopfLeuchten = "#5BE7FF",
+                Farben = new(Tage("#13285A", "#13285A", "#13285A", "#13285A", "#13285A", "#2B1B5A", "#2B1B5A", "#FFC94A", "#5A2B3B"))
+                         { ["farbe_tag_schrift"] = "#E6F0FF" }
+            },
+            new TonRegel { Toene = new double[] { 200, 190, 260 }, Faktor = 0.8 }),
+
+        new("Windpark", "Windräder in der Abenddämmerung als Banner über die ganze Leiste, heller Plan in Petrol und Sand, runde Pillen",
+            new EigenesDesign
+            {
+                Rahmen = "Windpark", Grunddesign = "Standard", Schrift = "Segoe UI Variable Display, Segoe UI",
+                PlanHintergrund = new() { "#F5FAF9" },
+                Kopf = "#0F2A33", KopfSchrift = "#EAF6F5", Linie = "#DCEAE8",
+                OhneLinieRechts = new() { "IdNummer", "Org", "Gruppe", "Fahrzeug" },
+                ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRundung = 12, OrgPassend = true,
+                Markierung = "#D3ECE9", MeStrich = "#D9894A", MeBreite = 3, AktiveZeile = "#0F2A33", AktiveBreite = 2, OhneAv = "#E8A96B",
+                TagBlockRundung = 14, TagAbstand = 8,
+                Farben = new(Tage("#1C4E5A", "#1C4E5A", "#1C4E5A", "#1C4E5A", "#1C4E5A", "#C9773B", "#C9773B", "#D9894A", "#F7D9C4"))
+                         { ["farbe_tag_schrift"] = "#FFFFFF" }
+            },
+            new TonRegel { Toene = new double[] { 175, 30, 200 }, Faktor = 0.45 }),
+
+        new("Solarfeld", "Sonnenuntergang über dem Solarpark als Banner über die ganze Leiste, warmer heller Plan, Tage in Abendviolett und Orange mit goldenem Rahmen",
+            new EigenesDesign
+            {
+                Rahmen = "Solarfeld", Grunddesign = "Standard", Schrift = "Segoe UI Variable Display, Segoe UI",
+                PlanHintergrund = new() { "#FBF7F2" },
+                Kopf = "#23264A", KopfSchrift = "#FFC56B", Linie = "#EDE3DA", OhneLinieRechts = AlleFelder,
+                ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRundung = 8, OrgPassend = true,
+                Markierung = "#FBE3D3", MeStrich = "#E07A4F", MeBreite = 3, AktiveZeile = "#23264A", AktiveBreite = 2, OhneAv = "#F2A33A",
+                TagBlockRahmen = 2, TagBlockFarbe = "#FFC56B", TagBlockRundung = 8, TagAbstand = 10,
+                Farben = new(Tage("#5B3A66", "#5B3A66", "#5B3A66", "#5B3A66", "#5B3A66", "#C9623A", "#C9623A", "#E07A4F", "#F9D3C3"))
+                         { ["farbe_tag_schrift"] = "#FFFFFF" }
+            },
+            new TonRegel { Toene = new double[] { 30, 280, 230 }, Faktor = 0.5 }),
+
+        new("Umspannwerk", "Blaue Stunde: 20-kV-Leitung läuft ins Umspannwerk, als Banner über die ganze Leiste; klarer heller Plan in Stahlblau, warmes Licht als Akzent",
+            new EigenesDesign
+            {
+                Rahmen = "Umspannwerk", Grunddesign = "Standard", Schrift = "Segoe UI Variable Display, Segoe UI",
+                PlanHintergrund = new() { "#F4F6FA" },
+                Kopf = "#1B2B45", KopfSchrift = "#FFD58A", Linie = "#DFE4EC", OhneLinieRechts = AlleFelder,
+                ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRundung = 6, OrgPassend = true,
+                Markierung = "#DCE4F2", MeStrich = "#E0A458", MeBreite = 3, AktiveZeile = "#1B2B45", AktiveBreite = 2, OhneAv = "#F2A33A",
+                TagBlockRahmen = 2, TagBlockFarbe = "#FFD58A", TagBlockRundung = 6, TagAbstand = 8,
+                Farben = new(Tage("#2E4468", "#2E4468", "#2E4468", "#2E4468", "#2E4468", "#7A5A78", "#7A5A78", "#E0A458", "#F6DCC0"))
+                         { ["farbe_tag_schrift"] = "#FFFFFF" }
+            },
+            new TonRegel { Toene = new double[] { 215, 320, 35 }, Faktor = 0.45 }),
+
+        new("Ortsnetz", "Abends im Wohngebiet: Trafostation, Kabelverteiler und leuchtende Erdkabel zu den Häusern als Banner über die ganze Leiste; heller Plan, Tage in Nachtblau, Kabelblau und warmes Fensterlicht als Akzent",
+            new EigenesDesign
+            {
+                Rahmen = "Ortsnetz", Grunddesign = "Standard", Schrift = "Segoe UI Variable Display, Segoe UI",
+                PlanHintergrund = new() { "#F3F6F9" },
+                Kopf = "#16283C", KopfSchrift = "#FFC66B", Linie = "#DCE3EA", OhneLinieRechts = AlleFelder,
+                ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRundung = 6, OrgPassend = true,
+                Markierung = "#D8E8F4", MeStrich = "#FFB347", MeBreite = 3, AktiveZeile = "#16283C", AktiveBreite = 2, OhneAv = "#F2A33A",
+                TagBlockRahmen = 2, TagBlockFarbe = "#3FD0FF", TagBlockRundung = 6, TagAbstand = 8,
+                Farben = new(Tage("#16283C", "#16283C", "#16283C", "#16283C", "#16283C", "#2F4C6B", "#2F4C6B", "#FFB347", "#F6DCC0"))
+                         { ["farbe_tag_schrift"] = "#FFFFFF" }
+            },
+            new TonRegel { Toene = new double[] { 205, 195, 35 }, Faktor = 0.45 }),
+        new("Trafostation", "Kompaktstation mit offenen Türen und Kabeltrommel als Banner über die ganze Leiste; heller Plan, Tage in Betongrau, Tagesrahmen und Akzente im Gelb des Warnschilds",
+            new EigenesDesign
+            {
+                Rahmen = "Trafostation", Grunddesign = "Standard", Schrift = "Segoe UI Variable Display, Segoe UI",
+                PlanHintergrund = new() { "#F2F4F4" },
+                Kopf = "#1E3236", KopfSchrift = "#FFD200", Linie = "#DDE2E2", OhneLinieRechts = AlleFelder,
+                ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRundung = 3, OrgPassend = true,
+                Markierung = "#E4EAE6", MeStrich = "#FFD200", MeBreite = 3, AktiveZeile = "#1E3236", AktiveBreite = 2, OhneAv = "#F2A33A",
+                TagBlockRahmen = 2, TagBlockFarbe = "#FFD200", TagBlockRundung = 3, TagAbstand = 8,
+                Farben = new(Tage("#4C5658", "#4C5658", "#4C5658", "#4C5658", "#4C5658", "#2F4A3A", "#2F4A3A", "#FFD200", "#F6DCC0"))
+                         { ["farbe_tag_schrift"] = "#FFFFFF" }
+            },
+            new TonRegel { Toene = new double[] { 190, 140, 50 }, Faktor = 0.4 }),
+        new("Vektor", "Digitales Gitter bis zum Horizont als Banner über die ganze Leiste, fast schwarzer Plan mit grüner Schrift wie im Banner, Tage mit leuchtender Kante",
+            new EigenesDesign
+            {
+                Rahmen = "Vektor", Grunddesign = "Standard", Schrift = "Cascadia Mono, Consolas",
+                PlanHintergrund = new() { "#010A04" }, DunkleZeilen = "#04140A", PlanSchrift = "#4DF07A",
+                Kopf = "#021A0A", KopfSchrift = "#39FF7A", Linie = "#0B2A15", OhneLinieRechts = AlleFelder,
+                Markierung = "#0B4A22", MeStrich = "#E6FF5C", MeBreite = 2, AktiveZeile = "#39FF7A", AktiveBreite = 2, OhneAv = "#FFB347",
+                TagBlockRahmen = 1, TagBlockFarbe = "#39FF7A", TagBlockRundung = 2, TagAbstand = 8, TagKopfLeuchten = "#39FF7A",
+                TagKopfStriche = true, PlanBild = Eckbild.Eingebaut + "Vektor_Hintergrund.png", PlanBildFuellen = true, ZeilenDeckkraft = 0.65,
+                SpaltenHintergrund = new() { ["Zeit"] = "#1239FF7A" },
+                Farben = new(Tage("#06331A", "#06331A", "#06331A", "#06331A", "#06331A", "#0E4D2A", "#0E4D2A", "#E6FF5C", "#3A4A10"))
+                         { ["farbe_tag_schrift"] = "#4DF07A" }
+            },
+            new TonRegel { Toene = new double[] { 140, 160, 90 }, Faktor = 0.8 }),
 
         new("Baustelle", "Asphaltgrau mit gelber Baustellenmarkierung als Tagesrahmen und rot-weißen Absperrbaken",
             new EigenesDesign
@@ -572,7 +685,7 @@ public static class KomplettDesigns
         return $"#{n.R:X2}{n.G:X2}{n.B:X2}";
     }
 
-    private static double Helligkeit(Color c) => 0.299 * c.R + 0.587 * c.G + 0.114 * c.B;
+    private static double Helligkeit(Color c) => Farben.Helligkeit(c);
 
     private static bool TryRgb(string hex, out Color c)
     {
@@ -581,8 +694,6 @@ public static class KomplettDesigns
         c = b.Color;
         return true;
     }
-
-    private static (double H, double S, double L) Hsl(string hex) => TryRgb(hex, out var c) ? Hsl(c) : (0, 0, 1);
 
     private static (double H, double S, double L) Hsl(Color c)
     {

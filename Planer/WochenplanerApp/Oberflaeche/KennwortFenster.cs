@@ -155,6 +155,13 @@ public class KennwortFenster : Window
         if (!SqlServer.BrauchtKennwort(e.SqlServerVerbindung)) return true;
 
         string? hinweis = null;
+        // 06.12.2026: Kennwort des Kollegen-Zugangs aus planer.datenbank.json (nur wenn die Vorgabe zu dieser Anmeldung passt)
+        if (e.VorgabeKennwort() is { Length: > 0 } vorgabe)
+        {
+            hinweis = Probieren(e.SqlServerVerbindung, vorgabe);
+            if (hinweis == null) { SqlServer.Kennwort = vorgabe; return true; }
+            hinweis = "Das Kennwort aus der Vorgabe hat nicht geklappt. " + hinweis;
+        }
         if (Gemerktes(e) is { Length: > 0 } gemerkt)
         {
             hinweis = Probieren(e.SqlServerVerbindung, gemerkt);

@@ -154,6 +154,9 @@ public record Auswahlwert(int Id, string Text, string? Erklaerung = null, int? S
     /// </summary>
     public bool KeinAv { get; init; }
 
+    /// <summary>1.438: Liste "Gruppe": diese Person IST an dem Tag AV (wird in der Liste fett gezeigt).</summary>
+    public bool Av { get; init; }
+
     /// <summary>1.345: kurzer roter Hinweis hinter dem Namen (Terminfenster im My-Planer), sonst null.</summary>
     public string? BelegtHinweis =>
         NichtVerfuegbar ? "nicht verfügbar"

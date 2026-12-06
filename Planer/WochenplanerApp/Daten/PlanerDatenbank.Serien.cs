@@ -61,9 +61,6 @@ public partial class PlanerDatenbank
         ["taetigkeit_html"] = "taetigkeit", ["hinweis_html"] = "hinweis",
     };
 
-    /// <summary>Hat serientermin schon die Spalten für die Formatierung (Version 9)?</summary>
-    private bool HatSerienHtml => SpaltenVon("serientermin").Contains("taetigkeit_html");
-
     /// <summary>
     /// Legt eine Serie an: die Vorlage in serientermin und je Tag einen Eintrag.
     /// inhalt: (Spalte, Wert), Spalten aus SerienSpalten.
@@ -91,10 +88,8 @@ public partial class PlanerDatenbank
                             .Select(w => (Feld: SerienHtml[w.Spalte], Html: (string)w.Wert!)).ToList();
         // Nur Spalten mit Inhalt übernehmen (leere Felder bleiben NULL)
         var gefuellt = inhalt.Where(w => !SerienHtml.ContainsKey(w.Spalte) && Leer(w.Wert) != null).ToArray();
-        // In die Vorlage kommt die Formatierung nur, wenn es die Spalten schon gibt
-        var vorlageWerte = HatSerienHtml
-            ? gefuellt.Concat(inhalt.Where(w => SerienHtml.ContainsKey(w.Spalte) && Leer(w.Wert) != null)).ToArray()
-            : gefuellt;
+        // In die Vorlage kommt auch die Formatierung (1.427: ohne Weiche für ältere Datenbanken)
+        var vorlageWerte = gefuellt.Concat(inhalt.Where(w => SerienHtml.ContainsKey(w.Spalte) && Leer(w.Wert) != null)).ToArray();
         string neueId = IstSqlite ? "SELECT last_insert_rowid();" : "SELECT CAST(SCOPE_IDENTITY() AS INT);";
         bool[] wt = regel.Wochentage ?? new bool[7];
 
@@ -159,20 +154,6 @@ public partial class PlanerDatenbank
             }
             return new SerienErgebnis(serienId, ids, belegt);
         }
-    }
-
-    /// <summary>
-    /// Nimmt eine gerade angelegte Serie komplett zurück (für Strg + Z):
-    /// alle ihre Einträge und die Vorlage.
-    /// </summary>
-    public void SerieZuruecknehmen(int serienId)
-    {
-        Schreiben(s =>
-        {
-            foreach (var z in s.Zeilen("SELECT id FROM einsatz WHERE serientermin_id = @s", ("@s", serienId)))
-                LoeschenIn(s, Convert.ToInt32(z["id"]));
-            return s.Ausfuehren("DELETE FROM serientermin WHERE id = @s", ("@s", serienId));
-        });
     }
 
     /// <summary>Zahlen zu einer Serie: wie viele Termine gesamt, ab einem Tag, davon von Hand geändert.</summary>
@@ -379,7 +360,7 @@ public partial class PlanerDatenbank
     /// <summary>Fasst Serien zu einer Gruppe zusammen (gruppe_id = kleinste ID).</summary>
     public void SerienGruppieren(IReadOnlyCollection<int> serienIds)
     {
-        if (serienIds.Count < 2 || !HatSerienGruppe) return;
+        if (serienIds.Count < 2) return;
         int gruppe = serienIds.Min();
         Schreiben(s =>
         {

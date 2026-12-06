@@ -127,7 +127,7 @@ public class StartFenster : Window
             Importieren));
         alles.Children.Add(Weg("SQL Server …",
             "Die Datenbank liegt auf einem SQL Server (z. B. von der IT): verbinden, neu anlegen oder eine .db-Datei dorthin übertragen.",
-            () => { _sqlTeil.Visibility = Visibility.Visible; _server.Focus(); }));
+            () => { _sqlTeil.Visibility = Visibility.Visible; _server!.Focus(); }));
         alles.Children.Add(_sqlTeil);
 
         // Teil für SQL Server

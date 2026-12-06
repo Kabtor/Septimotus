@@ -67,6 +67,10 @@ public partial class HauptFenster
 
     private void SichtSetzen(string? sicht)
     {
+        // 1.454 (Wunsch 06.12.2026): Von der Liste in den My-Planer: der in der Liste markierte Tag (und in der
+        // Planungsansicht die Person dieser Zeile) soll dort gleich zu sehen sein.
+        if (_sicht == null && sicht == "MyPlaner" && Plan.CurrentCell.Item is PlanZeile markiert && markiert.Art != Zeilenart.Tageskopf)
+            _myStartZiel = (markiert.Datum, markiert.MitarbeiterId);
         _sicht = sicht;
         _sichtBildlauf = (0, 0);
         _sichtRoller = null;

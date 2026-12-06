@@ -41,7 +41,7 @@ using Wochenplaner.Plan;
 
 namespace Wochenplaner.Oberflaeche;
 
-public class Stresstest : Window
+public partial class Stresstest : Window
 {
     private readonly Einstellungen _einstellungen;
     private readonly int? _ich;
@@ -177,6 +177,7 @@ public class Stresstest : Window
         _modus = new ComboBox { Width = 330 };
         _modus.Items.Add($"Zufällig schreiben ({_monatVon:MMMM yyyy})");
         _modus.Items.Add($"Kollegen simulieren ({Datumshilfe.Anzeige(_wocheVon)} bis {Datumshilfe.Anzeige(_wocheBis)})");
+        JahrVorbereiten();   // 1.464: dritter Modus (Stresstest.Jahreswoche.cs)
         _modus.SelectedIndex = 0;
         modusZeile.Children.Add(_modus);
         oben.Children.Add(modusZeile);
@@ -207,7 +208,7 @@ public class Stresstest : Window
         _modus.SelectionChanged += (_, _) =>
         {
             personZeile.Visibility = SimModus ? Visibility.Visible : Visibility.Collapsed;
-            _tempo.Value = SimModus ? 300 : 60;   // schneller Mensch: etwa 300 Anschläge pro Minute
+            _tempo.Value = SimModus ? 300 : JahrModus ? 20 : 60;   // schneller Mensch: etwa 300 Anschläge pro Minute
             TempoAnzeigen();
         };
 
@@ -229,7 +230,7 @@ public class Stresstest : Window
         {
             _pausiert = !_pausiert;
             _pause.Content = _pausiert ? "▶ Weiter" : "⏸ Pause";
-            _status.Text = _pausiert ? "Pause (die Änderungen bleiben, bis Stopp)." : "Läuft …";
+            _status!.Text = _pausiert ? "Pause (die Änderungen bleiben, bis Stopp)." : "Läuft …";
             if (_pausiert) _laufzeit.Stop(); else _laufzeit.Start();
             Schreiben(_pausiert ? "PAUSE" : "WEITER", 0, "");
         };
@@ -280,7 +281,9 @@ public class Stresstest : Window
         };
     }
 
-    private void TempoAnzeigen() => _tempoText.Text = SimModus ? $"{_tempo.Value:0} Anschläge pro Minute" : $"{_tempo.Value:0} Aktionen pro Minute";
+    private void TempoAnzeigen() => _tempoText.Text = SimModus ? $"{_tempo.Value:0} Anschläge pro Minute"
+                                                    : JahrModus ? $"{_tempo.Value:0} Aktionen/min je Steuerer"
+                                                    : $"{_tempo.Value:0} Aktionen pro Minute";
 
     // =================================================================
     //  Starten / Stoppen
@@ -288,6 +291,7 @@ public class Stresstest : Window
 
     private void Starten()
     {
+        if (JahrModus) { JahrStarten(); return; }   // 1.464
         if (SimModus && _person.SelectedItem is not Stammwahl)
         {
             Meldung.Show("Bitte zuerst auswählen, wen der Test simulieren soll.", "Stresstest");
@@ -320,6 +324,7 @@ public class Stresstest : Window
 
     private async Task Stoppen()
     {
+        if (_jahrLaeuft) { await JahrStoppen(); return; }   // 1.464
         _stop.IsEnabled = false;
         _pause.IsEnabled = false;
         _pausiert = false;
@@ -784,6 +789,9 @@ public class Stresstest : Window
             int aktionen = _proben.Count(p => StresstestAuswertung.IstAktion(p.Art));
             text.AppendLine($"Durchsatz {aktionen / minuten:0.0} Aktionen/min" + (_sim == null ? $" (eingestellt {_tempo.Value:0})" : "") +
                             (_fehlerArten.Count > 0 ? "   " + string.Join(", ", _fehlerArten.Select(f => $"{f.Key} {f.Value}")) : ""));
+            if (_jahrLaeuft)   // 1.464: Fehlerüberwachung beim Test mit 7 Steuerern
+                text.AppendLine($"Prüffehler {_jPruefFehler}   Fehlerliste {_jFehlerListe.Count}   je Steuerer: " +
+                                string.Join(" ", Enumerable.Range(1, Steuerer).Select(i => $"S{i} {_jJeSteuerer[i]}")));
             text.AppendLine($"{"Aktion",-12} {"Anzahl",7} {"Mittel",8} {"95 %",8} {"Max",8}");
             foreach (var (art, liste) in _zeiten.OrderBy(z => z.Key))
             {

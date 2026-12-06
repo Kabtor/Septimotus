@@ -118,9 +118,16 @@ public partial class HauptFenster
     /// bzw. gleiche leere Zeile, gleiche Spalte)? null = niemand. Liest frisch aus der Datenbank; geht das
     /// nicht, gilt der Stand der letzten Abfrage. Andere Zellen desselben Eintrags bleiben frei.
     /// </summary>
-    private string? WerSchreibtInZelle(PlanZeile z, string? feld)
+    private string? WerSchreibtInZelle(PlanZeile z, string? feld) =>
+        feld == null ? null : WerSchreibtInZellen(z, new[] { feld })?.Wer;
+
+    /// <summary>
+    /// 1.466: wie WerSchreibtInZelle, aber für mehrere Zellen desselben Eintrags mit nur einer Abfrage
+    /// (Terminfenster im My-Planer ändert mehrere Felder auf einmal). Liefert Name und Spalte.
+    /// </summary>
+    private (string Wer, string Feld)? WerSchreibtInZellen(PlanZeile z, IReadOnlyCollection<string> felder)
     {
-        if (_db == null || _db.NurLesen || feld == null || z.Art == Zeilenart.Tageskopf) return null;
+        if (_db == null || _db.NurLesen || felder.Count == 0 || z.Art == Zeilenart.Tageskopf) return null;
         List<FremdeSitzung> alle;
         try
         {
@@ -130,8 +137,11 @@ public partial class HauptFenster
         }
         catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); alle = _andere; }
         string anfang = EigenerAnfang, name = _benutzer?.Name ?? Environment.UserName;
-        return alle.FirstOrDefault(a => a.Bearbeitet && !PlanerDatenbank.IstEigeneSitzung(a, anfang, name)
-                                        && GleicheZelle(a, z, feld))?.Name;
+        foreach (var feld in felder)
+            if (alle.FirstOrDefault(a => a.Bearbeitet && !PlanerDatenbank.IstEigeneSitzung(a, anfang, name)
+                                         && GleicheZelle(a, z, feld)) is { } wer)
+                return (wer.Name, feld);
+        return null;
     }
 
     /// <summary>1.363: Meldet die Sitzung a dieselbe Zelle? Leere Zeilen über Person bzw. Standort (Infozeile).</summary>
@@ -194,9 +204,10 @@ public partial class HauptFenster
             string? feld = (Plan.CurrentCell.Column as PlanSpalte)?.Feld;
             bool tippt = TipptGerade;
             // Wunsch 04.12.2026: Im My-Planer zählt der angeklickte Termin (bzw. der im offenen Terminfenster)
-            if (_sicht == "MyPlaner" && MyMeldeEintrag() is var (myZeile, myBearbeitet))
+            if (_sicht == "MyPlaner" && MyMeldeEintrag() is var (myZeile, myBearbeitet, myFeld))
             {
-                z = myZeile; feld = myZeile == null ? null : "Taetigkeit"; tippt = myBearbeitet;
+                // 1.466: offenes Terminfenster meldet das Feld, in dem man gerade ist (sonst Tätigkeit)
+                z = myZeile; feld = myZeile == null ? null : myFeld; tippt = myBearbeitet;
             }
             // 1.241: der Text, der gerade in der Zelle getippt wird (nur mit Live mitlesen)
             string? entwurf = live && tippt ? EingabeText() : null;

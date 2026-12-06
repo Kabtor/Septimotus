@@ -25,6 +25,15 @@ namespace Wochenplaner.Daten;
 /// </summary>
 public class Einstellungen
 {
+    // JSON-Optionen einmal anlegen und wiederverwenden (wie eine Modul-Konstante in VBA).
+    // System.Text.Json merkt sich darin, wie es eine Klasse liest; neu anlegen kostet jedes Mal.
+    private static readonly JsonSerializerOptions LeseOptionen = new()
+    {
+        ReadCommentHandling = JsonCommentHandling.Skip,   // // Kommentare in der Datei erlauben
+        AllowTrailingCommas = true
+    };
+    private static readonly JsonSerializerOptions SchreibOptionen = new() { WriteIndented = true };
+
     /// <summary>"SQLite" oder (später) "SqlServer".</summary>
     public string Datenbanktyp { get; set; } = "SQLite";
 
@@ -77,7 +86,7 @@ public class Einstellungen
                 string pfad = Path.Combine(ordner, VorgabenDateiname);
                 if (!File.Exists(pfad)) continue;
                 var vorgaben = JsonSerializer.Deserialize<Einstellungen>(File.ReadAllText(pfad),
-                    new JsonSerializerOptions { ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+                    LeseOptionen);
                 if (vorgaben != null && !string.IsNullOrWhiteSpace(vorgaben.NetzlaufwerkVorschlaege))
                     NetzlaufwerkVorschlaege = vorgaben.NetzlaufwerkVorschlaege;
                 return;
@@ -179,6 +188,8 @@ public class Einstellungen
     /// <summary>
     /// Leer = der angemeldete Windows-Benutzer (Spalte mitarbeiter.windows_user, z. B. "MUSTERE").
     /// Zum Testen kann hier ein Anzeigename stehen, z. B. "Erika".
+    /// Seit der Sicherheitsprüfung (P1) gilt das nur, wenn die echte Windows-Kennung Administrator ist
+    /// (Recht 'benutzer_wechseln'), siehe PlanerDatenbank.SucheAngemeldeten.
     /// </summary>
     public string Benutzer { get; set; } = "";
 
@@ -233,13 +244,8 @@ public class Einstellungen
                 string text = File.ReadAllText(pfad);
 
                 // JSON-Text in ein Einstellungen-Objekt verwandeln.
-                // ReadCommentHandling erlaubt // Kommentare in der Datei.
-                var optionen = new JsonSerializerOptions
-                {
-                    ReadCommentHandling = JsonCommentHandling.Skip,
-                    AllowTrailingCommas = true
-                };
-                var einstellungen = JsonSerializer.Deserialize<Einstellungen>(text, optionen)
+                // LeseOptionen erlauben // Kommentare in der Datei.
+                var einstellungen = JsonSerializer.Deserialize<Einstellungen>(text, LeseOptionen)
                                     ?? new Einstellungen();
                 einstellungen.Ordner = kandidat;
                 einstellungen.FirmenVorgabenLesen(text);
@@ -304,6 +310,70 @@ public class Einstellungen
         public string SqlServerVerbindung { get; set; } = "";
         public string SqliteDatei { get; set; } = "";
         public string Von { get; set; } = "";
+        /// <summary>Kennwort des Kollegen-Zugangs (wp_kollegen), verschleiert. Leer = jeder gibt es selbst ein.</summary>
+        public string Kennwort { get; set; } = "";
+    }
+
+    // =================================================================
+    //  Kennwort für die Kollegen mitliefern (Entscheidung Anwender 06.12.2026)
+    // =================================================================
+    //  Damit die Kollegen kein Kennwort eintippen müssen, steht das Kennwort von
+    //  wp_kollegen in planer.datenbank.json. Es ist nur VERSCHLEIERT, nicht wirklich
+    //  verschlüsselt: Der Schlüssel steckt im Planer selbst, wer sucht, findet ihn.
+    //  Das schützt nur gegen einen zufälligen Blick in die Datei. Darum gehört hier
+    //  nur das Kennwort des eingeschränkten Kollegen-Zugangs hinein, nie das eigene
+    //  (Administrator-)Kennwort.
+    //  VBA-Vergleich: wie ein Blattschutz-Kennwort, das im Makro steht: hält
+    //  Neugierige ab, aber nicht jemanden, der den VBA-Code liest.
+    // =================================================================
+
+    private static byte[] VerschleierSchluessel =>
+        System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("Wochenplaner.DatenbankVorgabe.v1"));
+
+    /// <summary>Text verschleiern (AES, zufälliger Anfang, Ergebnis "v1:" + Base64).</summary>
+    public static string Verschleiern(string klartext)
+    {
+        using var aes = System.Security.Cryptography.Aes.Create();
+        aes.Key = VerschleierSchluessel;
+        aes.GenerateIV();
+        byte[] daten = aes.EncryptCbc(System.Text.Encoding.UTF8.GetBytes(klartext), aes.IV);
+        return "v1:" + Convert.ToBase64String(aes.IV.Concat(daten).ToArray());
+    }
+
+    /// <summary>Verschleierten Text zurückholen (null = leer oder kaputt).</summary>
+    public static string? Entschleiern(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text) || !text.StartsWith("v1:")) return null;
+        try
+        {
+            byte[] alles = Convert.FromBase64String(text[3..]);
+            using var aes = System.Security.Cryptography.Aes.Create();
+            aes.Key = VerschleierSchluessel;
+            return System.Text.Encoding.UTF8.GetString(aes.DecryptCbc(alles[16..], alles[..16]));
+        }
+        catch (Exception fehler) { Fehlerprotokoll.Schreiben("Kennwort aus der Datenbank-Vorgabe", fehler); return null; }
+    }
+
+    /// <summary>
+    /// Kennwort aus planer.datenbank.json, aber nur, wenn die Vorgabe genau zu dieser Anmeldung passt
+    /// (gleicher Server, gleiche Datenbank, gleicher SQL-Benutzer). So bekommt nie eine andere
+    /// Anmeldung, z. B. die des Administrators, dieses Kennwort untergeschoben. null = keins.
+    /// </summary>
+    public string? VorgabeKennwort()
+    {
+        try
+        {
+            var v = DatenbankVorgabeLesen();
+            if (v == null || string.IsNullOrWhiteSpace(v.Kennwort) || string.IsNullOrWhiteSpace(v.SqlServerVerbindung)) return null;
+            var vorgabe = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(v.SqlServerVerbindung);
+            var meine = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(SqlServerVerbindung);
+            bool passt = vorgabe.UserID.Length > 0
+                && vorgabe.UserID.Equals(meine.UserID, StringComparison.OrdinalIgnoreCase)
+                && vorgabe.DataSource.Equals(meine.DataSource, StringComparison.OrdinalIgnoreCase)
+                && vorgabe.InitialCatalog.Equals(meine.InitialCatalog, StringComparison.OrdinalIgnoreCase);
+            return passt ? Entschleiern(v.Kennwort) : null;
+        }
+        catch (Exception fehler) { Fehlerprotokoll.Schreiben("Kennwort aus der Datenbank-Vorgabe", fehler); return null; }
     }
 
     private static readonly JsonSerializerOptions VorgabeOptionen = new()
@@ -337,7 +407,7 @@ public class Einstellungen
     }
 
     /// <summary>Gemeinsamer Quellordner des Programms (aus Wochenplaner_quelle.txt, schreibt der Installer), sonst null.</summary>
-    private string? QuellAppOrdner()
+    public string? QuellAppOrdner()
     {
         try
         {
@@ -386,7 +456,8 @@ public class Einstellungen
     /// (Pfad aus Wochenplaner_quelle.txt, schreibt der Installer). Rückgabe: geschriebene Dateien.
     /// sqlBenutzer: Anmeldename, den die Kollegen bekommen (leer = Windows-Anmeldung).
     /// </summary>
-    public List<string> DatenbankVorgeben(string? sqlBenutzer, string von)
+    /// <param name="kennwort">Kennwort des Kollegen-Zugangs zum Mitliefern (verschleiert), null = nicht mitliefern.</param>
+    public List<string> DatenbankVorgeben(string? sqlBenutzer, string von, string? kennwort = null)
     {
         bool sql = Datenbanktyp.Equals("SqlServer", StringComparison.OrdinalIgnoreCase);
         string verbindung = "";
@@ -406,10 +477,12 @@ public class Einstellungen
             Datenbanktyp = sql ? "SqlServer" : "SQLite",
             SqlServerVerbindung = verbindung,
             SqliteDatei = sql ? "" : SqliteDateiVollstaendig(),
-            Von = von
+            Von = von,
+            Kennwort = sql && !string.IsNullOrWhiteSpace(sqlBenutzer) && !string.IsNullOrEmpty(kennwort) ? Verschleiern(kennwort) : ""
         };
         string text = "// Datenbank für alle (Grunddaten › Einstellungen › \"Diese Datenbank allen vorgeben\").\n" +
-                      "// Jeder Planer stellt sich beim nächsten Start einmal darauf um. Kein Kennwort hier drin.\n" +
+                      "// Jeder Planer stellt sich beim nächsten Start einmal darauf um.\n" +
+                      "// \"Kennwort\" ist nur das verschleierte Kennwort des Kollegen-Zugangs (nie das des Administrators).\n" +
                       JsonSerializer.Serialize(vorgabe, VorgabeOptionen);
         var ziele = new List<string> { Ordner };
         // Gemeinsamer Quellordner: <Benutzerordner>\Wochenplaner\Wochenplaner_quelle.txt -> <Quelle>\Planer\WochenplanerApp
@@ -566,12 +639,11 @@ public class Einstellungen
                 SqliteDatei = pfad, NurLesen = false, Arbeitskopie = false,
                 Testdatenbank = false, TestSqliteDatei = "", NetzlaufwerkVorgabe = 3
             };
-            var optionen = new JsonSerializerOptions { WriteIndented = true };
             File.WriteAllText(Path.Combine(Fehlerprotokoll.Ordner, Dateiname), JsonSerializer.Serialize(new
             {
                 neu.Datenbanktyp, neu.SqliteDatei, neu.SqlServerVerbindung, neu.AbteilungId, neu.NurLesen,
                 neu.Arbeitskopie, neu.Testdatenbank, neu.NetzlaufwerkVorgabe, neu.Benutzer, neu.Bedienungshilfen
-            }, optionen));
+            }, SchreibOptionen));
             return;
         }
         vorhanden.WertSpeichern("Datenbanktyp", "\"SQLite\"");
@@ -599,7 +671,7 @@ public class Einstellungen
                 Datenbanktyp = "SqlServer", SqliteDatei = "", SqlServerVerbindung = SqlServer.OhneKennwort(verbindungstext), AbteilungId = 1,
                 NurLesen = false, Arbeitskopie = false, Testdatenbank = false, NetzlaufwerkVorgabe = 3,
                 Benutzer = "", Bedienungshilfen = "automatisch"
-            }, new JsonSerializerOptions { WriteIndented = true }));
+            }, SchreibOptionen));
             return;
         }
         vorhanden.WertSpeichern("Datenbanktyp", "\"SqlServer\"");

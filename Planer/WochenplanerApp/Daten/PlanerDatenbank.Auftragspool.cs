@@ -383,15 +383,6 @@ public partial class PlanerDatenbank
         return liste;
     }
 
-    /// <summary>Wurde diese Bestellnummer schon eingelesen? (Zip im Download-Ordner nicht noch einmal anbieten)</summary>
-    public bool PoolHatBestellung(string bestellNr)
-    {
-        bool da = false;
-        Abfrage("SELECT COUNT(*) AS n FROM auftrag WHERE bestell_nr = @b AND quelle = 'zip'",
-                r => da = Convert.ToInt32(r["n"]) > 0, ("@b", bestellNr));
-        return da;
-    }
-
     // =================================================================
     //  1.201: Planungsnotiz, Historie, Verschiebungen
     // =================================================================

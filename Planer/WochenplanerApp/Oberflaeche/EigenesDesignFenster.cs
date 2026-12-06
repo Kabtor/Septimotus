@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  EigenesDesignFenster.cs – Fenster "Eigene Einstellungen" (1.83)
 // =====================================================================
 //  Aufbau (Wunsch: "schön und übersichtlich, leicht zu bedienen"):
@@ -72,8 +72,11 @@ public sealed class EigenesDesignFenster : Window
     public EigenesDesignFenster(EigenesDesign start, IReadOnlyDictionary<string, string> standard,
                                 List<string> plangruppen, List<string> orgs,
                                 IReadOnlyDictionary<string, (string, string, string, string, double)> grund,
-                                string standardDesign, string ordner, Action<EigenesDesign> vorschau)
+                                string standardDesign, string ordner, Action<EigenesDesign> vorschau,
+                                IReadOnlyList<string>? rotation = null, Action<List<string>>? rotationSetzen = null)
     {
+        _wechsel = rotation?.ToList() ?? new List<string>();
+        _rotationSetzen = rotationSetzen;
         _d = start.Kopie();
         _standard = standard;
         _plangruppen = plangruppen;
@@ -221,12 +224,38 @@ public sealed class EigenesDesignFenster : Window
                     }
                 }
             };
-            k.Click += (_, _) => { _d = kd.MitFarben(_standard); Neu(); };
+            bool imWechsel = _wechsel.Contains(kd.Name);
+            if (imWechsel)
+            {
+                // Kennzeichen oben rechts: dieses Design ist im Wechsel
+                var inhalt = (UIElement)k.Content;
+                k.Content = null;
+                var mitZeichen = new Grid();
+                mitZeichen.Children.Add(inhalt);
+                mitZeichen.Children.Add(new TextBlock
+                {
+                    Text = _wechselWaehlen ? "✓" : "⟳", FontSize = 13, FontWeight = FontWeights.Bold,
+                    HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, -2, 6, 0)
+                });
+                mitZeichen.Width = 150;
+                k.Content = mitZeichen;
+            }
+            if (_wechselWaehlen)
+            {
+                k.Opacity = imWechsel ? 1 : 0.55;
+                k.ToolTip = kd.Beschreibung + "\n\nKlick = ins Rotieren aufnehmen oder herausnehmen.";
+                k.Click += (_, _) =>
+                {
+                    if (!_wechsel.Remove(kd.Name)) _wechsel.Add(kd.Name);
+                    Dispatcher.BeginInvoke(KartenBauen);
+                };
+            }
+            else k.Click += (_, _) => { _d = kd.MitFarben(_standard); Neu(); };
             komplett.Children.Add(k);
         }
         return komplett;
         }
-        Karte("Komplett-Designs", MitAlleKnopf("Komplett", Begrenzt(KomplettKacheln(KomplettDesigns.Alle.Where(x => x.Gruppe == null)), 2 * 62)), breit: true);
+        Karte("Komplett-Designs", MitAlleKnopf("Komplett", Begrenzt(KomplettKacheln(KomplettDesigns.Alle.Where(x => x.Gruppe == null)), 2 * 62), WechselKnoepfe()), breit: true);
 
         // ---- Tabelle ----
         var tabelle = new StackPanel();
@@ -316,7 +345,7 @@ public sealed class EigenesDesignFenster : Window
 
         // ---- ganz unten: eigene Plugins und Designs (nur für mich, EigeneErweiterungen.cs) ----
         // Nach Hinzufügen/Entfernen eines Designs alle Karten neu bauen, damit es oben in der Liste steht.
-        Karte("Nur für mich: eigene Plugins und Designs", new EigeneErweiterungen(() => Dispatcher.BeginInvoke(KartenBauen)), breit: true);
+        Karte("Nur für mich: eigene Plugins und Designs", new EigeneErweiterungen(() => Dispatcher.BeginInvoke(KartenBauen)));
         _baut = false;
     }
 
@@ -452,6 +481,58 @@ public sealed class EigenesDesignFenster : Window
         return sv;
     }
 
+    // ---- Komplett-Designs im Wechsel ----
+    private readonly List<string> _wechsel;
+    private readonly Action<List<string>>? _rotationSetzen;
+    private bool _wechselWaehlen;
+
+    /// <summary>
+    /// "Rotieren …": danach wählt ein Klick auf die Kacheln aus, welche Designs im Wechsel sind.
+    /// "Fertig" merkt die Auswahl; dieses Planer-Fenster bekommt dann bei jedem Öffnen das nächste davon ("Für alle Fenster übernehmen" = alle Fenster).
+    /// </summary>
+    private Button[] WechselKnoepfe()
+    {
+        // Läuft eine Rotation, gibt es darunter einen eigenen Knopf zum Abschalten
+        if (_wechselWaehlen || _wechsel.Count < 2) return new[] { WechselKnopf() };
+        var aus = new Button { Content = "Rotieren aus", Cursor = Cursors.Hand,
+                               ToolTip = "Rotation für dieses Fenster abschalten: es behält das jetzige Design." };
+        Knoepfe.Klein(aus);
+        aus.SetResourceReference(StyleProperty, "DunklerKnopf");
+        aus.Click += (_, _) =>
+        {
+            _wechsel.Clear();
+            _rotationSetzen?.Invoke(new List<string>());
+            Dispatcher.BeginInvoke(KartenBauen);
+        };
+        return new[] { WechselKnopf(), aus };
+    }
+
+    private Button WechselKnopf()
+    {
+        var knopf = new Button
+        {
+            Content = _wechselWaehlen ? $"Fertig ({_wechsel.Count})" : _wechsel.Count >= 2 ? $"Rotieren ({_wechsel.Count}) …" : "Rotieren …",
+            Cursor = Cursors.Hand,
+            ToolTip = _wechselWaehlen
+                ? "Fertig: die markierten Designs rotieren. Weniger als zwei markiert = Rotieren aus."
+                : "Designs rotieren: mehrere Komplett-Designs auswählen. Dieses Planer-Fenster bekommt bei jedem Öffnen (auch beim Start) das nächste davon. Mit „Für alle Fenster übernehmen“ gilt es für alle Fenster."
+        };
+        Knoepfe.Klein(knopf);
+        knopf.SetResourceReference(StyleProperty, "DunklerKnopf");
+        if (_wechselWaehlen) Knoepfe.Haupt(knopf);
+        knopf.Click += (_, _) =>
+        {
+            if (_wechselWaehlen)
+            {
+                _rotationSetzen?.Invoke(_wechsel.Count >= 2 ? _wechsel.ToList() : new List<string>());
+                if (_wechsel.Count < 2) _wechsel.Clear();
+            }
+            _wechselWaehlen = !_wechselWaehlen;
+            Dispatcher.BeginInvoke(KartenBauen);
+        };
+        return knopf;
+    }
+
     /// <summary>
     /// 1.118: Knopf "Alle ▾" unter einem begrenzten Bereich: klappt ihn ganz auf (alle Designs auf einmal),
     /// "Weniger ▴" wieder zu. 1.127: bleibt offen, solange das Fenster offen ist (auch wenn die Karten
@@ -459,7 +540,7 @@ public sealed class EigenesDesignFenster : Window
     /// </summary>
     private readonly HashSet<string> _aufgeklappt = new();
 
-    private FrameworkElement MitAlleKnopf(string schluessel, ScrollViewer bereich)
+    private FrameworkElement MitAlleKnopf(string schluessel, ScrollViewer bereich, Button[]? zusatz = null)
     {
         double begrenzt = bereich.MaxHeight;
         if (_aufgeklappt.Contains(schluessel)) bereich.MaxHeight = double.PositiveInfinity;
@@ -494,8 +575,16 @@ public sealed class EigenesDesignFenster : Window
         bereich.ScrollChanged += (_, _) => Pruefen();
         bereich.Loaded += (_, _) => bereich.Dispatcher.BeginInvoke(Pruefen, System.Windows.Threading.DispatcherPriority.Loaded);
         reihe = new DockPanel();
-        DockPanel.SetDock(knopf, Dock.Right);
-        reihe.Children.Add(knopf);
+        var rechts = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom };
+        foreach (var z in zusatz ?? Array.Empty<Button>())
+        {
+            z.Margin = new Thickness(8, 0, 0, 6);
+            z.MinWidth = 80;
+            rechts.Children.Add(z);
+        }
+        rechts.Children.Add(knopf);
+        DockPanel.SetDock(rechts, Dock.Right);
+        reihe.Children.Add(rechts);
         reihe.Children.Add(bereich);
         return reihe;
     }

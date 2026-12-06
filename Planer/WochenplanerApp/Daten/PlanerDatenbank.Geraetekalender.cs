@@ -170,7 +170,7 @@ public partial class PlanerDatenbank
     /// </summary>
     public int GeraeteInfozeilenAufraeumen(DateOnly von, DateOnly bis)
     {
-        if (_einstellungen.NurLesen || !HatOutlookId) return 0;
+        if (_einstellungen.NurLesen) return 0;   // 1.427: beim Schreiben gibt es outlook_id immer (Schema-Prüfung)
         var ab = GeraeteAbTag();
         if (von < ab) von = ab;
         if (von >= bis) return 0;

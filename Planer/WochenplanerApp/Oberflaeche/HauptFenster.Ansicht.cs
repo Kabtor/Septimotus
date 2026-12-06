@@ -58,6 +58,24 @@ public partial class HauptFenster
     private void AnsichtEinrichten(Einstellungen einstellungen)
     {
         if (_db == null) return;
+        // 1.398: Pakete, die mit dem Update kamen (Planer\Designpakete\Eigene Pakete), selbst einspielen.
+        // Nur wer das Recht 'erweiterungen' hat, darf das auch von Hand (Oberflaeche/PaketeMitUpdate.cs).
+        try
+        {
+            if (!_db.NurLesen && _benutzer is { } ich && _db.HatRecht(ich.Id, "erweiterungen"))
+            {
+                var neu = PaketeMitUpdate.Einspielen(_db, ich.Id);
+                if (neu.Count > 0)
+                {
+                    // 1.401: Die Pakete waren schon geladen (LogoUndAbteilungLaden), also gleich neu laden,
+                    // sonst erscheinen die frischen Designs erst beim übernächsten Start.
+                    DesignPakete.Laden(_db, neu: true);
+                    LeisteLogoForm.Data = DesignPakete.Logo();
+                    Statuszeile.Text = "Designpakete aus dem Update eingespielt: " + string.Join(", ", neu);
+                }
+            }
+        }
+        catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
         DesignPakete.Laden(_db);   // freigegebene Design-Pakete aus der Datenbank (einmal je Start)
 
         // Was sich dieses Fenster gemerkt hat (Haken, Spaltenbreiten, Zoom, Platz auf dem

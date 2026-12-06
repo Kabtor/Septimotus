@@ -30,6 +30,7 @@
     <Compile Include="../WochenplanerApp/Erweiterungen/*.cs" Link="Planer/Erweiterungen/%(Filename)%(Extension)" />
     <Compile Include="../WochenplanerApp/Oberflaeche/TonRegel.cs" Link="Planer/Oberflaeche/TonRegel.cs" />
     <EmbeddedResource Include="../WochenplanerApp/Daten/Schema/*.sql" Link="Planer/Daten/Schema/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../WochenplanerApp/SQL/planer_benutzer.sql" LogicalName="planer_benutzer.sql" Link="Planer/SQL/planer_benutzer.sql" />
   </ItemGroup>
 
   <ItemGroup>

@@ -157,8 +157,14 @@ public partial class PlanerDatenbank
         // Auf dem Netzlaufwerk ist Datei anlegen/löschen teuer (Stresstest 02.12.: schreiben ~3,7 s).
         // Sicherheit wie vorher; es bleibt nur dauerhaft eine Datei "<name>.db-journal" daneben liegen.
         // VBA-Vergleich: wie eine Notiz-Datei, die man leert statt wegwirft und neu anlegt.
-        if (verbindung is SqliteConnection && !_einstellungen.NurLesen)
+        // 1.423: Microsoft.Data.Sqlite hebt geschlossene Verbindungen auf und gibt sie beim nächsten
+        // Öffnen wieder her ("Pool"). Die Einstellung bleibt an so einer Verbindung hängen, darum
+        // nur einmal je echter Verbindung nachsehen statt bei jeder Abfrage (spart einen Befehl).
+        // VBA-Vergleich: wie ein Merker "schon eingerichtet" an einer offenen ADODB.Connection.
+        if (verbindung is SqliteConnection lite && !_einstellungen.NurLesen
+            && lite.Handle is { } griff && !JournalEingestellt.TryGetValue(griff, out _))
         {
+            JournalEingestellt.AddOrUpdate(griff, JournalMerker);
             try
             {
                 using var befehl = verbindung.CreateCommand();
@@ -174,6 +180,11 @@ public partial class PlanerDatenbank
         }
         return verbindung;
     }
+
+    /// <summary>1.423: echte SQLite-Verbindungen, bei denen journal_mode schon geprüft ist.
+    /// Schwache Tabelle: schließt der Pool eine Verbindung endgültig, fällt sie hier von selbst heraus.</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SQLitePCL.sqlite3, object> JournalEingestellt = new();
+    private static readonly object JournalMerker = new();
 
     /// <summary>1.250: Die Datenbankdatei war schon einmal da (dann nicht bei jeder Abfrage neu nachsehen).</summary>
     private static bool _dateiGefunden;
@@ -439,50 +450,78 @@ public partial class PlanerDatenbank
     //     Rolle und Standort mit Zeitraum entscheiden über Gruppe und
     //     Farbe. Ein Steuerer steht so automatisch unter "Steuerung".
     // =================================================================
-    public List<PlanPerson> LadePersonen(DateOnly datum)
+    public List<PlanPerson> LadePersonen(DateOnly datum) => LadePersonenTage(new[] { datum })[0];
+
+    /// <summary>
+    /// 1.423: Wer steht an mehreren Tagen im Plan? EINE Abfrage für alle Tage (vorher eine je Tag,
+    /// bei einer Woche also 7). Ergebnis [0] gehört zu tage[0] usw.
+    /// VBA-Vergleich: statt 7× DoCmd.OpenQuery mit anderem Datum ein Recordset mit Spalte "Tag",
+    /// das man danach auf die Tage verteilt.
+    /// </summary>
+    public List<PlanPerson>[] LadePersonenTage(IReadOnlyList<DateOnly> tage)
     {
+        var ergebnis = new List<PlanPerson>[tage.Count];
+        for (int i = 0; i < tage.Count; i++) ergebnis[i] = new List<PlanPerson>();
+        if (tage.Count == 0) return ergebnis;
+
+        // Die Tage als kleine Tabelle "tage" (nr, datum). UNION ALL läuft in SQLite und SQL Server gleich.
+        var parameter = new List<(string Name, object? Wert)> { ("@abteilung", _einstellungen.AbteilungId) };
+        var tageSql = new System.Text.StringBuilder();
+        for (int i = 0; i < tage.Count; i++)
+        {
+            if (i > 0) tageSql.Append(" UNION ALL ");
+            tageSql.Append($"SELECT {i} AS nr, @t{i} AS datum");
+            parameter.Add(($"@t{i}", Datumshilfe.FuerDatenbank(tage[i])));
+        }
+
+        // Dieselbe Abfrage wie früher je Tag, nur hat jede Teilabfrage zusätzlich die Spalte "nr" (welcher Tag).
         string sql = """
             WITH
+            tage AS ({TAGE}),
             aktiv AS (                               -- wer ist an dem Tag beschäftigt?
-                SELECT m.id, m.anzeigename, m.sortierung, m.ist_temporaer, m.qs_nummer
-                FROM mitarbeiter m
-                WHERE (m.gueltig_von IS NULL OR m.gueltig_von <= @datum)
-                  AND (m.gueltig_bis IS NULL OR m.gueltig_bis >= @datum)
+                SELECT t.nr, m.id, m.anzeigename, m.sortierung, m.ist_temporaer, m.qs_nummer
+                FROM tage t
+                JOIN mitarbeiter m
+                  ON (m.gueltig_von IS NULL OR m.gueltig_von <= t.datum)
+                 AND (m.gueltig_bis IS NULL OR m.gueltig_bis >= t.datum)
             ),
             rollen AS (                              -- gültige Rollen an dem Tag
-                SELECT mr.mitarbeiter_id, /*ROLLENGRUPPE*/r.plangruppe_id AS plangruppe_id, r.prioritaet, r.farbe_hintergrund, r.erscheint_im_plan
-                FROM mitarbeiter_rolle mr
+                SELECT t.nr, mr.mitarbeiter_id, /*ROLLENGRUPPE*/r.plangruppe_id AS plangruppe_id, r.prioritaet, r.farbe_hintergrund, r.erscheint_im_plan
+                FROM tage t
+                JOIN mitarbeiter_rolle mr
+                  ON (mr.gueltig_von IS NULL OR mr.gueltig_von <= t.datum)
+                 AND (mr.gueltig_bis IS NULL OR mr.gueltig_bis >= t.datum)
                 JOIN rolle r ON r.id = mr.rolle_id
                 WHERE mr.abteilung_id = @abteilung
-                  AND (mr.gueltig_von IS NULL OR mr.gueltig_von <= @datum)
-                  AND (mr.gueltig_bis IS NULL OR mr.gueltig_bis >= @datum)
             ),
             rollen_gruppe AS (                       -- Rolle mit eigener Gruppe, kleinste Priorität gewinnt
-                SELECT mitarbeiter_id, plangruppe_id
-                FROM (SELECT mitarbeiter_id, plangruppe_id,
-                             ROW_NUMBER() OVER (PARTITION BY mitarbeiter_id ORDER BY prioritaet) AS nr
+                SELECT nr, mitarbeiter_id, plangruppe_id
+                FROM (SELECT nr, mitarbeiter_id, plangruppe_id,
+                             ROW_NUMBER() OVER (PARTITION BY nr, mitarbeiter_id ORDER BY prioritaet) AS rang
                       FROM rollen
                       WHERE plangruppe_id IN (SELECT id FROM plangruppe       -- 1.183: nur sichtbare Gruppen
                                               WHERE aktiv = 1 AND abteilung_id = @abteilung)) x
-                WHERE nr = 1
+                WHERE rang = 1
             ),
             rollen_farbe AS (                        -- eigene Rollenfarbe (z. B. Ausbilder)
-                SELECT mitarbeiter_id, farbe_hintergrund
-                FROM (SELECT mitarbeiter_id, farbe_hintergrund,
-                             ROW_NUMBER() OVER (PARTITION BY mitarbeiter_id ORDER BY prioritaet) AS nr
+                SELECT nr, mitarbeiter_id, farbe_hintergrund
+                FROM (SELECT nr, mitarbeiter_id, farbe_hintergrund,
+                             ROW_NUMBER() OVER (PARTITION BY nr, mitarbeiter_id ORDER BY prioritaet) AS rang
                       FROM rollen WHERE farbe_hintergrund IS NOT NULL) x
-                WHERE nr = 1
+                WHERE rang = 1
             ),
             standort_am_tag AS (                     -- Abordnung (Prio 1) schlägt Stammstandort (Prio 9)
-                SELECT mitarbeiter_id, standort_id
-                FROM (SELECT ms.mitarbeiter_id, ms.standort_id,
-                             ROW_NUMBER() OVER (PARTITION BY ms.mitarbeiter_id ORDER BY ms.prioritaet) AS nr
-                      FROM mitarbeiter_standort ms
-                      WHERE (ms.gueltig_von IS NULL OR ms.gueltig_von <= @datum)
-                        AND (ms.gueltig_bis IS NULL OR ms.gueltig_bis >= @datum)) x
-                WHERE nr = 1
+                SELECT nr, mitarbeiter_id, standort_id
+                FROM (SELECT t.nr, ms.mitarbeiter_id, ms.standort_id,
+                             ROW_NUMBER() OVER (PARTITION BY t.nr, ms.mitarbeiter_id ORDER BY ms.prioritaet) AS rang
+                      FROM tage t
+                      JOIN mitarbeiter_standort ms
+                        ON (ms.gueltig_von IS NULL OR ms.gueltig_von <= t.datum)
+                       AND (ms.gueltig_bis IS NULL OR ms.gueltig_bis >= t.datum)) x
+                WHERE rang = 1
             )
             SELECT
+                a.nr                                             AS tag_nr,
                 a.id                                             AS mitarbeiter_id,
                 a.anzeigename                                    AS name,
                 pg.id                                            AS plangruppe_id,
@@ -494,29 +533,29 @@ public partial class PlanerDatenbank
                 a.ist_temporaer,
                 a.qs_nummer
             FROM aktiv a
-            JOIN standort_am_tag sat ON sat.mitarbeiter_id = a.id
+            JOIN standort_am_tag sat ON sat.nr = a.nr AND sat.mitarbeiter_id = a.id
             JOIN standort st         ON st.id = sat.standort_id
-            LEFT JOIN rollen_gruppe rg ON rg.mitarbeiter_id = a.id
-            LEFT JOIN rollen_farbe  rf ON rf.mitarbeiter_id = a.id
+            LEFT JOIN rollen_gruppe rg ON rg.nr = a.nr AND rg.mitarbeiter_id = a.id
+            LEFT JOIN rollen_farbe  rf ON rf.nr = a.nr AND rf.mitarbeiter_id = a.id
             JOIN plangruppe pg ON pg.id = COALESCE(rg.plangruppe_id,
                                      -- 1.183 (Prüfbericht M1): sonst die Gruppe des Standorts, aber nur eine
                                      -- sichtbare der eigenen Abteilung (MIN = bei mehreren immer dieselbe)
                                      (SELECT MIN(p.id) FROM plangruppe p
                                       WHERE p.standort_id = sat.standort_id AND p.aktiv = 1
                                         AND p.abteilung_id = @abteilung))
-            WHERE EXISTS (SELECT 1 FROM rollen r WHERE r.mitarbeiter_id = a.id AND r.erscheint_im_plan = 1)
-            ORDER BY pg.sortierung,
+            WHERE EXISTS (SELECT 1 FROM rollen r WHERE r.nr = a.nr AND r.mitarbeiter_id = a.id AND r.erscheint_im_plan = 1)
+            ORDER BY a.nr,
+                     pg.sortierung,
                      CASE WHEN pg.nach_standort_unterteilen = 1 THEN st.name ELSE '' END,
                      a.sortierung, a.anzeigename
-            """;
+            """.Replace("{TAGE}", tageSql.ToString());
         // 1.285: Rollen sind für alle Abteilungen gemeinsam, die Plangruppe der Rolle gilt aber je Abteilung
         // (Tabelle rolle_plangruppe). Wie in VBA ein "Nz(DLookup(...), Standardwert)".
         if (TabelleDa("rolle_plangruppe"))
             sql = sql.Replace("/*ROLLENGRUPPE*/r.plangruppe_id",
                 "COALESCE((SELECT rp.plangruppe_id FROM rolle_plangruppe rp WHERE rp.rolle_id = r.id AND rp.abteilung_id = @abteilung), r.plangruppe_id)");
 
-        var liste = new List<PlanPerson>();
-        Abfrage(sql, r => liste.Add(new PlanPerson(
+        Abfrage(sql, r => ergebnis[Zahl(r, "tag_nr")!.Value].Add(new PlanPerson(
                 MitarbeiterId:        Zahl(r, "mitarbeiter_id")!.Value,
                 Name:                 Text(r, "name") ?? "",
                 PlangruppeId:         Zahl(r, "plangruppe_id")!.Value,
@@ -527,9 +566,8 @@ public partial class PlanerDatenbank
                 Farbe:                Text(r, "farbe"),
                 IstTemporaer:         JaNein(r, "ist_temporaer"),
                 IdNummer:             Text(r, "qs_nummer"))),
-            ("@datum", Datumshilfe.FuerDatenbank(datum)),
-            ("@abteilung", _einstellungen.AbteilungId));
-        return liste;
+            parameter.ToArray());
+        return ergebnis;
     }
 
     // =================================================================
@@ -895,7 +933,14 @@ public partial class PlanerDatenbank
         }
 
         var teile = new Func<List<(int Id, string Text, bool Einmal)>>[] { Teil1, Teil2, Teil3, Teil4, Teil5 };
-        var listen = teile.Select(f => f()).ToArray();
+        var listen = new List<(int Id, string Text, bool Einmal)>[teile.Length];
+        // 1.444: Beim Speichern (Fenster-Thread) bei SQL Server die fünf Teile gleichzeitig holen
+        // (5 × ~25 ms -> ~30 ms). Läuft das hier schon in einer gleichzeitigen Ladeaufgabe
+        // (_ohneLesevorgang), bleibt es nacheinander, damit sich die Aufgaben nicht stapeln.
+        if (_ohneLesevorgang.Value)
+            for (int i = 0; i < teile.Length; i++) listen[i] = teile[i]();
+        else
+            AlleAusfuehren(teile.Select((f, i) => ("Berechtigungswarnungen", (Action)(() => listen[i] = f()))).ToList());
         foreach (var (id, text, einmal) in listen.SelectMany(l => l))
         {
             if (!ergebnis.TryGetValue(id, out var liste)) ergebnis[id] = liste = new List<string>();

@@ -18,27 +18,15 @@ public record EinsatzPlatz(DateOnly Datum, int? MitarbeiterId, int? StandortId, 
 
 public partial class PlanerDatenbank
 {
-    /// <summary>
-    /// Verschiebt einen Eintrag zu einer Person (mitarbeiterId) ODER in die Infozeile eines Standorts.
-    /// version = geaendert_am beim Laden (null = nicht prüfen). Ergebnis: alter Platz (für Rückgängig) oder null,
-    /// wenn ihn inzwischen jemand anderes geändert oder gelöscht hat.
-    /// </summary>
-    public EinsatzPlatz? EinsatzVerschieben(int einsatzId, long? version, DateOnly datum, int? mitarbeiterId, int? standortId,
-                                            int? benutzerId)
-    {
-        if ((mitarbeiterId == null) == (standortId == null))
-            throw new ArgumentException("Ein Eintrag gehört entweder zu einer Person oder zu einem Standort.");
-        return Schreiben(s => VerschiebenIn(s, einsatzId, version, datum, mitarbeiterId, standortId, benutzerId));
-    }
 
-    /// <summary>Wie EinsatzVerschieben, in einer schon laufenden Transaktion.</summary>
+    /// <summary>Eintrag verschieben, in einer schon laufenden Transaktion (Handlung.Verschieben).</summary>
     private EinsatzPlatz? VerschiebenIn(Schreiber s, int einsatzId, long? version, DateOnly datum, int? mitarbeiterId, int? standortId,
                                         int? benutzerId)
     {
         if ((mitarbeiterId == null) == (standortId == null))
             throw new ArgumentException("Ein Eintrag gehört entweder zu einer Person oder zu einem Standort.");
         {
-            var alt = s.Zeilen($"SELECT datum, mitarbeiter_id, standort_id, reihenfolge, serie_geaendert, {(HatVersion ? "version" : "0 AS version")}, eingetragen_von_id, eingetragen_am, org_id, av_mitarbeiter_id FROM einsatz WHERE id = @id",
+            var alt = s.Zeilen($"SELECT datum, mitarbeiter_id, standort_id, reihenfolge, serie_geaendert, version, eingetragen_von_id, eingetragen_am, org_id, av_mitarbeiter_id FROM einsatz WHERE id = @id",
                                ("@id", einsatzId));
             if (alt.Count == 0) return null;
             var a = alt[0];
@@ -96,19 +84,4 @@ public partial class PlanerDatenbank
                 r => liste.Add((Zahl(r, "id")!.Value, Zahl(r, "mitarbeiter_id"), Zahl(r, "standort_id"))), parameter);
         return liste;
     }
-
-    /// <summary>Rückgängig: den Eintrag genau an seinen alten Platz zurücklegen.</summary>
-    public void EinsatzZuruecklegen(int einsatzId, EinsatzPlatz platz, int? benutzerId) => Schreiben(s =>
-        s.Ausfuehren("""
-            UPDATE einsatz
-            SET datum = @datum, mitarbeiter_id = @m, standort_id = @s, reihenfolge = @r, serie_geaendert = @sg,
-                eingetragen_von_id = @ev, eingetragen_am = @ea, org_id = @org, av_mitarbeiter_id = @av,
-                geaendert_am = @jetzt, geaendert_von_id = @ich
-            WHERE id = @id
-            """,
-            ("@ev", platz.EingetragenVonId), ("@ea", platz.EingetragenAm),
-            ("@org", platz.OrgId), ("@av", platz.AvMitarbeiterId),
-            ("@datum", Datumshilfe.FuerDatenbank(platz.Datum)), ("@m", platz.MitarbeiterId), ("@s", platz.StandortId),
-            ("@r", platz.Reihenfolge), ("@sg", platz.SerieGeaendert), ("@id", einsatzId),
-            ("@jetzt", Jetzt()), ("@ich", benutzerId)));
 }

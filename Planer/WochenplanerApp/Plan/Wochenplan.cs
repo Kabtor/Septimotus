@@ -88,6 +88,15 @@ public static class Wochenplan
         string Doppelbelegung,
         string? TagSchrift = null);   // feste Schriftfarbe für alle Wochentage (z. B. Old Robert: weiß)
 
+    /// <summary>
+    /// 1.451 (Wunsch 06.12.2026): Einträge einer Person am selben Tag nach Uhrzeit ordnen.
+    /// Einträge ohne erkannte Uhrzeit (Tagestermine) bleiben vorne in ihrer bisherigen Reihenfolge,
+    /// danach die mit Uhrzeit nach Beginn (Plan/Zeittext.cs erkennt "7:00 - 12:00", "13 Uhr" ...).
+    /// VBA-Vergleich: Range.Sort mit erster Taste "hat Uhrzeit", zweiter Taste Beginn.
+    /// </summary>
+    private static double UhrzeitSchluessel(Einsatz e) =>
+        Zeittext.Erkennen(e.Zeit) is { } z ? z.Von.TotalMinutes : -1;
+
     /// <summary>Baut die ganze Woche, in der "irgendeinTag" liegt.</summary>
     /// <param name="extraZeilen">Zusätzliche leere Zeilen (Doppelklick auf den Namen), die
     /// noch nicht gespeichert sind. Sie verschwinden, sobald man die Woche wechselt.</param>
@@ -551,7 +560,7 @@ public static class Wochenplan
             foreach (var person in personen.Where(p => p.PlangruppeId == gruppe.Id))
             {
                 // Eigene Einträge zuerst, dann die der anderen Abteilungen (orange, nur lesen; 1.285)
-                var alle = nachPerson[person.MitarbeiterId].OrderBy(e => e.FremdeAbteilung != null).ThenBy(e => e.Reihenfolge).ToList();
+                var alle = nachPerson[person.MitarbeiterId].OrderBy(e => e.FremdeAbteilung != null).ThenBy(UhrzeitSchluessel).ThenBy(e => e.Reihenfolge).ToList();
                 for (int n = 0; n < alle.Count; n++)
                     zeilen.Add(FremdMarkieren(NeueZeile(Zeilenart.Person, person.Name, person.Farbe,
                                          person.MitarbeiterId, gruppe.Name, gruppe.Farbe, person.IdNummer,
@@ -580,7 +589,7 @@ public static class Wochenplan
                                              .GroupBy(e => e.MitarbeiterId!.Value))
         {
             var fp = fremdePersonen[grp.Key];
-            var liste = grp.OrderBy(e => e.FremdeAbteilung != null).ThenBy(e => e.Reihenfolge).ToList();
+            var liste = grp.OrderBy(e => e.FremdeAbteilung != null).ThenBy(UhrzeitSchluessel).ThenBy(e => e.Reihenfolge).ToList();
             bool nurDort = liste.All(e => e.FremdeAbteilung != null);
             string gruppeName = "Abteilung " + (fp.Abteilung ?? "?");
             for (int n = 0; n < liste.Count; n++)

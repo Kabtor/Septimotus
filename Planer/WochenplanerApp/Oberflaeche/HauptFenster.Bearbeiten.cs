@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  HauptFenster.Bearbeiten.cs – Einträge im Plan ändern
 // =====================================================================
 //  Der zweite Teil des Hauptfensters ("partial class"): alles, was mit
@@ -77,7 +77,7 @@ public partial class HauptFenster
         if (_db.NurLesen)
         {
             // Auch beim reinen Lesen wissen, wer ich bin (Me-Modus, roter Strich)
-            try { _benutzer = _db.SucheBenutzer(_windowsBenutzer, einstellungen.Benutzer); } catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
+            try { _benutzer = _db.SucheAngemeldeten(_windowsBenutzer, einstellungen.Benutzer); } catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
             StartAbteilungWaehlen();
             AdminPruefen();
             LogoUndAbteilungLaden();
@@ -90,7 +90,7 @@ public partial class HauptFenster
             using (Leistungsprotokoll.Messen("Fenster öffnen: Datenbank-Aufbau prüfen"))
                 _db.SchemaErgaenzen(nurEinmal: true);   // ältere Arbeitskopie: neue Spalten nachrüsten
             var messung = Leistungsprotokoll.Messen("Fenster öffnen: Benutzer, Abteilung, Rechte");
-            _benutzer = _db.SucheBenutzer(_windowsBenutzer, einstellungen.Benutzer);
+            _benutzer = _db.SucheAngemeldeten(_windowsBenutzer, einstellungen.Benutzer);
             StartAbteilungWaehlen();   // 1.285: mehrere Abteilungen: mit der eigenen anfangen (HauptFenster.Abteilungen.cs)
             AdminPruefen();
             // Darf beantragten Urlaub sehen und genehmigen (Recht 'urlaub', z. B. Steuerer)
@@ -610,7 +610,10 @@ public partial class HauptFenster
                         NeuLaden();
                         return null;
                     }
-                    if (!KonfliktMeinenSpeichern(jetzt, werte, was)) { NeuLaden(); return null; }
+                    // 1.441 (Wunsch 06.12.2026): Hat der andere nur ANDERE Zellen geändert (meine Felder
+                    // stehen noch so da, wie ich sie gesehen habe), nicht fragen, sondern einfach dazuspeichern.
+                    if (!NurAndereFelderGeaendert(zeile, jetzt, werte) && !KonfliktMeinenSpeichern(jetzt, werte, was))
+                    { NeuLaden(); return null; }
                     // Meinen Wert auf den Stand des anderen setzen (nur meine Felder, seine übrigen bleiben)
                     long? seineVersion = PlanerDatenbank.VersionVon(jetzt);
                     e = HandlungAusfuehren(h => Arbeit(h, seineVersion),
@@ -689,6 +692,39 @@ public partial class HauptFenster
     /// der jetzt in der Datenbank steht (vom Kollegen), und meinen. true = meinen speichern.
     /// VBA-Vergleich: MsgBox mit zwei Knöpfen, Text vorher aus beiden Ständen zusammengebaut.
     /// </summary>
+    /// <summary>
+    /// 1.441: Stehen alle Felder, die ich speichern will, in der Datenbank noch so, wie ich sie beim Laden
+    /// gesehen habe? Dann hat der Kollege nur andere Zellen geändert, und mein Wert kommt ohne Frage dazu.
+    /// Felder, deren alten Wert die Zeile nicht kennt (z. B. Org, Fahrzeug), gelten als "unbekannt": dann wird gefragt.
+    /// VBA-Vergleich: vor dem Zurückschreiben prüfen, ob die Zelle noch den Wert von vorhin hat.
+    /// </summary>
+    private static bool NurAndereFelderGeaendert(PlanZeile zeile, EinsatzSicherung jetzt, (string Spalte, object? Wert)[] werte)
+    {
+        foreach (var (spalte, _) in werte)
+        {
+            string? gesehen;
+            switch (spalte)
+            {
+                case "taetigkeit":   gesehen = zeile.Taetigkeit; break;
+                case "ort":          gesehen = zeile.Ort; break;
+                case "ort_link":     gesehen = zeile.OrtLink; break;
+                case "hinweis":      gesehen = zeile.Hinweis; break;
+                case "zeit":         gesehen = zeile.Zeit; break;
+                case "auftrag_nr":   gesehen = zeile.Auftrag; break;
+                case "auftrag_link": gesehen = zeile.AuftragLink; break;
+                case "produkt":      gesehen = zeile.Produkt; break;
+                case "gruende":      gesehen = zeile.Gruende; break;
+                case "av_mitarbeiter_id": gesehen = zeile.AvMitarbeiterId?.ToString(); break;
+                default: return false;   // alter Wert unbekannt: lieber fragen
+            }
+            jetzt.Einsatz.TryGetValue(spalte, out var inDb);
+            string? dort = inDb == null || inDb is DBNull ? null : Convert.ToString(inDb, System.Globalization.CultureInfo.InvariantCulture);
+            if (!string.Equals(string.IsNullOrEmpty(gesehen) ? null : gesehen, string.IsNullOrEmpty(dort) ? null : dort, StringComparison.Ordinal))
+                return false;
+        }
+        return true;
+    }
+
     private bool KonfliktMeinenSpeichern(EinsatzSicherung jetzt, (string Spalte, object? Wert)[] werte, string was)
     {
         var einsatz = jetzt.Einsatz;
@@ -991,9 +1027,21 @@ public partial class HauptFenster
             .GroupBy(c => (PlanZeile)c.Item)
             .ToList();
         if (jeZeile.Count == 0) return;
-        // 1.281: Bearbeitet ein Kollege gerade eine dieser Zeilen, nicht leeren
-        if (jeZeile.FirstOrDefault(g => WerBearbeitet(g.Key.EinsatzId) != null) is { } belegt
-            && GesperrtWeilBearbeitet(belegt.Key.EinsatzId, "Leeren")) return;
+        // 1.285: Eintrag einer anderen Abteilung: nur ansehen
+        if (jeZeile.FirstOrDefault(g => g.Key.FremdeAbteilung != null) is { } fremd
+            && GesperrtWeilBearbeitet(fremd.Key.EinsatzId, "Leeren")) return;
+        // 1.440 (Wunsch 06.12.2026): gesperrt ist nur die Zelle, in der ein Kollege gerade tippt,
+        // nicht mehr die ganze Zeile (wie beim Eintippen, 1.363). Andere Zellen der Zeile darf man leeren.
+        // VBA-Vergleich: statt "ganze Zeile gesperrt" nur die eine Zelle mit Locked = True.
+        foreach (var gruppe in jeZeile)
+            foreach (var zelle in gruppe)
+                if (WerSchreibtInZelle(gruppe.Key, ((PlanSpalte)zelle.Column).Feld) is { } wer)
+                {
+                    Meldung.Show($"{wer} tippt gerade in der Zelle „{zelle.Column.Header}“.\n\n" +
+                                 "Leeren geht dort erst, wenn fertig getippt ist (Enter oder Esc). Die anderen Zellen der Zeile sind frei.",
+                                 "Gerade in Arbeit", MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
 
         // 1.185: alle Zeilen in EINER Transaktion, jede mit Versionsprüfung (alles oder nichts)
         int geleert = 0;
@@ -1013,7 +1061,8 @@ public partial class HauptFenster
                     if (spalten.All(s => h.Feld(id, s) == null)) continue;   // war schon leer
 
                     h.Aendern(id, zeile.Version, spalten.Select(s => (s, (object?)null)).ToArray());
-                    h.LeerEntfernen(id);
+                    // tippt ein Kollege noch in einer anderen Zelle dieser Zeile, bleibt sie stehen
+                    if (WerBearbeitet(id) == null) h.LeerEntfernen(id);
                     geleert++;
                 }
             });
@@ -1446,7 +1495,7 @@ public partial class HauptFenster
         var w = Wirksam;
         zeilen = RollenZeilen(zeilen, w);   // 1.188 Old Robert: Ausbilder-Zeile ganz gelb
         // Der My-Planer zeichnet Karten und Balken selbst und braucht die echten Feldfarben
-        if (w?.DunkleZeilen is { } dunkel && !fuerMyPlaner) return DunkleZeilen(zeilen, dunkel);
+        if (w?.DunkleZeilen is { } dunkel && !fuerMyPlaner) return DunkleZeilen(zeilen, dunkel, w.ZeilenDeckkraft);
         string? neutral = w?.ZeilenNeutral;
         double zeilenDeck = Math.Clamp(w?.ZeilenDeckkraft ?? 1, 0.05, 1);
         double infoDeck = Math.Clamp(w?.InfoDeckkraft ?? zeilenDeck, 0.05, 1);   // 1.209 (Blaupause)
@@ -1496,8 +1545,11 @@ public partial class HauptFenster
     internal static List<PlanZeile> MitEchtenFarben(List<PlanZeile> zeilen) =>
         zeilen.Select(z => _vorDunkel.TryGetValue(z, out var echt) ? echt : z).ToList();
 
-    private static List<PlanZeile> DunkleZeilen(List<PlanZeile> zeilen, string dunkel)
+    private static List<PlanZeile> DunkleZeilen(List<PlanZeile> zeilen, string dunkel, double deckkraft = 1)
     {
+        // Zeilen leicht durchsichtig, damit ein Hintergrundbild durchscheint (z. B. Vektor)
+        if (deckkraft < 1 && Farbumwandler.Pinsel(dunkel) is System.Windows.Media.SolidColorBrush db)
+            dunkel = $"#{(byte)Math.Round(Math.Clamp(deckkraft, 0.05, 1) * 255):X2}{db.Color.R:X2}{db.Color.G:X2}{db.Color.B:X2}";
         static string? Hell(string? hex)
         {
             if (string.IsNullOrWhiteSpace(hex)) return null;
@@ -1519,9 +1571,9 @@ public partial class HauptFenster
             var neu = z with
             {
                 ZeilenFarbe = dunkel,
-                NameFarbe = dunkel, NameSchrift = z.NameSchrift ?? Hell(z.NameFarbe ?? z.ZeilenFarbe),
+                NameFarbe = dunkel, NameSchrift = Hell(z.NameSchrift) ?? Hell(z.NameFarbe ?? z.ZeilenFarbe),   // auch gedämpfte Namen (z. B. AuS) auf dunkel lesbar
                 OrgFarbe = null, OrgSchrift = Hell(z.OrgFarbe) ?? z.OrgSchrift,
-                FahrzeugFarbe = null, FahrzeugSchrift = z.FahrzeugSchrift ?? Hell(z.FahrzeugFarbe),
+                FahrzeugFarbe = null, FahrzeugSchrift = Hell(z.FahrzeugSchrift) ?? Hell(z.FahrzeugFarbe),
                 ErledigtFarbe = null, ErledigtSchrift = Hell(z.ErledigtFarbe) ?? z.ErledigtSchrift
             };
             _vorDunkel.AddOrUpdate(neu, z);
@@ -1606,8 +1658,7 @@ public partial class HauptFenster
     private static string? Feldtext(PlanZeile zeile, string feld) =>
         typeof(PlanZeile).GetProperty(feld)?.GetValue(zeile) as string;
 
-    private static string? ErsteZeile(string? text) =>
-        text?.Split('\n')[0].Trim();
+    private static string? ErsteZeile(string? text) => Texte.ErsteZeile(text);
 
     private static string Ueberschrift(DataGridColumn spalte) => spalte.Header as string ?? "";
 }

@@ -86,36 +86,6 @@ public partial class HauptFenster
         }
     }
 
-    /// <summary>Untermenü "Designs" im Zahnrad.</summary>
-    private MenuItem DesignMenue()
-    {
-        var oben = new MenuItem { Header = "Designs" };
-        string aktuell = _design ?? Designs[0].Name;
-        foreach (var d in Designs)
-        {
-            var punkt = new MenuItem { Header = d.Name, IsCheckable = true, IsChecked = d.Name == aktuell, ToolTip = d.Beschreibung };
-            punkt.Click += (_, _) =>
-            {
-                bool hatteFarben = EigeneFarben != null;   // vorher eigene/Komplett-Farben: Plan neu laden
-                DesignAnwenden(d.Name);
-                KontrastSetzen(_kontrast);                 // Markierungen wieder wie im festen Design
-                if (hatteFarben) NeuLaden(weitersagen: false);
-                AnsichtSpeichern();
-                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, FuellerAnpassen);
-            };
-            oben.Items.Add(punkt);
-        }
-        // 1.83: eigene Farben, Markierungen, Vorlagen (HauptFenster.EigenesDesign.cs)
-        oben.Items.Add(new Separator());
-        var eigen = new MenuItem { Header = EigenName + " …", IsCheckable = true, IsChecked = _design == EigenName,
-                                   ToolTip = "Alle Farben, Markierungen, Gitternetz und Rahmen selbst einstellen, als Vorlage speichern und laden" };
-        eigen.Click += (_, _) => EigenesDesignOeffnen();
-        oben.Items.Add(eigen);
-        oben.Items.Add(RahmenMenue());
-        oben.Items.Add(KomplettMenue());
-        return oben;
-    }
-
     /// <summary>
     /// 1.84: Untermenü "Komplett-Designs": Rahmen, Plan, Wochentage und Markierungen auf einmal.
     /// Der Rahmen gilt (wie immer) für alle Fenster, der Rest für dieses Fenster.

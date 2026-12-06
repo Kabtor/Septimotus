@@ -110,7 +110,10 @@ public partial class HauptFenster
         try
         {
             // Läuft, bis die Maustaste losgelassen wird (auch über einem anderen Fenster)
-            DragDrop.DoDragDrop(Plan, daten, DragDropEffects.Move);
+            // 1.434: Esc bricht ab (Windows macht das zwar von sich aus, hier ausdrücklich, damit es sicher gilt)
+            DragDrop.AddQueryContinueDragHandler(Plan, EscBrichtAb);
+            try { DragDrop.DoDragDrop(Plan, daten, DragDropEffects.Move); }
+            finally { DragDrop.RemoveQueryContinueDragHandler(Plan, EscBrichtAb); }
         }
         finally
         {
@@ -118,6 +121,15 @@ public partial class HauptFenster
             _randTempo = 0;
             _randTimer?.Stop();
         }
+    }
+
+    /// <summary>Während des Ziehens: Esc gedrückt = abbrechen, nichts wird verschoben.</summary>
+    private void EscBrichtAb(object sender, QueryContinueDragEventArgs e)
+    {
+        if (!e.EscapePressed) return;
+        e.Action = DragAction.Cancel;
+        e.Handled = true;
+        Statuszeile.Text = "Verschieben abgebrochen.";
     }
 
     /// <summary>Wohin würde der Eintrag gerade fallen? null = hier geht es nicht.</summary>

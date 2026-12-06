@@ -130,7 +130,7 @@ public class BenutzerWechsel : Window
         DatenbankBereich(inhalt, schrift, leise, knopfStil);
         inhalt = ganz;
         // ---- 1.210: Messprotokoll (warum hängt der Rechner?) ---------------
-        MessprotokollBereich(inhalt, schrift, leise, knopfStil);
+        MessprotokollBereich(inhalt, schrift, knopfStil);
 
         var knoepfe = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
                                        Margin = new Thickness(0, 10, 0, 0) };
@@ -171,7 +171,7 @@ public class BenutzerWechsel : Window
     /// 1.210: Messprotokoll ein/aus, Protokoll und Ordner öffnen. Wirkt sofort und wird in
     /// planer.einstellungen.json ("Leistungsprotokoll") gemerkt, gilt also auch beim nächsten Start.
     /// </summary>
-    private void MessprotokollBereich(StackPanel inhalt, Brush schrift, Brush leise, Style knopfStil)
+    private void MessprotokollBereich(StackPanel inhalt, Brush schrift, Style knopfStil)
     {
         inhalt.Children.Add(new TextBlock
         {
