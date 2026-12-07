@@ -48,6 +48,7 @@ public partial class HauptFenster : Window
         {
             einstellungen = Einstellungen.Laden();
             if (OfflineKopie.Modus) OfflineKopie.Umstellen(einstellungen);   // 1.327: Netz weg, nur lesen (HauptFenster.Offline.cs)
+            if (Uebungsmodus.Aktiv) Uebungsmodus.Umstellen(einstellungen);   // 1.475: Beispieldatenbank nur für diesen Lauf
             PlanTabelle.Modus = PlanTabelle.ModusAusText(einstellungen.Bedienungshilfen);
             Leistungsprotokoll.Schalten(einstellungen.Leistungsprotokoll);   // 1.210, schaltet nur beim ersten Fenster
         }
@@ -115,7 +116,7 @@ public partial class HauptFenster : Window
         Loaded += (_, _) => OfflineEinrichten();   // 1.327: Offline-Kopie schreiben bzw. rote Warnung (HauptFenster.Offline.cs)
         Loaded += (_, _) =>
         {
-            if (OfflineKopie.Modus) return;   // Offline-Kopie: keine anderen Nutzer, nichts nachladen
+            if (OfflineKopie.Modus || Uebungsmodus.Aktiv) return;   // Offline-Kopie/Übung: keine anderen Nutzer, nichts nachladen
             using var m = Leistungsprotokoll.Messen("Fenster öffnen: Mehrnutzer starten");
             MehrnutzerStarten();   // 1.174: andere Nutzer sehen, Änderungen nachladen
         };
@@ -1100,6 +1101,10 @@ public partial class HauptFenster : Window
             return;
         }
 
+        // 1.475: Tastenkürzel der Plugins (Schnittstelle 6, HauptFenster.Erweiterungen.cs). Die Kürzel des
+        // Planers können sie nicht belegen (werden beim Anmelden abgelehnt), darum ist die Stelle hier egal.
+        if (PluginKuerzelAusfuehren(e)) return;
+
         bool strg = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
         if (!strg) return;
 
@@ -1134,6 +1139,7 @@ public partial class HauptFenster : Window
             case Key.D0:
             case Key.NumPad0:  SetzeZoom(100);                              e.Handled = true; break;
             case Key.N:        NeuesFensterOeffnen();                       e.Handled = true; break;   // HauptFenster.Fenster.cs
+            case Key.Q:        NaechstesDesign();                           e.Handled = true; break;   // 1.472, HauptFenster.Fenster.cs
         }
     }
 

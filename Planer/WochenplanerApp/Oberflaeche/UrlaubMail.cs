@@ -51,7 +51,7 @@ public static class UrlaubMail
     public static void Entschieden(PlanerDatenbank db, Window? besitzer, int antragId, int mitarbeiterId, string name,
                                    bool genehmigt, IEnumerable<DateOnly> tage, string? entscheider)
     {
-        if (Modus == Aus) return;
+        if (Modus == Aus || Uebungsmodus.Aktiv) return;   // 1.475: aus der Übung gehen keine Mails raus
         _warten.RemoveAll(w => w.AntragId == antragId);   // Strg + Y: nicht doppelt
         _warten.Add(new Wartend(antragId, mitarbeiterId, name, genehmigt, tage.OrderBy(t => t).ToList(), entscheider));
         bool nochOffen;

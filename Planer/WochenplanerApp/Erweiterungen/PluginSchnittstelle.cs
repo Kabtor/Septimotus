@@ -20,7 +20,7 @@ namespace Wochenplaner.Erweiterungen;
 /// <summary>Versionsnummer des Vertrags. Steigt, wenn IPlanerKontext neue Möglichkeiten bekommt.</summary>
 public static class PlanerSchnittstelle
 {
-    public const int Version = 5;   // 2 (1.260): Datenbank, Frage, Tagesmarkierung "Dienst"; 3 (1.262): Auswahl, ZumTag, Nachschlagen, Report-Abschnitt; 4 (1.263): Aufträge und Pool; 5 (1.439): WortWahl
+    public const int Version = 6;   // 2 (1.260): Datenbank, Frage, Tagesmarkierung "Dienst"; 3 (1.262): Auswahl, ZumTag, Nachschlagen, Report-Abschnitt; 4 (1.263): Aufträge und Pool; 5 (1.439): WortWahl; 6 (1.475): Tastenkürzel
 }
 
 /// <summary>
@@ -144,4 +144,16 @@ public interface IPlanerKontext
     /// Wenige Wörter als Knöpfe zur Wahl: ein Klick wählt, Esc bricht ab (null).
     /// </summary>
     string? WortWahl(string titel, string text, IReadOnlyList<string> woerter);
+
+    // ---- ab Version 6 (1.475) -----------------------------------------
+
+    /// <summary>
+    /// Ein Tastenkürzel im Hauptfenster anmelden (Erweiterungen/Tastenkuerzel.cs), z. B.
+    /// TastenkuerzelAnmelden("Strg+Umschalt+F7", "Mein Fenster öffnen", Oeffnen, "erweiterungen").
+    /// tasten: Text wie "Strg+Umschalt+F7" (Strg, Umschalt, Alt; Taste allein nur F1 bis F24).
+    /// recht: nur wer dieses Recht hat, löst die Aktion aus (null = jeder).
+    /// Gehört das Kürzel schon dem Planer oder einem anderen Plugin, gilt es nicht: Rückgabe false,
+    /// Grund im Fehlerprotokoll. Die Aktion läuft im Fenster-Thread; Fehler darin fängt der Planer ab.
+    /// </summary>
+    bool TastenkuerzelAnmelden(string tasten, string beschreibung, Action aktion, string? recht = null);
 }

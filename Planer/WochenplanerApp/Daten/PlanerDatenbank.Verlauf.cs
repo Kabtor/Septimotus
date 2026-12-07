@@ -36,6 +36,10 @@ public partial class PlanerDatenbank
         ("gruende", "Gründe"), ("info_titel", "Name der Infozeile"),
     };
 
+    /// <summary>1.476: Name einer Spalte, wie der Planer ihn zeigt (z. B. "ort" -> "Ort"), für Meldungen.</summary>
+    public static string FeldName(string spalte) =>
+        VerlaufSpalten.FirstOrDefault(v => v.Spalte == spalte).Name ?? spalte;
+
     /// <summary>Gibt es die Tabelle schon? (ältere Datenbank ohne Verlauf: nichts schreiben)</summary>
     private bool? _verlaufDa;
     private bool VerlaufDa => _verlaufDa ??= TabelleDa("einsatz_verlauf");
@@ -78,12 +82,82 @@ public partial class PlanerDatenbank
     /// </summary>
     private void VerlaufSchreibenIn(Schreiber s, int einsatzId, EinsatzSicherung? vorher, EinsatzSicherung? nachher, int? ich)
     {
+        var zeilen = new List<VerlaufZeile>();
+        VerlaufZeilenIn(s, einsatzId, vorher, nachher, zeilen);
+        VerlaufEinfuegen(s, zeilen, ich, grunddatenMitlesen: false);
+    }
+
+    /// <summary>1.476: eine noch nicht geschriebene Verlaufszeile.</summary>
+    private sealed record VerlaufZeile(int EinsatzId, string Zeitpunkt, string Feld, string? Alt, string? Neu);
+
+    /// <summary>
+    /// 1.476: Verlaufszeilen schreiben. Gebündelt alle in EINEM Befehl (mehrere Zeilen in einem INSERT),
+    /// auf Wunsch gleich mit dem Grunddaten-Zähler dahinter (den Schreiben sonst noch einzeln liest).
+    /// Vorher war es ein Befehl je geändertem Feld. VBA-Vergleich: statt jede Zeile einzeln ins
+    /// Protokollblatt zu schreiben, alle auf einmal als Bereich (Range.Value = Array).
+    /// </summary>
+    private void VerlaufEinfuegen(Schreiber s, List<VerlaufZeile> zeilen, int? ich, bool grunddatenMitlesen)
+    {
+        const string Kopf = "INSERT INTO einsatz_verlauf (einsatz_id, zeitpunkt, mitarbeiter_id, feld, alt, neu) VALUES ";
+        string gdAbfrage = grunddatenMitlesen && _hatZwischenspeicher == true && !_inSitzungsdatei.Value
+            ? "SELECT zaehler FROM grunddaten_stand WHERE id = 1" : "";
+        if (!SpeichernGebuendelt || (zeilen.Count == 0 && gdAbfrage.Length == 0))
+        {
+            foreach (var z in zeilen)
+                s.Ausfuehren(Kopf + "(@e, @z, @m, @f, @a, @n)",
+                             ("@e", z.EinsatzId), ("@z", z.Zeitpunkt), ("@m", ich), ("@f", z.Feld),
+                             ("@a", Kuerzen(z.Alt)), ("@n", Kuerzen(z.Neu)));
+            return;
+        }
+        // Je Befehl höchstens 150 Zeilen (6 Werte je Zeile; SQL Server erlaubt 2100 Werte je Befehl)
+        for (int start = 0; start < Math.Max(1, zeilen.Count); start += 150)
+        {
+            var teil = zeilen.Skip(start).Take(150).ToList();
+            bool letzter = start + 150 >= zeilen.Count;
+            var p = new List<(string, object?)>();
+            string sql = "";
+            if (teil.Count > 0)
+            {
+                sql = Kopf + string.Join(", ", teil.Select((z, i) =>
+                {
+                    p.Add(($"@e{i}", z.EinsatzId)); p.Add(($"@z{i}", z.Zeitpunkt)); p.Add(($"@m{i}", ich));
+                    p.Add(($"@f{i}", z.Feld)); p.Add(($"@a{i}", Kuerzen(z.Alt))); p.Add(($"@n{i}", Kuerzen(z.Neu)));
+                    return $"(@e{i}, @z{i}, @m{i}, @f{i}, @a{i}, @n{i})";
+                }));
+            }
+            if (letzter && gdAbfrage.Length > 0)
+            {
+                // Zähler im selben Weg lesen: wie GrunddatenStandIn, nur ohne eigenen Befehl
+                var teile = s.ZeilenMehrfach(sql + (sql.Length > 0 ? ";\n" : "") + gdAbfrage, p.ToArray());
+                var wert = teile.Count > 0 && teile[^1].Count > 0 ? teile[^1][0].Values.First() : null;
+                s.Grunddaten = wert is null or DBNull ? null : Convert.ToInt64(wert);
+                s.GrunddatenGelesen = true;
+            }
+            else if (sql.Length > 0) s.Ausfuehren(sql, p.ToArray());
+        }
+    }
+
+    /// <summary>1.476: Unterschied vorher/nachher als Verlaufszeilen sammeln (noch nicht schreiben).</summary>
+    private void VerlaufZeilenIn(Schreiber s, int einsatzId, EinsatzSicherung? vorher, EinsatzSicherung? nachher, List<VerlaufZeile> sammlung)
+    {
         if (!VerlaufDa || (vorher == null && nachher == null)) return;
         string jetzt = Jetzt();
-        void Zeile(string feld, string? alt, string? neu) =>
-            s.Ausfuehren("INSERT INTO einsatz_verlauf (einsatz_id, zeitpunkt, mitarbeiter_id, feld, alt, neu) VALUES (@e, @z, @m, @f, @a, @n)",
-                         ("@e", einsatzId), ("@z", jetzt), ("@m", ich), ("@f", feld),
-                         ("@a", Kuerzen(alt)), ("@n", Kuerzen(neu)));
+        void Zeile(string feld, string? alt, string? neu) => sammlung.Add(new VerlaufZeile(einsatzId, jetzt, feld, alt, neu));
+        // 1.476: Namen geänderter Felder (und der Geräte) vorab in einem Befehl lesen
+        var vorab = new List<(string, object?)>();
+        if (nachher == null) vorab.AddRange(new[] { "org_id", "fahrzeug_id" }.Select(sp => (sp, vorher!.Einsatz.GetValueOrDefault(sp))));
+        else
+        {
+            foreach (var (spalte, _) in VerlaufSpalten)
+            {
+                object? a = vorher?.Einsatz.GetValueOrDefault(spalte), n = nachher.Einsatz.GetValueOrDefault(spalte);
+                if (Roh(a) != Roh(n)) { vorab.Add((spalte, a)); vorab.Add((spalte, n)); }
+            }
+            if (GeraeteRohVon(vorher) != GeraeteRohVon(nachher))
+                foreach (var g in (vorher?.Ausruestung ?? new()).Concat(nachher.Ausruestung))
+                    vorab.Add(("ausruestung_id", g.GetValueOrDefault("ausruestung_id")));
+        }
+        NamenVorabLesen(s, vorab);
 
         if (nachher == null) { Zeile("Eintrag gelöscht", Kurzfassung(s, vorher!), null); return; }
         if (vorher == null) Zeile("Eintrag angelegt", null, null);
@@ -116,6 +190,9 @@ public partial class PlanerDatenbank
         string gAlt = Geraete(vorher), gNeu = Geraete(nachher);
         if (gAlt != gNeu) Zeile("Anhänger/Geräte", gAlt.Length == 0 ? null : gAlt, gNeu.Length == 0 ? null : gNeu);
     }
+
+    private static string GeraeteRohVon(EinsatzSicherung? e) => e == null ? "" : string.Join(",",
+        e.Ausruestung.Select(a => Roh(a.GetValueOrDefault("ausruestung_id"))).OrderBy(x => x));
 
     /// <summary>1.423: Wert als Text ohne Nachschlagen (nur zum Vergleichen vorher/nachher).</summary>
     private static string Roh(object? wert) =>
@@ -158,8 +235,47 @@ public partial class PlanerDatenbank
             _ => null
         };
         if (sql == null) return text;
+        if (s.Namen.TryGetValue(spalte + "|" + id, out var gemerkt)) return gemerkt ?? text;   // 1.476: schon vorab gelesen
         try { return Convert.ToString(s.Wert(sql, ("@id", id))) is { Length: > 0 } name ? name : text; }
         catch { return text; /* Tabelle/Spalte anders: dann eben die Nummer */ }
+    }
+
+    /// <summary>Welche Abfrage übersetzt eine Nummer dieser Spalte in einen Namen? (null = keine)</summary>
+    private static string? NamenSql(string spalte) => spalte switch
+    {
+        "mitarbeiter_id" or "av_mitarbeiter_id" or "eingetragen_von_id" => "SELECT anzeigename FROM mitarbeiter WHERE id = ",
+        "fahrzeug_id" => "SELECT bezeichnung FROM fahrzeug WHERE id = ",
+        "org_id" => "SELECT kuerzel FROM org WHERE id = ",
+        "standort_id" => "SELECT name FROM standort WHERE id = ",
+        "status_id" => "SELECT symbol FROM erledigt_status WHERE id = ",
+        "ausruestung_id" => "SELECT bezeichnung FROM ausruestung WHERE id = ",
+        _ => null
+    };
+
+    /// <summary>
+    /// 1.476: Alle Namen, die der Verlauf gleich braucht (z. B. Fahrzeug alt und neu, Person), in EINEM Befehl
+    /// vorab lesen statt einzeln. Klappt das nicht, schlägt WertAlsText wie bisher einzeln nach.
+    /// </summary>
+    private static void NamenVorabLesen(Schreiber s, IEnumerable<(string Spalte, object? Wert)> werte)
+    {
+        if (!SpeichernGebuendelt) return;
+        var noetig = new List<(string Schluessel, string Sql)>();
+        foreach (var (spalte, wert) in werte)
+        {
+            if (wert == null || wert is DBNull || NamenSql(spalte) is not { } sql) continue;
+            if (!int.TryParse(Convert.ToString(wert, CultureInfo.InvariantCulture), out int id)) continue;
+            string schluessel = spalte + "|" + id;
+            if (s.Namen.ContainsKey(schluessel) || noetig.Any(n => n.Schluessel == schluessel)) continue;
+            noetig.Add((schluessel, sql + id.ToString(CultureInfo.InvariantCulture)));   // Zahl selbst geprüft (int), kein Text von außen
+        }
+        if (noetig.Count < 2) return;   // eine einzelne Abfrage spart nichts
+        try
+        {
+            var teile = s.ZeilenMehrfach(string.Join(";\n", noetig.Select(n => n.Sql)));
+            for (int i = 0; i < noetig.Count && i < teile.Count; i++)
+                s.Namen[noetig[i].Schluessel] = teile[i].Count > 0 && Convert.ToString(teile[i][0].Values.First()) is { Length: > 0 } n ? n : null;
+        }
+        catch (Exception) { /* dann einzeln wie bisher */ }
     }
 
     /// <summary>

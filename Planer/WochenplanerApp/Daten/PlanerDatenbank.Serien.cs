@@ -68,7 +68,7 @@ public partial class PlanerDatenbank
     public SerienErgebnis SerieAnlegen(SerienRegel regel, IReadOnlyList<DateOnly> tage,
                                        int? mitarbeiterId, int? standortId, int? benutzerId,
                                        params (string Spalte, object? Wert)[] inhalt) =>
-        Schreiben(s => SerieAnlegenIn(s, regel, tage, mitarbeiterId, standortId, benutzerId, inhalt));
+        SchreibenSperreZuerst(s => SerieAnlegenIn(s, regel, tage, mitarbeiterId, standortId, benutzerId, inhalt));
 
     /// <summary>Wie SerieAnlegen, aber in einer schon laufenden Transaktion (auch für "Serie ändern").</summary>
     private SerienErgebnis SerieAnlegenIn(Schreiber s, SerienRegel regel, IReadOnlyList<DateOnly> tage,
@@ -131,6 +131,14 @@ public partial class PlanerDatenbank
 
         {
             int serienId = Convert.ToInt32(s.Wert(vorlageSql, vorlageParameter.ToArray()));
+            // 1.470: alle Tage zusammen (PlanerDatenbank.Viele.cs) statt je Tag eigene Befehle
+            if (Gebuendelt && tage.Distinct().Count() == tage.Count)
+            {
+                var schon = SchonBelegtViele(s, tage, mitarbeiterId, standortId);
+                var neueIds = SerienEintraegeEinfuegen(s, tage, mitarbeiterId, standortId, benutzerId, serienId,
+                                                       eintragWerte.ToArray(), formate);
+                return new SerienErgebnis(serienId, neueIds, tage.Where(schon.Contains).ToList());
+            }
             var ids = new List<int>();
             var belegt = new List<DateOnly>();
             foreach (var tag in tage)
@@ -196,7 +204,7 @@ public partial class PlanerDatenbank
     /// </summary>
     public List<EinsatzSicherung> SerieEntfernen(int serienId, DateOnly? abTag, bool auchGeaenderte)
     {
-        return Schreiben(s =>
+        return SchreibenSperreZuerst(s =>
         {
             var zeilen = s.Zeilen("""
                                   SELECT id FROM einsatz
@@ -207,13 +215,10 @@ public partial class PlanerDatenbank
                                   ("@s", serienId),
                                   ("@ab", abTag is { } t ? Datumshilfe.FuerDatenbank(t) : null),
                                   ("@alle", auchGeaenderte ? 1 : 0));
-            var sicherungen = new List<EinsatzSicherung>();
-            foreach (var z in zeilen)
-            {
-                int id = Convert.ToInt32(z["id"]);
-                if (SichernIn(s, id) is { } sicherung) sicherungen.Add(sicherung);
-                LoeschenIn(s, id);
-            }
+            // 1.470: alle zusammen sichern und löschen (PlanerDatenbank.Viele.cs)
+            var ids = zeilen.Select(z => Convert.ToInt32(z["id"])).ToList();
+            var sicherungen = SichernViele(s, ids);
+            LoeschenViele(s, ids);
             return sicherungen;
         });
     }
@@ -268,7 +273,7 @@ public partial class PlanerDatenbank
     {
         DateOnly abDatum = abTag < regel.Von ? abTag : regel.Von;
         string ab = Datumshilfe.FuerDatenbank(abDatum);
-        return Schreiben(s =>
+        return SchreibenSperreZuerst(s =>
         {
             // Datum immer als Text 'JJJJ-MM-TT' (SQL Server liefert ein Datum, SQLite Text)
             string DatumText(string spalte) =>
@@ -279,14 +284,12 @@ public partial class PlanerDatenbank
             string altStart = DatumText("start_datum");
 
             // 1. alte, unveränderte Termine ab dem Tag entfernen (vorher sichern)
-            var entfernt = new List<EinsatzSicherung>();
-            foreach (var z in s.Zeilen("SELECT id FROM einsatz WHERE serientermin_id = @s AND datum >= @ab AND serie_geaendert = 0",
-                                       ("@s", altId), ("@ab", ab)))
-            {
-                int id = Convert.ToInt32(z["id"]);
-                if (SichernIn(s, id) is { } sicherung) entfernt.Add(sicherung);
-                LoeschenIn(s, id);
-            }
+            // 1.470: alle zusammen sichern und löschen (PlanerDatenbank.Viele.cs)
+            var altIds = s.Zeilen("SELECT id FROM einsatz WHERE serientermin_id = @s AND datum >= @ab AND serie_geaendert = 0",
+                                  ("@s", altId), ("@ab", ab))
+                          .Select(z => Convert.ToInt32(z["id"])).ToList();
+            var entfernt = SichernViele(s, altIds);
+            LoeschenViele(s, altIds);
 
             // 2. von Hand geänderte Termine ab dem Tag: bleiben, an diesen Tagen nichts Neues
             var behalten = s.Zeilen("SELECT id, datum FROM einsatz WHERE serientermin_id = @s AND datum >= @ab",
@@ -307,11 +310,10 @@ public partial class PlanerDatenbank
             if (neueTage.Count == 0)
                 throw new ArgumentException("An allen Tagen der Serie stehen schon von Hand geänderte Termine.");
             var ergebnis = SerieAnlegenIn(s, regel, neueTage, mitarbeiterId, standortId, benutzerId, inhalt);
-            foreach (var z in behalten)
-                s.Ausfuehren("UPDATE einsatz SET serientermin_id = @neu WHERE id = @id",
-                             ("@neu", ergebnis.SerienId), ("@id", Convert.ToInt32(z["id"])));
+            var behaltenIds = behalten.Select(z => Convert.ToInt32(z["id"])).ToList();
+            UmhaengenViele(s, behaltenIds, ergebnis.SerienId);
 
-            var neu = ergebnis.EinsatzIds.Select(id => SichernIn(s, id)!).ToList();
+            var neu = SichernViele(s, ergebnis.EinsatzIds);
             return new SerienAenderung(altId, ergebnis.SerienId, altEnde, neuEnde, entfernt, neu,
                                        behalten.Select(z => Convert.ToInt32(z["id"])).ToList(),
                                        behaltenTage.OrderBy(t => t).ToList(), ergebnis.SchonBelegt);
@@ -326,13 +328,12 @@ public partial class PlanerDatenbank
     {
         var weg = rueckwaerts ? a.Neu : a.Entfernt;
         var her = rueckwaerts ? a.Entfernt : a.Neu;
-        Schreiben(s =>
+        SchreibenSperreZuerst(s =>
         {
-            foreach (var sicherung in weg) LoeschenIn(s, Convert.ToInt32(sicherung.Einsatz["id"]));
-            foreach (var sicherung in her) WiederherstellenIn(s, sicherung);
-            foreach (var id in a.Umgehaengt)
-                s.Ausfuehren("UPDATE einsatz SET serientermin_id = @s WHERE id = @id",
-                             ("@s", rueckwaerts ? a.AltId : a.NeuId), ("@id", id));
+            // 1.470: alle zusammen (PlanerDatenbank.Viele.cs)
+            LoeschenViele(s, weg.Select(x => Convert.ToInt32(x.Einsatz["id"])).ToList());
+            WiederherstellenViele(s, her);
+            UmhaengenViele(s, a.Umgehaengt, rueckwaerts ? a.AltId : a.NeuId);
             s.Ausfuehren("UPDATE serientermin SET end_datum = @e WHERE id = @s",
                          ("@e", rueckwaerts ? a.AltEnde : a.NeuEnde), ("@s", a.AltId));
             return 0;
@@ -362,7 +363,7 @@ public partial class PlanerDatenbank
     {
         if (serienIds.Count < 2) return;
         int gruppe = serienIds.Min();
-        Schreiben(s =>
+        SchreibenSperreZuerst(s =>
         {
             foreach (int id in serienIds)
                 s.Ausfuehren("UPDATE serientermin SET gruppe_id = @g WHERE id = @id", ("@g", gruppe), ("@id", id));

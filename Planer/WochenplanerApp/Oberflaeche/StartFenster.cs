@@ -61,6 +61,7 @@ public class StartFenster : Window
             if (OfflineFragen(e)) return true;
             // 1.287: SQL Server mit Benutzer und Kennwort: erst anmelden (Abbrechen = Programm beenden)
             if (!KennwortFenster.BeiBedarfFragen(e)) return false;
+            if (Uebungsmodus.Aktiv) return true;   // 1.475: im Anmeldefenster "Beispieldatenbank ausprobieren" gewählt
             if (!e.DatenbankFehlt()) return true;
             grund = "Die eingestellte Datenbank wurde nicht gefunden:\n" + e.SqliteDateiImBetrieb();
         }
@@ -81,14 +82,31 @@ public class StartFenster : Window
     /// </summary>
     private static bool OfflineFragen(Einstellungen e)
     {
-        if (!OfflineKopie.Vorhanden || OfflineKopie.Stand() is not var (stand, quelle)) return false;
+        // 1.475: auch ohne Offline-Kopie fragen, dann mit "Beispieldatenbank ausprobieren" (Übungsmodus)
+        bool mitKopie = OfflineKopie.Vorhanden && OfflineKopie.Stand() is not null;
         while (OfflineKopie.Erreichbar(e) == false)
         {
-            var antwort = Meldung.Show(null, 
-                "Die Datenbank ist gerade nicht erreichbar (kein Netz, kein VPN?).\n\n" +
-                $"Auf diesem Rechner gibt es eine Offline-Kopie vom {stand:ddd dd.MM.yyyy, HH:mm} Uhr. Sie lässt sich nur lesen, nicht ändern.",
-                "Wochenplaner – keine Verbindung", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, new[] { "Offline-Kopie lesen", "Nochmal versuchen", "Trotzdem starten" });
-            if (antwort == MessageBoxResult.Yes) { OfflineKopie.Modus = true; return true; }
+            string text = "Die Datenbank ist gerade nicht erreichbar (kein Netz, kein VPN?).\n\n";
+            if (mitKopie && OfflineKopie.Stand() is var (stand, _))
+                text += $"Auf diesem Rechner gibt es eine Offline-Kopie vom {stand:ddd dd.MM.yyyy, HH:mm} Uhr. Sie lässt sich nur lesen, nicht ändern.\n\n";
+            text += "Zum Ausprobieren gibt es eine Beispieldatenbank mit erfundenen Daten. Nichts davon landet im echten Plan.";
+            var antwort = mitKopie
+                ? Meldung.Show(null, text, "Wochenplaner – keine Verbindung", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning,
+                               new[] { "Offline-Kopie lesen", "Nochmal versuchen", "Trotzdem starten", "Beispieldatenbank ausprobieren" })
+                : Meldung.Show(null, text, "Wochenplaner – keine Verbindung", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning,
+                               new[] { "Beispieldatenbank ausprobieren", "Nochmal versuchen", "Trotzdem starten" });
+            // Ohne Kopie steht die Übung auf dem ersten Knopf (Ja), mit Kopie auf dem vierten (OK)
+            bool uebung = mitKopie ? antwort == MessageBoxResult.OK : antwort == MessageBoxResult.Yes;
+            if (uebung)
+            {
+                if (Uebungsmodus.Starten() is string fehler)
+                {
+                    Meldung.Show("Die Beispieldatenbank ließ sich nicht anlegen:\n\n" + fehler, "Wochenplaner", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    continue;
+                }
+                return true;
+            }
+            if (mitKopie && antwort == MessageBoxResult.Yes) { OfflineKopie.Modus = true; return true; }
             if (antwort == MessageBoxResult.Cancel) return false;
         }
         return false;

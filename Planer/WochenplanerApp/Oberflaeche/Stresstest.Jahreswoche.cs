@@ -2,6 +2,10 @@
 //  Stresstest.Jahreswoche.cs – NUR ZUM TESTEN (1.464, Wunsch 06.12.2026)
 // =====================================================================
 //  Dritter Modus im Stresstest: "7 Steuerer, Woche in einem Jahr".
+//  Vierter Modus (1.473): "7 Steuerer mit Wochenwechsel" = derselbe Test,
+//  aber statt jedes zweiten "Woche lesen" blättert ein Steuerer in eine
+//  echte Woche um heute (nur lesen) und wieder zurück, und etwa jede
+//  100. Aktion ist eine große Serie Mo–Fr für alle Mitarbeiter.
 //
 //  * Arbeitet in der Woche (Mo–So), die ein Jahr nach heute liegt.
 //    Die Woche muss am Anfang LEER sein, sonst startet der Test nicht.
@@ -41,7 +45,11 @@ namespace Wochenplaner.Oberflaeche;
 public partial class Stresstest
 {
     private const int Steuerer = 7;
-    private bool JahrModus => _modus.SelectedIndex == 2;
+    private bool JahrModus => _modus.SelectedIndex is 2 or 3;
+    /// <summary>1.473: vierter Modus = wie der dritte, aber die Steuerer blättern zwischendurch (Woche wechseln).</summary>
+    private bool WechselModus => _modus.SelectedIndex == 3;
+    private bool _jMitWechsel;
+    private string JTitel => _jMitWechsel ? "7 Steuerer mit Wochenwechsel" : "7 Steuerer, Woche in einem Jahr";
     private DateOnly _jahrVon, _jahrBis;
     private bool _jahrLaeuft;
 
@@ -62,6 +70,8 @@ public partial class Stresstest
     /// Der Test fasst sie nie an: nicht ändern, nicht verschieben, nicht löschen, auch nicht beim Leeren am Ende.
     /// </summary>
     private readonly HashSet<int> _jVorher = new();
+    /// <summary>1.469: Stand des Deadlock-Zählers beim Start (Bericht: wie oft automatisch wiederholt).</summary>
+    private int _jDeadlockStart;
     private long _jFehlerLogStart;
     private DateTime _jStart;
 
@@ -73,9 +83,12 @@ public partial class Stresstest
         _jahrVon = Datumshilfe.Montag(DateOnly.FromDateTime(DateTime.Today).AddYears(1));
         _jahrBis = _jahrVon.AddDays(6);
         _modus.Items.Add(JahrText());
+        _modus.Items.Add(WechselText());
     }
 
     private string JahrText() => $"7 Steuerer, Woche in einem Jahr ({Datumshilfe.Anzeige(_jahrVon)} bis {Datumshilfe.Anzeige(_jahrBis)})";
+
+    private string WechselText() => $"7 Steuerer mit Wochenwechsel ({Datumshilfe.Anzeige(_jahrVon)} bis {Datumshilfe.Anzeige(_jahrBis)})";
 
     /// <summary>1.467: Woche für den Test umstellen (auch der Text in der Auswahl).</summary>
     private void JahrWocheSetzen(DateOnly montag)
@@ -85,6 +98,7 @@ public partial class Stresstest
         int stelle = _modus.SelectedIndex;
         double tempo = _tempo.Value;   // Auswahl neu setzen stellt sonst das Tempo zurück
         _modus.Items[2] = JahrText();
+        _modus.Items[3] = WechselText();
         _modus.SelectedIndex = stelle;
         _tempo.Value = tempo;
         TempoAnzeigen();
@@ -158,7 +172,7 @@ public partial class Stresstest
 
         lock (_sperre)
         {
-            _proben.Clear(); _dateiProben.Clear(); _zeiten.Clear(); _fehlerArten.Clear();
+            _proben.Clear(); _dateiProben.Clear(); _zeiten.Clear(); _fehlerArten.Clear(); _fehlerZeiten.Clear(); _deadlockZeiten.Clear();
             _konflikte = _fehler = _zurueck = 0;
             _jErwartet.Clear(); _jGeloescht.Clear(); _jSerien.Clear(); _jFehlerListe.Clear(); _jHinweise.Clear();
             Array.Clear(_jJeSteuerer);
@@ -169,6 +183,7 @@ public partial class Stresstest
         try { _jFehlerLogStart = File.Exists(Fehlerprotokoll.Datei) ? new FileInfo(Fehlerprotokoll.Datei).Length : 0; }
         catch { _jFehlerLogStart = 0; }
         _jStart = DateTime.Now;
+        _jDeadlockStart = PlanerDatenbank.DeadlockWiederholt;
         _sim = null;
         (_von, _bis) = (_jahrVon, _jahrBis);
         _modus.IsEnabled = _person.IsEnabled = false;
@@ -176,6 +191,7 @@ public partial class Stresstest
         _stop.IsEnabled = _pause.IsEnabled = true;
         _pausiert = false;
         _jahrLaeuft = true;
+        _jMitWechsel = WechselModus;   // im Fenster-Thread lesen, die Steuerer laufen im Hintergrund
         _abbruch = new CancellationTokenSource();
         var token = _abbruch.Token;
         _laufzeit.Restart();
@@ -235,7 +251,7 @@ public partial class Stresstest
         {
             StresstestAuswertung.Daten daten;
             lock (_sperre)
-                daten = new StresstestAuswertung.Daten(Title + " – 7 Steuerer, Woche in einem Jahr", Environment.MachineName,
+                daten = new StresstestAuswertung.Daten(Title + " – " + JTitel, Environment.MachineName,
                     _laufzeit.Elapsed, _tempo.Value * Steuerer, false,
                     _proben.ToList(), _dateiProben.ToList(), new Dictionary<string, int>(_fehlerArten), 0);
             new StresstestAuswertung(daten).Show();
@@ -260,9 +276,11 @@ public partial class Stresstest
                 < 0.50 => "ändern",
                 < 0.65 => "verschieben",
                 < 0.71 => "löschen",
-                < 0.83 => "Woche lesen",
+                < 0.76 => "Woche lesen",
+                < 0.83 => _jMitWechsel ? "Woche wechseln" : "Woche lesen",   // alter Modus wie bisher
                 < 0.91 => "Serie neu",
                 < 0.97 => "Serie verschieben",
+                >= 0.99 when _jMitWechsel => "Serie alle",   // 1.473: ab und an eine große Serie für alle
                 _ => "Serie entfernen",
             };
             try
@@ -274,8 +292,10 @@ public partial class Stresstest
                     case "verschieben": JVerschieben(n, db, mitarbeiter, zufall); break;
                     case "löschen": JLoeschen(n, db, zufall); break;
                     case "Woche lesen": JWocheLesen(db, zufall); break;
+                    case "Woche wechseln": JWocheWechseln(db, zufall); break;
                     case "Serie neu": JSerieNeu(n, db, mitarbeiter, zufall); break;
                     case "Serie verschieben": JSerieVerschieben(n, db, mitarbeiter, zufall); break;
+                    case "Serie alle": JSerieAlle(n, db, mitarbeiter, zufall); break;
                     default: JSerieEntfernen(db, zufall); break;
                 }
                 lock (_sperre) _jJeSteuerer[n]++;
@@ -397,6 +417,23 @@ public partial class Stresstest
         Messen("Woche lesen", uhr, $"{woche.Zeilen.Count} Zeilen");
     }
 
+    /// <summary>
+    /// 1.473 (Anwender 07.12.2026): Wie ein Steuerer, der zwischendurch blättert. Lädt eine echte Woche
+    /// um heute (bis 8 Wochen vor oder zurück, mit echten Einträgen, nur lesen) und dann wieder die
+    /// Testwoche. So sieht man, wie lange das Laden dauert, während die anderen schreiben.
+    /// VBA-Vergleich: wie ein Blattwechsel mitten im Makrolauf der Kollegen.
+    /// </summary>
+    private void JWocheWechseln(PlanerDatenbank db, Random zufall)
+    {
+        var tag = DateOnly.FromDateTime(DateTime.Today).AddDays(7 * (zufall.Next(17) - 8));
+        var uhr = Stopwatch.StartNew();
+        var woche = Wochenplan.Laden(db, tag);
+        Messen("Woche wechseln", uhr, $"KW um {Datumshilfe.Anzeige(tag)}, {woche.Zeilen.Count} Zeilen");
+        uhr.Restart();
+        var zurueck = Wochenplan.Laden(db, JTag(zufall));
+        Messen("Woche zurück", uhr, $"{zurueck.Zeilen.Count} Zeilen");
+    }
+
     private static bool[] JWochentage(Random zufall)
     {
         var wt = new bool[7];
@@ -420,6 +457,32 @@ public partial class Stresstest
         // Prüfung: so viele Termine wie Tage?
         if (r.EinsatzIds.Count != tage.Count)
             JPruefung(n, "Serie neu", $"Serie {r.SerienId}: {r.EinsatzIds.Count} Termine statt {tage.Count}");
+    }
+
+    /// <summary>
+    /// 1.473 (Anwender 07.12.2026, nur im Modus mit Wochenwechsel): eine große Serie für ALLE Mitarbeiter,
+    /// Mo–Fr in der Testwoche (z. B. eine Schulung für alle). Wie im Planer je Person eine Serie,
+    /// gemessen wird die ganze Aktion. VBA-Vergleich: eine Schleife über alle Zeilen der Mitarbeiterliste.
+    /// </summary>
+    private void JSerieAlle(int n, PlanerDatenbank db, List<int> mitarbeiter, Random zufall)
+    {
+        var regel = new SerienRegel("woechentlich", _jahrVon, _jahrBis, 1, new[] { true, true, true, true, true, false, false });
+        var tage = Serienmuster.Tage(regel, null, out _);
+        if (tage.Count == 0) return;
+        string text = $"Stresstest S{n} Serie für alle #{Interlocked.Increment(ref _nummer)}";
+        string ort = Orte[zufall.Next(Orte.Length)];
+        var uhr = Stopwatch.StartNew();
+        int termine = 0;
+        foreach (int person in mitarbeiter)
+        {
+            var r = db.SerieAnlegen(regel, tage, person, null, _ich, ("taetigkeit", text), ("ort", ort));
+            lock (_sperre) _jSerien.Add(r.SerienId);
+            JNeueSichern(db, r.EinsatzIds);
+            termine += r.EinsatzIds.Count;
+            if (r.EinsatzIds.Count != tage.Count)
+                JPruefung(n, "Serie alle", $"Serie {r.SerienId}: {r.EinsatzIds.Count} Termine statt {tage.Count}");
+        }
+        Messen("Serie alle", uhr, $"S{n} {mitarbeiter.Count} Personen, {termine} Termine");
     }
 
     private void JSerieVerschieben(int n, PlanerDatenbank db, List<int> mitarbeiter, Random zufall)
@@ -544,9 +607,12 @@ public partial class Stresstest
         HashSet<int> geloescht;
         lock (_sperre) { erwartet = new(_jErwartet); geloescht = new(_jGeloescht); }
         int geprueft = 0;
+        // 1.474: alle auf einmal lesen statt jeden einzeln (Aufräumen dauerte sonst Minuten)
+        var gelesen = db.StresstestSichernViele(erwartet.Keys.Concat(geloescht).Distinct().ToList())
+                        .ToDictionary(x => Convert.ToInt32(x.Einsatz["id"]));
         foreach (var (id, (_, stand)) in erwartet)
         {
-            var jetzt = db.Sichern(id);
+            var jetzt = gelesen.GetValueOrDefault(id);
             geprueft++;
             if (jetzt == null) { JPruefung(0, "Ende", $"#{id} ist verschwunden (zuletzt gespeichert: „{stand.GetValueOrDefault("taetigkeit")}“)"); continue; }
             var anders = PruefFelder.Where(f => !Gleich(Normal(f, jetzt.Einsatz.GetValueOrDefault(f)), Normal(f, stand.GetValueOrDefault(f)))).ToList();
@@ -556,7 +622,7 @@ public partial class Stresstest
         }
         // 2. Gelöschtes muss weg bleiben
         foreach (int id in geloescht)
-            if (!erwartet.ContainsKey(id) && db.Sichern(id) is { } wieder
+            if (!erwartet.ContainsKey(id) && gelesen.GetValueOrDefault(id) is { } wieder
                 && (wieder.Einsatz.GetValueOrDefault("taetigkeit")?.ToString() ?? "").StartsWith("Stresstest", StringComparison.Ordinal))
                 JPruefung(0, "Ende", $"#{id} war gelöscht und ist wieder da");
 
@@ -572,16 +638,33 @@ public partial class Stresstest
             ((e.Taetigkeit ?? "").StartsWith("Stresstest", StringComparison.Ordinal)
              || (e.SerienId is int s && serienSet.Contains(s)) || erwartet.ContainsKey(e.Id));
         int geleert = 0, leerFehler = 0;
-        foreach (var e in woche.Where(IstTest))
+        var zuLoeschen = woche.Where(IstTest).Select(e => e.Id).ToList();
+        // 1.474: alle Testeinträge auf einmal löschen (je 200 ein Befehl); nur wenn das scheitert, einzeln
+        try
         {
-            try { db.Loeschen(e.Id); geleert++; OffenAendern(e.Id, false); }
-            catch (Exception f) { leerFehler++; FehlerZaehlen(f); JFehler(0, "Woche leeren", $"#{e.Id}: {f.Message}"); }
+            db.StresstestLoeschenViele(zuLoeschen);
+            geleert = zuLoeschen.Count;
+            OffenEntfernen(zuLoeschen);
+        }
+        catch (Exception gesamt)
+        {
+            FehlerZaehlen(gesamt);
+            foreach (int id in zuLoeschen)
+            {
+                try { db.Loeschen(id); geleert++; OffenAendern(id, false); }
+                catch (Exception f) { leerFehler++; FehlerZaehlen(f); JFehler(0, "Woche leeren", $"#{id}: {f.Message}"); }
+            }
         }
         int vorlagen = 0;
-        foreach (int s in serien)
+        try { vorlagen = db.StresstestSerienLoeschen(serien); }
+        catch (Exception gesamt)
         {
-            try { if (db.StresstestSerieLoeschen(s)) vorlagen++; }
-            catch (Exception f) { FehlerZaehlen(f); JFehler(0, "Serie löschen", $"Vorlage {s}: {f.Message}"); }
+            FehlerZaehlen(gesamt);
+            foreach (int s in serien)
+            {
+                try { if (db.StresstestSerieLoeschen(s)) vorlagen++; }
+                catch (Exception f) { FehlerZaehlen(f); JFehler(0, "Serie löschen", $"Vorlage {s}: {f.Message}"); }
+            }
         }
         var rest = db.StresstestEintraege(_jahrVon, _jahrBis);
         int restTest = rest.Count(IstTest), restVorher = rest.Count(e => vorher.Contains(e.Id)),
@@ -615,7 +698,7 @@ public partial class Stresstest
         {
             double minuten = Math.Max(1.0 / 60, _laufzeit.Elapsed.TotalMinutes);
             int aktionen = _proben.Count(p => StresstestAuswertung.IstAktion(p.Art));
-            b.AppendLine("STRESSTEST: 7 Steuerer, Woche in einem Jahr");
+            b.AppendLine("STRESSTEST: " + JTitel);
             b.AppendLine($"Rechner {Environment.MachineName}, Version {Programmversion.Nummer}, Start {_jStart:dd.MM.yyyy HH:mm}, Laufzeit {_laufzeit.Elapsed:hh\\:mm\\:ss}");
             b.AppendLine($"Datenbank: {(_einstellungen.Datenbanktyp.Equals("sqlserver", StringComparison.OrdinalIgnoreCase) ? "SQL Server" : _einstellungen.SqliteDateiImBetrieb())}");
             b.AppendLine($"Woche {Datumshilfe.Anzeige(_jahrVon)} bis {Datumshilfe.Anzeige(_jahrBis)}, eingestellt {tempo:0} Aktionen/min je Steuerer");
@@ -625,6 +708,7 @@ public partial class Stresstest
             b.AppendLine($"  Prüffehler (Daten):      {_jPruefFehler}");
             b.AppendLine($"  fehler.log, neu:         {logEintraege.Count}");
             b.AppendLine($"  Konflikte (überschrieben): {_konflikte}");
+            b.AppendLine($"  Deadlocks, wiederholt:   {PlanerDatenbank.DeadlockWiederholt - _jDeadlockStart} (automatisch neu versucht, kein Fehler)");
             b.AppendLine($"  Am Ende geprüft:         {geprueft} Einträge");
             b.AppendLine($"  Woche geleert:           {geleert} Einträge gelöscht, {vorlagen} Serien-Vorlagen gelöscht" +
                          (leerFehler > 0 ? $", {leerFehler} ließen sich nicht löschen" : ""));

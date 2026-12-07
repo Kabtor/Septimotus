@@ -655,12 +655,51 @@ public partial class HauptFenster
         }
         catch (Exception fehler)
         {
-            Meldung.Show("Speichern hat nicht geklappt:\n\n" + Fehlerprotokoll.Verstaendlich(fehler),
-                            "Wochenplaner", MessageBoxButton.OK, MessageBoxImage.Warning);
+            // 1.476 (Anwender 07.12.2026): Vorher blieb der getippte Wert in der Zelle stehen, als wäre er
+            // gespeichert. Jetzt: Meldung nennt, was NICHT gespeichert ist, der Text liegt in der Zwischenablage,
+            // und der Plan zeigt wieder den gespeicherten Stand.
+            Fehlerprotokoll.Schreiben("Speichern", fehler);
+            NichtGespeichertMelden(zeile, werte, was, fehler);
+            NeuLaden();
             return null;
         }
         NeuLaden();
         return gespeichertId;
+    }
+
+    /// <summary>
+    /// 1.476: Speichern ist gescheitert (z. B. Zeitüberschreitung, Netz weg). Meldung mit allem, was nicht
+    /// gespeichert wurde, und die getippten Texte in die Zwischenablage, damit man sie nicht neu tippen muss.
+    /// VBA-Vergleich: im Fehlerfall MsgBox mit dem Wert und vorher DataObject.PutInClipboard.
+    /// </summary>
+    private void NichtGespeichertMelden(PlanZeile zeile, (string Spalte, object? Wert)[] werte, string was, Exception fehler)
+    {
+        var texte = new List<string>();
+        var zeilen = new List<string>();
+        foreach (var (spalte, wert) in werte)
+        {
+            if (spalte.EndsWith("_html")) continue;   // Formatierung: der reine Text steht schon im Feld selbst
+            string name = PlanerDatenbank.FeldName(spalte);
+            if (spalte.EndsWith("_id"))
+                zeilen.Add(wert == null ? $"{name}: (leeren)" : $"{name}: geändert");
+            else
+            {
+                string text = Convert.ToString(wert) ?? "";
+                zeilen.Add(text.Length == 0 ? $"{name}: (leeren)" : $"{name}: „{text}“");
+                if (text.Length > 0) texte.Add(text);
+            }
+        }
+        bool inAblage = false;
+        if (texte.Count > 0)
+            try { Clipboard.SetText(string.Join(Environment.NewLine, texte)); inAblage = true; }
+            catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben("Zwischenablage", stillerFehler); }
+        string wer = string.IsNullOrWhiteSpace(zeile.Name) ? "" : zeile.Name + ", ";
+        Meldung.Show($"Nicht gespeichert: {was}\n{wer}{Datumshilfe.Anzeige(zeile.Datum)}\n\n" +
+                     string.Join("\n", zeilen) + "\n\n" +
+                     (inAblage ? "Der Text liegt in der Zwischenablage (Strg + V), du musst ihn nicht neu tippen.\n" : "") +
+                     "Der Plan zeigt wieder den gespeicherten Stand.\n\nGrund: " + Fehlerprotokoll.Verstaendlich(fehler),
+                     "Wochenplaner – nicht gespeichert", MessageBoxButton.OK, MessageBoxImage.Warning);
+        Statuszeile.Text = "NICHT gespeichert: " + was;
     }
 
     // =================================================================

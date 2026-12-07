@@ -69,6 +69,17 @@ public class KennwortFenster : Window
         knoepfe.Children.Add(ok);
         knoepfe.Children.Add(abbrechen);
         alles.Children.Add(knoepfe);
+
+        // 1.475: Wer noch kein Kennwort hat (oder der Server nicht antwortet), kann trotzdem ausprobieren
+        var uebung = new Button { Content = "Beispieldatenbank ausprobieren", Style = knopfStil, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 14, 0, 0) };
+        Knoepfe.Normal(uebung);
+        uebung.ToolTip = "Erfundene Daten, nur für diesen Start. Nichts davon landet im echten Plan, die Einstellungen bleiben, wie sie sind.";
+        uebung.Click += (_, _) =>
+        {
+            if (Uebungsmodus.Starten() is string f) { Zeigen("Die Beispieldatenbank ließ sich nicht anlegen:\n" + f); return; }
+            DialogResult = true;
+        };
+        alles.Children.Add(uebung);
         Content = alles;
         Loaded += (_, _) => _kennwort.Focus();
     }

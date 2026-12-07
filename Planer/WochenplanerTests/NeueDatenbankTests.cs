@@ -1,4 +1,4 @@
-// Neue leere Datenbank (Daten/NeueDatenbank.cs) und Einstellungen
+﻿// Neue leere Datenbank (Daten/NeueDatenbank.cs) und Einstellungen
 // exportieren/importieren (Daten/EinstellungsPaket.cs).
 using Wochenplaner.Daten;
 using Wochenplaner.Plan;
@@ -147,5 +147,30 @@ public class NeueDatenbankTests
             Assert.IsFalse(werte.ContainsKey("auftragsliste_datei"), "gehört einem Plugin");
         }
         finally { Wegraeumen(datei); }
+    }
+    [TestMethod]
+    public void Uebungsmodus_legt_frische_Beispieldatenbank_an_und_aendert_nur_den_Speicher()
+    {
+        // 1.475: zweimal starten = jedes Mal frisch, Einstellungen nur im Speicher umgestellt
+        try
+        {
+            Assert.IsNull(Uebungsmodus.Starten());
+            Assert.IsNull(Uebungsmodus.Starten(), "alte Übung wird ersetzt, nicht 'gibt es schon'");
+            Assert.IsTrue(Uebungsmodus.Aktiv);
+            var e = new Einstellungen { Datenbanktyp = "SqlServer", SqlServerVerbindung = "Server=x;Database=W", Benutzer = "Erika", NurLesen = true };
+            Uebungsmodus.Umstellen(e);
+            Assert.AreEqual("SQLite", e.Datenbanktyp);
+            Assert.IsTrue(e.OfflineGeoeffnet, "keine Offline-Kopie aus der Übung");
+            var db = new PlanerDatenbank(e);
+            db.SchemaErgaenzen();
+            var ich = db.SucheBenutzer(Environment.UserName, null);
+            Assert.AreEqual("Muster E.", ich!.Value.Name);
+            Assert.IsTrue(db.HatRecht(ich.Value.Id, "planen"));
+        }
+        finally
+        {
+            Uebungsmodus.Aktiv = false;
+            Wegraeumen(Uebungsmodus.Datei);
+        }
     }
 }

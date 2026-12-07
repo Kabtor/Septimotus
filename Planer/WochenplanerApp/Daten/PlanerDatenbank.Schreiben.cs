@@ -116,7 +116,8 @@ public partial class PlanerDatenbank
     /// <param name="ohneVersion">1.286: Für Umbauten beim Start (SchemaErgaenzen). Die zählen nicht als Änderung
     /// eines Eintrags. Wichtig beim Umzug in eine leere SQL-Server-Datenbank: Dort gibt es noch keine
     /// Abteilung, der Änderungszähler (Tabelle aenderung) könnte also noch gar nicht angelegt werden.</param>
-    private T Schreiben<T>(Func<Schreiber, T> arbeit, bool ohneVersion = false)
+    /// <param name="abteilungId">1.475: Änderungszähler dieser Abteilung statt der gezeigten (Übernahme in eine andere Abteilung).</param>
+    private T Schreiben<T>(Func<Schreiber, T> arbeit, bool ohneVersion = false, int? abteilungId = null)
     {
         if (_einstellungen.NurLesen)
             throw new InvalidOperationException(
@@ -127,12 +128,53 @@ public partial class PlanerDatenbank
         using var fensterMessung = FensterDbMessen();   // 1.250: im Fenster-Thread? (Messprotokoll)
         using var verbindung = VerbindungOeffnen();
         using var transaktion = verbindung.BeginTransaction();
-        var schreiber = new Schreiber(verbindung, transaktion, !ohneVersion && HatVersion, _einstellungen.AbteilungId);
+        var schreiber = new Schreiber(verbindung, transaktion, !ohneVersion && HatVersion, abteilungId ?? _einstellungen.AbteilungId);
         T ergebnis = arbeit(schreiber);
-        long? gdNachher = GrunddatenStandIn(schreiber);   // 1.251: hat diese Änderung Grunddaten berührt?
+        // 1.476: Handeln hat den Grunddaten-Zähler schon mit dem Verlauf zusammen gelesen (ein Weg weniger)
+        long? gdNachher = schreiber.GrunddatenGelesen ? schreiber.Grunddaten : GrunddatenStandIn(schreiber);   // 1.251: hat diese Änderung Grunddaten berührt?
         transaktion.Commit();   // erst jetzt ist alles wirklich gespeichert
         GrunddatenGeschrieben(gdNachher);
         return ergebnis;
+    }
+
+    /// <summary>
+    /// 1.469 (Stresstest 07.12.2026, 18 Deadlocks auf Azure): Schreibsperre (Änderungszähler der Abteilung)
+    /// ZUERST holen, dann arbeiten. Handeln macht das schon immer; Serien holten sie erst nach der
+    /// Serien-Vorlage. Deren Grunddaten-Trigger sperrt aber vorher den Grunddaten-Zähler, den jede
+    /// Handlung am Ende liest -> zwei warten aufeinander, SQL Server bricht eine ab (Fehler 1205).
+    /// Mit fester Reihenfolge (erst Zähler, dann alles andere) kann das nicht mehr passieren.
+    /// VBA-Vergleich: zwei Makros, die zwei Dateien öffnen, immer in derselben Reihenfolge öffnen lassen.
+    /// </summary>
+    private T SchreibenSperreZuerst<T>(Func<Schreiber, T> arbeit) =>
+        MitDeadlockWiederholung(() => Schreiben(s => { _ = s.Stand; return arbeit(s); }));
+
+    /// <summary>
+    /// 1.469: Wurde die Transaktion als Deadlock-Opfer abgebrochen (SQL Server 1205), hat der Server
+    /// schon alles zurückgenommen. Dann einmal kurz warten und noch einmal versuchen. Nur für Arbeit,
+    /// die außerhalb der Datenbank nichts verändert (sonst passierte das doppelt).
+    /// </summary>
+    internal static T MitDeadlockWiederholung<T>(Func<T> aktion)
+    {
+        for (int versuch = 1; ; versuch++)
+        {
+            try { return aktion(); }
+            catch (Exception fehler) when (versuch < 3 && IstDeadlock(fehler))
+            {
+                Interlocked.Increment(ref _deadlockWiederholt);
+                Thread.Sleep(50 + Random.Shared.Next(200 * versuch));   // zufällig, damit nicht beide gleichzeitig wieder anfangen
+            }
+        }
+    }
+
+    private static int _deadlockWiederholt;
+    /// <summary>1.469: wie oft seit Programmstart nach einem Deadlock neu versucht wurde (Stresstest-Bericht).</summary>
+    public static int DeadlockWiederholt => Volatile.Read(ref _deadlockWiederholt);
+
+    internal static bool IstDeadlock(Exception? fehler)
+    {
+        for (var f = fehler; f != null; f = f.InnerException)
+            if (f is Microsoft.Data.SqlClient.SqlException { Number: 1205 }) return true;
+        return false;
     }
 
     // =================================================================
@@ -168,9 +210,26 @@ public partial class PlanerDatenbank
     private static readonly Regex UpdateEinsatz = new(@"UPDATE\s+einsatz\s+SET\s+", RegexOptions.Compiled);
 
     /// <summary>Führt Befehle innerhalb einer Transaktion aus (siehe Schreiben).</summary>
+    /// <summary>1.470: Befehle in Schreib-Transaktionen seit Programmstart (jeder = ein Weg zum Server; Messung/Tests).</summary>
+    public static long SchreibBefehle => Interlocked.Read(ref _schreibBefehle);
+    private static long _schreibBefehle;
+
     internal sealed class Schreiber(DbConnection verbindung, DbTransaction transaktion, bool mitVersion, int abteilungId)
     {
         private long? _stand;
+
+        /// <summary>1.476: Zeitpunkt (Stopwatch.GetTimestamp), zu dem die Schreibsperre (Zähler) geholt wurde; 0 = noch nicht.</summary>
+        public long StandZeitpunkt { get; private set; }
+
+        /// <summary>1.476: Grunddaten-Zähler wurde in dieser Transaktion schon gelesen (siehe Schreiben).</summary>
+        public bool GrunddatenGelesen { get; set; }
+        public long? Grunddaten { get; set; }
+
+        /// <summary>1.476: Hat diese Transaktion die Schreibsperre (den Zähler) schon? (ohne Versionen gibt es keine)</summary>
+        public bool HatStand => _stand != null || !mitVersion;
+
+        /// <summary>1.476: in dieser Transaktion schon nachgeschlagene Namen (Verlauf), Schlüssel = Spalte|Nummer.</summary>
+        public Dictionary<string, string?> Namen { get; } = new();
 
         /// <summary>
         /// Neue Versionsnummer dieser Transaktion: beim ersten Abruf wird der Änderungszähler
@@ -184,14 +243,48 @@ public partial class PlanerDatenbank
                 if (_stand is long s) return s;
                 if (!mitVersion) return 0;
                 _stand = 0;   // schon gesetzt, damit die Befehle hier drin nicht noch einmal fragen
+                // 1.476: Erhöhen und Lesen in EINEM Befehl (ein Weg zum Server statt zwei)
+                if (SpeichernGebuendelt
+                    && Wert("UPDATE aenderung SET zaehler = zaehler + 1 WHERE abteilung_id = @a;\n" +
+                            "SELECT zaehler FROM aenderung WHERE abteilung_id = @a", ("@a", abteilungId)) is { } gelesen)
+                {
+                    _stand = Convert.ToInt64(gelesen);
+                    StandZeitpunkt = System.Diagnostics.Stopwatch.GetTimestamp();
+                    return _stand.Value;
+                }
                 if (Ausfuehren("UPDATE aenderung SET zaehler = zaehler + 1 WHERE abteilung_id = @a", ("@a", abteilungId)) == 0)
                     Ausfuehren("""
                         INSERT INTO aenderung (abteilung_id, zaehler)
                         SELECT @a, COALESCE(MAX(version), 0) + 1 FROM einsatz
                         """, ("@a", abteilungId));
                 _stand = Convert.ToInt64(Wert("SELECT zaehler FROM aenderung WHERE abteilung_id = @a", ("@a", abteilungId)));
+                StandZeitpunkt = System.Diagnostics.Stopwatch.GetTimestamp();
                 return _stand.Value;
             }
+        }
+
+        /// <summary>
+        /// 1.476 (Stresstest 07.12.2026: "Sperre warten" bis 29 s, weil jede Speicherung die Sperre ~0,3 s hält):
+        /// Wie ZeilenMehrfach, aber hat die Transaktion die Schreibsperre noch nicht, wird der Zähler im
+        /// SELBEN Befehl davor erhöht und gelesen. Reihenfolge bleibt: erst Sperre, dann lesen. Spart zwei Wege
+        /// zum Server. VBA-Vergleich: zwei cn.Execute-Zeilen zu einer zusammengefasst, mit ";" getrennt.
+        /// </summary>
+        public List<List<Dictionary<string, object?>>> ZeilenMehrfachMitStand(string sql, params (string, object?)[] parameter)
+        {
+            if (HatStand) return ZeilenMehrfach(sql, parameter);
+            var teile = ZeilenMehrfach(
+                "UPDATE aenderung SET zaehler = zaehler + 1 WHERE abteilung_id = @stand_abteilung;\n" +
+                "SELECT zaehler FROM aenderung WHERE abteilung_id = @stand_abteilung;\n" + sql,
+                parameter.Append(("@stand_abteilung", (object?)abteilungId)).ToArray());
+            if (teile.Count > 0 && teile[0].Count == 1)
+            {
+                _stand = Convert.ToInt64(teile[0][0].Values.First());
+                StandZeitpunkt = System.Diagnostics.Stopwatch.GetTimestamp();
+                return teile.Skip(1).ToList();
+            }
+            // Noch keine Zählerzeile (neue Abteilung): der gewohnte Weg legt sie an, dann noch einmal lesen
+            _ = Stand;
+            return ZeilenMehrfach(sql, parameter);
         }
 
         private DbCommand Befehl(string sql, (string Name, object? Wert)[] parameter)
@@ -203,6 +296,7 @@ public partial class PlanerDatenbank
                 sql = UpdateEinsatz.Replace(sql, m => m.Value + "version = @neueversion, ");
                 parameter = parameter.Append(("@neueversion", (object?)Stand)).ToArray();
             }
+            Interlocked.Increment(ref _schreibBefehle);
             var befehl = verbindung.CreateCommand();
             befehl.Transaction = transaktion;
             befehl.CommandText = sql;
@@ -583,11 +677,22 @@ public partial class PlanerDatenbank
     private static EinsatzSicherung? SichernIn(Schreiber s, int einsatzId)
     {
         // 1.423 (T3d): die drei Abfragen in einem Befehl (vorher drei Wege zur Datenbank)
-        var teile = s.ZeilenMehrfach("""
-            SELECT * FROM einsatz WHERE id = @id;
-            SELECT * FROM einsatz_format WHERE einsatz_id = @id;
-            SELECT * FROM einsatz_ausruestung WHERE einsatz_id = @id
-            """, ("@id", einsatzId));
+        var teile = s.ZeilenMehrfach(SichernSql, ("@id", einsatzId));
+        if (teile.Count < 3 || teile[0].Count == 0) return null;
+        return new EinsatzSicherung(teile[0][0], teile[1], teile[2]);
+    }
+
+    /// <summary>Die drei Abfragen für eine Sicherung (Eintrag, Hervorhebungen, Geräte) zu @id.</summary>
+    private const string SichernSql = """
+        SELECT * FROM einsatz WHERE id = @id;
+        SELECT * FROM einsatz_format WHERE einsatz_id = @id;
+        SELECT * FROM einsatz_ausruestung WHERE einsatz_id = @id
+        """;
+
+    /// <summary>1.476: wie SichernIn, holt aber vorher im selben Befehl die Schreibsperre, falls noch nicht da.</summary>
+    private static EinsatzSicherung? SichernMitStandIn(Schreiber s, int einsatzId)
+    {
+        var teile = s.ZeilenMehrfachMitStand(SichernSql, ("@id", einsatzId));
         if (teile.Count < 3 || teile[0].Count == 0) return null;
         return new EinsatzSicherung(teile[0][0], teile[1], teile[2]);
     }
@@ -616,7 +721,7 @@ public partial class PlanerDatenbank
     {
         Schreiben(s =>
         {
-            foreach (var sicherung in sicherungen) WiederherstellenIn(s, sicherung);
+            WiederherstellenViele(s, sicherungen.ToList());   // 1.470: alle zusammen (z. B. eine entfernte Serie)
             return 0;
         });
     }

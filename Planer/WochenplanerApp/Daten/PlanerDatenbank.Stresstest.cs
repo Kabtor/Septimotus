@@ -39,4 +39,26 @@ public partial class PlanerDatenbank
             DELETE FROM serientermin
             WHERE id = @s AND NOT EXISTS (SELECT 1 FROM einsatz WHERE serientermin_id = @s)
             """, ("@s", serienId))) > 0;
+
+    // ---- 1.474 (Anwender 07.12.2026: Aufräumen dauerte sehr lange) ------------------------
+    // Vorher je Eintrag eigene Befehle (bei 2.000 Einträgen und 35 ms je Befehl mehrere Minuten),
+    // jetzt je 200 Einträge ein Befehl (PlanerDatenbank.Viele.cs).
+    // VBA-Vergleich: statt Zeile für Zeile Delete in einer Schleife ein Range.Delete auf einmal.
+
+    /// <summary>Stand vieler Einträge auf einmal lesen (für die Prüfung am Ende). Fehlende sind nicht in der Liste.</summary>
+    public List<EinsatzSicherung> StresstestSichernViele(IReadOnlyList<int> ids) =>
+        ids.Count == 0 ? new() : Schreiben(s => SichernViele(s, ids));
+
+    /// <summary>Viele Einträge auf einmal löschen (samt Hervorhebungen und Geräten).</summary>
+    public void StresstestLoeschenViele(IReadOnlyList<int> ids)
+    {
+        if (ids.Count > 0) Schreiben(s => { LoeschenViele(s, ids); return 0; });
+    }
+
+    /// <summary>Viele Serien-Vorlagen auf einmal löschen, nur die ohne Einträge. Ergebnis: wie viele.</summary>
+    public int StresstestSerienLoeschen(IReadOnlyList<int> serienIds) =>
+        serienIds.Count == 0 ? 0 : Schreiben(s => serienIds.Chunk(Stueck).Sum(teil => s.Ausfuehren($"""
+            DELETE FROM serientermin
+            WHERE id IN ({IdListe(teil)}) AND NOT EXISTS (SELECT 1 FROM einsatz e WHERE e.serientermin_id = serientermin.id)
+            """)));
 }

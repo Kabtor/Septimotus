@@ -82,7 +82,7 @@ public partial class HauptFenster
     /// <summary>Hängt je Tag unter meine letzte Zeile die Outlook-Zeile an (wenn eingeschaltet).</summary>
     private List<PlanZeile> MitOutlook(List<PlanZeile> zeilen)
     {
-        if (!_outlookTermine || _benutzer is not { } ich) return zeilen;
+        if (!_outlookTermine || Uebungsmodus.Aktiv || _benutzer is not { } ich) return zeilen;   // 1.475: Übung ohne Outlook
         var montag = zeilen.FirstOrDefault(z => z.Art == Zeilenart.Tageskopf)?.Datum;
         if (montag == null) return zeilen;
         var termine = OutlookTermineDerWoche(Datumshilfe.Montag(montag.Value));

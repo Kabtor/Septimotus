@@ -5,6 +5,10 @@
 //  Plugins Excel-Listen lesen können (z. B. eine Auftragsliste).
 //  Nur Text und Links, keine Formate. VBA-Vergleich: Workbooks.Open ohne
 //  Excel – die .xlsx ist eine Zip-Datei mit XML-Dateien darin.
+//  1.475: Wert(zeile, spalte) liefert den Rohwert (Zahl als double, Datum
+//  als Excel-Zahl wie in VBA CDbl(Range.Value2)), Zeilen() alle gefüllten
+//  Zeilen. Die .xlsb liest ArbeitsmappeXlsb.cs und liefert dieselben
+//  Tabellenblätter; Arbeitsmappe.Oeffnen nimmt je nach Datei die passende.
 // =====================================================================
 
 using System.Globalization;
@@ -27,8 +31,43 @@ namespace Wochenplaner.Daten;
 //    xl/worksheets/_rels/...    die Adressen der Links eines Blatts
 // =====================================================================
 
-public sealed class Arbeitsmappe : IDisposable
+/// <summary>
+/// 1.475: Was .xlsx/.xlsm (Arbeitsmappe) und .xlsb (ArbeitsmappeXlsb) gemeinsam können.
+/// VBA-Vergleich: wie ein Workbook-Objekt, egal ob die Datei als .xlsx oder .xlsb gespeichert ist.
+/// </summary>
+public interface IArbeitsmappe : IDisposable
 {
+    /// <summary>Namen der Blätter in der Reihenfolge der Mappe.</summary>
+    IEnumerable<string> Blaetter { get; }
+
+    /// <summary>Ein Blatt lesen (Zeilen und Spalten ab 1 wie in Excel).</summary>
+    Arbeitsmappe.Tabellenblatt Blatt(string name);
+}
+
+public sealed class Arbeitsmappe : IArbeitsmappe
+{
+    /// <summary>
+    /// 1.475: Excel-Datei öffnen, egal ob .xlsx, .xlsm oder .xlsb. Entschieden wird am Inhalt
+    /// (eine .xlsb hat xl/workbook.bin), nicht an der Endung.
+    /// </summary>
+    public static IArbeitsmappe Oeffnen(string datei)
+    {
+        bool binaer;
+        using (var strom = new FileStream(datei, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        {
+            try
+            {
+                using var zip = new ZipArchive(strom, ZipArchiveMode.Read);
+                binaer = zip.GetEntry("xl/workbook.bin") != null;
+            }
+            catch (InvalidDataException)
+            {
+                throw new InvalidDataException("Die Datei ist keine Excel-Datei (.xlsx/.xlsm/.xlsb) oder beschädigt: " + datei);
+            }
+        }
+        return binaer ? new ArbeitsmappeXlsb(datei) : new Arbeitsmappe(datei);
+    }
+
     private static readonly XNamespace Haupt = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     private static readonly XNamespace Bez = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     private static readonly XNamespace PaketBez = "http://schemas.openxmlformats.org/package/2006/relationships";
@@ -97,7 +136,63 @@ public sealed class Arbeitsmappe : IDisposable
     {
         private readonly Dictionary<(int Zeile, int Spalte), (string Text, string? Formel)> _zellen = new();
         private readonly Dictionary<(int, int), string> _links = new();
+        /// <summary>1.475: Rohwerte (double, string, bool; Fehler als "#NV"-Text wie "#N/A").</summary>
+        private readonly Dictionary<(int Zeile, int Spalte), object> _werte = new();
         public int LetzteZeile { get; private set; }
+
+        /// <summary>
+        /// 1.475: Blatt aus schon gelesenen Rohwerten (für die .xlsb). Zeilen und Spalten ab 1.
+        /// Text wird wie bei der .xlsx gebildet (ganze Zahlen ohne Komma, WAHR/FALSCH, Fehler leer).
+        /// </summary>
+        internal Tabellenblatt(Dictionary<(int Zeile, int Spalte), object> werte, Dictionary<(int, int), string> links)
+        {
+            foreach (var (adresse, wert) in werte)
+            {
+                string text = wert switch
+                {
+                    double d => Zahl(d.ToString("R", CultureInfo.InvariantCulture)),
+                    bool b => b ? "WAHR" : "FALSCH",
+                    Fehlerwert => "",
+                    _ => wert.ToString() ?? ""
+                };
+                _werte[adresse] = wert;
+                _zellen[adresse] = (text, null);
+                if (adresse.Zeile > LetzteZeile) LetzteZeile = adresse.Zeile;
+            }
+            foreach (var (adresse, ziel) in links) _links[adresse] = ziel;
+        }
+
+        /// <summary>1.475: Fehlerwert einer Zelle (#NV, #BEZUG! ...), Text in Excel-Englisch wie "#N/A".</summary>
+        public sealed record Fehlerwert(string Text)
+        {
+            public override string ToString() => Text;
+        }
+
+        /// <summary>
+        /// 1.475: Rohwert einer Zelle: double (Zahl, Datum als Excel-Zahl), string, bool, Fehlerwert oder null (leer).
+        /// VBA-Vergleich: Range.Value2.
+        /// </summary>
+        public object? Wert(int zeile, int spalte) => _werte.TryGetValue((zeile, spalte), out var w) ? w : null;
+
+        /// <summary>1.475: Alle Zellen mit Wert, nach Zeile und Spalte sortiert.</summary>
+        public IEnumerable<(int Zeile, int Spalte, object Wert)> Zellen() =>
+            _werte.OrderBy(z => z.Key.Zeile).ThenBy(z => z.Key.Spalte).Select(z => (z.Key.Zeile, z.Key.Spalte, z.Value));
+
+        /// <summary>
+        /// 1.475: Alle Zeilen mit mindestens einer Zelle, je Zeile die Werte nach Spalte (Index 0 = Spalte A).
+        /// Schneller als Zelle für Zelle bei großen Blättern.
+        /// </summary>
+        public SortedDictionary<int, object?[]> Zeilen()
+        {
+            var ergebnis = new SortedDictionary<int, object?[]>();
+            foreach (var g in _werte.GroupBy(z => z.Key.Zeile))
+            {
+                var feld = new object?[g.Max(z => z.Key.Spalte)];
+                foreach (var z in g) feld[z.Key.Spalte - 1] = z.Value;
+                ergebnis[g.Key] = feld;
+            }
+            return ergebnis;
+        }
 
         public Tabellenblatt(XDocument xml, List<string> texte, Dictionary<string, string> linkZiele)
         {
@@ -109,6 +204,17 @@ public sealed class Arbeitsmappe : IDisposable
                 if (!Adresse((string?)c.Attribute("r") ?? "", out int z, out int s)) continue;
                 string typ = (string?)c.Attribute("t") ?? "n";
                 string? v = c.Element(Haupt + "v")?.Value;
+                // 1.475: Rohwert merken (Zahl als double, Fehler als Fehlerwert)
+                object? roh = typ switch
+                {
+                    "s" => int.TryParse(v, out int si0) && si0 >= 0 && si0 < texte.Count ? texte[si0] : null,
+                    "inlineStr" => c.Element(Haupt + "is") is { } inl0 ? ZellText(inl0) : null,
+                    "b" => v == "1",
+                    "e" => v != null ? new Fehlerwert(v) : null,
+                    "str" => v,
+                    _ => double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out double zahl) ? zahl : v
+                };
+                if (roh != null && Adresse((string?)c.Attribute("r") ?? "", out int rz, out int rs)) _werte[(rz, rs)] = roh;
                 string text = typ switch
                 {
                     "s" => int.TryParse(v, out int i) && i >= 0 && i < texte.Count ? texte[i] : "",

@@ -5,11 +5,15 @@
 //  Erweiterungen/PluginSchnittstelle.cs). Hier steht, was dabei passiert:
 //  Statuszeile, Meldung, Punkte im Zahnrad-Menü; ab Version 2 auch Datenbank,
 //  Ja/Nein-Fragen und die Tagesmarkierung "Dienst" (Erweiterungen/Dienst.cs).
+//  1.475 (Version 6): Tastenkürzel der Plugins (Erweiterungen/Tastenkuerzel.cs),
+//  ausgewertet in Fenster_PreviewKeyDown (HauptFenster.xaml.cs) über
+//  PluginKuerzelAusfuehren. Die Kürzel des Planers gehen immer vor.
 //  VBA-Vergleich: öffentliche Prozeduren in der Arbeitsmappe, die ein
 //  Add-In aufrufen darf.
 // =====================================================================
 
 using System.Windows;
+using System.Windows.Input;
 using Wochenplaner.Daten;
 using Wochenplaner.Erweiterungen;
 
@@ -28,6 +32,7 @@ public partial class HauptFenster
         if (PluginLader.Alle.Count == 0) return;
         string vorher = Erweiterungen.Dienst.Name + Erweiterungen.Dienst.Kurz;
         string? logoVorher = DesignPakete.LogoVonPlugin;
+        Erweiterungen.Tastenkuerzel.Leeren();   // 1.475: neu anmelden lassen
         PluginLader.Starten(new Kontext(this));
         // 1.275: Plugin bringt ein Logo mit -> Leiste in allen Fenstern neu (das Logo kam vorher schon dran)
         if (DesignPakete.LogoVonPlugin != logoVorher)
@@ -67,6 +72,64 @@ public partial class HauptFenster
             menue.Items.Add(punkt);
         }
     }
+
+    // -----------------------------------------------------------------
+    //  1.475: Tastenkürzel der Plugins (Schnittstelle 6)
+    // -----------------------------------------------------------------
+    /// <summary>
+    /// Gehört der Tastendruck zu einem Plugin-Kürzel? Dann (mit Recht) die Aktion ausführen.
+    /// true = erledigt. Ohne das nötige Recht passiert nichts, die Taste geht normal weiter.
+    /// VBA-Vergleich: das Makro hinter Application.OnKey, mit "If Not HatRecht Then Exit Sub".
+    /// </summary>
+    private bool PluginKuerzelAusfuehren(KeyEventArgs e)
+    {
+        if (e.Handled || Erweiterungen.Tastenkuerzel.Alle.Count == 0) return false;
+        // Mit Alt meldet WPF die Taste als Key.System, die eigentliche steht in SystemKey
+        string? taste = TastenName(e.Key == Key.System ? e.SystemKey : e.Key);
+        if (taste == null) return false;
+        var mit = Umschalttasten.Keine;
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) mit |= Umschalttasten.Strg;
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) mit |= Umschalttasten.Umschalt;
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Alt)) mit |= Umschalttasten.Alt;
+        if (Erweiterungen.Tastenkuerzel.Suchen(mit, taste) is not { } k) return false;
+        if (k.Recht != null)
+        {
+            bool darf;
+            try { darf = _db != null && _benutzer is { } ich && _db.HatRecht(ich.Id, k.Recht); }
+            catch (Exception f) { Fehlerprotokoll.Schreiben("Plugin-Tastenkürzel " + k.Kuerzel, f); darf = false; }
+            if (!darf) return false;
+        }
+        e.Handled = true;
+        // Ein Fehler im Plugin soll den Planer nicht stören (wie bei den Zahnrad-Punkten)
+        try { k.Aktion(); }
+        catch (Exception f)
+        {
+            Fehlerprotokoll.Schreiben("Plugin-Tastenkürzel " + k.Kuerzel + " (" + k.Plugin + ")", f);
+            Meldung.Show("Das Tastenkürzel „" + k.Kuerzel + "“ eines Plugins hat einen Fehler gemeldet:\n\n" + Fehlerprotokoll.Verstaendlich(f),
+                         "Wochenplaner", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// WPF-Taste -> Name wie in Erweiterungen/Tastenkuerzel.cs. Umlaute nach deutscher Tastatur
+    /// (Ü = Oem1, Ö = Oem3, Ä = Oem7, ß = Oem4). null = Taste, die kein Plugin bekommt.
+    /// </summary>
+    internal static string? TastenName(Key taste) => taste switch
+    {
+        >= Key.A and <= Key.Z => taste.ToString(),
+        >= Key.D0 and <= Key.D9 => ((char)('0' + (taste - Key.D0))).ToString(),
+        >= Key.NumPad0 and <= Key.NumPad9 => ((char)('0' + (taste - Key.NumPad0))).ToString(),
+        >= Key.F1 and <= Key.F24 => "F" + (taste - Key.F1 + 1),
+        Key.Oem1 => "Ü", Key.Oem3 => "Ö", Key.Oem7 => "Ä", Key.Oem4 => "ß", Key.Oem2 => "#",
+        Key.OemPlus or Key.Add => "+", Key.OemMinus or Key.Subtract => "-",
+        Key.OemComma => ",", Key.OemPeriod => ".",
+        Key.Enter => "ENTER", Key.Escape => "ESC", Key.Delete => "ENTF", Key.Insert => "EINFG",
+        Key.Home => "POS1", Key.End => "ENDE", Key.PageUp => "BILD AUF", Key.PageDown => "BILD AB",
+        Key.Tab => "TAB", Key.Space => "LEER",
+        Key.Left => "LINKS", Key.Right => "RECHTS", Key.Up => "HOCH", Key.Down => "RUNTER",
+        _ => null
+    };
 
     /// <summary>Was ein Plugin über den Kontext tun kann (Version 1).</summary>
     private sealed class Kontext : IPlanerKontext
@@ -130,5 +193,9 @@ public partial class HauptFenster
             Auftraege.PoolQuelleHinzufuegen(schluessel, anzeige, einlesen);
 
         public void PoolKnopf(Func<string> beschriftung, Func<object, int> klick) => Auftraege.PoolKnopfHinzufuegen(beschriftung, klick);
+
+        // ---- Version 6 (1.475): Tastenkürzel -------------------------------
+        public bool TastenkuerzelAnmelden(string tasten, string beschreibung, Action aktion, string? recht = null) =>
+            Erweiterungen.Tastenkuerzel.Hinzufuegen(PluginLader.StartetGerade ?? "Plugin", tasten, beschreibung, aktion, recht) == null;
     }
 }

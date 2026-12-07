@@ -66,22 +66,32 @@ public partial class PlanerDatenbank
     {
         // 1.243 Stresstest: Zeit bis zur Schreibsperre (Verbindung öffnen + Zähler erhöhen) und danach
         var uhr = System.Diagnostics.Stopwatch.StartNew();
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
         double warten = 0;
         _ = VerlaufDa;   // 1.289: vor der Transaktion nachsehen, ob es die Tabelle gibt (nicht mitten im Schreiben lesen)
         try
         {
-            return Schreiben(s =>
+            return MitDeadlockWiederholung(() => Schreiben(s =>   // 1.469: bei Deadlock (SQL Server 1205) bis zu zweimal neu; h entsteht je Versuch neu
             {
-                _ = s.Stand;   // Zähler gleich am Anfang erhöhen: ab hier schreibt niemand dazwischen
-                warten = uhr.Elapsed.TotalMilliseconds;
+                // Zähler (= Schreibsperre) gleich am Anfang erhöhen: ab hier schreibt niemand dazwischen.
+                // 1.476: gebündelt holt der erste Zugriff der Handlung die Sperre im SELBEN Befehl
+                // (erst Zähler, dann lesen), siehe Schreiber.ZeilenMehrfachMitStand. Die Reihenfolge bleibt gleich.
+                if (!SpeichernGebuendelt) _ = s.Stand;
                 var h = new Handlung(this, s, benutzerId);
                 arbeit(h);
+                if (!s.HatStand) _ = s.Stand;   // Handlung ohne Zugriff: Zähler trotzdem wie bisher erhöhen
+                warten = s.StandZeitpunkt > 0
+                    ? (s.StandZeitpunkt - start) * 1000.0 / System.Diagnostics.Stopwatch.Frequency
+                    : uhr.Elapsed.TotalMilliseconds;
                 var schritte = h.RueckgaengigSchritte();
                 // 1.289: Änderungsverlauf (PlanerDatenbank.Verlauf.cs). Ein Rückgängig-Schritt geht von
                 // "nachher" (Erwartet) nach "vorher" (Ziel), für den Verlauf also umgekehrt lesen.
-                foreach (var x in schritte) VerlaufSchreibenIn(s, x.Id, x.Ziel, x.Erwartet, benutzerId);
+                // 1.476: alle Zeilen in einem Befehl, Grunddaten-Zähler gleich mit (vorher je Feld ein Befehl)
+                var verlauf = new List<VerlaufZeile>();
+                foreach (var x in schritte) VerlaufZeilenIn(s, x.Id, x.Ziel, x.Erwartet, verlauf);
+                VerlaufEinfuegen(s, verlauf, benutzerId, grunddatenMitlesen: true);
                 return new Handlungsergebnis(Speicherergebnis.Gespeichert, schritte, h.NeueId);
-            });
+            }));
         }
         catch (VeraltetException veraltet)
         {
@@ -92,6 +102,15 @@ public partial class PlanerDatenbank
             LetzteHandlung = (warten, Math.Max(0, uhr.Elapsed.TotalMilliseconds - warten));
         }
     }
+
+    /// <summary>
+    /// 1.476 (Stresstest 07.12.2026, Anwender: "an den Programm-Thread geben"): Speichern mit weniger Wegen zum
+    /// Server. Die Schreibsperre (Zähler der Abteilung) gilt für die ganze Transaktion; je weniger Wege darin,
+    /// desto kürzer warten die Kollegen. Gebündelt: Sperre + Stand vorher in einem Befehl, Ändern + Stand nachher
+    /// (+ "ist leer?") in einem, Verlauf + Grunddaten-Zähler in einem. Ein Feld ändern: 8 statt 10 Befehle wurden 3.
+    /// false = alter Weg (nur für den Vergleichstest SpeichernGebuendeltTests).
+    /// </summary>
+    public static bool SpeichernGebuendelt = true;
 
     /// <summary>
     /// 1.243 (Stresstest): Dauer der letzten Handlung dieser Verbindung in Millisekunden:
@@ -203,16 +222,18 @@ public partial class PlanerDatenbank
     }
 
     /// <summary>Hat der Eintrag gar keinen Inhalt mehr? (in einer laufenden Transaktion; leere Einträge speichern wir nicht)</summary>
-    private static bool IstInhaltLeerIn(Schreiber s, int einsatzId)
-    {
-        string bedingung = string.Join(" AND ", InhaltSpalten.Select(sp =>
-            sp.EndsWith("_id") ? $"{sp} IS NULL" : $"({sp} IS NULL OR {sp} = '')"));
-        return Convert.ToInt32(s.Wert($"""
-            SELECT COUNT(*) FROM einsatz e
-            WHERE id = @id AND {bedingung}
-              AND NOT EXISTS (SELECT 1 FROM einsatz_ausruestung ea WHERE ea.einsatz_id = e.id)
-            """, ("@id", einsatzId))) > 0;
-    }
+    private static bool IstInhaltLeerIn(Schreiber s, int einsatzId) =>
+        Convert.ToInt32(s.Wert(LeerSql, ("@id", einsatzId))) > 0;
+
+    /// <summary>1.476: "Ist Eintrag @id ganz leer?" als SQL (1 = ja), auch für den gebündelten Befehl in Aendern.</summary>
+    // (als Eigenschaft: InhaltSpalten steht in einer anderen Datei, deren statische Felder evtl. später gefüllt werden)
+    private static string LeerSql => _leerSql ??= $"""
+        SELECT COUNT(*) AS leer FROM einsatz e
+        WHERE id = @id AND {string.Join(" AND ", InhaltSpalten.Select(sp =>
+            sp.EndsWith("_id") ? $"{sp} IS NULL" : $"({sp} IS NULL OR {sp} = '')"))}
+          AND NOT EXISTS (SELECT 1 FROM einsatz_ausruestung ea WHERE ea.einsatz_id = e.id)
+        """;
+    private static string? _leerSql;
 
     // =================================================================
     //  Was man innerhalb einer Handlung tun kann
@@ -231,6 +252,12 @@ public partial class PlanerDatenbank
         private readonly int? _ich;
         private readonly Dictionary<int, EinsatzSicherung?> _vorher = new();
         private readonly List<int> _reihenfolge = new();
+        /// <summary>
+        /// 1.476: Stand NACH dem letzten Ändern, im selben Befehl mitgelesen (samt "ist jetzt leer?").
+        /// Gilt nur, solange nichts anderes geschrieben wurde: jeder andere Schreibweg leert die Liste,
+        /// dann wird wie bisher neu gelesen. VBA-Vergleich: ein Wert in einer Variablen statt erneut Range lesen.
+        /// </summary>
+        private readonly Dictionary<int, (EinsatzSicherung? Stand, bool Leer)> _nachher = new();
 
         internal Handlung(PlanerDatenbank db, Schreiber s, int? ich) { _db = db; _s = s; _ich = ich; }
 
@@ -241,7 +268,7 @@ public partial class PlanerDatenbank
         private void Anfassen(int id, long? version)
         {
             if (_vorher.ContainsKey(id)) return;
-            var stand = SichernIn(_s, id);
+            var stand = SpeichernGebuendelt ? SichernMitStandIn(_s, id) : SichernIn(_s, id);
             if (stand == null) throw new VeraltetException(Speicherergebnis.Fehlt, id);
             if (version != null && VersionVon(stand) != version) throw new VeraltetException(Speicherergebnis.Veraltet, id);
             _vorher[id] = stand;
@@ -249,11 +276,17 @@ public partial class PlanerDatenbank
         }
 
         /// <summary>Gibt es den Eintrag (noch)?</summary>
-        public bool Gibt(int id) => Convert.ToInt32(_s.Wert("SELECT COUNT(*) FROM einsatz WHERE id = @id", ("@id", id))) > 0;
+        public bool Gibt(int id) { Sperre(); return Convert.ToInt32(_s.Wert("SELECT COUNT(*) FROM einsatz WHERE id = @id", ("@id", id))) > 0; }
 
         /// <summary>Wert einer Spalte (wie er gerade in der Datenbank steht).</summary>
-        public object? Feld(int id, string spalte) =>
-            _s.Wert($"SELECT {PruefeSpalte(spalte)} FROM einsatz WHERE id = @id", ("@id", id));
+        public object? Feld(int id, string spalte)
+        {
+            Sperre();
+            return _s.Wert($"SELECT {PruefeSpalte(spalte)} FROM einsatz WHERE id = @id", ("@id", id));
+        }
+
+        /// <summary>1.476: Lesen nur MIT Schreibsperre (wie vorher, als die Sperre am Anfang jeder Handlung kam).</summary>
+        private void Sperre() { if (!_s.HatStand) _ = _s.Stand; }
 
         /// <summary>Spalten eines Eintrags ändern.</summary>
         public void Aendern(int id, long? version, params (string Spalte, object? Wert)[] werte)
@@ -264,12 +297,20 @@ public partial class PlanerDatenbank
             var teile = werte.Select((w, i) => $"{PruefeSpalte(w.Spalte)} = @w{i}");
             var parameter = werte.Select((w, i) => ($"@w{i}", Leer(w.Wert)))
                                  .Append(("@jetzt", (object?)Jetzt())).Append(("@ich", _ich)).Append(("@id", id)).ToArray();
-            _s.Ausfuehren($"""
+            string aendern = $"""
                 UPDATE einsatz
                 SET {string.Join(", ", teile)}, geaendert_am = @jetzt, geaendert_von_id = @ich,
                     serie_geaendert = CASE WHEN serientermin_id IS NULL THEN 0 ELSE 1 END
                 WHERE id = @id
-                """, parameter);
+                """;
+            _nachher.Clear();
+            if (!SpeichernGebuendelt) { _s.Ausfuehren(aendern, parameter); return; }
+            // 1.476: im selben Befehl gleich den neuen Stand und "ist jetzt leer?" lesen
+            // (sonst lesen LeerEntfernen und der Rückgängig-Schritt beides noch einmal einzeln)
+            var r = _s.ZeilenMehrfach(aendern + ";\n" + SichernSql + ";\n" + LeerSql, parameter);
+            if (r.Count == 4)
+                _nachher[id] = (r[0].Count == 0 ? null : new EinsatzSicherung(r[0][0], r[1], r[2]),
+                                Convert.ToInt32(r[3][0].Values.First()) > 0);
         }
 
         /// <summary>Neuen Eintrag anlegen (Person ODER Standort-Infozeile). Ergebnis: die neue Id.</summary>
@@ -277,6 +318,7 @@ public partial class PlanerDatenbank
         {
             if ((mitarbeiterId == null) == (standortId == null))
                 throw new ArgumentException("Ein Eintrag gehört entweder zu einer Person oder zu einem Standort.");
+            _nachher.Clear();
             int id = _db.EinsatzEinfuegen(_s, datum, mitarbeiterId, standortId, _ich, null, werte);
             _vorher[id] = null;   // vorher gab es ihn nicht: Rückgängig löscht ihn
             _reihenfolge.Add(id);
@@ -288,15 +330,21 @@ public partial class PlanerDatenbank
         public void Loeschen(int id, long? version)
         {
             Anfassen(id, version);
+            _nachher.Clear();
             LoeschenIn(_s, id);
+            _nachher[id] = (null, false);   // gelöscht: nachher gibt es ihn nicht
         }
 
         /// <summary>Ist der Eintrag jetzt ganz leer? Dann löschen (leere Einträge speichern wir nicht). Ergebnis: true = gelöscht.</summary>
         public bool LeerEntfernen(int id)
         {
-            if (!IstInhaltLeerIn(_s, id)) return false;
+            // 1.476: beim Ändern schon mitgelesen? Dann ohne eigenen Weg zum Server
+            bool leer = _nachher.TryGetValue(id, out var bekannt) ? bekannt.Leer && bekannt.Stand != null : LeerIn(id);
+            if (!leer) return false;
             Anfassen(id, null);
+            _nachher.Clear();
             LoeschenIn(_s, id);
+            _nachher[id] = (null, false);
             return true;
         }
 
@@ -304,6 +352,7 @@ public partial class PlanerDatenbank
         public void Format(int id, long? version, string feld, Hervorhebung? h)
         {
             Anfassen(id, version);
+            _nachher.Clear();
             SchreibeFormatIn(_s, id, feld, h);
         }
 
@@ -311,6 +360,7 @@ public partial class PlanerDatenbank
         public void Ausruestung(int id, long? version, int ausruestungId, bool dran)
         {
             Anfassen(id, version);
+            _nachher.Clear();
             EinsatzAusruestungIn(_s, id, ausruestungId, dran, _ich);
         }
 
@@ -318,17 +368,23 @@ public partial class PlanerDatenbank
         public void Verschieben(int id, long? version, DateOnly datum, int? mitarbeiterId, int? standortId)
         {
             Anfassen(id, version);
+            _nachher.Clear();
             if (_db.VerschiebenIn(_s, id, null, datum, mitarbeiterId, standortId, _ich) == null)
                 throw new VeraltetException(Speicherergebnis.Fehlt, id);
         }
 
         /// <summary>Hervorhebung eines Felds, wie sie gerade in der Datenbank steht.</summary>
-        public Hervorhebung? LeseFormat(int id, string feld) => _db.LeseFormatIn(_s, id, feld);
+        public Hervorhebung? LeseFormat(int id, string feld) { Sperre(); return _db.LeseFormatIn(_s, id, feld); }
+
+        /// <summary>Ist der Eintrag ganz leer? (eigener Weg zum Server, wenn nicht schon beim Ändern gelesen)</summary>
+        private bool LeerIn(int id) { Sperre(); return IstInhaltLeerIn(_s, id); }
 
         /// <summary>Für Rückgängig: von "nachher" zurück auf "vorher", zuletzt Angefasstes zuerst.</summary>
         internal List<Zustandsschritt> RueckgaengigSchritte()
         {
-            var schritte = _reihenfolge.Select(id => new Zustandsschritt(id, SichernIn(_s, id), _vorher[id])).ToList();
+            // 1.476: Stand nachher aus dem Ändern-Befehl, sonst wie bisher neu lesen
+            var schritte = _reihenfolge.Select(id => new Zustandsschritt(id,
+                _nachher.TryGetValue(id, out var n) ? n.Stand : SichernIn(_s, id), _vorher[id])).ToList();
             // Erst angelegt und gleich wieder gelöscht: vorher nichts, nachher nichts -> kein Schritt nötig
             schritte.RemoveAll(x => x.Erwartet == null && x.Ziel == null);
             schritte.Reverse();

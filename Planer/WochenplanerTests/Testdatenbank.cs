@@ -140,6 +140,26 @@ public sealed class Testdatenbank : IDisposable
         }
     }
 
+    /// <summary>1.470: alle Zeilen einer Abfrage als Text (Spalten mit | getrennt), z. B. um zwei Stände zu vergleichen.</summary>
+    public List<string> Zeilen(string sql)
+    {
+        System.Data.Common.DbConnection v = SqlServerVerbindung is { } s
+            ? new Microsoft.Data.SqlClient.SqlConnection(s)
+            : new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + Datei + ";Pooling=False");
+        using (v)
+        {
+            v.Open();
+            using var b = v.CreateCommand();
+            b.CommandText = sql;
+            using var r = b.ExecuteReader();
+            var liste = new List<string>();
+            while (r.Read())
+                liste.Add(string.Join("|", Enumerable.Range(0, r.FieldCount).Select(i =>
+                    r.IsDBNull(i) ? "" : r.GetValue(i) is DateTime d ? d.ToString("yyyy-MM-dd") : Convert.ToString(r.GetValue(i), System.Globalization.CultureInfo.InvariantCulture))));
+            return liste;
+        }
+    }
+
     /// <summary>SQL-Server-Testdatenbank löschen.</summary>
     public static void SqlServerLoeschen(string verbindung)
     {

@@ -145,9 +145,17 @@ public class Stresstest7SteuererTests
         foreach (int id in geloescht.Where(i => !erwartet.ContainsKey(i)))
             Assert.IsNull(t.Db.Sichern(id), $"#{id} war gelöscht");
 
-        // Woche leeren wie der Stresstest
-        foreach (var e in t.Db.StresstestEintraege(von, bis)) t.Db.Loeschen(e.Id);
-        foreach (int s in serien) t.Db.StresstestSerieLoeschen(s);
+        // 1.474: gebündelt lesen liefert dasselbe wie einzeln (und lässt Gelöschtes weg)
+        var alleIds = erwartet.Keys.Concat(geloescht).Distinct().ToList();
+        var viele = t.Db.StresstestSichernViele(alleIds).ToDictionary(x => Convert.ToInt32(x.Einsatz["id"]));
+        Assert.AreEqual(erwartet.Count, viele.Count, "gebündelt gelesen");
+        foreach (var (id, (_, stand)) in erwartet)
+            foreach (var f in Felder)
+                Assert.AreEqual(Text(f, stand.GetValueOrDefault(f)), Text(f, viele[id].Einsatz.GetValueOrDefault(f)), $"#{id} {f} gebündelt");
+
+        // Woche leeren wie der Stresstest (1.474: alle auf einmal)
+        t.Db.StresstestLoeschenViele(t.Db.StresstestEintraege(von, bis).Select(e => e.Id).ToList());
+        Assert.AreEqual(serien.Distinct().Count(), t.Db.StresstestSerienLoeschen(serien.Distinct().ToList()), "Serien-Vorlagen gelöscht");
         Assert.AreEqual(0, t.Db.StresstestEintraege(von, bis).Count, "Woche wieder leer");
         foreach (int s in serien) Assert.IsNull(t.Db.LadeSerienVorlage(s), $"Serien-Vorlage {s} gelöscht");
         Console.WriteLine($"{erwartet.Count} Einträge geprüft, {geloescht.Count} gelöscht, {serien.Count} Serien, {konflikte} Konflikte");

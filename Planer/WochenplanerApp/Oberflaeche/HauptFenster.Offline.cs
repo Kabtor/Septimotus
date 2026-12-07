@@ -31,6 +31,15 @@ public partial class HauptFenster
     private void OfflineEinrichten()
     {
         if (_db == null) return;
+        if (Uebungsmodus.Aktiv)
+        {
+            // 1.475: Übung: keine Offline-Kopie, dafür der deutliche Balken
+            VerbindungsHinweis.Text = Uebungsmodus.Hinweistext;
+            VerbindungsHinweisFeld.Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xB8, 0x5C, 0x00));
+            VerbindungsHinweisFeld.ToolTip = "Erfundene Daten in " + Uebungsmodus.Datei + "\nDie Einstellungen des Planers bleiben unverändert.";
+            VerbindungsHinweisFeld.Visibility = Visibility.Visible;
+            return;
+        }
         if (OfflineKopie.Modus)
         {
             OfflineHinweisZeigen();

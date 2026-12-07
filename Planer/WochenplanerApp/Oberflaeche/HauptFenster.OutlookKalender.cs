@@ -42,7 +42,7 @@ public partial class HauptFenster
     /// <summary>Beim Laden des Fensters: Uhr für den Abgleich starten (einmal je Programm).</summary>
     private void OutlookKalenderStarten()
     {
-        if (_kalenderUhr != null) return;
+        if (_kalenderUhr != null || Uebungsmodus.Aktiv) return;   // 1.475: Übung schreibt nichts nach Outlook
         _kalenderUhr = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = KalenderTakt };
         _kalenderUhr.Tick += (_, _) => KalenderFensterSuchen()?.OutlookKalenderAbgleichen();
         _kalenderUhr.Start();

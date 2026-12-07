@@ -32,6 +32,7 @@ public partial class App : Application
 
     public App()
     {
+        VerbindungenNachAufwachenVerwerfen();   // 1.471
         // Muss vor dem ersten Fenster passieren, sonst merkt sich die Taskleiste die alte Gruppe.
         // VBA-Vergleich: wie ein "Declare Function ... Lib "shell32"" – wir rufen Windows direkt auf.
         try { SetCurrentProcessExplicitAppUserModelID(TaskleistenKennung); }
@@ -50,6 +51,35 @@ public partial class App : Application
                 // ein leeres Fenster-Symbol, weil es keine passende Verknüpfung fand.
                 Taskleiste.Festlegen(w, TaskleistenKennung);
             }));
+    }
+
+    /// <summary>
+    /// 1.471 (Anwender 07.12.2026): Nach dem Aufwachen aus dem Ruhezustand brauchte der Planer mit Azure
+    /// etwa 1,5 Minuten, bis er wieder speichern konnte. Grund: Die Verbindungen, die er sich für später
+    /// aufgehoben hatte (Verbindungs-Pool), sind nach dem Schlafen tot. Jede wurde erst nach einer
+    /// Wartezeit von Windows als kaputt erkannt (~20 s), erst dann baute er eine neue auf.
+    /// Jetzt wirft er beim Aufwachen und wenn sich das Netz ändert (WLAN, VPN, Kabel) alle aufgehobenen
+    /// Verbindungen weg; die nächste Abfrage baut gleich eine frische auf.
+    /// Was bleibt: Windows braucht nach dem Aufwachen selbst ein paar Sekunden, bis das Netz wieder da ist.
+    /// VBA-Vergleich: nach dem Aufwachen "Set cn = Nothing" und neu öffnen, statt die alte Verbindung zu benutzen.
+    /// </summary>
+    private static void VerbindungenNachAufwachenVerwerfen()
+    {
+        static void Verwerfen(string grund)
+        {
+            try
+            {
+                Microsoft.Data.SqlClient.SqlConnection.ClearAllPools();
+                Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();   // auch Dateien auf dem Netzlaufwerk
+                Leistungsprotokoll.Notiz("Verbindungen verworfen: " + grund);
+            }
+            catch (Exception f) { Wochenplaner.Daten.Fehlerprotokoll.Schreiben("Verbindungen verwerfen", f); }
+        }
+        Microsoft.Win32.SystemEvents.PowerModeChanged += (_, e) =>
+        {
+            if (e.Mode == Microsoft.Win32.PowerModes.Resume) Verwerfen("aufgewacht");
+        };
+        System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += (_, _) => Verwerfen("Netz geändert");
     }
 
     /// <summary>Programmstart: Hauptfenster zeigen, dann die gemerkten Zusatzfenster.</summary>

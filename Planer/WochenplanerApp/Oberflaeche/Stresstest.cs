@@ -62,6 +62,10 @@ public partial class Stresstest : Window
     private (int Id, string Name)? _sim;
     private readonly string _simSchluessel = $"SIM|{Environment.MachineName}|{Guid.NewGuid():N}";
     private readonly ListBox _verlauf;
+    // 1.473: Echtzeitgrafik (StresstestLive.cs), Zeitpunkte von Fehlern und Deadlocks
+    private readonly StresstestLive _live = new() { MinHeight = 260, Margin = new Thickness(12, 0, 0, 8) };
+    private readonly List<double> _fehlerZeiten = new(), _deadlockZeiten = new();
+    private int _deadlocksGesehen = PlanerDatenbank.DeadlockWiederholt;
 
     // Laufender Test
     private CancellationTokenSource? _abbruch;
@@ -133,6 +137,19 @@ public partial class Stresstest : Window
         }
     }
 
+    /// <summary>1.474: Viele auf einmal austragen (die Datei nur einmal schreiben).</summary>
+    private static void OffenEntfernen(IEnumerable<int> ids)
+    {
+        lock (Offen)
+        {
+            int vorher = Offen.Count;
+            Offen.ExceptWith(ids);
+            if (Offen.Count == vorher) return;
+            try { Directory.CreateDirectory(Fehlerprotokoll.Ordner); File.WriteAllLines(OffenDatei, Offen.Select(i => i.ToString())); }
+            catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
+        }
+    }
+
     /// <summary>Gehört der Eintrag einem Stresstest (in diesem Programm oder von früher)?</summary>
     private static bool IstTesteintrag(int id) { lock (Offen) return Offen.Contains(id); }
 
@@ -149,7 +166,7 @@ public partial class Stresstest : Window
         (_von, _bis) = (_monatVon, _monatBis);
 
         Title = "Stresstest (nur zum Testen)";
-        Width = 620; Height = 640;
+        Width = 1180; Height = 860;   // 1.473: breiter, rechts die Echtzeitgrafik
         Background = (Brush)Application.Current.FindResource("LeisteHintergrund");
         var schrift = (Brush)Application.Current.FindResource("LeisteSchrift");
         var leise = Application.Current.TryFindResource("LeisteSchriftLeise") as Brush ?? schrift;
@@ -256,8 +273,17 @@ public partial class Stresstest : Window
         oben.Children.Add(_status);
         _werte = new TextBlock { Foreground = schrift, FontFamily = new FontFamily("Consolas"), FontSize = 12,
                                  Margin = new Thickness(0, 0, 0, 8) };
-        oben.Children.Add(_werte);
         raster.Children.Add(oben);
+        // 1.473: links die Tabelle, rechts die Echtzeitgrafik
+        var mitte = new Grid { Height = 340 };
+        _werte.MaxWidth = 540; _werte.TextWrapping = TextWrapping.Wrap;
+        mitte.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        mitte.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetColumn(_live, 1);
+        mitte.Children.Add(_werte);
+        mitte.Children.Add(_live);
+        DockPanel.SetDock(mitte, Dock.Top);
+        raster.Children.Add(mitte);
 
         _verlauf = new ListBox { FontFamily = new FontFamily("Consolas"), FontSize = 11 };
         raster.Children.Add(_verlauf);
@@ -309,7 +335,7 @@ public partial class Stresstest : Window
         _laufzeit.Restart();
         lock (_sperre)
         {
-            _proben.Clear(); _dateiProben.Clear(); _zeiten.Clear(); _fehlerArten.Clear();
+            _proben.Clear(); _dateiProben.Clear(); _zeiten.Clear(); _fehlerArten.Clear(); _fehlerZeiten.Clear(); _deadlockZeiten.Clear();
             _konflikte = _fehler = _zurueck = 0;
         }
         lock (Laufende) Laufende.Add(this);
@@ -721,7 +747,7 @@ public partial class Stresstest : Window
             IOException or UnauthorizedAccessException or FileNotFoundException => "Netz/Datei",
             _ => "sonstige"
         };
-        lock (_sperre) { _fehler++; _fehlerArten[art] = _fehlerArten.GetValueOrDefault(art) + 1; }
+        lock (_sperre) { _fehler++; _fehlerArten[art] = _fehlerArten.GetValueOrDefault(art) + 1; _fehlerZeiten.Add(_laufzeit.Elapsed.TotalSeconds); }
         Schreiben("FEHLER", 0, $"[{art}] {fehler.Message}");
         Fehlerprotokoll.Schreiben("Stresstest", fehler);
     }
@@ -758,6 +784,15 @@ public partial class Stresstest : Window
                 != MessageBoxResult.Yes) return;
             int geloescht = await Task.Run(() =>
             {
+                // 1.474: alle auf einmal (je 200 ein Befehl); nur wenn das scheitert, wie früher einzeln
+                try
+                {
+                    int da = db.StresstestSichernViele(reste).Count;
+                    db.StresstestLoeschenViele(reste);
+                    OffenEntfernen(reste);
+                    return da;
+                }
+                catch (Exception gesamt) { Fehlerprotokoll.Schreiben("Stresstest aufräumen (alle auf einmal)", gesamt); }
                 int n = 0;
                 foreach (int id in reste)
                 {
@@ -801,5 +836,25 @@ public partial class Stresstest : Window
             }
         }
         _werte.Text = text.ToString().TrimEnd();
+        LiveZeichnen();
+    }
+
+    /// <summary>1.473: Echtzeitgrafik mit den letzten 5 Minuten füttern (Kopie unter lock).</summary>
+    private void LiveZeichnen()
+    {
+        double jetzt = _laufzeit.Elapsed.TotalSeconds;
+        int dl = PlanerDatenbank.DeadlockWiederholt;
+        List<StresstestAuswertung.Probe> proben;
+        List<double> fehler, deadlocks;
+        lock (_sperre)
+        {
+            if (_laufzeit.IsRunning) for (; _deadlocksGesehen < dl; _deadlocksGesehen++) _deadlockZeiten.Add(jetzt);
+            _deadlocksGesehen = dl;
+            int ab = _proben.FindLastIndex(p => p.T < jetzt - 300) + 1;   // nach Zeit sortiert: nur das Ende kopieren
+            proben = _proben.GetRange(ab, _proben.Count - ab);
+            fehler = _fehlerZeiten.ToList();
+            deadlocks = _deadlockZeiten.ToList();
+        }
+        _live.Setzen(proben, fehler, deadlocks, jetzt);
     }
 }

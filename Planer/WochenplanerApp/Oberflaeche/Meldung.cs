@@ -81,6 +81,9 @@ public static class Meldung
         if (beschriftungen != null)
             for (int i = 0; i < liste.Length && i < beschriftungen.Length; i++)
                 liste[i] = (beschriftungen[i], liste[i].Item2);
+        // 1.475: ein vierter Text bei YesNoCancel = zusätzlicher Knopf mit Ergebnis OK (z. B. "Beispieldatenbank ausprobieren")
+        if (knoepfe == MessageBoxButton.YesNoCancel && beschriftungen is { Length: 4 })
+            liste = liste.Append((beschriftungen[3], MessageBoxResult.OK)).ToArray();
 
         // Fenster mit X oder Esc geschlossen: wie bei Windows "Abbrechen", sonst "Nein" bzw. "OK"
         MessageBoxResult ergebnis = knoepfe switch

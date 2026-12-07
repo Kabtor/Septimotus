@@ -366,6 +366,40 @@ public partial class HauptFenster
         AnsichtDateiSchreiben(null);
     }
 
+    /// <summary>
+    /// 1.472 (Anwender): Strg + Q = sofort das nächste Komplett-Design aus dem Wechsel dieses Fensters
+    /// (samt Rahmen); der Zähler läuft weiter wie beim Öffnen. Ohne Wechsel (weniger als zwei Designs)
+    /// ein zufälliges Komplett-Design, das nicht das jetzige ist.
+    /// </summary>
+    private void NaechstesDesign()
+    {
+        if (_meineDaten == null) return;
+        var namen = (_meineDaten.Rotation ?? new()).Where(n => KomplettDesigns.Finde(n) != null).ToList();
+        KomplettDesign? kd;
+        if (namen.Count >= 2)
+        {
+            int i = Math.Abs(_meineDaten.RotationNaechste) % namen.Count;
+            if (namen[i] == _design && namen.Count > 1) i = (i + 1) % namen.Count;   // nicht zweimal dasselbe
+            kd = KomplettDesigns.Finde(namen[i]);
+            _meineDaten.RotationNaechste = i + 1;
+        }
+        else
+        {
+            var auswahl = KomplettDesigns.Alle.Where(k => k.Name != _design).ToList();
+            kd = auswahl.Count > 0 ? auswahl[Random.Shared.Next(auswahl.Count)] : null;
+        }
+        if (kd == null) return;
+        _eigen = null;
+        DesignAnwenden(kd.Name);
+        KontrastSetzen(_kontrast);
+        NeuLaden(weitersagen: false);
+        RahmenSetzen(kd.Werte.Rahmen ?? _rahmen, speichern: true);
+        AnsichtSpeichern();
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, FuellerAnpassen);
+        Statuszeile.Text = namen.Count >= 2 ? $"Design „{kd.Name}“ (Wechsel, Strg + Q = nächstes)."
+                                            : $"Zufälliges Design „{kd.Name}“ (Strg + Q = nächstes).";
+    }
+
     /// <summary>Trägt den jetzigen Zustand dieses Fensters in seinen Teil der Datei ein.</summary>
     private void MeineDatenAktualisieren()
     {
