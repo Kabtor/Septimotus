@@ -73,6 +73,11 @@ public partial class HauptFenster
                     LeisteLogoForm.Data = DesignPakete.Logo();
                     Statuszeile.Text = "Designpakete aus dem Update eingespielt: " + string.Join(", ", neu);
                 }
+                // 1.491 (Anwender): auch neuere Plugins aus dem Update (Planer\Plugins\<Name>\<Name>.dll) selbst
+                // einspielen, bevor sie geladen werden (Erweiterungen/PluginsMitUpdate.cs)
+                var (plugins, hinweis) = Erweiterungen.PluginsMitUpdate.Einspielen(_db, ich.Id);
+                if (plugins.Count > 0) Statuszeile.Text = "Plugin aus dem Update eingespielt: " + string.Join(", ", plugins);
+                else if (hinweis != null) Statuszeile.Text = hinweis;
             }
         }
         catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }

@@ -52,6 +52,13 @@ public class TerminFenster : Window
     private readonly string _name;
     private readonly int _personId;
     private readonly Func<int, IList<TeamMitglied>>? _teamVon;
+
+    /// <summary>
+    /// 1.487 (Wunsch 08.12.2026): Team über eine Team-Org (z. B. AuS): Org-Text -> die anderen mit dieser Org am Tag
+    /// (null = keine Team-Org). Wird nach dem Anlegen gesetzt und zeigt dann gleich die Kopfleiste neu.
+    /// </summary>
+    private Func<string, IList<TeamMitglied>?>? _teamOrgVon;
+    internal Func<string, IList<TeamMitglied>?>? TeamOrgVon { set { _teamOrgVon = value; KopfTeamZeigen(); } }
     private readonly List<TextBlock> _kopfTexte = new();
     private readonly TextBlock _teamZeile, _fahrzeugZeile;
     private readonly StackPanel _teamFeld;
@@ -328,6 +335,7 @@ public class TerminFenster : Window
         KopfFaerben(orgFarben);
         // 1.371 (Wunsch 05.12.2026): Team oben neu, sobald Team (AV) oder Fahrzeug im Fenster geändert wird
         _gruppe.SelectionChanged += (_, _) => KopfTeamZeigen();
+        _org.SelectionChanged += (_, _) => KopfTeamZeigen();   // 1.487: Team-Org
         _fahrzeug.SelectionChanged += (_, _) => KopfTeamZeigen();
         KopfTeamZeigen();
         if (nurLesen) foreach (var t in new[] { _betreff, _ort, _hinweis, _zeit, _auftrag, _von, _bis, _produkt }) t.IsReadOnly = true;
@@ -557,6 +565,21 @@ public class TerminFenster : Window
             try { mitglieder.AddRange(_teamVon(gruppe.Id)); }
             catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
         }
+        // 1.487 (Meldung 08.12.2026): Beim AV selbst ist "Team (AV)" meist leer. Sind ihm an dem Tag Leute
+        // zugeteilt, ist er der AV dieses Teams: dann seine Leute zeigen (wie beim Mitarbeiter).
+        else if (gruppe is not { Id: > 0 } && _teamVon != null && _personId > 0)
+        {
+            try
+            {
+                var seine = _teamVon(_personId);
+                if (seine.Any(m => m.Id != _personId))
+                {
+                    mitglieder.AddRange(seine);
+                    gruppe = new Auswahlwert(_personId, _name);
+                }
+            }
+            catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
+        }
         if (gruppe is { Id: > 0 })
         {
             // dieser Termin selbst (mit der Auswahl im Fenster) dazu
@@ -569,6 +592,22 @@ public class TerminFenster : Window
                 string avName = (gruppe.Erklaerung ?? gruppe.Text).Replace(", AV", "");
                 mitglieder.Add(new TeamMitglied(gruppe.Id, avName, true, new List<(string, IReadOnlyList<string>)>()));
             }
+        }
+
+        // 1.487: kein AV-Team, aber eine Team-Org (z. B. AuS): alle mit dieser Org am Tag
+        string teamTitel = "Team";
+        if (mitglieder.Count == 0 && _teamOrgVon != null && (_org.SelectedItem as Auswahlwert)?.Text is { Length: > 0 } orgText)
+        {
+            try
+            {
+                if (_teamOrgVon(orgText) is { } team)
+                {
+                    mitglieder.AddRange(team.Where(m => m.Id != _personId));
+                    mitglieder.Add(new TeamMitglied(_personId, _name, false, eigeneFahrzeuge));
+                    teamTitel = orgText.Trim() + "-Team";
+                }
+            }
+            catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
         }
 
         // Fahrzeuge zusammenfassen: gleiches Fahrzeug nur einmal, Geräte vereinigt
@@ -594,7 +633,7 @@ public class TerminFenster : Window
 
         var sortiert = mitglieder.OrderByDescending(m => m.Av).ThenBy(m => m.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         var fahrzeuge = FahrzeugTexte(sortiert.SelectMany(m => m.Fahrzeuge));
-        _teamZeile.Text = "Team: " + string.Join(", ", sortiert.Select(m => m.Av ? m.Name + " (AV)" : m.Name));
+        _teamZeile.Text = teamTitel + ": " + string.Join(", ", sortiert.Select(m => m.Av ? m.Name + " (AV)" : m.Name));
         _teamZeile.Visibility = Visibility.Visible;
         _fahrzeugZeile.Text = fahrzeuge.Count == 0 ? "Fahrzeuge: –" : (fahrzeuge.Count == 1 ? "Fahrzeug: " : "Fahrzeuge: ") + string.Join(", ", fahrzeuge);
         _fahrzeugZeile.Visibility = Visibility.Visible;

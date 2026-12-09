@@ -85,6 +85,23 @@ public partial class HauptFenster
     {
         if (_klickZelle is not { } ziel || zelle?.Column != ziel.Spalte) return;
         _klickZelle = null;
+        // 1.489: Hat die Zelle eine eigene Doppelklick-Aktion (z. B. Plugin: "Erledigt" -> Bestellportal),
+        // die Liste erst nach der Doppelklick-Zeit öffnen. Sonst geht der zweite Klick in die offene Liste.
+        if (ziel.Spalte is PlanSpalte sp && ziel.Zeile is PlanZeile pz && Erweiterungen.Auftraege.Doppelklick(sp.Feld, pz) != null)
+        {
+            long geklickt = Environment.TickCount64;
+            var takt = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(GetDoubleClickTime() + 30) };
+            takt.Tick += (_, _) =>
+            {
+                takt.Stop();
+                if (_letzterDoppelklick >= geklickt) return;   // es war ein Doppelklick: keine Liste
+                if (!_bearbeitetGerade && Plan.SelectedCells.Count == 1
+                    && Plan.CurrentCell.Column == ziel.Spalte && Plan.CurrentCell.Item is PlanZeile { Art: not Zeilenart.Tageskopf })
+                    Plan.BeginEdit();
+            };
+            takt.Start();
+            return;
+        }
         // Erst wenn die Tabelle mit dem Klick fertig ist (und evtl. gespeichert hat)
         Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
         {

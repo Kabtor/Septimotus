@@ -8,6 +8,10 @@
 //    Doppelklick darauf (Steuerer): Genehmigen oder Ablehnen.
 //  * Zahnrad › "Urlaubssperren …" (nur Steuerer): Tage, an denen kein
 //    Antrag geht. Zahnrad › "Abwesenheitsplaner …".
+//  * 1.499: Der Knopf "Urlaub" leuchtet bei Steuerern in der Signalfarbe
+//    des Designs mit "!", solange Anträge warten (HauptFenster.UrlaubSignal.cs).
+//    Jeder sieht im Urlaubsfenster seine offenen Anträge und kann sie
+//    ändern oder zurückziehen, solange noch nicht entschieden ist.
 //  Später: E-Mail an den Antragsteller nach dem Genehmigen/Ablehnen.
 //  VBA-Vergleich: ein UserForm "Urlaubsantrag" und ein Doppelklick-Ereignis.
 // =====================================================================
@@ -51,7 +55,10 @@ public partial class HauptFenster
     // -----------------------------------------------------------------
     //  Beantragen
     // -----------------------------------------------------------------
-    private void Urlaub_Click(object sender, RoutedEventArgs e)
+    private void Urlaub_Click(object sender, RoutedEventArgs e) => UrlaubFensterOeffnen();
+
+    /// <summary>Urlaubsfenster öffnen. aendern (1.499) = gleich diesen offenen Antrag zum Ändern vorbelegen.</summary>
+    private void UrlaubFensterOeffnen(OffenerUrlaubsantrag? aendern = null)
     {
         Plan.CommitEdit();
         if (!UrlaubMoeglich() || _benutzer is not { } ich) return;
@@ -60,6 +67,7 @@ public partial class HauptFenster
         {
             if (offen.WindowState == WindowState.Minimized) offen.WindowState = WindowState.Normal;
             offen.Activate();
+            if (aendern != null) offen.AendernBeginnen(aendern);
             return;
         }
 
@@ -70,15 +78,23 @@ public partial class HauptFenster
         var fenster = new UrlaubFenster(_db!, ich.Id, ich.Name, start, UrlaubRegelnLaden())
         {
             Owner = this,
-            PlanerOeffnen = tag => AbwesenheitsPlanerOeffnen(tag)
+            PlanerOeffnen = tag => AbwesenheitsPlanerOeffnen(tag),
+            Zurueckziehen = antrag => UrlaubZurueckziehen(antrag)
         };
+        // 1.499: Steuerer sehen oben, wie viele Anträge warten
+        if (_darfUrlaub)
+            try { fenster.OffeneZeigen(_db!.OffeneUrlaubsantraege(), _db.ErsterOffenerUrlaubstag()); }
+            catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
+        if (aendern != null) fenster.AendernBeginnen(aendern);
         FensterGroesse.Anpassen(fenster, BlindFaktor);
         // Nicht modal (seit 1.30): beantragt wird erst, wenn das Fenster mit "Anmelden" zugeht
         _urlaubFenster = fenster;
         fenster.Closed += (_, _) =>
         {
             _urlaubFenster = null;
-            if (fenster.Bestaetigt && fenster.Tage.Count > 0) UrlaubSpeichern(fenster, ich);
+            if (!fenster.Bestaetigt || fenster.Tage.Count == 0) return;
+            if (fenster.AendernAntragId is int antrag) UrlaubAendernSpeichern(antrag, fenster.Tage, ich);
+            else UrlaubSpeichern(fenster, ich);
         };
         fenster.Show();
     }
@@ -112,6 +128,71 @@ public partial class HauptFenster
         }
     }
 
+    /// <summary>
+    /// 1.499: Eigenen offenen Antrag mit neuen Tagen speichern. Strg + Z holt die alten Tage zurück.
+    /// Hat inzwischen ein Steuerer entschieden, wird nichts geändert (Meldung).
+    /// </summary>
+    private void UrlaubAendernSpeichern(int antrag, List<DateOnly> tage, (int Id, string Name) ich)
+    {
+        Plan.CommitEdit();
+        try
+        {
+            int? gruppe = _db!.LadePersonen(tage[0]).FirstOrDefault(p => p.MitarbeiterId == ich.Id)?.PlangruppeId;
+            var alt = _db.UrlaubsantragAendern(antrag, ich.Id, gruppe, tage, ich.Id);
+            string zeitraum = tage.Count == 1 ? Datumshilfe.Anzeige(tage[0])
+                                              : $"{Datumshilfe.Anzeige(tage[0])} bis {Datumshilfe.Anzeige(tage[^1])}";
+            // Strg + Z: neuen Stand sichern und entfernen, alten zurückholen. Strg + Y umgekehrt.
+            UrlaubsantragSicherung? neu = null;
+            Merken($"Urlaubsantrag geändert ({zeitraum})", tage[0],
+                   () => { neu = _db.UrlaubsantragEntfernen(antrag); _db.UrlaubsantragWiederherstellen(alt); },
+                   () => { if (neu != null) { alt = _db.UrlaubsantragEntfernen(antrag); _db.UrlaubsantragWiederherstellen(neu); } });
+            NeuLaden();
+            Statuszeile.Text = $"Urlaubsantrag geändert: {tage.Count} Tag{(tage.Count == 1 ? "" : "e")} ({zeitraum}). " +
+                               "Ein Steuerer muss ihn noch genehmigen.  Strg + Z nimmt die Änderung zurück.";
+        }
+        catch (PlanerDatenbank.UrlaubSchonEntschiedenException)
+        {
+            Meldung.Show("Über diesen Antrag hat inzwischen ein Steuerer entschieden. Er kann nicht mehr geändert werden.\n\n" +
+                         "Für andere Tage bitte einen neuen Antrag stellen.", "Urlaub", MessageBoxButton.OK, MessageBoxImage.Information);
+            NeuLaden();
+        }
+        catch (Exception fehler)
+        {
+            Meldung.Show("Der Urlaubsantrag konnte nicht geändert werden:\n\n" + Fehlerprotokoll.Verstaendlich(fehler), "Urlaub",
+                         MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    /// <summary>1.499: Eigenen offenen Antrag zurückziehen. Strg + Z holt ihn zurück. true = hat geklappt.</summary>
+    private bool UrlaubZurueckziehen(int antrag)
+    {
+        Plan.CommitEdit();
+        try
+        {
+            var a = _db!.LadeUrlaubsantrag(antrag);
+            var weg = _db.UrlaubsantragZurueckziehen(antrag);
+            DateOnly tag = a?.Tage.FirstOrDefault() ?? _angezeigterMontag;
+            Merken("Urlaubsantrag zurückgezogen", tag,
+                   () => _db.UrlaubsantragWiederherstellen(weg),
+                   () => weg = _db.UrlaubsantragEntfernen(antrag));
+            NeuLaden();
+            Statuszeile.Text = "Urlaubsantrag zurückgezogen.  Strg + Z holt ihn zurück.";
+            return true;
+        }
+        catch (PlanerDatenbank.UrlaubSchonEntschiedenException)
+        {
+            Meldung.Show("Über diesen Antrag hat inzwischen ein Steuerer entschieden. Er kann nicht mehr zurückgezogen werden.",
+                         "Urlaub", MessageBoxButton.OK, MessageBoxImage.Information);
+            NeuLaden();
+        }
+        catch (Exception fehler)
+        {
+            Meldung.Show("Der Urlaubsantrag konnte nicht zurückgezogen werden:\n\n" + Fehlerprotokoll.Verstaendlich(fehler), "Urlaub",
+                         MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        return false;
+    }
+
     // -----------------------------------------------------------------
     //  Genehmigen / Ablehnen (Doppelklick auf "beantragt" in Org)
     // -----------------------------------------------------------------
@@ -120,7 +201,22 @@ public partial class HauptFenster
         if (zeile.UrlaubsantragId is not int antrag) return;
         if (!_darfUrlaub)
         {
-            Meldung.Show("Dein Urlaub ist beantragt. Ein Steuerer muss ihn noch genehmigen.", "Urlaub",
+            // 1.499 (Anwender 09.12.2026): eigener offener Antrag: ändern oder zurückziehen
+            if (_benutzer is { } ich && zeile.MitarbeiterId == ich.Id && UrlaubMoeglich())
+            {
+                var offen = _db!.MeineOffenenUrlaubsantraege(ich.Id).FirstOrDefault(a => a.Id == antrag);
+                if (offen == null) { NeuLaden(); return; }   // inzwischen entschieden
+                string zeitraum = offen.Von == offen.Bis ? Datumshilfe.Anzeige(offen.Von)
+                                                         : $"{Datumshilfe.Anzeige(offen.Von)} bis {Datumshilfe.Anzeige(offen.Bis)}";
+                var wahl = Meldung.Show(this, $"Dein Urlaub ({zeitraum}) ist beantragt. Ein Steuerer muss ihn noch genehmigen.\n\n" +
+                                              "Solange kannst du ihn noch ändern oder zurückziehen.", "Urlaub",
+                                        MessageBoxButton.YesNoCancel, MessageBoxImage.Information,
+                                        new[] { "Ändern …", "Zurückziehen", "Schließen" });
+                if (wahl == MessageBoxResult.Yes) UrlaubFensterOeffnen(offen);
+                else if (wahl == MessageBoxResult.No) UrlaubZurueckziehen(antrag);
+                return;
+            }
+            Meldung.Show("Dieser Urlaub ist beantragt. Ein Steuerer muss ihn noch genehmigen.", "Urlaub",
                          MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
@@ -136,6 +232,7 @@ public partial class HauptFenster
     {
         if (_db == null || Plan.IsReadOnly) return false;
         Plan.CommitEdit();
+        _urlaubSignalGeprueft = DateTime.MinValue;   // 1.499: danach gleich neu zählen (Knopf "Urlaub !")
         Urlaubsantrag? antrag;
         try { antrag = _db.LadeUrlaubsantrag(antragId); }
         catch (Exception fehler) { Meldung.Show(Fehlerprotokoll.Verstaendlich(fehler), "Urlaub", MessageBoxButton.OK, MessageBoxImage.Warning); return false; }

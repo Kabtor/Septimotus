@@ -685,6 +685,11 @@ public partial class Stresstest
                 {
                     string kopf = block.Split('\n')[0].Trim();
                     if (kopf.Contains("Stresstest")) continue;
+                    // 1.477: Startmarke zählt Bytes, der Text Zeichen (Umlaute!) -> ältere Einträge rutschten mit.
+                    // Darum zusätzlich nach der Uhrzeit im Kopf filtern: nur, was nach dem Start geschrieben wurde.
+                    if (kopf.Length >= 19 && DateTime.TryParseExact(kopf[..19], "dd.MM.yyyy HH:mm:ss",
+                            System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var zeit)
+                        && zeit < _jStart.AddSeconds(-1)) continue;
                     var zeilen = block.Split('\n').Select(z => z.TrimEnd()).Where(z => z.Length > 0).Take(2);
                     logEintraege.Add(string.Join("  |  ", zeilen));
                 }

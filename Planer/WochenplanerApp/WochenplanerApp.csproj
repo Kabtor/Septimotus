@@ -26,7 +26,7 @@
       Stand (jeder Update-Zip) die zweite Zahl um 1 erhöhen und das Datum
       unten bei "Stand" anpassen. 1.18 = Runde 18 der Entwicklung.
     -->
-    <Version>1.476</Version>
+    <Version>1.510</Version>
     <!--
       Keine Wochenplaner.exe erzeugen. Auf den Firmenrechnern sind .exe-Dateien
       gesperrt; "dotnet run" startet das Programm dann über dotnet selbst
@@ -60,6 +60,7 @@
     <PackageReference Include="Microsoft.Data.Sqlite" Version="9.0.20" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.2" />
   </ItemGroup>
+
 
   <ItemGroup>
     <!-- Eigenes Programmsymbol (Kalenderblatt in den Wochentagsfarben) statt des .NET-Logos.

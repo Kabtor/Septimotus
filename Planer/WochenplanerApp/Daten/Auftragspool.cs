@@ -41,6 +41,9 @@ public sealed class PoolAuftrag
     public string? ListenNr { get; set; }
     /// <summary>1.269: So heißt die Listen-Nummer in der Anzeige (ein Plugin kann es ändern).</summary>
     public static string ListenNrName { get; set; } = "Listen-Nummer";
+    /// <summary>1.488: Kopf der eigenen Pool-Spalte für die Listen-Nummer (kurz; null = ListenNrName).</summary>
+    public static string? ListenNrKopfKurz { get; set; }
+    public static string ListenNrKopf => ListenNrKopfKurz ?? ListenNrName;
 
     public string? Ort { get; set; }
     public string? OrtZusatz { get; set; }
@@ -90,13 +93,48 @@ public sealed class PoolAuftrag
     public string? AnlagenGespeichert { get; set; }
     public string AnlagenSchluessel => Masten + "|" + Stationen;
 
+    // ---- 1.488: Werte aus einer externen Bestellliste (vom Plugin) ----
+    /// <summary>Phase in der externen Liste, z. B. "Neu", "In Planung", "In Abrechnung".</summary>
+    public string? ExternPhase { get; set; }
+    /// <summary>Dort noch ungelesen? null = unbekannt.</summary>
+    public bool? ExternUngelesen { get; set; }
+    /// <summary>Kürzel in der externen Liste (z. B. wer dort zuständig ist).</summary>
+    public string? ExternKuerzel { get; set; }
+    /// <summary>1.489 (Anwender): im Pool nicht zeigen (nur unter Status "Ausgeblendet"/"Alle"), bleibt beim Einlesen.</summary>
+    public bool Ausgeblendet { get; set; }
+    /// <summary>Text für die Pool-Spalte der externen Liste: Phase, bei ungelesen mit Punkt davor.
+    /// Offene Aufträge ohne Treffer dort: "✗ nicht in …" (zum Nachverknüpfen über die Bestellnummer).</summary>
+    public string ExternText => ExternPhase != null ? (ExternUngelesen == true ? "● " : "") + ExternPhase
+        : ExternBenutzt && ExternQuelle != null && Quelle != ExternQuelle && Status == "offen" ? "✗ nicht in " + ExternName : "";
+
+    /// <summary>Schlüssel der externen Quelle (PoolAuftrag.Quelle), null = kein Plugin liefert eine.</summary>
+    public static string? ExternQuelle { get; set; }
+    /// <summary>Anzeigename der externen Quelle (Spaltenkopf), z. B. der Name eines Web-Portals.</summary>
+    public static string ExternName { get; set; } = "Extern";
+    /// <summary>Gibt es im Pool überhaupt Aufträge aus der externen Quelle? (Sonst bleibt die Spalte leer.)</summary>
+    public static bool ExternBenutzt { get; set; }
+
+    /// <summary>1.488: Spalte "Ordner" – zeigt, ob es im OneDrive schon einen Auftragsordner gibt (Klick öffnet ihn).</summary>
+    public string OrdnerText => string.IsNullOrWhiteSpace(OrdnerPfad) ? "" : "📁 öffnen";
+
     // ---- nur Anzeige (aus einsatz, nicht gespeichert) ----
     public int Eingeplant { get; set; }
     public DateOnly? ErsterTag { get; set; }
     public DateOnly? LetzterTag { get; set; }
 
     /// <summary>Ort wie in der Plan-Spalte "Ort": "Peiting, Aichen".</summary>
-    public string OrtText => string.Join(", ", new[] { Ort, OrtZusatz }.Where(t => !string.IsNullOrWhiteSpace(t)));
+    public string OrtText
+    {
+        get => string.Join(", ", new[] { Ort, OrtZusatz }.Where(t => !string.IsNullOrWhiteSpace(t)));
+        // 1.488 (Anwender: Zusatz gehört zum Ort): in der Liste eine Spalte "Ort";
+        // beim Ändern wird am ersten Komma wieder in Ort und Zusatz geteilt (wie beim Ordnernamen)
+        set
+        {
+            var teile = (value ?? "").Split(',', 2);
+            Ort = string.IsNullOrWhiteSpace(teile[0]) ? null : teile[0].Trim();
+            OrtZusatz = teile.Length > 1 && !string.IsNullOrWhiteSpace(teile[1]) ? teile[1].Trim() : null;
+        }
+    }
 
     /// <summary>Nummer für die Plan-Spalte "Auftrag": Auftragsnummer, sonst Bestellnummer, sonst Listen-Nummer.</summary>
     public string? PlanNummer => AuftragNr ?? BestellNr ?? ListenNr;
@@ -118,8 +156,15 @@ public sealed class PoolAuftrag
         && new[] { AuftragNr, BestellNr, ListenNr }.Any(n => string.Equals(n?.Trim(), nr.Trim(), StringComparison.OrdinalIgnoreCase));
     public string DatumText => OrdnerDatum is { } d ? d.ToString("dd.MM.yy") : "";
     public string MarkierungText => Markiert ? MarkierungName : "";
+    /// <summary>
+    /// 1.496 (Anwender): In einer Plugin-Liste (z. B. AuS-Liste) ist derselbe Auftrag als erledigt markiert.
+    /// Wird nur beim Laden gerechnet, nicht gespeichert (der Ordner bleibt, wo er ist).
+    /// </summary>
+    public bool ListeErledigt { get; set; }
+    /// <summary>Status für Anzeige und Filter: offen, aber in der Liste erledigt = "fertig".</summary>
+    public string AnzeigeStatus => Status == "offen" && ListeErledigt ? "fertig" : Status;
     /// <summary>1.201: "neu" = offen und noch nie im Plan.</summary>
-    public string StatusText => Status == "offen" && Eingeplant == 0 ? "neu" : Status;
+    public string StatusText => AnzeigeStatus == "offen" && Eingeplant == 0 ? "neu" : AnzeigeStatus;
     /// <summary>Masten und Stationen für die Spalte "Anlage".</summary>
     public string AnlagenText => string.Join(" · ", new[] { Stationen is { } st ? "Stat. " + st : null, Masten }.Where(t => t != null));
 

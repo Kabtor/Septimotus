@@ -18,6 +18,11 @@
 //  Tage davor und danach beantragt werden sollen.
 //  Gespeichert wird im Hauptfenster (HauptFenster.Urlaub.cs), damit
 //  Strg + Z dort bleibt. Ganz in Code gebaut, wie das Serienfenster.
+//
+//  1.499 (Anwender 09.12.2026): Unten stehen "Deine offenen Anträge"
+//  (noch nicht entschieden) mit "Ändern" und "Zurückziehen". Ändern
+//  schaltet das Fenster um ("Urlaubsantrag ändern"), der Antrag behält
+//  seine Nummer. Steuerer sehen oben, wie viele Anträge warten.
 // =====================================================================
 
 using System.Windows;
@@ -39,6 +44,8 @@ public class UrlaubFenster : Window
     public bool Bestaetigt { get; private set; }
     /// <summary>Die Tage, die beantragt werden (Arbeitstage ohne Sperre, an denen man noch nicht fehlt).</summary>
     public List<DateOnly> Tage { get; private set; } = new();
+    /// <summary>1.499: Nummer des Antrags, der geändert wird (null = neuer Antrag).</summary>
+    public int? AendernAntragId { get; private set; }
 
     private readonly PlanerDatenbank _db;
     private readonly int _mitarbeiterId;
@@ -53,6 +60,12 @@ public class UrlaubFenster : Window
 
     /// <summary>Knopf "Abwesenheitsplaner …": öffnet ihn ab diesem Tag (setzt das Hauptfenster).</summary>
     public Action<DateOnly>? PlanerOeffnen { get; set; }
+    /// <summary>1.499: Antrag zurückziehen (setzt das Hauptfenster, wegen Strg + Z). true = hat geklappt.</summary>
+    public Func<int, bool>? Zurueckziehen { get; set; }
+
+    private readonly StackPanel _offen = new();
+    private readonly TextBlock _steuererHinweis;
+    private readonly string _name;
 
     private static Brush Schrift => (Brush)Application.Current.FindResource("LeisteSchrift");
     private static Brush SchriftLeise => (Brush)Application.Current.FindResource("LeisteSchriftLeise");
@@ -74,6 +87,7 @@ public class UrlaubFenster : Window
         _db = db;
         _mitarbeiterId = mitarbeiterId;
         _regeln = regeln;
+        _name = name;
 
         Title = "Urlaub beantragen – " + name;
         Width = 560;
@@ -163,7 +177,15 @@ public class UrlaubFenster : Window
         knoepfe.Children.Add(_anmelden);
         knoepfe.Children.Add(abbrechen);
 
+        // 1.499: Steuerer: wie viele Anträge warten (setzt das Hauptfenster über OffeneZeigen)
+        _steuererHinweis = new TextBlock
+        {
+            TextWrapping = TextWrapping.Wrap, FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Schrift,
+            Margin = new Thickness(0, 0, 0, 10), Visibility = Visibility.Collapsed
+        };
+
         var alles = new StackPanel { Margin = new Thickness(14) };
+        alles.Children.Add(_steuererHinweis);
         alles.Children.Add(datum);
         alles.Children.Add(_zusammenfassungRahmen);
         alles.Children.Add(_sperrHinweis);
@@ -175,13 +197,114 @@ public class UrlaubFenster : Window
                    "Samstag, Sonntag und Feiertage werden nicht beantragt.",
             Foreground = SchriftLeise, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0)
         });
+        alles.Children.Add(_offen);
         alles.Children.Add(knoepfe);
         Content = alles;
 
         _von.TextChanged += (_, _) => Aktualisieren();
         _bis.TextChanged += (_, _) => Aktualisieren();
-        Loaded += (_, _) => { Aktualisieren(); _bis.Focus(); };
+        Loaded += (_, _) => { Aktualisieren(); OffeneAuffrischen(); _bis.Focus(); };
     }
+
+    // =================================================================
+    //  1.499: offene Anträge (eigene) und Hinweis für Steuerer
+    // =================================================================
+
+    /// <summary>Steuerer: "3 Urlaubsanträge warten auf Entscheidung" mit Link zum Abwesenheitsplaner.</summary>
+    public void OffeneZeigen(int anzahl, DateOnly? ersterTag)
+    {
+        _steuererHinweis.Inlines.Clear();
+        if (anzahl <= 0) { _steuererHinweis.Visibility = Visibility.Collapsed; return; }
+        _steuererHinweis.Inlines.Add(new System.Windows.Documents.Run(
+            $"❗ {anzahl} Urlaubsantr{(anzahl == 1 ? "ag wartet" : "äge warten")} auf deine Entscheidung.  "));
+        var link = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run("Im Abwesenheitsplaner zeigen …"))
+        {
+            Foreground = Schrift
+        };
+        link.Click += (_, _) => PlanerOeffnen?.Invoke(ersterTag ?? DateOnly.FromDateTime(DateTime.Today));
+        _steuererHinweis.Inlines.Add(link);
+        _steuererHinweis.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>Liste "Deine offenen Anträge" neu aufbauen.</summary>
+    private void OffeneAuffrischen()
+    {
+        _offen.Children.Clear();
+        List<OffenerUrlaubsantrag> antraege;
+        try { antraege = _db.MeineOffenenUrlaubsantraege(_mitarbeiterId); }
+        catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); return; }
+        if (antraege.Count == 0) return;
+
+        _offen.Margin = new Thickness(0, 12, 0, 0);
+        _offen.Children.Add(new TextBlock
+        {
+            Text = "Deine offenen Anträge (noch nicht genehmigt)", FontSize = 13, FontWeight = FontWeights.SemiBold,
+            Foreground = Schrift, Margin = new Thickness(0, 0, 0, 4)
+        });
+        var knopfStil = (Style)Application.Current.FindResource("DunklerKnopf");
+        foreach (var a in antraege)
+        {
+            var zeile = new DockPanel { Margin = new Thickness(0, 2, 0, 2), LastChildFill = true };
+            var weg = new Button { Content = "Zurückziehen", Style = knopfStil, Margin = new Thickness(6, 0, 0, 0),
+                                   ToolTip = "Den Antrag ganz zurücknehmen (Strg + Z im Plan holt ihn zurück)" };
+            Knoepfe.Normal(weg);
+            weg.Click += (_, _) =>
+            {
+                if (Meldung.Show(this, $"Den Antrag {Zeitraum(a)} zurückziehen?", "Urlaub", MessageBoxButton.YesNo,
+                                 MessageBoxImage.Question, new[] { "Zurückziehen", "Abbrechen" }) != MessageBoxResult.Yes) return;
+                if (Zurueckziehen?.Invoke(a.Id) == true)
+                {
+                    if (AendernAntragId == a.Id) AendernBeenden();
+                    OffeneAuffrischen();
+                    Aktualisieren();
+                }
+            };
+            var aendern = new Button { Content = AendernAntragId == a.Id ? "wird geändert" : "Ändern", Style = knopfStil,
+                                       IsEnabled = AendernAntragId != a.Id,
+                                       ToolTip = "Andere Tage wählen. Oben Von/Bis ändern, dann „Ändern“." };
+            Knoepfe.Normal(aendern);
+            aendern.Click += (_, _) => AendernBeginnen(a);
+            DockPanel.SetDock(weg, Dock.Right);
+            DockPanel.SetDock(aendern, Dock.Right);
+            zeile.Children.Add(weg);
+            zeile.Children.Add(aendern);
+            zeile.Children.Add(new TextBlock
+            {
+                Text = $"{Zeitraum(a)}  ({a.Tage} Tag{(a.Tage == 1 ? "" : "e")})" +
+                       (a.BeantragtAm is { } am ? $", beantragt am {am:dd.MM.yyyy}" : ""),
+                FontSize = 13, Foreground = Schrift, VerticalAlignment = VerticalAlignment.Center
+            });
+            _offen.Children.Add(zeile);
+        }
+    }
+
+    private static string Zeitraum(OffenerUrlaubsantrag a) =>
+        a.Von == a.Bis ? Kurz(a.Von) : $"{Kurz(a.Von)} bis {Kurz(a.Bis)}";
+
+    /// <summary>Fenster auf "Antrag ändern" umschalten (Von/Bis des Antrags vorbelegen).</summary>
+    public void AendernBeginnen(OffenerUrlaubsantrag a)
+    {
+        AendernAntragId = a.Id;
+        Title = "Urlaubsantrag ändern – " + _name;
+        _anmelden.Content = "Ändern";
+        _anmelden.ToolTip = "Den Antrag mit den neuen Tagen speichern. Ein Steuerer muss ihn noch genehmigen.";
+        _von.Text = Datumshilfe.Anzeige(a.Von < Heute ? Heute : a.Von);
+        _bis.Text = a.Bis == a.Von ? "" : Datumshilfe.Anzeige(a.Bis);
+        Symbole.Pruefen(_anmelden);
+        OffeneAuffrischen();
+        Aktualisieren();
+    }
+
+    private void AendernBeenden()
+    {
+        AendernAntragId = null;
+        Title = "Urlaub beantragen – " + _name;
+        _anmelden.Content = "Anmelden";
+        _anmelden.ToolTip = "Urlaub beantragen. Ein Steuerer muss ihn noch genehmigen.";
+        Symbole.Pruefen(_anmelden);
+    }
+
+    private static DateOnly Heute => DateOnly.FromDateTime(DateTime.Today);
 
     protected override void OnSourceInitialized(EventArgs e)
     {
@@ -202,6 +325,8 @@ public class UrlaubFenster : Window
         if (string.IsNullOrWhiteSpace(_bis.Text)) bis = von;   // nur ein Tag
         else if (!Datumshilfe.VersucheEingabe(_bis.Text, heute, out bis)) { fehler = "Bitte den letzten Urlaubstag eintragen (TT.MM.JJJJ)."; return false; }
         if (bis < von) { fehler = "Der letzte Tag liegt vor dem ersten."; return false; }
+        // 1.482 (Anwender 08.12.2026): Urlaub für vergangene Tage zu beantragen ist sinnlos, frühestens heute
+        if (von < heute) { fehler = $"Urlaub kann frühestens ab heute ({Datumshilfe.Anzeige(heute)}) beantragt werden."; return false; }
         if (bis.DayNumber - von.DayNumber > 120) { fehler = "Bitte höchstens 120 Tage auf einmal beantragen."; return false; }
         return true;
     }
@@ -220,7 +345,7 @@ public class UrlaubFenster : Window
             _lage = new();
             return;
         }
-        try { _lage = Abwesenheit.Berechnen(_db, _mitarbeiterId, von, bis, _regeln); }
+        try { _lage = Abwesenheit.Berechnen(_db, _mitarbeiterId, von, bis, _regeln, AendernAntragId); }
         catch (Exception f) { Zusammenfassung("⚠ " + Fehlerprotokoll.VerstaendlichKurz(f), UrlaubStufe.KeinArbeitstag); return; }
 
         foreach (var t in _lage) _tage.Children.Add(TagZeile(t));

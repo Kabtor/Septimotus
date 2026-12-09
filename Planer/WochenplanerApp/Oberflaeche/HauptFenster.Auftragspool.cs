@@ -6,6 +6,8 @@
 //      mit Suche und Filtern; rechts alles, was zum Auftrag bekannt ist.
 //    * Ordner und Plugin-Quellen werden automatisch eingelesen (beim Öffnen
 //      und wieder, wenn das Fenster nach 5 Minuten aktiv wird; 1.202, Wunsch).
+//    * 1.480: Der Pool wird im Hintergrund vorgeladen (HauptFenster.PoolVorrat.cs), beim Öffnen
+//      steht die gemerkte Liste sofort da; Ladebalken unten links, solange eingelesen wird.
 //    * Plugins können oben eigene Knöpfe haben (Erweiterungen/Auftraege.cs).
 //    * Doppelklick / "In markierte Zeile": Auftrag in die markierte Planzeile.
 //  Daten: Daten/Auftragspool.cs (Lesen, Ordnernamen), Daten/PlanerDatenbank.Auftragspool.cs.
@@ -42,6 +44,8 @@ public partial class HauptFenster
     private static readonly HashSet<string> _poolVerborgen = new(StringComparer.OrdinalIgnoreCase);
     // 1.203: Sonne = helle, dezente Hintergründe der Liste
     private static bool _poolHell;
+    /// <summary>1.488: Zoom der Liste in Prozent (Strg + Mausrad, zwei Finger).</summary>
+    private static int _poolZoom = 100;
     private static bool _poolEinstellungGelesen;
 
     /// <summary>
@@ -79,6 +83,7 @@ public partial class HauptFenster
     private static void PoolAnsichtUebernehmen(PoolAnsichtDaten pool)
     {
         _poolHell = pool.Hell;
+        _poolZoom = pool.Zoom is >= 50 and <= 300 ? pool.Zoom : 100;
         _poolVerborgen.Clear();
         if (pool.Verborgen != null) { _poolVerborgen.UnionWith(pool.Verborgen); return; }
     }
@@ -86,7 +91,7 @@ public partial class HauptFenster
     private static void PoolAnsichtSchreiben()
     {
         if (_ansicht == null) return;
-        _ansicht.Pool = new PoolAnsichtDaten { Verborgen = _poolVerborgen.Order().ToList(), Hell = _poolHell };
+        _ansicht.Pool = new PoolAnsichtDaten { Verborgen = _poolVerborgen.Order().ToList(), Hell = _poolHell, Zoom = _poolZoom };
         AnsichtDateiSchreiben(null);
     }
 
@@ -116,7 +121,7 @@ public partial class HauptFenster
         (wert ?? "").Trim().Replace("{USERPROFILE}", Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Die Bereichsordner aus der Einstellung auftragspool_bereiche (Name, Pfad).</summary>
-    private List<(string Name, string Pfad)> PoolBereiche(Dictionary<string, string?> einst)
+    public static List<(string Name, string Pfad)> PoolBereiche(Dictionary<string, string?> einst)
     {
         string benutzer = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         string wert = einst.GetValueOrDefault("auftragspool_bereiche") ?? einst.GetValueOrDefault("auftragsordner_bereiche") ?? "";
@@ -159,7 +164,7 @@ public partial class HauptFenster
 
         // ---- oben: Suche und Filter ------------------------------------
         var suche = new TextBox { Width = 260, FontSize = 13, Padding = new Thickness(3), ToolTip = "Sucht in allem: Ort, Nummern, Tätigkeit, Notizen, Text der PDFs …" };
-        var status = new ComboBox { Width = 90, ItemsSource = new[] { "Offen", "Neu", "Fertig", "Weg", "Alle" }, SelectedIndex = 0,
+        var status = new ComboBox { Width = 90, ItemsSource = new[] { "Offen", "Neu", "Fertig", "Weg", "Ausgeblendet", "Alle" }, SelectedIndex = 0,
                                     ToolTip = "Offen = alles noch nicht Fertige, Neu = offen und noch nie im Plan" };
         var nurFrei = new CheckBox { Content = "nur noch nicht eingeplant", Foreground = schrift, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
         var filter = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
@@ -190,6 +195,7 @@ public partial class HauptFenster
         };
         // 1.201: in Pixeln rollen (sonst springt das Rad-Klick-Rollen zeilenweise), Virtualisierung bleibt
         VirtualizingPanel.SetScrollUnit(liste, ScrollUnit.Pixel);
+        PoolZoomEinrichten(liste);
         void Spalte(string kopf, string feld, double breite, bool umbruch = false, bool aenderbar = false)
         {
             var sp = new DataGridTextColumn
@@ -214,21 +220,25 @@ public partial class HauptFenster
             }
             liste.Columns.Add(sp);
         }
-        Spalte("Ablage", nameof(PoolAuftrag.Bereich), 48);
+        Spalte("Ablage", nameof(PoolAuftrag.Bereich), 58);
         Spalte("Status", nameof(PoolAuftrag.StatusText), 50);
-        Spalte("Auftrag", nameof(PoolAuftrag.AuftragText), 105);
-        Spalte("Ort", nameof(PoolAuftrag.Ort), 110, umbruch: true, aenderbar: true);
-        Spalte("Zusatz", nameof(PoolAuftrag.OrtZusatz), 120, umbruch: true, aenderbar: true);
+        Spalte("Ordner", nameof(PoolAuftrag.OrdnerText), 68);   // 1.488: Klick öffnet den OneDrive-Ordner
+        // 1.488 (Anwender): Auftragsnummer und Listen-Nummer in eigenen Spalten
+        Spalte("Auftrag", nameof(PoolAuftrag.AuftragNr), 95);
+        Spalte(PoolAuftrag.ListenNrKopf, nameof(PoolAuftrag.ListenNr), 62);
+        Spalte("Ort", nameof(PoolAuftrag.OrtText), 220, umbruch: true, aenderbar: true);   // 1.488: Ort, Zusatz in einer Spalte
         Spalte("Tätigkeit", nameof(PoolAuftrag.Taetigkeit), 260, umbruch: true, aenderbar: true);
         Spalte("Anlage", nameof(PoolAuftrag.AnlagenText), 110, umbruch: true);
-        Spalte("Ausführung", nameof(PoolAuftrag.AusfuehrungText), 115);
         Spalte("Im Plan", nameof(PoolAuftrag.ImPlanText), 120);
         Spalte("Notiz", nameof(PoolAuftrag.Planungsnotiz), 160, umbruch: true, aenderbar: true);
         Spalte("Von", nameof(PoolAuftrag.SteuererKuerzel), 45, aenderbar: true);
         Spalte("Datum", nameof(PoolAuftrag.DatumText), 62);
         Spalte(PoolAuftrag.MarkierungName, nameof(PoolAuftrag.MarkierungText), 52);
         var ausSpalte = liste.Columns[^1];   // 1.263: nur sichtbar, wenn ein Auftrag so markiert ist
-        Spalte("Bestellung", nameof(PoolAuftrag.BestellNr), 85);   // 1.208: ganz hinten (Wunsch)
+        Spalte("Ausführung", nameof(PoolAuftrag.AusfuehrungText), 115);   // 1.488 (Anwender): vor Bestellung
+        Spalte("Bestellung", nameof(PoolAuftrag.BestellNr), 85, aenderbar: true);   // 1.208: ganz hinten; 1.488: änderbar = mit externer Liste verknüpfen
+        // 1.488: Spalte der externen Liste (Plugin, z. B. Web-Portal): Phase, ● = dort ungelesen
+        if (PoolAuftrag.ExternQuelle != null) Spalte(PoolAuftrag.ExternName, nameof(PoolAuftrag.ExternText), 110);
 
         // ---- rechts: alles zum Auftrag --------------------------------------
         var details = new TextBox
@@ -289,6 +299,15 @@ public partial class HauptFenster
         var unten = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
         DockPanel.SetDock(schalter, Dock.Right);
         unten.Children.Add(schalter);
+        // 1.480 (Wunsch): Ladebalken, solange eingelesen/geladen wird
+        var balken = new ProgressBar
+        {
+            IsIndeterminate = true, Width = 110, Height = 8, Margin = new Thickness(2, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center,
+            Visibility = Visibility.Collapsed, Foreground = schrift, Background = Brushes.Transparent, BorderBrush = leise,
+            ToolTip = "Der Pool wird eingelesen bzw. geladen. Die Liste ist schon bedienbar."
+        };
+        DockPanel.SetDock(balken, Dock.Left);
+        unten.Children.Add(balken);
         unten.Children.Add(zeile);
         DockPanel.SetDock(unten, Dock.Bottom);
         listenBereich.Children.Add(unten);
@@ -325,7 +344,8 @@ public partial class HauptFenster
             bool Bereich(PoolAuftrag a) => string.IsNullOrEmpty(a.Bereich) || !_poolVerborgen.Contains(a.Bereich);
             var treffer = pool.Where(a =>
                     Bereich(a)
-                    && (st == "alle" || (st == "neu" ? a.StatusText == "neu" : a.Status == st))
+                    && (st == "alle" || (st == "ausgeblendet" ? a.Ausgeblendet
+                        : !a.Ausgeblendet && (st == "neu" ? a.StatusText == "neu" : a.AnzeigeStatus == st)))
                     && (nurFrei.IsChecked != true || a.Eingeplant == 0)
                     && woerter.All(w => Suchtext(a).Contains(w, StringComparison.OrdinalIgnoreCase)))
                 .OrderByDescending(a => a.OrdnerDatum ?? a.AusfuehrungVon ?? DateOnly.MinValue)
@@ -333,26 +353,48 @@ public partial class HauptFenster
             var vorher = liste.SelectedItem as PoolAuftrag;
             liste.ItemsSource = treffer;
             if (vorher != null) liste.SelectedItem = treffer.FirstOrDefault(t => t.Id == vorher.Id);
-            zeile.Text = $"{treffer.Count} von {pool.Count} Aufträgen.";
+            // 1.488 (Anwender): "weg" (gelöschte Ordner, aufgelöste Doppel) nicht mitzählen
+            int gesamt = st is "weg" or "alle" or "ausgeblendet" ? pool.Count : pool.Count(a => a.Status != "weg" && !a.Ausgeblendet);   // 1.489: ausgeblendete auch nicht
+            zeile.Text = $"{treffer.Count} von {gesamt} Aufträgen.";
         }
         static string Suchtext(PoolAuftrag a) =>
             string.Join(" ", a.OrdnerName, a.AuftragNr, a.BestellNr, a.ListenNr, a.Ort, a.OrtZusatz, a.PlanOrt, a.Taetigkeit, a.Beschreibung,
                         a.Betreiber, a.Ansprechpartner, a.Notizen, a.Bemerkung, a.Leitung, a.SteuererKuerzel,
-                        a.Masten, a.Stationen, a.Planungsnotiz, a.Volltext);
+                        a.Masten, a.Stationen, a.Planungsnotiz, a.Volltext, a.ExternText);
+
+        // 1.480: Ladebalken an, solange mindestens ein Laden/Einlesen läuft
+        int beschaeftigt = 0;
+        void Beschaeftigt(bool an)
+        {
+            beschaeftigt = Math.Max(0, beschaeftigt + (an ? 1 : -1));
+            balken.Visibility = beschaeftigt > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        // Liste anzeigen; Auswahl und Rollposition bleiben, wenn im Hintergrund aufgefrischt wurde (1.480)
+        void ListeZeigen(string? meldung)
+        {
+            double oben = SucheKind<ScrollViewer>(liste)?.VerticalOffset ?? 0;
+            AblagenSchalter();
+            ausSpalte.Visibility = pool.Any(a => a.Markiert) ? Visibility.Visible : Visibility.Collapsed;
+            Filtern();
+            if (oben > 0) liste.Dispatcher.BeginInvoke(() => SucheKind<ScrollViewer>(liste)?.ScrollToVerticalOffset(oben), System.Windows.Threading.DispatcherPriority.Loaded);
+            if (meldung != null) zeile.Text = meldung + "   " + zeile.Text;
+        }
 
         async void Laden(string? meldung = null)
         {
             using var messung = Leistungsprotokoll.Messen("Auftragspool laden");   // 1.210
-            zeile.Text = "Lade den Pool …";
+            Beschaeftigt(true);
+            if (pool.Count == 0) zeile.Text = "Lade den Pool …";
             try
             {
-                pool = await Task.Run(db.PoolLaden);
-                AblagenSchalter();
-                ausSpalte.Visibility = pool.Any(a => a.Markiert) ? Visibility.Visible : Visibility.Collapsed;
-                Filtern();
-                if (meldung != null) zeile.Text = meldung + "   " + zeile.Text;
+                // 1.480: gemeinsam mit dem Vorladen (läuft das gerade, wird darauf gewartet statt doppelt geladen)
+                await PoolEinlesen(db, abgleichen: false);
+                pool = PoolVorratFuer(db) ?? await Task.Run(db.PoolLaden);
+                ListeZeigen(meldung);
             }
             catch (Exception fehler) { Fehlerprotokoll.Schreiben(fehler); zeile.Text = "Der Pool konnte nicht geladen werden: " + fehler.Message; }
+            finally { Beschaeftigt(false); }
             KnoepfeBeschriften();
         }
 
@@ -433,9 +475,16 @@ public partial class HauptFenster
                 {
                     a.Ort = Leer(a.Ort); a.OrtZusatz = Leer(a.OrtZusatz); a.Taetigkeit = Leer(a.Taetigkeit);
                     a.SteuererKuerzel = Leer(a.SteuererKuerzel); a.Planungsnotiz = Leer(a.Planungsnotiz);
+                    a.BestellNr = Leer(a.BestellNr);
                     db.PoolSpeichern(a);
                     db.PoolNotizSpeichern(a.Id, a.Planungsnotiz);
                     zeile.Text = $"Gespeichert: {a.PlanNummer ?? a.OrtText}. (Der Ordnername bleibt, wie er ist.)";
+                    // 1.488: Bestellnummer eingetragen -> gleich mit der Bestellung der externen Liste verknüpfen
+                    if (a.BestellNr != null && db.PoolMitExternVerknuepfen(a))
+                    {
+                        zeile.Text = $"Mit {PoolAuftrag.ExternName}-Bestellung {a.BestellNr} verknüpft.";
+                        PoolGeaendert?.Invoke();
+                    }
                     if (a == gezeigt) { details.Text = PoolDetails(a); notiz.Text = a.Planungsnotiz ?? ""; }
                 }
                 catch (Exception fehler) { Fehlerprotokoll.Schreiben(fehler); Hinweis("Die Änderung konnte nicht gespeichert werden:\n\n" + fehler.Message); }
@@ -448,8 +497,12 @@ public partial class HauptFenster
         {
             var d = e.OriginalSource as DependencyObject;
             if (SucheEltern<DataGridRow>(d) == null || liste.SelectedItem is not PoolAuftrag a) return;
-            if (SucheEltern<DataGridCell>(d) is { Column.IsReadOnly: false } && darfAendern) return;
-            if (PoolUebernehmen(a)) { PoolGeaendert?.Invoke(); zeile.Text = "Übernommen."; }
+            // 1.489 (Anwender): Doppelklick trägt nicht mehr ein, sondern öffnet "Auftrag bearbeiten"
+            // (Eintragen weiter mit Ziehen oder dem Knopf)
+            if (!darfAendern) return;
+            e.Handled = true;
+            liste.CancelEdit(DataGridEditingUnit.Row);   // falls der erste Klick schon das Bearbeiten der Zelle gestartet hat
+            if (PoolBearbeiten(fenster, db, a)) { PoolGeaendert?.Invoke(); zeile.Text = $"Gespeichert: {a.PlanNummer ?? a.OrtText}."; }
         };
         uebernehmen.Click += (_, _) =>
         {
@@ -467,7 +520,23 @@ public partial class HauptFenster
             _poolZiehStart = e.GetPosition(liste);
             _poolZiehAuftrag = a;
         };
-        liste.PreviewMouseLeftButtonUp += (_, _) => _poolZiehStart = null;
+        liste.PreviewMouseLeftButtonUp += (_, e) =>
+        {
+            bool klick = _poolZiehStart != null;   // nicht gezogen
+            _poolZiehStart = null;
+            // 1.488: Klick in die Spalte "Ordner" öffnet den Auftragsordner im Explorer
+            var d = e.OriginalSource as DependencyObject;
+            if (!klick || SucheEltern<DataGridCell>(d) is not { Column.Header: "Ordner" } || SucheEltern<DataGridRow>(d)?.Item is not PoolAuftrag a
+                || string.IsNullOrWhiteSpace(a.OrdnerPfad)) return;
+            if (Directory.Exists(a.OrdnerPfad)) Process.Start(new ProcessStartInfo(a.OrdnerPfad) { UseShellExecute = true });
+            else
+            {
+                // 1.492 (Anwender): Symbol soll dann verschwinden -> gleich im Pool nachziehen
+                zeile.Text = "Den Ordner gibt es nicht (mehr): " + a.OrdnerName;
+                try { db.PoolOrdnerFehlt(a); liste.Items.Refresh(); }
+                catch (Exception f) { Fehlerprotokoll.Schreiben("Auftragspool: fehlenden Ordner nachziehen", f); }
+            }
+        };
         liste.PreviewMouseMove += (_, e) =>
         {
             if (_poolZiehStart is not Point start || _poolZiehAuftrag is not { } a) return;
@@ -493,6 +562,39 @@ public partial class HauptFenster
             if (!Application.Current.Windows.OfType<Window>().Any(w => w.Title == "Auftragspool" && w != fenster))
                 _ausPoolEingeplant.Clear();
         };
+        // ---- 1.493 (Anwender: Ordner-Symbol früher weg): Ablagen beobachten, solange der Pool offen ist ----
+        // Windows meldet gelöschte/umbenannte Ordner selbst (FileSystemWatcher), es wird nichts regelmäßig
+        // durchsucht, darum kostet das keine Zeit. VBA-Vergleich: ein Ereignis statt einer Schleife mit Application.Wait.
+        var waechter = new List<FileSystemWatcher>();
+        var nachsehen = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        nachsehen.Tick += (_, _) =>
+        {
+            nachsehen.Stop();
+            try
+            {
+                var fehlen = pool.Where(a => !string.IsNullOrWhiteSpace(a.OrdnerPfad) && a.Status != "weg" && !Directory.Exists(a.OrdnerPfad)).ToList();
+                if (fehlen.Count == 0) return;
+                foreach (var a in fehlen) db.PoolOrdnerFehlt(a);
+                ListeZeigen(fehlen.Count == 1 ? "Ordner nicht mehr da: " + fehlen[0].AuftragNr : $"{fehlen.Count} Ordner nicht mehr da.");
+            }
+            catch (Exception f) { Fehlerprotokoll.Schreiben("Auftragspool: gelöschte Ordner nachziehen", f); }
+        };
+        try
+        {
+            foreach (var (_, pfad) in PoolBereiche(db.LadeEinstellungswerte()).Where(b => Directory.Exists(b.Pfad)))
+            {
+                var w = new FileSystemWatcher(pfad) { IncludeSubdirectories = true, NotifyFilter = NotifyFilters.DirectoryName };
+                // Ereignisse kommen aus einem anderen Thread -> im Fenster-Thread kurz warten (mehrere auf einmal = einmal prüfen)
+                void Melden() => fenster.Dispatcher.BeginInvoke(() => { nachsehen.Stop(); nachsehen.Start(); });
+                w.Deleted += (_, _) => Melden();
+                w.Renamed += (_, _) => Melden();
+                w.EnableRaisingEvents = true;
+                waechter.Add(w);
+            }
+        }
+        catch (Exception f) { Fehlerprotokoll.Schreiben("Auftragspool: Ablagen beobachten", f); }
+        fenster.Closed += (_, _) => { nachsehen.Stop(); foreach (var w in waechter) w.Dispose(); };
+
         ordnerAuf.Click += (_, _) =>
         {
             if (liste.SelectedItem is not PoolAuftrag a) return;
@@ -509,42 +611,23 @@ public partial class HauptFenster
         {
             if (laeuft || db.NurLesen) return;
             laeuft = true;
-            using var messung = Leistungsprotokoll.Messen("Auftragspool abgleichen");   // 1.210
             zuletzt = DateTime.Now;
-            var meldungen = new List<string>();
+            Beschaeftigt(true);
+            using var messung = Leistungsprotokoll.Messen("Auftragspool abgleichen");   // 1.210
+            if (pool.Count == 0) zeile.Text = "Lese Aufträge ein …";
             try
             {
-                var einst = db.LadeEinstellungswerte();
-                var bereiche = PoolBereiche(einst);
-                var da = bereiche.Where(b => Directory.Exists(b.Pfad)).ToList();
-                var fehlen = bereiche.Except(da).Select(b => b.Pfad).ToList();
-                var quellen = Erweiterungen.Auftraege.PoolQuellen.ToList();
-                zeile.Text = "Lese Aufträge ein …";
-                await Task.Run(() =>
-                {
-                    if (da.Count > 0)
-                    {
-                        var gefunden = da.SelectMany(b => Auftragspool.OrdnerEinlesen(b.Pfad, b.Name)).ToList();
-                        var (n, g, w) = db.PoolOrdnerAbgleichen(gefunden, da.Select(b => b.Pfad).ToList());
-                        if (n + g + w > 0) meldungen.Add($"Ordner: {n} neu, {g} geändert, {w} nicht mehr da.");
-                    }
-                    foreach (var q in quellen)   // 1.263: z. B. eine Excel-Liste aus einem Plugin
-                    {
-                        try { if (q.Einlesen() is { Length: > 0 } m) meldungen.Add(m); }
-                        catch (Exception fehler)
-                        {
-                            Fehlerprotokoll.Schreiben("Pool-Quelle " + q.Anzeige, fehler);
-                            meldungen.Add($"{q.Anzeige}: {Fehlerprotokoll.VerstaendlichKurz(fehler)}");
-                        }
-                    }
-                });
-                if (fehlen.Count > 0) meldungen.Add("Ordner nicht gefunden: " + string.Join(", ", fehlen) + " (Einstellung auftragspool_bereiche).");
+                // 1.480: dieselbe Arbeit wie das Vorladen im Hintergrund (HauptFenster.PoolVorrat.cs)
+                string? meldung = await PoolEinlesen(db, abgleichen: true);
+                pool = PoolVorratFuer(db) ?? pool;
+                ListeZeigen(meldung);
             }
-            catch (Exception fehler) { Fehlerprotokoll.Schreiben(fehler); meldungen.Add("Einlesen hat nicht geklappt: " + fehler.Message); }
-            finally { laeuft = false; }
-            Laden(meldungen.Count > 0 ? string.Join("  ", meldungen) : null);
+            catch (Exception fehler) { Fehlerprotokoll.Schreiben(fehler); zeile.Text = "Einlesen hat nicht geklappt: " + fehler.Message; }
+            finally { laeuft = false; Beschaeftigt(false); }
+            KnoepfeBeschriften();
         }
-        fenster.Activated += (_, _) => { if ((DateTime.Now - zuletzt).TotalMinutes >= 5) Abgleichen(); };
+        bool gestartet = false;
+        fenster.Activated += (_, _) => { if (gestartet && (DateTime.Now - zuletzt).TotalMinutes >= 5) Abgleichen(); };
 
         foreach (var (knopf, _, klick) in pluginKnoepfe)
             knopf.Click += (_, _) =>
@@ -564,7 +647,24 @@ public partial class HauptFenster
             e.Handled = true;
             fenster.Close();
         };
-        fenster.Loaded += (_, _) => { Laden(); suche.Focus(); };   // Abgleichen kommt mit dem ersten Activated
+        fenster.Loaded += (_, _) =>
+        {
+            suche.Focus();
+            gestartet = true;
+            // 1.480: Vorgeladene Liste sofort zeigen, dann im Hintergrund auffrischen (nur Änderungen kommen dazu)
+            if (PoolVorratFuer(db) is { } vorrat)
+            {
+                pool = vorrat;
+                ListeZeigen($"Stand {_poolVorratStand:HH:mm} Uhr, wird aufgefrischt …");
+            }
+            zuletzt = _poolAbgeglichenUm;
+            if ((DateTime.Now - zuletzt).TotalMinutes >= 5 && !db.NurLesen)
+            {
+                if (pool.Count == 0) Laden();   // erst die Liste aus der Datenbank, dann Ordner/Quellen
+                Abgleichen();
+            }
+            else Laden();
+        };
         fenster.Show();
     }
 
@@ -593,6 +693,8 @@ public partial class HauptFenster
         Z("Geforderte Unterlagen", a.Unterlagen); Z("Notizen im Lageplan", a.Notizen);
         if (a.Markiert) Z("Hinweis", "markiert: " + PoolAuftrag.MarkierungName);
         Z("Kürzel", a.SteuererKuerzel); Z("Datum im Ordnernamen", a.OrdnerDatum);
+        Z(PoolAuftrag.ExternName + "-Phase", a.ExternPhase); if (a.ExternUngelesen == true) Z("In " + PoolAuftrag.ExternName, "noch ungelesen");
+        Z(PoolAuftrag.ExternName + "-Kürzel", a.ExternKuerzel);
         Z("Ordner", a.OrdnerPfad); Z("Quelle", Erweiterungen.Auftraege.QuellenName(a.Quelle));
         if (a.EingelesenAm is { } e) Z("Eingelesen", e.ToString("dd.MM.yyyy HH:mm"));
         if (a.Volltext is { Length: > 0 } v) sb.AppendLine().AppendLine("———— Ganzer Text ————").Append(v);
@@ -712,9 +814,12 @@ public partial class HauptFenster
     }
 
     /// <summary>Den Auftrag in diese Planzeile schreiben (1.201: auch beim Hineinziehen).</summary>
-    private bool PoolUebernehmen(PoolAuftrag a, PlanZeile zeile, string? nummer = null, bool fragen = true, string quelle = "aus dem Pool")
+    private bool PoolUebernehmen(PoolAuftrag a, PlanZeile zeile, string? nummer = null, bool fragen = true, string quelle = "aus dem Pool", string? zeit = null)
     {
         if (_db == null || Plan.IsReadOnly) { Hinweis("Hier darfst du nichts eintragen."); return false; }
+        // 1.489: Plugins dürfen vorher prüfen (Firma: AuS-MS-Anfrage) und einen anderen Auftrag nehmen oder abbrechen
+        if (Erweiterungen.Auftraege.VorEinplanen(a, zeile) is not { } geprueft) return false;
+        a = geprueft;
         // Steht da schon ein anderer Auftrag oder eine Tätigkeit? Dann erst fragen.
         if (fragen && zeile.EinsatzId != null && (!string.IsNullOrWhiteSpace(zeile.Taetigkeit) || !string.IsNullOrWhiteSpace(zeile.Auftrag))
             && !string.Equals(zeile.Auftrag?.Trim(), a.PlanNummer, StringComparison.OrdinalIgnoreCase))
@@ -725,6 +830,7 @@ public partial class HauptFenster
                              MessageBoxButton.YesNo, MessageBoxImage.Question, new[] { "Überschreiben", "Abbrechen" }) != MessageBoxResult.Yes) return false;
         }
         var werte = PoolWerteBauen(a, nummer, zeile.Art);
+        if (zeit != null) werte.Add(("zeit", zeit));   // 1.488: im My-Planer auf eine Uhrzeit gezogen
         if (_benutzer is { } ich && string.IsNullOrWhiteSpace(zeile.EingetragenVon))
         {
             werte.Add(("eingetragen_von_id", ich.Id));
@@ -735,6 +841,10 @@ public partial class HauptFenster
         if (_poolFenster != null || Application.Current.Windows.OfType<Window>().Any(w => w.Title == "Auftragspool"))
             _ausPoolEingeplant.Add(neueId);
         Statuszeile.Text = "Übernommen: " + was;
+        // 1.489: danach die Plugins (Firma: Auftragsordner anlegen, Bestelldokumente holen)
+        var eingeplant = a;
+        Dispatcher.BeginInvoke(new Action(() => Erweiterungen.Auftraege.NachEinplanen(eingeplant, neueId)),
+                               System.Windows.Threading.DispatcherPriority.Background);
         return true;
     }
 
@@ -827,5 +937,73 @@ public partial class HauptFenster
         auswahl.Setters.Add(new Setter(Control.ForegroundProperty, Pinsel(text)));
         zelle.Triggers.Add(auswahl);
         liste.CellStyle = zelle;
+    }
+
+    // =================================================================
+    //  1.488 (Wunsch Anwender): Liste zoomen
+    //  Strg + Mausrad = größer/kleiner, Strg + Mausrad drücken = 100 %,
+    //  zwei Finger auseinander/zusammen wie im Plan. Gemerkt in planer.ansicht.json.
+    //  Vergrößert wird nur die Liste (über LayoutTransform, wie eine Lupe,
+    //  Spaltenbreiten wachsen mit), nicht die Infos rechts.
+    // =================================================================
+    private void PoolZoomEinrichten(DataGrid liste)
+    {
+        var lupe = new ScaleTransform(_poolZoom / 100.0, _poolZoom / 100.0);
+        liste.LayoutTransform = lupe;
+        void Setzen(int prozent, bool merken)
+        {
+            prozent = Math.Clamp(prozent, 50, 300);
+            lupe.ScaleX = lupe.ScaleY = prozent / 100.0;
+            if (prozent == _poolZoom && !merken) return;
+            _poolZoom = prozent;
+            if (merken) PoolAnsichtSchreiben();
+        }
+
+        // Strg + Mausrad: je Raste 10 %
+        liste.PreviewMouseWheel += (_, e) =>
+        {
+            if ((Keyboard.Modifiers & ModifierKeys.Control) == 0) return;
+            e.Handled = true;
+            Setzen((int)Math.Round((_poolZoom + Math.Sign(e.Delta) * 10) / 10.0) * 10, merken: true);
+        };
+        // Strg + Mausrad drücken: zurück auf 100 %
+        liste.PreviewMouseDown += (_, e) =>
+        {
+            if (e.ChangedButton != MouseButton.Middle || (Keyboard.Modifiers & ModifierKeys.Control) == 0) return;
+            e.Handled = true;
+            Setzen(100, merken: true);
+        };
+
+        // Zwei Finger: Abstand jetzt / Abstand beim Aufsetzen = Faktor (wie HauptFenster.Touch.cs)
+        var finger = new Dictionary<int, Point>();
+        double startAbstand = 0;
+        int startZoom = 100;
+        double Abstand() { var p = finger.Values.Take(2).ToArray(); return (p[0] - p[1]).Length; }
+        liste.PreviewTouchDown += (_, e) =>
+        {
+            finger[e.TouchDevice.Id] = e.GetTouchPoint(this).Position;
+            if (finger.Count == 2) { startAbstand = Math.Max(Abstand(), 1); startZoom = _poolZoom; e.Handled = true; }
+        };
+        liste.PreviewTouchMove += (_, e) =>
+        {
+            if (!finger.ContainsKey(e.TouchDevice.Id)) return;
+            finger[e.TouchDevice.Id] = e.GetTouchPoint(this).Position;
+            if (finger.Count < 2) return;
+            e.Handled = true;   // kein Bildlauf/Markieren, solange gezoomt wird
+            int neu = (int)Math.Round(startZoom * Abstand() / startAbstand / 5.0) * 5;
+            if (neu != _poolZoom) Setzen(neu, merken: false);
+        };
+        void FingerWeg(int id, RoutedEventArgs? e)
+        {
+            bool warZoom = finger.Count >= 2;
+            if (!finger.Remove(id)) return;
+            if (warZoom)
+            {
+                if (e != null) e.Handled = true;
+                if (finger.Count < 2) PoolAnsichtSchreiben();   // erst beim Loslassen merken
+            }
+        }
+        liste.PreviewTouchUp += (_, e) => FingerWeg(e.TouchDevice.Id, e);
+        liste.LostTouchCapture += (_, e) => FingerWeg(e.TouchDevice.Id, null);
     }
 }

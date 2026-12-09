@@ -99,10 +99,12 @@ public partial class PlanerDatenbank
             foreach (var z in s.Zeilen($"SELECT anzeigename FROM mitarbeiter WHERE id IN ({IdListeOderNull(anmelder)}) ORDER BY anzeigename"))
                 behalten.Add(Convert.ToString(z["anzeigename"]) ?? "");
 
+            s.Zeitlimit = 900;   // 1.478: zehntausende Einträge löschen dauert auf Azure Basic länger als 30 s
             // 1) Einträge samt Hervorhebungen, Geräten und Verlauf; Serien; Bereitschaft; Urlaubsanträge
             Weg("einsatz_format", $"einsatz_id IN {EI}");
             Weg("einsatz_ausruestung", $"einsatz_id IN {EI}");
             Weg("einsatz_verlauf", $"einsatz_id IN {EI}");
+            Weg("uebernahme_zuordnung", "abteilung_id = @a");   // 1.478: Gedächtnis des Abgleichs, sonst kämen gelöschte Einträge nie wieder
             Aendern("einsatz", "vorgaenger_id = NULL", $"vorgaenger_id IN {EI} AND NOT {EIGENE}");
             var serien = Ids($"SELECT DISTINCT serientermin_id FROM einsatz WHERE {EIGENE} AND serientermin_id IS NOT NULL");
             eintraege = Weg("einsatz", EIGENE);

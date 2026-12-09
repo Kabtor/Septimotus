@@ -57,5 +57,18 @@ public class TastenkuerzelTests
         Assert.AreEqual(Tastenkuerzel.Eingebaut.Count, Tastenkuerzel.Eingebaut.Select(Tastenkuerzel.Lesen).OfType<TastenKuerzel>().Distinct().Count());
 
     [TestMethod]
-    public void Schnittstelle_ist_Version_6() => Assert.AreEqual(6, PlanerSchnittstelle.Version);
+    public void Schnittstelle_ist_Version_9() => Assert.AreEqual(9, PlanerSchnittstelle.Version);   // 1.495: F5
+
+    [TestMethod]
+    public void F5_fuehrt_alle_Plugin_Aktionen_aus_auch_wenn_eine_scheitert()
+    {
+        NeuLaden.Leeren();
+        int n = 0;
+        NeuLaden.Hinzufuegen("A", () => throw new InvalidOperationException("kaputt"));
+        NeuLaden.Hinzufuegen("B", () => n++);
+        NeuLaden.Ausfuehren();
+        Assert.AreEqual(1, n);
+        NeuLaden.Leeren();
+        Assert.AreEqual(0, NeuLaden.Anzahl);
+    }
 }

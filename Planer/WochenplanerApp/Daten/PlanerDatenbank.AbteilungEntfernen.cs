@@ -112,9 +112,11 @@ public partial class PlanerDatenbank
 
             // Einträge samt Hervorhebungen, Geräten und Verlauf; Serien, die nur hier hingen
             const string EI = "(SELECT id FROM einsatz WHERE " + EIGENE + ")";
+            s.Zeitlimit = 900;   // 1.478: große Abteilung auf Azure Basic
             Weg("einsatz_format", $"einsatz_id IN {EI}");
             Weg("einsatz_ausruestung", $"einsatz_id IN {EI} OR ausruestung_id IN {AR}");
             Weg("einsatz_verlauf", $"einsatz_id IN {EI}");
+            Weg("uebernahme_zuordnung", "abteilung_id = @a");   // 1.478
             Aendern("einsatz", "vorgaenger_id = NULL", $"vorgaenger_id IN {EI} AND NOT {EIGENE}");
             var serien = s.Zeilen($"SELECT DISTINCT serientermin_id FROM einsatz WHERE {EIGENE} AND serientermin_id IS NOT NULL", ("@a", id))
                           .Select(z => Convert.ToInt32(z["serientermin_id"])).ToList();

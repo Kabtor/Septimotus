@@ -69,8 +69,10 @@ public partial class HauptFenster
     {
         // 1.454 (Wunsch 06.12.2026): Von der Liste in den My-Planer: der in der Liste markierte Tag (und in der
         // Planungsansicht die Person dieser Zeile) soll dort gleich zu sehen sein.
-        if (_sicht == null && sicht == "MyPlaner" && Plan.CurrentCell.Item is PlanZeile markiert && markiert.Art != Zeilenart.Tageskopf)
-            _myStartZiel = (markiert.Datum, markiert.MitarbeiterId);
+        // 1.485: auch der Tageskopf (dann ohne Person) und, wenn keine aktive Zelle da ist, die erste markierte Zelle
+        if (_sicht == null && sicht == "MyPlaner"
+            && (Plan.CurrentCell.Item as PlanZeile ?? Plan.SelectedCells.Select(c => c.Item).OfType<PlanZeile>().FirstOrDefault()) is { } markiert)
+            _myStartZiel = (markiert.Datum, markiert.Art == Zeilenart.Tageskopf ? null : markiert.MitarbeiterId);
         _sicht = sicht;
         _sichtBildlauf = (0, 0);
         _sichtRoller = null;

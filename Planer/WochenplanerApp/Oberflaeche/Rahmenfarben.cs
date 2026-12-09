@@ -125,7 +125,8 @@ public static class Rahmenfarben
         "Cupertino", "Cupertino dunkel", "Retro 3.11", "Jump & Run", "Klötzchenwelt", "Vice Sunset", "Matrix", "Zero Day", "Cyberpunk", "Cyberpunk Neon", "Schwarz-Rot-Gold", "Bayern",
         "Grau (klassisch)", "Dunkelblau", "Hellblau", "Dunkelrot", "Hellrot",
         "Nordlicht", "Salbei", "Soft UI", "Tiefsee", "Kupfer & Schiefer",
-        "Bento", "Redaktion", "Glas", "Glas Robert", "Glas Kante", "Blaupause", "Knete", "DOS", "Regenbogen", "Maulwurf", "Maulwurf dunkel", "TeleText", "Netzplan", "Warnfarben", "Kabelfarben", "Baustelle", "Hochspannung", "Windpark", "Solarfeld", "Umspannwerk", "Ortsnetz", "Trafostation", "Vektor"
+        "Bento", "Redaktion", "Glas", "Glas Robert", "Glas Kante", "Blaupause", "Knete", "DOS", "Regenbogen", "Maulwurf", "Maulwurf dunkel", "TeleText", "Netzplan", "Warnfarben", "Kabelfarben", "Baustelle", "Hochspannung", "Windpark", "Solarfeld", "Umspannwerk", "Ortsnetz", "Trafostation", "Vektor",
+        "Adventabend", "Christkindlmarkt", "Winternacht", "Frühling", "Sommer", "Herbst", "Winter", "Gothic", "Schwarze Rose", "Halloween"
     });
 
     /// <summary>Erst die Namen aus der Liste in dieser Reihenfolge, dann der Rest in der alten Reihenfolge.</summary>
@@ -173,7 +174,7 @@ public static class Rahmenfarben
               Rundung = 4, KwAktiv = "#0066B3", KwHeute = "#C8102E",
               Banner = Eckbild.Eingebaut + "Banner_Bayern.png" },
         new("Myrte Nacht",       true,  "#0B1716", "#1C3A36", "#E8F4F2", "#8FB3AE", "#102423", "#5FE0C8", "#DBE9F4", "#5FE0C8", "#1C3A36", "#17302D", "#3A5450", "#1C3A36", "#5FE0C8", "#DBE9F4", "#102423", "#3AB09E")
-            { KnopfSchrift = "#E8F4F2", Menue = "#102423", MenueSchrift = "#E8F4F2", MenueSchriftLeise = "#8FB3AE", MenueAkzent = "#5FE0C8",
+            { Banner = Eckbild.Eingebaut + "Banner_MyrteNacht.png", BannerLeiste = true, KnopfSchrift = "#E8F4F2", Menue = "#102423", MenueSchrift = "#E8F4F2", MenueSchriftLeise = "#8FB3AE", MenueAkzent = "#5FE0C8",
               Flaeche = "#17302D", Titel = "#070F0E", TitelSchrift = "#5FE0C8", Rundung = 6,
               KwAktiv = "#317873", KwHeute = "#5FE0C8" },
 
@@ -182,7 +183,7 @@ public static class Rahmenfarben
             { KnopfSchrift = "#E8EEF6", Menue = "#1F2940", MenueSchrift = "#E8EEF6", MenueSchriftLeise = "#94A3B8", MenueAkzent = "#5EEAD4",
               Flaeche = "#243047", Titel = "#121826", TitelSchrift = "#E8EEF6", Rundung = 10,
               KnopfSchriftart = "Segoe UI Variable Display, Segoe UI", KwAktiv = "#0F766E", KwHeute = "#A78BFA",
-              Zahnrad = "Pikto_ZahnradFein" },
+              Zahnrad = "Pikto_ZahnradFein", Banner = Eckbild.Eingebaut + "Banner_Nordlicht.png", BannerLeiste = true },
         // Salbei: helles Leinen, Salbeigrün und Terrakotta (skandinavisch, warm, viel Luft)
         new("Salbei",            false, "#EFEBE3", "#D9D2C5", "#2F3A33", "#6B756D", "#FAF8F4", "#D2CABC", "#6F9A7E", "#5E8A6E", "#D9D2C5", "#E3ECE5", "#A8A194", "#D2CABC", "#B9B0A1", "#5E8A6E", "#FFFFFF", "#C9774F")
             { KnopfSchrift = "#2F3A33", Menue = "#FAF8F4", MenueSchrift = "#2F3A33", MenueSchriftLeise = "#6B756D", MenueAkzent = "#5E8A6E",
@@ -314,6 +315,56 @@ public static class Rahmenfarben
               Flaeche = "#03170A", Titel = "#000A03", TitelSchrift = "#39FF7A", Rundung = 4, Status = "#000A03", StatusSchrift = "#4DF07A",
               KwAktiv = "#0E7A35", KwHeute = "#39FF7A", KnopfLeuchten = "#39FF7A",
               Banner = Eckbild.Eingebaut + "Banner_Vektor.png", BannerLeiste = true },
+        new("Adventabend", true, "#0E2A1C", "#1C4030", "#F3EBD8", "#B9C4B5", "#1C4030", "#2F5A44", "#D9A441", "#D9A441", "#2F5A44", "#1F4A34", "#6B7A70", "#2F5A44", "#4A7A60", "#D9A441", "#132E21", "#D9A441")
+            { KnopfSchrift = "#F3EBD8", Menue = "#0F2519", MenueSchrift = "#F3EBD8", MenueSchriftLeise = "#B9C4B5", MenueAkzent = "#D9A441",
+              Flaeche = "#15301F", Titel = "#0E2A1C", TitelSchrift = "#F3EBD8", Rundung = 12, Status = "#0E2A1C",
+              KwAktiv = "#2F6B4A", KwHeute = "#D9A441",
+              Banner = Eckbild.Eingebaut + "Banner_Adventabend.png", BannerLeiste = true },
+        new("Christkindlmarkt", true, "#3A1418", "#5A2328", "#FBEBD8", "#D2B8A8", "#5A2328", "#7A3A3A", "#F2C46B", "#F2C46B", "#D9C7B5", "#FBEDE3", "#9A8F8F", "#C9B8A8", "#A98F7F", "#C8102E", "#FFFFFF", "#F2C46B")
+            { KnopfSchrift = "#FBEBD8", Menue = "#FFFFFF", MenueSchrift = "#3A1418", MenueSchriftLeise = "#6B5050", MenueAkzent = "#F2C46B",
+              Flaeche = "#FBF4EC", Titel = "#3A1418", TitelSchrift = "#FBEBD8", Rundung = 10, Status = "#3A1418", StatusSchrift = "#FBEBD8",
+              KwAktiv = "#7A1E24", KwHeute = "#F2C46B",
+              Banner = Eckbild.Eingebaut + "Banner_Christkindlmarkt.png", BannerLeiste = true },
+        new("Winternacht", true, "#0B1626", "#1A2E4F", "#E8F0FA", "#9FB2C8", "#1A2E4F", "#2E4A75", "#A9D6FF", "#A9D6FF", "#2E4A75", "#1E3A60", "#56688F", "#2E4A75", "#3E5FA8", "#A9D6FF", "#0F1D33", "#F2C46B")
+            { KnopfSchrift = "#E8F0FA", Menue = "#0E1A2E", MenueSchrift = "#E8F0FA", MenueSchriftLeise = "#9FB2C8", MenueAkzent = "#A9D6FF",
+              Flaeche = "#111F36", Titel = "#0B1626", TitelSchrift = "#E8F0FA", Rundung = 10, Status = "#0B1626",
+              KwAktiv = "#2E5A8F", KwHeute = "#F2C46B",
+              Banner = Eckbild.Eingebaut + "Banner_Winternacht.png", BannerLeiste = true },
+        new("Frühling", true, "#2F5E3A", "#3F7A4C", "#FFFFFF", "#CFE6D2", "#3F7A4C", "#5A9A63", "#F7B2C4", "#F7B2C4", "#CFE3CC", "#EAF5E6", "#8FA58F", "#B8D4B4", "#8FBF8A", "#D9668A", "#FFFFFF", "#F7B2C4")
+            { KnopfSchrift = "#FFFFFF", Menue = "#FFFFFF", MenueSchrift = "#1E3A22", MenueSchriftLeise = "#4F6B52", MenueAkzent = "#F7B2C4",
+              Flaeche = "#F3F9F0", Titel = "#2F5E3A", TitelSchrift = "#FFFFFF", Rundung = 14, Status = "#2F5E3A", StatusSchrift = "#FFFFFF",
+              KwAktiv = "#4F9A55", KwHeute = "#F7B2C4",
+              Banner = Eckbild.Eingebaut + "Banner_Fruehling.png", BannerLeiste = true },
+        new("Sommer", true, "#1D5F8C", "#2F7AAE", "#FFFFFF", "#CFE3F2", "#2F7AAE", "#4A92C2", "#FFD84D", "#FFD84D", "#E6DDBE", "#FFF4D6", "#9A9580", "#D9CFA8", "#C9B878", "#E9A21E", "#FFFFFF", "#FFD84D")
+            { KnopfSchrift = "#FFFFFF", Menue = "#FFFFFF", MenueSchrift = "#22303A", MenueSchriftLeise = "#5A6670", MenueAkzent = "#FFD84D",
+              Flaeche = "#FFF9EA", Titel = "#1D5F8C", TitelSchrift = "#FFFFFF", Rundung = 14, Status = "#1D5F8C", StatusSchrift = "#FFFFFF",
+              KwAktiv = "#1D6FA3", KwHeute = "#FFD84D",
+              Banner = Eckbild.Eingebaut + "Banner_Sommer.png", BannerLeiste = true },
+        new("Herbst", true, "#4A2E1B", "#6B4528", "#FBEBD8", "#D9C2A8", "#6B4528", "#8E5A32", "#F2B35A", "#E67E22", "#E3D2BC", "#F7E9D7", "#9A8B7A", "#D4BFA4", "#B89A78", "#C0392B", "#FFFFFF", "#F2B35A")
+            { KnopfSchrift = "#FBEBD8", Menue = "#FFFFFF", MenueSchrift = "#3D2A1B", MenueSchriftLeise = "#6E5A48", MenueAkzent = "#E67E22",
+              Flaeche = "#FAF1E6", Titel = "#4A2E1B", TitelSchrift = "#FBEBD8", Rundung = 10, Status = "#4A2E1B", StatusSchrift = "#FBEBD8",
+              KwAktiv = "#A04A1C", KwHeute = "#F2B35A",
+              Banner = Eckbild.Eingebaut + "Banner_Herbst.png", BannerLeiste = true },
+        new("Winter", true, "#1F3B5A", "#2E5378", "#EAF2FB", "#B8CCE0", "#2E5378", "#4A73A0", "#CFE6FF", "#A9D6FF", "#D3DEE9", "#E9F0F7", "#8A98A8", "#BFCDDB", "#93A9C1", "#3F6E99", "#FFFFFF", "#CFE6FF")
+            { KnopfSchrift = "#EAF2FB", Menue = "#FFFFFF", MenueSchrift = "#1E2B38", MenueSchriftLeise = "#55636F", MenueAkzent = "#A9D6FF",
+              Flaeche = "#F0F4F8", Titel = "#1F3B5A", TitelSchrift = "#EAF2FB", Rundung = 10, Status = "#1F3B5A", StatusSchrift = "#EAF2FB",
+              KwAktiv = "#3F6E99", KwHeute = "#CFE6FF",
+              Banner = Eckbild.Eingebaut + "Banner_Winter.png", BannerLeiste = true },
+        new("Gothic", true, "#050506", "#2A2628", "#E4DED6", "#A39A94", "#1A181C", "#3A3236", "#E0B060", "#E0B060", "#3A3236", "#2A1C20", "#6A6266", "#3A3236", "#5A3A40", "#E0B060", "#18171B", "#C0283A")
+            { KnopfSchrift = "#E4DED6", Menue = "#121114", MenueSchrift = "#E4DED6", MenueSchriftLeise = "#A39A94", MenueAkzent = "#E0B060",
+              Flaeche = "#151417", Titel = "#050506", TitelSchrift = "#E0B060", Rundung = 2, Status = "#050506",
+              KwAktiv = "#6A121E", KwHeute = "#E0B060",
+              Banner = Eckbild.Eingebaut + "Banner_Gothic.png", BannerLeiste = true },
+        new("Schwarze Rose", true, "#000000", "#2A1A1E", "#EDE3E0", "#A8969A", "#1A1214", "#3A2228", "#D9455A", "#D9455A", "#3A2228", "#2E1418", "#6A5A5E", "#3A2228", "#5A2A34", "#D9455A", "#161214", "#9B1B30")
+            { KnopfSchrift = "#EDE3E0", Menue = "#100C0E", MenueSchrift = "#EDE3E0", MenueSchriftLeise = "#A8969A", MenueAkzent = "#D9455A",
+              Flaeche = "#141012", Titel = "#000000", TitelSchrift = "#D9455A", Rundung = 8, Status = "#000000",
+              KwAktiv = "#5A0F1A", KwHeute = "#E8C07A",
+              Banner = Eckbild.Eingebaut + "Banner_SchwarzeRose.png", BannerLeiste = true },
+        new("Halloween", true, "#0E0A12", "#2A1F30", "#E6DDD0", "#A89CA8", "#1E1624", "#3A2A40", "#C9A45C", "#C9A45C", "#3A2A40", "#2A1C30", "#6A5E6A", "#3A2A40", "#5A3A60", "#C9A45C", "#1A1420", "#B23A48")
+            { KnopfSchrift = "#E6DDD0", Menue = "#140F18", MenueSchrift = "#E6DDD0", MenueSchriftLeise = "#A89CA8", MenueAkzent = "#C9A45C",
+              Flaeche = "#16111B", Titel = "#0E0A12", TitelSchrift = "#C9A45C", Rundung = 2, Status = "#0E0A12",
+              KwAktiv = "#5A1424", KwHeute = "#C9A45C",
+              Banner = Eckbild.Eingebaut + "Banner_Halloween.png", BannerLeiste = true },
         new("Baustelle",         true,  "#262626", "#F5C400", "#F5C400", "#BFA000", "#333333", "#F5C400", "#FFFFFF", "#F5C400", "#F5C400", "#3A3300", "#666666", "#4A4A4A", "#F5C400", "#FFFFFF", "#2E2E2E", "#F5C400")
             { KnopfSchrift = "#F5C400", Menue = "#262626", MenueSchrift = "#EDEDED", MenueSchriftLeise = "#BFBFBF", MenueAkzent = "#F5C400",
               Flaeche = "#3A3A3A", Titel = "#262626", TitelSchrift = "#F5C400", Rundung = 2, KnopfRandDicke = new Thickness(2),

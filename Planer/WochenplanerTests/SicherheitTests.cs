@@ -157,6 +157,7 @@ public class PluginSignaturTests
         t.Sql("ALTER TABLE erweiterung DROP COLUMN signatur");
         t.Sql("DELETE FROM einstellung WHERE schluessel = 'schema_geprueft'");
         var db = t.Oeffnen();
+        db.SpaltenNeuLesen();   // 1.482: der Katalog ist seit 1.464 je Datenbank geteilt und kennt die Spalte noch
         Assert.IsFalse(db.HatSignaturSpalte);
         db.ErweiterungEinspielen("plugin", "Alt", "1", null, null, "alt.dll", new byte[] { 1 }, true, null, signatur: "x");   // geht auch ohne Spalte
         db.SchemaErgaenzen();

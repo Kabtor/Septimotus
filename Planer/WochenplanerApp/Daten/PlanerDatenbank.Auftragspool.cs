@@ -64,13 +64,24 @@ public partial class PlanerDatenbank
         ("volltext", "TEXT", a => a.Volltext, (a, v) => a.Volltext = T(v)),
         ("masten", "NVARCHAR(400)", a => a.Masten, (a, v) => a.Masten = T(v)),          // 1.201
         ("stationen", "NVARCHAR(400)", a => a.Stationen, (a, v) => a.Stationen = T(v)),  // 1.201
+        // 1.488: Werte aus einer externen Bestellliste (Plugin; werden beim Start als Spalten ergänzt)
+        ("extern_phase", "NVARCHAR(100)", a => a.ExternPhase, (a, v) => a.ExternPhase = T(v)),
+        ("extern_ungelesen", "BIT", a => a.ExternUngelesen is { } u ? (u ? 1 : 0) : null,
+            (a, v) => a.ExternUngelesen = v == null || v is DBNull ? null : Convert.ToInt32(v) == 1),
+        ("extern_kuerzel", "NVARCHAR(50)", a => a.ExternKuerzel, (a, v) => a.ExternKuerzel = T(v)),
+        // 1.489: Haken "nicht im Auftragspool zeigen" (bleibt beim Neu-Einlesen erhalten)
+        ("ausgeblendet", "BIT", a => a.Ausgeblendet ? 1 : null,
+            (a, v) => a.Ausgeblendet = v != null && v is not DBNull && Convert.ToInt32(v) == 1),
         ("eingelesen_am", "DATETIME", a => a.EingelesenAm?.ToString("yyyy-MM-dd HH:mm:ss"),
             (a, v) => a.EingelesenAm = DateTime.TryParse(T(v), CultureInfo.InvariantCulture, DateTimeStyles.None, out var z) ? z : null),
     };
 
     private static string? T(object? v) => v == null || v is DBNull ? null : Convert.ToString(v, CultureInfo.InvariantCulture) is { Length: > 0 } s ? s : null;
     private static string? D(DateOnly? d) => d is { } x ? Datumshilfe.FuerDatenbank(x) : null;
-    private static DateOnly? AlsDatumOderNull(object? v) => T(v) is { } s ? Datumshilfe.AusDatenbank(s) : null;
+    // 1.490: SQL Server liefert DATE als DateTime. Vorher wurde es erst zu Text ("11/27/2026 00:00:00")
+    // und dann als "yyyy-MM-dd" gelesen -> Fehler, sobald ein Auftrag ein Datum hatte (Bestellportal: Ausführung bis).
+    internal static DateOnly? AlsDatumOderNull(object? v) => v is DateTime or DateOnly ? Datumshilfe.AusDatenbank(v)
+                                                           : T(v) is { } s ? Datumshilfe.AusDatenbank(s) : null;
 
     /// <summary>Tabelle auftrag anlegen (aus SchemaErgaenzen).</summary>
     private List<string> AuftragspoolSchemaErgaenzen()
@@ -136,11 +147,26 @@ public partial class PlanerDatenbank
     }
 
     /// <summary>Alle Aufträge der Abteilung, dazu ob/wann sie schon im Plan stehen.</summary>
-    public List<PoolAuftrag> PoolLaden()
+    public List<PoolAuftrag> PoolLaden() => PoolLaden(mitPlan: true);
+
+    /// <summary>
+    /// 1.480: Für Abteilung und Datenbank eindeutig (der vorgeladene Pool gilt nur für diese).
+    /// </summary>
+    public string PoolSchluessel => $"{DatenbankZiel}|{_einstellungen.AbteilungId}";
+
+    /// <summary>
+    /// Aufträge der Abteilung. mitPlan = false (1.480): ohne "Im Plan" (das zählt alle Einträge
+    /// mit Auftragsnummer und ist auf Azure der teure Teil); reicht zum Abgleichen von Ordnern/Listen.
+    /// VBA-Vergleich: ein optionaler Parameter, der den langsamen Teil überspringt.
+    /// </summary>
+    public List<PoolAuftrag> PoolLaden(bool mitPlan)
     {
         var liste = new List<PoolAuftrag>();
         Abfrage($"SELECT id, planungsnotiz, {string.Join(", ", PoolSpalten.Select(s => s.Spalte))} FROM auftrag WHERE abteilung_id = @a",
             r => liste.Add(PoolZeile(r)), ("@a", _einstellungen.AbteilungId));
+        PoolAuftrag.ExternBenutzt = liste.Any(a => IstExtern(a) || a.ExternPhase != null);   // 1.488
+        ListeErledigtMarkieren(liste);   // 1.496
+        if (!mitPlan) return liste;
 
         // Im Plan: Einträge mit dieser Nummer in "Auftrag" (oder der Listen-Nummer in der Tätigkeit)
         var imPlan = new Dictionary<string, (int N, DateOnly Erster, DateOnly Letzter)>(StringComparer.OrdinalIgnoreCase);
@@ -165,6 +191,24 @@ public partial class PlanerDatenbank
                 }
         }
         return liste;
+    }
+
+    /// <summary>
+    /// 1.496 (Anwender: "wenn in der AuS-Liste Erledigt nicht leer ist, muss der Auftrag nicht mehr auftauchen"):
+    /// Ist eine Listen-Zeile (mit Listen-Nummer) erledigt, gelten offene Zeilen mit derselben Auftragsnummer
+    /// (Ordner, externe Liste) auch als erledigt. Ordner- und Listen-Zeile bleiben dabei zwei Zeilen.
+    /// VBA-Vergleich: SVERWEIS auf die erledigten Nummern, Treffer ausblenden.
+    /// </summary>
+    private static void ListeErledigtMarkieren(List<PoolAuftrag> liste)
+    {
+        var erledigt = liste.Where(a => !string.IsNullOrWhiteSpace(a.ListenNr) && a.Status == "fertig" && AuftragKern(a.AuftragNr) != null)
+                            .Select(a => AuftragKern(a.AuftragNr)!).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // Offene Listen-Zeilen mit derselben Nummer halten den Auftrag offen (z. B. eine zweite AuS-Anfrage)
+        foreach (var a in liste.Where(a => !string.IsNullOrWhiteSpace(a.ListenNr) && a.Status == "offen" && AuftragKern(a.AuftragNr) != null))
+            erledigt.Remove(AuftragKern(a.AuftragNr)!);
+        foreach (var a in liste)
+            a.ListeErledigt = erledigt.Count > 0 && string.IsNullOrWhiteSpace(a.ListenNr) && a.Status == "offen"
+                              && AuftragKern(a.AuftragNr) is { } k && erledigt.Contains(k);
     }
 
     private static PoolAuftrag PoolZeile(DbDataReader r)
@@ -238,6 +282,41 @@ public partial class PlanerDatenbank
             s.Ausfuehren($"UPDATE auftrag SET status = 'weg' WHERE id IN ({string.Join(", ", ids.Skip(start).Take(200))})");
     }
 
+    /// <summary>1.492: Offener Auftrag, den es auch in der externen Liste gibt (Phase bekannt)?</summary>
+    private static bool OrdnerWiederExtern(PoolAuftrag a) =>
+        PoolAuftrag.ExternQuelle != null && a.ExternPhase != null && a.Status == "offen";
+
+    /// <summary>1.492: Ordner von diesen Zeilen lösen; sie werden wieder Zeilen der externen Liste.</summary>
+    private static void PoolOrdnerLoesen(Schreiber s, List<int> ids)
+    {
+        if (PoolAuftrag.ExternQuelle is not { } q) return;
+        for (int start = 0; start < ids.Count; start += 200)
+            s.Ausfuehren("UPDATE auftrag SET ordner_pfad = NULL, ordner_name = NULL, ablage = NULL, quelle = @q, bereich = @b " +
+                         $"WHERE id IN ({string.Join(", ", ids.Skip(start).Take(200))})",
+                         ("@q", q), ("@b", PoolAuftrag.ExternName));
+    }
+
+    /// <summary>
+    /// 1.492 (Anwender): Der Auftragsordner ist nicht mehr da (z. B. gelöscht). Gleich im Pool nachziehen,
+    /// nicht erst beim nächsten Einlesen: Zeile aus der externen Liste -> wieder ohne Ordner, sonst "weg".
+    /// Ändert auch die übergebene Zeile, damit die Liste es sofort zeigt.
+    /// </summary>
+    public void PoolOrdnerFehlt(PoolAuftrag a)
+    {
+        if (a.Id <= 0 || string.IsNullOrWhiteSpace(a.OrdnerPfad)) return;
+        if (OrdnerWiederExtern(a))
+        {
+            Schreiben(s => { PoolOrdnerLoesen(s, new List<int> { a.Id }); return 0; });
+            a.OrdnerPfad = null; a.OrdnerName = null; a.Ablage = null;
+            a.Quelle = PoolAuftrag.ExternQuelle!; a.Bereich = PoolAuftrag.ExternName;
+        }
+        else
+        {
+            Schreiben(s => { PoolWegSetzen(s, new List<int> { a.Id }); return 0; });
+            a.Status = "weg";
+        }
+    }
+
     /// <summary>
     /// Ergebnis eines Ordner-Durchlaufs (Ablagen) mit dem Pool abgleichen.
     /// wurzeln = die durchsuchten Bereichsordner: Pool-Zeilen darunter, die nicht mehr gefunden
@@ -245,16 +324,24 @@ public partial class PlanerDatenbank
     /// </summary>
     public (int Neu, int Geaendert, int Weg) PoolOrdnerAbgleichen(List<PoolAuftrag> gefunden, IReadOnlyList<string> wurzeln)
     {
-        var vorhanden = PoolLaden().Where(a => a.OrdnerPfad != null).ToList();
+        var vorhanden = PoolLaden(mitPlan: false).Where(a => a.OrdnerPfad != null).ToList();
         var nachPfad = vorhanden.GroupBy(a => a.OrdnerPfad!, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         var nachName = vorhanden.Where(a => a.OrdnerName != null)
                                 .GroupBy(a => (a.Bereich ?? "") + "|" + a.OrdnerName, StringComparer.OrdinalIgnoreCase)
                                 .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         var gesehen = new HashSet<int>();
         int neu = 0, geaendert = 0, weg = 0;
+        // 1.488: reine Zeilen der externen Quelle nach Nummer (für "liegt jetzt auch im OneDrive")
+        var extZeilen = PoolAuftrag.ExternQuelle == null ? new List<PoolAuftrag>()
+                       : PoolLaden(mitPlan: false).Where(a => IstExtern(a) && a.Status != "weg" && a.OrdnerPfad == null).ToList();
+        var extBenutzt = new HashSet<int>();
+        PoolAuftrag? ExternZeileFuer(PoolAuftrag f) =>
+            extZeilen.FirstOrDefault(z => !extBenutzt.Contains(z.Id)
+                                           && Nummern(z).Intersect(Nummern(f), StringComparer.OrdinalIgnoreCase).Any());
 
         var speichern = new List<PoolAuftrag>();
         var wegIds = new List<int>();
+        var zurueck = new List<int>();
         {
             foreach (var f in gefunden)
             {
@@ -275,6 +362,20 @@ public partial class PlanerDatenbank
                     speichern.Add(n);
                     geaendert++;
                 }
+                else if (ExternZeileFuer(f) is { } ext)
+                {
+                    // 1.488: Auftrag kam schon aus der externen Liste -> dieselbe Zeile wird jetzt die Ordner-Zeile.
+                    // Ordner ist führend, die externe Liste füllt nur Lücken. Id bleibt (Planungsnotiz bleibt dran).
+                    gesehen.Add(ext.Id);
+                    extBenutzt.Add(ext.Id);
+                    f.Id = ext.Id;
+                    f.EingelesenAm = ext.EingelesenAm ?? DateTime.Now;
+                    f.Markiert |= ext.Markiert;
+                    f.Ausgeblendet |= ext.Ausgeblendet;
+                    ExternLueckenFuellen(f, ext);
+                    speichern.Add(f);
+                    geaendert++;
+                }
                 else
                 {
                     f.Id = 0;
@@ -291,12 +392,14 @@ public partial class PlanerDatenbank
                 string pfad = alt.OrdnerPfad!.Replace('\\', '/');
                 if (!wurzeln.Any(w => pfad.StartsWith(w.Replace('\\', '/').TrimEnd('/') + "/", StringComparison.OrdinalIgnoreCase)))
                     continue;   // gehört zu einem Bereich, der diesmal nicht durchsucht wurde
-                wegIds.Add(alt.Id);
+                // 1.492 (Anwender): Ordner eines Auftrags aus der externen Liste gelöscht -> wieder eine reine
+                // externe Zeile (ohne Ordner), statt "weg". Dann kommt beim Einplanen wieder die Ordner-Frage.
+                if (OrdnerWiederExtern(alt)) zurueck.Add(alt.Id); else wegIds.Add(alt.Id);
                 weg++;
             }
         }
-        if (speichern.Count + wegIds.Count > 0)
-            Schreiben(s => { PoolSpeichernIn(s, speichern); PoolWegSetzen(s, wegIds); return 0; });
+        if (speichern.Count + wegIds.Count + zurueck.Count > 0)
+            Schreiben(s => { PoolSpeichernIn(s, speichern); PoolWegSetzen(s, wegIds); PoolOrdnerLoesen(s, zurueck); return 0; });
         return (neu, geaendert, weg);
     }
 
@@ -310,7 +413,7 @@ public partial class PlanerDatenbank
     {
         foreach (var f in gefunden) f.Quelle = quelle;
         gefunden = gefunden.Where(f => !string.IsNullOrWhiteSpace(schluessel(f))).ToList();
-        var vorhanden = PoolLaden().Where(a => a.Quelle == quelle && !string.IsNullOrWhiteSpace(schluessel(a)))
+        var vorhanden = PoolLaden(mitPlan: false).Where(a => a.Quelle == quelle && !string.IsNullOrWhiteSpace(schluessel(a)))
                                    .GroupBy(a => schluessel(a)!.Trim(), StringComparer.OrdinalIgnoreCase)
                                    .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         var gesehen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -325,6 +428,9 @@ public partial class PlanerDatenbank
                 {
                     f.Id = alt.Id;
                     f.EingelesenAm = alt.EingelesenAm;
+                    // 1.489: was nicht aus der Liste kommt, bleibt (Haken "ausgeblendet", Werte der externen Liste)
+                    f.Ausgeblendet = alt.Ausgeblendet;
+                    f.ExternPhase ??= alt.ExternPhase; f.ExternUngelesen ??= alt.ExternUngelesen; f.ExternKuerzel ??= alt.ExternKuerzel;
                     Auftragspool.AnlagenErkennen(f);
                     if (alt.AnlagenGespeichert == alt.AnlagenSchluessel
                         && PoolSpalten.Where(sp => sp.Spalte != "eingelesen_am").All(sp => Equals(T(sp.Holen(alt)), T(sp.Holen(f))))) continue;
@@ -448,5 +554,226 @@ public partial class PlanerDatenbank
             """,
             ("@id", einsatzId), ("@von", Datumshilfe.FuerDatenbank(von)), ("@nach", Datumshilfe.FuerDatenbank(nach)),
             ("@vw", vonWem), ("@nw", nachWem), ("@am", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")), ("@durch", durch)));
+    }
+
+    // =================================================================
+    //  1.488: Bestellungen aus einer externen Liste übernehmen (vom Plugin)
+    // =================================================================
+
+    /// <summary>
+    /// Bestellungen der externen Quelle (PoolAuftrag.ExternQuelle) in den Pool übernehmen. Wiedererkannt wird eine Bestellung an der
+    /// Bestellnummer (2100…) ODER der Auftragsnummer (92…). 1.488: Gibt es den Auftrag schon
+    /// aus dem OneDrive-Ordner, kommen die externen Werte in DIESE Zeile (Ordner ist führend, die externe Liste füllt
+    /// nur Lücken). Eine frühere reine externe Zeile für denselben Auftrag wird dabei aufgelöst
+    /// (Status "weg", Notiz und Markierung wandern mit). Nie wird ein Auftrag "weg", nur weil er in der externen Liste fehlt.
+    /// Ergebnis: (neu, geändert, zusammengeführt).
+    /// </summary>
+    public (int Neu, int Geaendert, int Zusammen) PoolExternUebernehmen(List<PoolAuftrag> gefunden)
+    {
+        if (PoolAuftrag.ExternQuelle is not { } quelle) return (0, 0, 0);
+        // 1.491: Nicht mehr je Seite den ganzen Pool mit allen Spalten (Volltext!) laden - auf Azure
+        // dauerte das je Seite spürbar. Erst nur die Nummern aller Zeilen holen, dann ganz nur die Zeilen,
+        // die zu dieser Seite passen. VBA-Vergleich: erst nur die Schlüsselspalte durchsuchen, dann die Treffer lesen.
+        var alle = PoolKandidatenLaden(gefunden);
+        // Wie in VBA ein Dictionary: Nummer -> alle Zeilen mit dieser Nummer
+        var nachNummer = new Dictionary<string, List<PoolAuftrag>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var a in alle)
+            foreach (var nr in Nummern(a))
+            {
+                if (!nachNummer.TryGetValue(nr, out var l)) nachNummer[nr] = l = new List<PoolAuftrag>();
+                l.Add(a);
+            }
+        var speichern = new List<PoolAuftrag>();
+        var wegIds = new List<int>();
+        var notizen = new List<(int Id, string Notiz)>();
+        var gesehen = new HashSet<string>();
+        int neu = 0, geaendert = 0, zusammen = 0;
+        foreach (var f in gefunden)
+        {
+            if (string.IsNullOrWhiteSpace(f.BestellNr) || !gesehen.Add(f.BestellNr.Trim())) continue;
+            var treffer = Nummern(f).SelectMany(nr => nachNummer.GetValueOrDefault(nr) ?? new()).Distinct().ToList();
+            // 1.489 (Anwender: "Wichtig ist die Auftragsnummer, eine Bestellung kann es mehrfach geben"):
+            // Haben beide eine Auftragsnummer und sie ist verschieden, ist es ein anderer Auftrag derselben Bestellung.
+            treffer = treffer.Where(a => a.Quelle == quelle || AuftragKern(a.AuftragNr) is not { } x
+                                         || AuftragKern(f.AuftragNr) is not { } y || x == y).ToList();
+            // Ordner-Zeile (lebend bevorzugt) und reine externe Zeile getrennt suchen
+            // Ordner-Zeile zuerst; alle weiteren Zeilen (z. B. aus einer Plugin-Liste) bekommen die Lücken auch gefüllt
+            // 1.489: "weg"-Zeilen (Ordner gelöscht) nicht mehr füllen, dann bleibt die externe Zeile sichtbar
+            var andere = treffer.Where(a => a.Quelle != quelle && a.Status != "weg")
+                                .OrderBy(a => a.Status == "weg" ? 1 : 0).ThenBy(a => a.OrdnerPfad == null ? 1 : 0).ToList();
+            var ordner = andere.FirstOrDefault();
+            foreach (var weitere in andere.Skip(1).Where(a => a.Status != "weg"))
+            {
+                var w = weitere.Kopie();
+                ExternLueckenFuellen(w, f);
+                if (!Gleich(weitere, w)) { speichern.Add(w); geaendert++; }
+            }
+            var ext = treffer.Where(a => a.Quelle == quelle).OrderBy(a => a.Status == "weg" ? 1 : 0).FirstOrDefault();
+
+            if (ordner == null && ext == null)
+            {
+                f.Id = 0;
+                f.Quelle = quelle;
+                f.Bereich ??= PoolAuftrag.ExternName;
+                f.EingelesenAm = DateTime.Now;
+                speichern.Add(f);
+                neu++;
+                continue;
+            }
+            if (ordner != null)
+            {
+                // Auftrag liegt schon im OneDrive: die externe Liste füllt nur Lücken
+                var n = ordner.Kopie();
+                ExternLueckenFuellen(n, f);
+                if (ext != null && ext.Status != "weg")
+                {
+                    // Doppelte reine externe Zeile auflösen, Notiz und Markierung mitnehmen
+                    n.Markiert |= ext.Markiert;
+                    if (string.IsNullOrWhiteSpace(n.Planungsnotiz) && !string.IsNullOrWhiteSpace(ext.Planungsnotiz))
+                        notizen.Add((n.Id, ext.Planungsnotiz!));
+                    wegIds.Add(ext.Id);
+                    zusammen++;
+                }
+                if (!Gleich(ordner, n)) { speichern.Add(n); geaendert++; }
+                continue;
+            }
+            // Nur in der externen Liste: sie ist führend
+            var m = ext!.Kopie();
+            m.Taetigkeit = f.Taetigkeit ?? m.Taetigkeit;
+            m.Ort = f.Ort ?? m.Ort; m.OrtZusatz = f.OrtZusatz ?? m.OrtZusatz; m.Plz = f.Plz ?? m.Plz;
+            m.AusfuehrungVon = f.AusfuehrungVon ?? m.AusfuehrungVon; m.AusfuehrungBis = f.AusfuehrungBis ?? m.AusfuehrungBis;
+            m.AuftragDatum = f.AuftragDatum ?? m.AuftragDatum; m.AuftragNr ??= f.AuftragNr;
+            m.Status = f.Status;
+            m.Volltext = f.Volltext ?? m.Volltext;
+            m.Ansprechpartner = f.Ansprechpartner ?? m.Ansprechpartner;
+            m.AnsprechpartnerTel = f.AnsprechpartnerTel ?? m.AnsprechpartnerTel;
+            m.Beschreibung = f.Beschreibung ?? m.Beschreibung;
+            m.OrtLink = f.OrtLink ?? m.OrtLink;
+            m.ExternPhase = f.ExternPhase ?? m.ExternPhase;
+            m.ExternUngelesen = f.ExternUngelesen ?? m.ExternUngelesen;
+            m.ExternKuerzel = f.ExternKuerzel ?? m.ExternKuerzel;
+            if (!Gleich(ext, m)) { speichern.Add(m); geaendert++; }
+        }
+        if (speichern.Count + wegIds.Count > 0)
+            Schreiben(s => { PoolSpeichernIn(s, speichern); PoolWegSetzen(s, wegIds); return 0; });
+        foreach (var (id, notiz) in notizen) PoolNotizSpeichern(id, notiz);
+        return (neu, geaendert, zusammen);
+    }
+
+    /// <summary>
+    /// 1.491: Zeilen der Abteilung, die über Auftrags-/Bestellnummer zu den gefundenen Bestellungen passen
+    /// (gleiche Treffer wie mit dem ganzen Pool). Schritt 1 liest nur id + Nummern, Schritt 2 die Treffer
+    /// vollständig in Paketen zu 500 (Grenze für Parameter je Befehl).
+    /// </summary>
+    private List<PoolAuftrag> PoolKandidatenLaden(List<PoolAuftrag> gefunden)
+    {
+        var gesucht = gefunden.SelectMany(Nummern).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var ids = new HashSet<int>();
+        bool externDa = false;
+        Abfrage("SELECT id, quelle, auftrag_nr, bestell_nr, extern_phase FROM auftrag WHERE abteilung_id = @a", r =>
+            {
+                var k = new PoolAuftrag { AuftragNr = T(r["auftrag_nr"]), BestellNr = T(r["bestell_nr"]) };
+                if (PoolAuftrag.ExternQuelle is { } q && T(r["quelle"]) == q || T(r["extern_phase"]) != null) externDa = true;
+                if (Nummern(k).Any(gesucht.Contains)) ids.Add(Convert.ToInt32(r["id"]));
+            }, ("@a", _einstellungen.AbteilungId));
+        PoolAuftrag.ExternBenutzt = externDa || gefunden.Count > 0;   // wie PoolLaden: es gibt externe Zeilen
+        var liste = new List<PoolAuftrag>();
+        foreach (var paket in ids.Chunk(500))
+        {
+            var par = paket.Select((id, i) => ($"@i{i}", (object?)id)).ToArray();
+            Abfrage($"SELECT id, planungsnotiz, {string.Join(", ", PoolSpalten.Select(s => s.Spalte))} FROM auftrag " +
+                    $"WHERE abteilung_id = @a AND id IN ({string.Join(", ", par.Select(p => p.Item1))})",
+                r => liste.Add(PoolZeile(r)), par.Append(("@a", (object?)_einstellungen.AbteilungId)).ToArray());
+        }
+        return liste;
+    }
+
+    /// <summary>
+    /// 1.489: Auftragsnummer zum Vergleichen: ohne Leerzeichen/Punkte zwischen Zifferngruppen; passt das
+    /// Nummernmuster des Plugins, nur dieser Teil. Leer = null.
+    /// </summary>
+    private static string? AuftragKern(string? nr)
+    {
+        if (string.IsNullOrWhiteSpace(nr)) return null;
+        string t = System.Text.RegularExpressions.Regex.Replace(nr, @"(?<=\d)[ .](?=\d{3})", "").Trim();
+        if (t.EndsWith(".0")) t = t[..^2];
+        return Erweiterungen.Auftraege.NummernMuster?.Match(t) is { Success: true } m ? m.Value : t;
+    }
+
+    /// <summary>Stammt die Zeile aus der externen Quelle?</summary>
+    private static bool IstExtern(PoolAuftrag a) => PoolAuftrag.ExternQuelle is { } q && a.Quelle == q;
+
+    /// <summary>Auftrags- und Bestellnummer einer Zeile (ohne leere).</summary>
+    private static IEnumerable<string> Nummern(PoolAuftrag a)
+    {
+        // 1.488: Nummern auch aus Text mit Leerzeichen/Punkten ("123 456 789", "123456789.0") und
+        // aus Feldern mit mehreren Nummern (z. B. Plugin-Listen) herausholen.
+        var ergebnis = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var n in new[] { a.BestellNr, a.AuftragNr })
+        {
+            if (string.IsNullOrWhiteSpace(n)) continue;
+            ergebnis.Add(n.Trim());
+            string ohne = System.Text.RegularExpressions.Regex.Replace(n, @"(?<=\d)[ .](?=\d{3})", "");
+            if (ohne != n.Trim()) ergebnis.Add(ohne.Trim());
+            // Muster für Nummern im Text kommt vom Plugin (z. B. feste Ziffernfolgen)
+            if (Erweiterungen.Auftraege.NummernMuster is { } muster)
+                foreach (System.Text.RegularExpressions.Match m in muster.Matches(ohne))
+                    ergebnis.Add(m.Value);
+        }
+        return ergebnis;
+    }
+
+    /// <summary>
+    /// 1.488 (Anwender): Auftrag nachträglich mit einer Bestellung der externen Liste verknüpfen
+    /// (Bestellnummer von Hand in der Spalte "Bestellung" eingetragen). Gibt es die Bestellung als
+    /// reine externe Zeile, kommen deren Werte in diesen Auftrag und die externe Zeile wird aufgelöst.
+    /// Ergebnis: true = verknüpft.
+    /// </summary>
+    public bool PoolMitExternVerknuepfen(PoolAuftrag a)
+    {
+        var nummern = Nummern(a).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (nummern.Count == 0 || PoolAuftrag.ExternQuelle == null || IstExtern(a)) return false;
+        var ext = PoolLaden(mitPlan: false).FirstOrDefault(z => IstExtern(z) && z.Status != "weg" && z.Id != a.Id
+                                                               && Nummern(z).Any(nummern.Contains));
+        if (ext == null) return false;
+        var n = a.Kopie();
+        ExternLueckenFuellen(n, ext);
+        n.Markiert |= ext.Markiert;
+        Schreiben(s => { PoolSpeichernIn(s, new List<PoolAuftrag> { n }); PoolWegSetzen(s, new List<int> { ext.Id }); return 0; });
+        if (string.IsNullOrWhiteSpace(a.Planungsnotiz) && !string.IsNullOrWhiteSpace(ext.Planungsnotiz)) PoolNotizSpeichern(a.Id, ext.Planungsnotiz);
+        return true;
+    }
+
+    /// <summary>Sind zwei Zeilen in allen gespeicherten Spalten gleich? (Dann muss nichts geschrieben werden.)</summary>
+    private static bool Gleich(PoolAuftrag a, PoolAuftrag b) =>
+        PoolSpalten.Where(sp => sp.Spalte != "eingelesen_am").All(sp => Equals(T(sp.Holen(a)), T(sp.Holen(b))));
+
+    /// <summary>
+    /// Werte aus der externen Liste in eine Zeile aus dem OneDrive-Ordner übernehmen: nur was dort fehlt,
+    /// dazu immer die externen Spalten (Phase usw.) und deren Text unten im "Ganzen Text".
+    /// </summary>
+    private static void ExternLueckenFuellen(PoolAuftrag n, PoolAuftrag ext)
+    {
+        n.BestellNr ??= ext.BestellNr; n.AuftragNr ??= ext.AuftragNr;
+        n.Taetigkeit ??= ext.Taetigkeit; n.Ort ??= ext.Ort; n.OrtZusatz ??= ext.OrtZusatz; n.Plz ??= ext.Plz;
+        n.AusfuehrungVon ??= ext.AusfuehrungVon; n.AusfuehrungBis ??= ext.AusfuehrungBis;
+        n.AuftragDatum ??= ext.AuftragDatum;
+        n.Ansprechpartner ??= ext.Ansprechpartner; n.AnsprechpartnerTel ??= ext.AnsprechpartnerTel;
+        n.Beschreibung ??= ext.Beschreibung; n.OrtLink ??= ext.OrtLink;
+        n.ExternPhase = ext.ExternPhase ?? n.ExternPhase;
+        n.ExternUngelesen = ext.ExternUngelesen ?? n.ExternUngelesen;
+        n.ExternKuerzel = ext.ExternKuerzel ?? n.ExternKuerzel;
+        if (!string.IsNullOrWhiteSpace(ext.Volltext))
+        {
+            // alten Teil der externen Liste ersetzen, Ordner-Text davor bleibt.
+            // Erkannt wird er an seiner ersten Zeile (bis zum ersten Doppelpunkt).
+            string text = n.Volltext ?? "";
+            string kopf = ext.Volltext.Split('\n', 2)[0].Trim();
+            int doppel = kopf.IndexOf(':');
+            if (doppel > 0) kopf = kopf[..(doppel + 1)];
+            int i = text.IndexOf(kopf, StringComparison.Ordinal);
+            if (i >= 0) text = text[..i].TrimEnd();
+            n.Volltext = (text.Length > 0 ? text + "\n\n" : "") + ext.Volltext;
+        }
     }
 }

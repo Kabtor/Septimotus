@@ -83,6 +83,8 @@ public partial class HauptFenster
         public bool Hell { get; set; }
         /// <summary>1.263: ausgeblendete Ablagen.</summary>
         public List<string>? Verborgen { get; set; }
+        /// <summary>1.488: Zoom der Liste in Prozent (0 = noch nie gesetzt = 100).</summary>
+        public int Zoom { get; set; }
     }
 
     /// <summary>Was sich EIN Fenster merkt.</summary>

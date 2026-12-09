@@ -210,6 +210,7 @@ public partial class MyPlaner : DockPanel
 
         PreviewKeyDown += Taste;
         PreviewTextInput += Getippt;
+        PoolZiehenEinrichten();
         // Tag/Woche: Stunden passen ins Bild; Fenster größer/kleiner (oder erstes Anzeigen) = neu einpassen
         SizeChanged += (_, e) =>
         {
@@ -963,6 +964,14 @@ public partial class MyPlaner : DockPanel
         if (e.Key == Key.Escape && _zug != null) { ZugAbbrechen(); e.Handled = true; }
         // 1.434: Esc bricht auch das Ziehen eines Balkens in der Planungsansicht ab (Wunsch Anwender)
         else if (e.Key == Key.Escape && _balkenZug != null) { BalkenZugAbbrechen(); e.Handled = true; }
+        else if (e.Key == Key.Escape && _planMehr.Count > 0) { MehrfachAufheben(); e.Handled = true; }   // 1.483: Markierung weg
+        // 1.494 (Anwender 09.12.2026): Planungsansicht: Entf löscht den gewählten Termin bzw. alle markierten (Strg + Klick)
+        else if (!imText && _art == Art.Planung && e.Key == Key.Delete && _zug == null && _balkenZug == null && PlanGewaehlte() is { Count: > 0 } weg)
+        {
+            _plan.MyLoeschen(weg, t => WocheVeraltet(Datumshilfe.Montag(t)));
+            MehrfachAufheben();
+            e.Handled = true;
+        }
         else if (strg && e.Key == Key.Z && !imText) { RueckgaengigSchritt(vor: false); e.Handled = true; }   // 1.368
         else if (strg && e.Key == Key.Y && !imText) { RueckgaengigSchritt(vor: true); e.Handled = true; }
         // Strg + 0: Streckung zurück auf normal (Planungsansicht: Tagesbreite ab Werk)
@@ -1608,8 +1617,14 @@ public partial class MyPlaner : DockPanel
             return tb;
         }
         TextBlock? taetigkeit = null, ort = null, hinweis = null;
-        if (!string.IsNullOrWhiteSpace(z.Taetigkeit)) mitte.Children.Add(taetigkeit = Text(z.Taetigkeit, true, klein ? 11.5 : 13));
+        // 1.481 (Wunsch 08.12.2026): Team-Org: Tätigkeiten der anderen im Team mit anzeigen (eigene zuerst),
+        // weil oft nur bei einem die Tätigkeit steht. Nur Anzeige, gespeichert wird nichts.
+        string? zeigeTaetigkeit = string.Join(klein ? " · " : "\n",
+            new[] { z.Taetigkeit?.Trim() }.Concat(TeamTaetigkeiten(z)).Where(t => !string.IsNullOrWhiteSpace(t)));
+        if (!string.IsNullOrWhiteSpace(zeigeTaetigkeit)) mitte.Children.Add(taetigkeit = Text(zeigeTaetigkeit, true, klein ? 11.5 : 13));
         if (!string.IsNullOrWhiteSpace(z.Ort)) mitte.Children.Add(ort = Text(z.Ort, false, klein ? 10.5 : 12));
+        // 1.481 (Wunsch 08.12.2026): Team-Org (z. B. AuS): wer am Tag noch im Team ist, direkt auf der Karte
+        if (TeamKollegen(z) is { Length: > 0 } team) mitte.Children.Add(Text("mit " + team, false, klein ? 10.5 : 11.5, 0.85));
         if (!klein && !string.IsNullOrWhiteSpace(z.Hinweis)) mitte.Children.Add(hinweis = Text(z.Hinweis, false, 11, 0.75));
         if (ganz != null)
         {
@@ -1780,6 +1795,40 @@ public partial class MyPlaner : DockPanel
         return (avName, leute);
     }
 
+    /// <summary>
+    /// 1.481 (Wunsch 08.12.2026): Hat der Eintrag eine Team-Org (Haken "Team" in Grunddaten › Org, z. B. AuS),
+    /// die Namen der anderen, die am selben Tag dieselbe Org haben ("Huber, Maier"). Sonst null.
+    /// Gesucht wird in der geladenen Woche (alle Personen), es kommt keine Abfrage dazu.
+    /// VBA-Vergleich: in der Wochentabelle alle Zeilen mit gleichem Datum und gleicher Org per Schleife sammeln.
+    /// </summary>
+    private string? TeamKollegen(PlanZeile z)
+    {
+        if (!z.IstTeamOrg || string.IsNullOrWhiteSpace(z.Org) || z.IstOutlook) return null;
+        if (!_wochen.TryGetValue(Datumshilfe.Montag(z.Datum), out var w)) return null;
+        string org = z.Org.Trim();
+        var namen = w.Where(x => x.Datum == z.Datum && x.EinsatzId != null && x.MitarbeiterId != null && x.MitarbeiterId != z.MitarbeiterId
+                                 && string.Equals(x.Org?.Trim(), org, StringComparison.OrdinalIgnoreCase))
+                     .Select(x => x.Name.Trim()).Where(n => n.Length > 0)
+                     .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return namen.Count == 0 ? null : string.Join(", ", namen);
+    }
+
+    /// <summary>1.481: Tätigkeiten der anderen im selben Team am selben Tag (ohne doppelte und ohne die eigene).</summary>
+    private List<string> TeamTaetigkeiten(PlanZeile z)
+    {
+        var liste = new List<string>();
+        if (!z.IstTeamOrg || string.IsNullOrWhiteSpace(z.Org) || z.IstOutlook) return liste;
+        if (!_wochen.TryGetValue(Datumshilfe.Montag(z.Datum), out var w)) return liste;
+        string org = z.Org.Trim();
+        var gesehen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(z.Taetigkeit)) gesehen.Add(z.Taetigkeit.Trim());
+        foreach (var x in w.Where(x => x.Datum == z.Datum && x.EinsatzId != null && x.MitarbeiterId != null && x.MitarbeiterId != z.MitarbeiterId
+                                      && string.Equals(x.Org?.Trim(), org, StringComparison.OrdinalIgnoreCase))
+                           .GroupBy(x => x.EinsatzId).Select(g => g.First()))
+            if (x.Taetigkeit?.Trim() is { Length: > 0 } t && gesehen.Add(t)) liste.Add(t);
+        return liste;
+    }
+
     private static string Tipp(PlanZeile z)
     {
         var teile = new List<string>();
@@ -1787,6 +1836,7 @@ public partial class MyPlaner : DockPanel
         Dazu("Org", ErsteZeile(z.Org)); Dazu("Tätigkeit", z.Taetigkeit); Dazu("Ort", z.Ort); Dazu("Hinweis", z.Hinweis);
         Dazu("Zeit", z.Zeit); Dazu("Fahrzeug", z.Fahrzeug?.Replace("\n", ", ")); Dazu("Auftrag", z.Auftrag);
         Dazu("Produkt", z.Produkt);   // 1.377 (Wunsch 05.12.2026): steht jetzt auch auf großen Ganztägig-Karten
+        if (z.TeamTipp is { Length: > 0 } team) teile.Add(team.TrimStart('*'));   // 1.481: ganzes Team mit Fahrzeugen
         teile.Add(z.IstOutlook ? "Outlook-Termin (nur du siehst ihn). Doppelklick: in den Plan eintragen"
                                : "Doppelklick: bearbeiten · ziehen: verschieben");
         return string.Join("\n", teile);
@@ -1869,9 +1919,9 @@ public partial class MyPlaner : DockPanel
     }
 
     /// <summary>Welcher Tag (und welche Fläche) liegt unter der Maus?</summary>
-    private (TagZiel Ziel, FrameworkElement Element)? ZielUnter()
+    private (TagZiel Ziel, FrameworkElement Element)? ZielUnter(Point? stelle = null)
     {
-        var p = Mouse.GetPosition(_wurzel);
+        var p = stelle ?? Mouse.GetPosition(_wurzel);
         DependencyObject? d = _wurzel.InputHitTest(p) as DependencyObject;
         while (d != null && d != _wurzel)
         {
@@ -2055,6 +2105,40 @@ public partial class MyPlaner : DockPanel
             if (!ok) _speichert.Remove(id);
             WocheVeraltet(montagAlt);
             if (montagNeu != montagAlt) WocheVeraltet(montagNeu);
+            if (!ok) Neuzeichnen();
+        });
+    }
+
+    /// <summary>1.483: wie ErstZeigenDannSpeichern, aber für mehrere Termine auf einmal (ein Speichern).</summary>
+    private void ErstZeigenDannSpeichernViele(List<(PlanZeile Alt, PlanZeile Neu)> paare, Func<bool> speichern)
+    {
+        var wochen = new HashSet<DateOnly>();
+        var ids = new List<int>();
+        foreach (var (alt, neu) in paare)
+        {
+            if (alt.EinsatzId is not int id) continue;
+            var montagAlt = Datumshilfe.Montag(alt.Datum);
+            var montagNeu = Datumshilfe.Montag(neu.Datum);
+            if (_wochen.TryGetValue(montagAlt, out var wa))
+            {
+                int stelle = wa.FindIndex(x => x.EinsatzId == id);
+                wa.RemoveAll(x => x.EinsatzId == id);
+                if (stelle >= 0 && !wa.Any(x => x.MitarbeiterId == alt.MitarbeiterId && x.Datum == alt.Datum))
+                    wa.Insert(Math.Min(stelle, wa.Count), alt with { EinsatzId = null, Version = null, Laufnummer = -1 });
+            }
+            if (_wochen.TryGetValue(montagNeu, out var wn)) wn.Add(neu);
+            _speichert[id] = new HashSet<DateOnly> { montagAlt, montagNeu };
+            wochen.Add(montagAlt); wochen.Add(montagNeu);
+            ids.Add(id);
+        }
+        Neuzeichnen();
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+        {
+            bool ok = false;
+            try { ok = speichern(); }
+            catch (Exception f) { Fehlerprotokoll.Schreiben("My-Planer speichern", f); }
+            if (!ok) foreach (var id in ids) _speichert.Remove(id);
+            foreach (var w in wochen) WocheVeraltet(w);
             if (!ok) Neuzeichnen();
         });
     }
@@ -2768,5 +2852,78 @@ public partial class MyPlaner : DockPanel
         normal.Click += (_, _) => { _streckung = 1; Merken(); Zeigen(zuAnker: true); };
         menue.Items.Add(normal);
         menue.IsOpen = true;
+    }
+
+    // =================================================================
+    //  1.488 (Wunsch Anwender): Aufträge aus dem Pool hineinziehen
+    //  Tag/Woche/3 Wochen/Monat: auf den Tag (in Tag/Woche auf eine Uhrzeit = Termin 1 Stunde),
+    //  Planungsansicht: auf die Zeile der Person. Es entsteht immer ein NEUER Termin.
+    //  Der Pool zieht mit DoDragDrop (Windows-Ziehen), darum hier DragOver/Drop statt Maus-Ereignisse.
+    // =================================================================
+    private void PoolZiehenEinrichten()
+    {
+        AllowDrop = true;
+        DragOver += (_, e) =>
+        {
+            if (!e.Data.GetDataPresent(HauptFenster.PoolFormat)) return;
+            e.Handled = true;
+            var ziel = PoolZiel(e);
+            e.Effects = ziel == null ? DragDropEffects.None : DragDropEffects.Copy;
+            if (ziel == null) { GeistWeg(); return; }
+            var z = ziel.Value;
+            string text = z.Tag.ToString("ddd dd.MM.", De);
+            if (_planNamen.TryGetValue(z.Person, out var wer)) text += "  " + wer;
+            text += z.Zeit != null ? "  " + z.Zeit : "  ganztägig";
+            GeistZeigen(z.Rahmen, text);
+        };
+        DragLeave += (_, e) => { if (e.Data.GetDataPresent(HauptFenster.PoolFormat)) GeistWeg(); };
+        Drop += (_, e) =>
+        {
+            if (e.Data.GetData(HauptFenster.PoolFormat) is not PoolAuftrag auftrag) return;
+            e.Handled = true;
+            GeistWeg();
+            if (PoolZiel(e) is not { } z) return;
+            _plan.MyPoolAblegen(auftrag, z.Tag, z.Person, z.Zeit, t => WocheVeraltet(Datumshilfe.Montag(t)));
+        };
+    }
+
+    /// <summary>
+    /// Wohin würde ein Pool-Auftrag fallen? Tag, Person, Zeit ("8:00 - 9:00" bei Uhrzeit, sonst null = ganztägig)
+    /// und das Rechteck für die Vorschau (in _ueber).
+    /// </summary>
+    private (DateOnly Tag, int Person, string? Zeit, Rect Rahmen)? PoolZiel(DragEventArgs e)
+    {
+        var stunde1 = TimeSpan.FromHours(1);
+        // Planungsansicht (Zeitstrahl): Zeile = Person, waagrecht = Tag und Uhrzeit
+        if (_art == Art.Planung)
+        {
+            if (_planKoerper == null || _planTage.Length == 0) return null;
+            var p = e.GetPosition(_planKoerper);
+            if (p.X < 0 || p.Y < 0 || p.X > _planKoerper.ActualWidth || p.Y > _planKoerper.ActualHeight) return null;
+            var (i, stunde, zeile) = PunktIm(p);
+            if (zeile is not { Person: int pid } zz) return null;   // Fahrzeugstreifen oder daneben
+            var von = Runden(stunde - 0.25);
+            if (von < TimeSpan.FromHours(_planVon)) von = TimeSpan.FromHours(_planVon);
+            double x = i * _tagBreite + (von.TotalHours - _planVon) * _stundeBreite;
+            var a = _planKoerper.TranslatePoint(new Point(x, zz.Oben), _ueber);
+            var b = _planKoerper.TranslatePoint(new Point(x + _stundeBreite, zz.Oben + zz.Hoehe), _ueber);
+            return (_planTage[i], pid, $"{Zeittext.Format(von)} - {Zeittext.Format(von + stunde1)}", new Rect(a, b));
+        }
+        // Tag / Woche / 3 Wochen / Monat: Tag unter der Maus, bei Uhrzeit-Raster mit Zeit
+        if (ZielUnter(e.GetPosition(_wurzel)) is not { } unter) return null;
+        var (ziel, element) = unter;
+        if (ziel.Fahrzeug != null) return null;
+        int person = ziel.Person ?? _personId;
+        if (ziel.Raster)
+        {
+            var von = Runden(StundeBei(e.GetPosition(element).Y) - 0.25);
+            if (von < Anfang) von = Anfang;
+            var a = element.TranslatePoint(new Point(0, Y(von)), _ueber);
+            var b = element.TranslatePoint(new Point(element.ActualWidth, Y(von + stunde1)), _ueber);
+            return (ziel.Tag, person, $"{Zeittext.Format(von)} - {Zeittext.Format(von + stunde1)}", new Rect(a, b));
+        }
+        var oben = element.TranslatePoint(new Point(0, 0), _ueber);
+        var unten = element.TranslatePoint(new Point(element.ActualWidth, Math.Min(element.ActualHeight, 30)), _ueber);
+        return (ziel.Tag, person, null, new Rect(oben, unten));
     }
 }

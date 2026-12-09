@@ -316,31 +316,39 @@ public partial class PlanerDatenbank
                      ("@von", Datumshilfe.FuerDatenbank(sortiert[0])), ("@bis", Datumshilfe.FuerDatenbank(sortiert[^1])),
                      ("@jetzt", Jetzt())));
 
-            foreach (var t in sortiert)
-            {
-                int id = EinsatzEinfuegen(s, t, mitarbeiterId, null, benutzerId, null, new (string, object?)[]
-                {
-                    ("org_id", org),
-                    ("eingetragen_von_id", benutzerId),
-                    ("eingetragen_am", Jetzt()),
-                });
-                s.Ausfuehren("UPDATE einsatz SET urlaubsantrag_id = @a WHERE id = @id", ("@a", antrag), ("@id", id));
-            }
+            UrlaubTageEinfuegenIn(s, antrag, mitarbeiterId, org, sortiert, benutzerId);
             return antrag;
         });
     }
 
+    /// <summary>Je Tag einen Abwesend-Eintrag anlegen, der zum Antrag gehört (in einer laufenden Transaktion).</summary>
+    private void UrlaubTageEinfuegenIn(Schreiber s, int antrag, int mitarbeiterId, int org, IEnumerable<DateOnly> tage, int? benutzerId)
+    {
+        foreach (var t in tage)
+        {
+            int id = EinsatzEinfuegen(s, t, mitarbeiterId, null, benutzerId, null, new (string, object?)[]
+            {
+                ("org_id", org),
+                ("eingetragen_von_id", benutzerId),
+                ("eingetragen_am", Jetzt()),
+            });
+            s.Ausfuehren("UPDATE einsatz SET urlaubsantrag_id = @a WHERE id = @id", ("@a", antrag), ("@id", id));
+        }
+    }
+
     /// <summary>Tage, an denen die Person schon einen Abwesenheits-/Urlaubseintrag hat (abgelehnte zählen nicht).</summary>
-    private HashSet<DateOnly> SchonAbwesend(int mitarbeiterId, DateOnly von, DateOnly bis)
+    /// <param name="ohneAntrag">Tage dieses Antrags nicht mitzählen (beim Ändern des eigenen Antrags)</param>
+    private HashSet<DateOnly> SchonAbwesend(int mitarbeiterId, DateOnly von, DateOnly bis, int ohneAntrag = 0)
     {
         var tage = new HashSet<DateOnly>();
         Abfrage("""
             SELECT x.datum FROM einsatz x JOIN org o ON o.id = x.org_id
             WHERE x.mitarbeiter_id = @m AND x.datum >= @von AND x.datum <= @bis AND o.ist_abwesend = 1
+              AND COALESCE(x.urlaubsantrag_id, 0) <> @ohne
               AND (x.urlaubsantrag_id IS NULL
                    OR EXISTS (SELECT 1 FROM urlaubsantrag b WHERE b.id = x.urlaubsantrag_id AND b.status <> 'abgelehnt'))
             """, r => tage.Add(Datum(r, "datum")),
-            ("@m", mitarbeiterId), ("@von", Datumshilfe.FuerDatenbank(von)), ("@bis", Datumshilfe.FuerDatenbank(bis)));
+            ("@m", mitarbeiterId), ("@von", Datumshilfe.FuerDatenbank(von)), ("@bis", Datumshilfe.FuerDatenbank(bis)), ("@ohne", ohneAntrag));
         return tage;
     }
 
@@ -541,17 +549,24 @@ public partial class PlanerDatenbank
     {
         return Schreiben(s =>
         {
-            var antrag = s.Zeilen("SELECT * FROM urlaubsantrag WHERE id = @a", ("@a", antragId));
-            var geloescht = new List<EinsatzSicherung>();
-            foreach (var z in s.Zeilen("SELECT id FROM einsatz WHERE urlaubsantrag_id = @a", ("@a", antragId)))
-            {
-                int id = Convert.ToInt32(z["id"]);
-                if (SichernIn(s, id) is { } sicherung) geloescht.Add(sicherung);
-                LoeschenIn(s, id);
-            }
+            var sicherung = AntragTageLoeschenIn(s, antragId);
             s.Ausfuehren("DELETE FROM urlaubsantrag WHERE id = @a", ("@a", antragId));
-            return new UrlaubsantragSicherung(antrag.Count > 0 ? antrag[0] : new(), geloescht);
+            return sicherung;
         });
+    }
+
+    /// <summary>Sichert den Antrag (Zeile wie sie ist) und löscht seine Tage (gesichert). Die Antragszeile bleibt.</summary>
+    private UrlaubsantragSicherung AntragTageLoeschenIn(Schreiber s, int antragId)
+    {
+        var antrag = s.Zeilen("SELECT * FROM urlaubsantrag WHERE id = @a", ("@a", antragId));
+        var geloescht = new List<EinsatzSicherung>();
+        foreach (var z in s.Zeilen("SELECT id FROM einsatz WHERE urlaubsantrag_id = @a", ("@a", antragId)))
+        {
+            int id = Convert.ToInt32(z["id"]);
+            if (SichernIn(s, id) is { } sicherung) geloescht.Add(sicherung);
+            LoeschenIn(s, id);
+        }
+        return new UrlaubsantragSicherung(antrag.Count > 0 ? antrag[0] : new(), geloescht);
     }
 
     /// <summary>Strg + Y: den entfernten Antrag mit derselben ID und seinen Tagen zurückholen.</summary>

@@ -211,6 +211,7 @@ public static class OfflineKopie
             Befehl($"UPDATE einsatz SET org_id = {abwesend} WHERE org_id IN ({geheim})");
             if (Gibt("serientermin")) Befehl($"UPDATE serientermin SET org_id = {abwesend} WHERE org_id IN ({geheim})");
             if (Gibt("einsatz_verlauf")) Befehl("DELETE FROM einsatz_verlauf");
+            if (Gibt("uebernahme_zuordnung")) Befehl("DELETE FROM uebernahme_zuordnung");   // 1.478: unterwegs unnötig
             t.Commit();
         }
         Befehl("VACUUM");

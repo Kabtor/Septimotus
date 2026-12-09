@@ -147,14 +147,22 @@ public partial class PlanerDatenbank
     //  Stammdaten anlegen oder angleichen
     // =================================================================
     public StammdatenErgebnis StammdatenUebernehmen(int abteilungId, IReadOnlyList<UebernahmeMitarbeiter> leute,
-                                                    IReadOnlyList<UebernahmeFahrzeug> fahrzeuge, IReadOnlyList<UebernahmeOrg> orgs)
+                                                    IReadOnlyList<UebernahmeFahrzeug> fahrzeuge, IReadOnlyList<UebernahmeOrg> orgs) =>
+        StammdatenUebernehmen(abteilungId, leute, fahrzeuge, orgs, null);
+
+    /// <summary>Wie oben; sicherung (1.477) bekommt jede Zeile, die geändert wird, im Zustand VORHER.</summary>
+    public StammdatenErgebnis StammdatenUebernehmen(int abteilungId, IReadOnlyList<UebernahmeMitarbeiter> leute,
+                                                    IReadOnlyList<UebernahmeFahrzeug> fahrzeuge, IReadOnlyList<UebernahmeOrg> orgs,
+                                                    UebernahmeSicherung? sicherung)
     {
         var hinweise = new List<string>();
         int maNeu = 0, maGeaendert = 0, fzNeu = 0, fzGeaendert = 0, orgNeu = 0;
         string heute = Datumshilfe.FuerDatenbank(DateOnly.FromDateTime(DateTime.Today));
         MitDeadlockWiederholung(() => Schreiben(s =>
         {
+            s.Zeitlimit = 300;
             hinweise.Clear(); maNeu = maGeaendert = fzNeu = fzGeaendert = orgNeu = 0;
+            var vorher = sicherung?.Schritt("stammdaten");   // bei Wiederholung (Deadlock) wieder leer
             var gleich = StringComparer.OrdinalIgnoreCase;
 
             // ---- Orgs: nur fehlende anlegen -----------------------------------
@@ -221,6 +229,7 @@ public partial class PlanerDatenbank
                     setzen.Add(("gueltig_bis", null));
                 if (setzen.Count == 0) continue;
                 var p = setzen.Select((x, i) => ($"@w{i}", x.Wert)).Append(("@id", (object?)Convert.ToInt32(alt["id"]))).ToArray();
+                UebernahmeSicherung.Merken(s, vorher, "mitarbeiter", "id = @id", ("@id", Convert.ToInt32(alt["id"])));
                 s.Ausfuehren($"UPDATE mitarbeiter SET {string.Join(", ", setzen.Select((x, i) => $"{x.Spalte} = @w{i}"))} WHERE id = @id", p);
                 maGeaendert++;
             }
@@ -256,6 +265,7 @@ public partial class PlanerDatenbank
                     }
                     else if (Convert.ToInt32(hier["standort_id"]) != sid)
                     {
+                        UebernahmeSicherung.Merken(s, vorher, "mitarbeiter_standort", "id = @id", ("@id", Convert.ToInt32(hier["id"])));
                         s.Ausfuehren("UPDATE mitarbeiter_standort SET standort_id = @s WHERE id = @id", ("@s", sid), ("@id", Convert.ToInt32(hier["id"])));
                         maGeaendert++;
                     }
@@ -269,8 +279,11 @@ public partial class PlanerDatenbank
                     if (!quali.TryGetValue((id, q), out var alt))
                         neueQuali.Add(new() { ["mitarbeiter_id"] = id, ["qualifikation_id"] = q, ["stufe"] = st });
                     else if (alt != st)
+                    {
+                        UebernahmeSicherung.Merken(s, vorher, "mitarbeiter_qualifikation", "mitarbeiter_id = @m AND qualifikation_id = @q", ("@m", id), ("@q", q));
                         s.Ausfuehren("UPDATE mitarbeiter_qualifikation SET stufe = @s WHERE mitarbeiter_id = @m AND qualifikation_id = @q",
                                      ("@s", st), ("@m", id), ("@q", q));
+                    }
                     quali[(id, q)] = st;
                 }
             }
@@ -316,11 +329,13 @@ public partial class PlanerDatenbank
                 if (Convert.ToInt32(alt["aktiv"]) == 0) setzen.Add(("aktiv", 1));
                 if (setzen.Count == 0) continue;
                 var p = setzen.Select((x, i) => ($"@w{i}", x.Wert)).Append(("@id", (object?)Convert.ToInt32(alt["id"]))).ToArray();
+                UebernahmeSicherung.Merken(s, vorher, "fahrzeug", "id = @id", ("@id", Convert.ToInt32(alt["id"])));
                 s.Ausfuehren($"UPDATE fahrzeug SET {string.Join(", ", setzen.Select((x, i) => $"{x.Spalte} = @w{i}"))} WHERE id = @id", p);
                 fzGeaendert++;
             }
             ZeilenEinfuegen(s, "fahrzeug", neueFz);
             fzNeu = neueFz.Count;
+            sicherung?.Schreiben();   // vor dem Bestätigen: geht das nicht, bleibt alles, wie es war
             return 0;
         }, abteilungId: abteilungId));
         return new StammdatenErgebnis(maNeu, maGeaendert, fzNeu, fzGeaendert, orgNeu, hinweise.ToList());
@@ -340,7 +355,22 @@ public partial class PlanerDatenbank
     /// </summary>
     public TageErgebnis TageErsetzen(int abteilungId, IReadOnlyCollection<DateOnly> tage, IReadOnlyList<UebernahmeEintrag> eintraege,
                                      IReadOnlyCollection<(DateOnly Tag, int MitarbeiterId)> bereitschaft, int? benutzerId,
-                                     Action<string>? fortschritt = null)
+                                     Action<string>? fortschritt = null) =>
+        TageErsetzen(abteilungId, tage, eintraege, bereitschaft, benutzerId, null, fortschritt);
+
+    /// <summary>Wie oben; sicherung (1.477) bekommt alle gelöschten Zeilen im Zustand VORHER.</summary>
+    public TageErgebnis TageErsetzen(int abteilungId, IReadOnlyCollection<DateOnly> tage, IReadOnlyList<UebernahmeEintrag> eintraege,
+                                     IReadOnlyCollection<(DateOnly Tag, int MitarbeiterId)> bereitschaft, int? benutzerId,
+                                     UebernahmeSicherung? sicherung, Action<string>? fortschritt = null) =>
+        TageErsetzen(abteilungId, tage, eintraege, bereitschaft, benutzerId, sicherung, null, fortschritt);
+
+    /// <summary>
+    /// Wie oben; zuordnungQuelle (1.478) = Name der Quelle für den laufenden Abgleich: Das Gedächtnis dieser Tage
+    /// (uebernahme_zuordnung) wird in derselben Transaktion neu geschrieben.
+    /// </summary>
+    public TageErgebnis TageErsetzen(int abteilungId, IReadOnlyCollection<DateOnly> tage, IReadOnlyList<UebernahmeEintrag> eintraege,
+                                     IReadOnlyCollection<(DateOnly Tag, int MitarbeiterId)> bereitschaft, int? benutzerId,
+                                     UebernahmeSicherung? sicherung, string? zuordnungQuelle, Action<string>? fortschritt = null)
     {
         foreach (var e in eintraege)
         {
@@ -356,7 +386,9 @@ public partial class PlanerDatenbank
         MitDeadlockWiederholung(() => Schreiben(s =>
         {
             long stand = s.Stand;   // Schreibsperre zuerst (wie Handlung, gegen Deadlocks)
+            s.Zeitlimit = 900;      // 1.478: Archiv mit zehntausenden Einträgen auf Azure Basic
             geloescht = 0;
+            var vorher = sicherung?.Schritt("tage");   // bei Wiederholung (Deadlock) wieder leer
             string jetzt = Jetzt();
             var sortiert = tage.Distinct().OrderBy(t => t).ToList();
             int n = 0;
@@ -365,6 +397,18 @@ public partial class PlanerDatenbank
                 var p = new List<(string, object?)> { ("@a", abteilungId) };
                 string liste = string.Join(", ", teil.Select((t, i) => { p.Add(($"@d{i}", Datumshilfe.FuerDatenbank(t))); return $"@d{i}"; }));
                 string wo = $"{EIGENE} AND datum IN ({liste})";
+                if (vorher != null)
+                {
+                    var pa = p.ToArray();
+                    UebernahmeSicherung.Merken(s, vorher, "einsatz", wo, pa);
+                    UebernahmeSicherung.Merken(s, vorher, "einsatz_format", $"einsatz_id IN (SELECT id FROM einsatz WHERE {wo})", pa);
+                    UebernahmeSicherung.Merken(s, vorher, "einsatz_ausruestung", $"einsatz_id IN (SELECT id FROM einsatz WHERE {wo})", pa);
+                    UebernahmeSicherung.Merken(s, vorher, "bereitschaft",
+                        $"datum IN ({liste}) AND mitarbeiter_id IN (SELECT ms.mitarbeiter_id FROM mitarbeiter_standort ms WHERE ms.standort_id IN {ST})", pa);
+                    // Einträge an anderen Tagen, deren Verweis auf einen gelöschten Vorgänger gleich geleert wird
+                    UebernahmeSicherung.MerkenAls(s, vorher, "einsatz_vorgaenger_geleert", "einsatz",
+                        $"vorgaenger_id IN (SELECT id FROM einsatz WHERE {wo}) AND NOT ({wo})", pa);
+                }
                 s.Ausfuehren($"""
                     DELETE FROM einsatz_format WHERE einsatz_id IN (SELECT id FROM einsatz WHERE {wo});
                     DELETE FROM einsatz_ausruestung WHERE einsatz_id IN (SELECT id FROM einsatz WHERE {wo});
@@ -423,6 +467,12 @@ public partial class PlanerDatenbank
                     WHERE NOT EXISTS (SELECT 1 FROM bereitschaft b WHERE b.datum = v.d AND b.mitarbeiter_id = v.m)
                     """, p.ToArray());
             }
+            if (zuordnungQuelle != null && TabelleDa(ZuordnungTabelle))
+            {
+                fortschritt?.Invoke("Zuordnung für den laufenden Abgleich merken …");
+                ZuordnungNachErsetzen(s, abteilungId, zuordnungQuelle, tage, eintraege, bereitschaft);
+            }
+            sicherung?.Schreiben();   // vor dem Bestätigen: geht das nicht, bleibt alles, wie es war
             return 0;
         }, abteilungId: abteilungId));
         return new TageErgebnis(geloescht, eintraege.Count, bereitschaft.Distinct().Count(), (int)(SchreibBefehle - befehleVorher));

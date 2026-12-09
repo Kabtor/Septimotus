@@ -138,7 +138,12 @@ public static class Farbschemata
         {
             "Waldboden" => "Pikto_ZahnradBlatt", "Stahl" => "Pikto_ZahnradHart", "Toskana" => "Pikto_Rosette", _ => null
         },
-        Banner = s.Design == "Elektro" ? Eckbild.Eingebaut + "Banner_Elektro.png" : null
+        Banner = s.Design switch
+        {
+            "Elektro" => Eckbild.Eingebaut + "Banner_Elektro.png", "Toskana" => Eckbild.Eingebaut + "Banner_Toskana.png",
+            "Kornblume" => Eckbild.Eingebaut + "Banner_Kornblume.png", _ => null
+        },
+        BannerLeiste = s.Design is "Toskana" or "Kornblume"
     });
 
     /// <summary>1.127: Besonderheiten einzelner Designs (Wünsche).</summary>

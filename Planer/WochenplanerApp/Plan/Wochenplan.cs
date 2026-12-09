@@ -339,10 +339,18 @@ public static class Wochenplan
         {
             var avEintraege = nachPerson[avId].ToList();
             string kopf = "**" + MitFahrzeug(avEintraege.FirstOrDefault()?.Name ?? "AV", avEintraege);
-            var namen = nachAv[avId].Where(x => x.MitarbeiterId != avId)
-                                    .GroupBy(x => x.Name ?? "?")
-                                    .Select(g => "• " + MitFahrzeug(g.Key, g))
-                                    .ToList();
+            var leute = nachAv[avId].Where(x => x.MitarbeiterId != avId).ToList();
+            // 1.482 (Meldung 08.12.2026): Steht beim AV selbst in "Gruppe" die Nummer eines anderen (aus Excel,
+            // eigentlich andersherum gemeint), gehört dieser andere zu seiner Gruppe.
+            foreach (var x in avEintraege.Where(x => x.AvMitarbeiterId is int anderer && anderer != avId))
+            {
+                var seine = nachPerson[x.AvMitarbeiterId!.Value].ToList();
+                if (seine.Count > 0) leute.AddRange(seine.Where(s => !leute.Any(l => l.Id == s.Id)));
+                else if (!string.IsNullOrWhiteSpace(x.GruppeAv)) leute.Add(x with { Name = x.GruppeAv, Fahrzeug = null });
+            }
+            var namen = leute.GroupBy(x => x.Name ?? "?")
+                             .Select(g => "• " + MitFahrzeug(g.Key, g))
+                             .ToList();
             return namen.Count == 0
                 ? kopf + "\nNoch niemand zugeteilt"
                 : kopf + "\n" + string.Join("\n", namen);
@@ -457,7 +465,8 @@ public static class Wochenplan
                 AvMitarbeiterId = e?.AvMitarbeiterId,
                 GruppeFremd = e?.AvMitarbeiterId is int avFremd && fremdePersonen.ContainsKey(avFremd),
                 // Zugeteilt, aber der AV ist heute gar nicht (mehr) AV: orange umranden (Plan/Anordnung.cs)
-                OhneAv = e is { AvMitarbeiterId: int zugeteilt } && zugeteilt != e.MitarbeiterId
+                // 1.482: nicht beim AV selbst (steht dort die Nummer eines anderen, ist das seine Gruppe, siehe GruppeDesAv)
+                OhneAv = e is { AvMitarbeiterId: int zugeteilt, IstAv: false } && zugeteilt != e.MitarbeiterId
                          && !nachPerson[zugeteilt].Any(x => x.IstAv),
                 // Maus über "Gruppe": beim Mitarbeiter der Name seines AV,
                 // beim AV selbst die Liste seiner Leute an diesem Tag

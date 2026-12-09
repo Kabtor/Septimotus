@@ -916,6 +916,7 @@ public partial class HauptFenster
             ZeilenAustauschen(Anzeigezeilen(_alleZeilen));   // HauptFenster.Modus.cs
             SichtAktualisieren();   // 1.146 (HauptFenster.Sichten.cs)
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, ZeilenRahmenSetzen);
+            UrlaubSignalPruefen();   // 1.499: Knopf "Urlaub !" bei offenen Anträgen
         }
         catch (Exception fehler)
         {

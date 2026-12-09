@@ -194,7 +194,13 @@ public partial class HauptFenster
         if (_myStartZiel is { } ziel)
         {
             _myStartZiel = null;
-            _myPlaner.ZuTagAusListe(ziel.Tag, ziel.Person);
+            // 1.485 (Meldung 08.12.2026): erst NACH dem Aufbau springen. Vorher hat der Kalender noch keine Breite,
+            // der Bildlauf landete dann ganz links (Vorwoche) bzw. die Planungsansicht blieb bei heute.
+            // VBA-Vergleich: DoEvents, dann erst Application.Goto.
+            var mp = _myPlaner;
+            mp.ZuTagAusListe(ziel.Tag, ziel.Person);
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ContextIdle,
+                                   () => { if (_myPlaner == mp && _sicht == "MyPlaner") mp.ZuTagAusListe(ziel.Tag, ziel.Person); });
         }
         return _myPlaner;
     }
@@ -297,6 +303,51 @@ public partial class HauptFenster
     /// (TerminFenster.cs) ist nicht modal: der Plan bleibt bedienbar. Gespeichert wird wie im Plan.
     /// geaendert(tag) wird nach dem Speichern aufgerufen, damit der Kalender die Woche neu holt.
     /// </summary>
+    /// <summary>
+    /// 1.488 (Wunsch Anwender): Auftrag aus dem Pool in den My-Planer gezogen.
+    /// Legt bei der Person an dem Tag einen NEUEN Termin an (wie Doppelklick + Auftrag eintragen),
+    /// zeit = "8:00 - 9:00", wenn er auf eine Uhrzeit gezogen wurde, sonst ganztägig. Mit Strg + Z.
+    /// </summary>
+    internal bool MyPoolAblegen(PoolAuftrag a, DateOnly tag, int personId, string? zeit, Action<DateOnly> geaendert)
+    {
+        if (_db == null) return false;
+        if (Plan.IsReadOnly)
+        {
+            Meldung.Show(this, "Du darfst hier nur ansehen, nicht planen.", "My-Planer", MessageBoxButton.OK, MessageBoxImage.Information);
+            return false;
+        }
+        List<PlanZeile> woche;
+        try { woche = Datumshilfe.Montag(tag) == _angezeigterMontag ? MitEchtenFarben(_alleZeilen) : Wochenplan.Laden(_db, tag, null, UrlaubSichtJetzt, EigeneFarben).Zeilen; }
+        catch (Exception f)
+        {
+            Fehlerprotokoll.Schreiben("My-Planer Woche laden", f);
+            Meldung.Show(this, "Die Woche konnte nicht geladen werden:\n\n" + Fehlerprotokoll.Verstaendlich(f), "My-Planer", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+        // Wie bei einem neuen Termin: leere Zeile der Person, sonst eine Kopie ohne Eintrag (= zusätzlicher Termin)
+        var frei = woche.FirstOrDefault(z => z.Datum == tag && z.MitarbeiterId == personId && z.EinsatzId == null
+                                             && z.Art is Zeilenart.Person or Zeilenart.NichtImPlan);
+        var irgendeine = woche.FirstOrDefault(z => z.Datum == tag && z.MitarbeiterId == personId
+                                                   && z.Art is Zeilenart.Person or Zeilenart.NichtImPlan && z.FremdeAbteilung == null);
+        frei ??= irgendeine == null ? null
+                 : irgendeine with { EinsatzId = null, Version = null, SerienterminId = null, UrlaubsantragId = null };
+        if (frei == null)
+        {
+            Meldung.Show(this, "Diese Person steht an dem Tag nicht im Plan (z. B. noch nicht eingetreten).",
+                         "My-Planer", MessageBoxButton.OK, MessageBoxImage.Information);
+            return false;
+        }
+        Activate();
+        bool ok = PoolUebernehmen(a, frei, fragen: false, quelle: "aus dem Pool (My-Planer)", zeit: zeit);
+        if (ok)
+        {
+            PoolGeaendert?.Invoke();
+            _poolAbgelegtUm = DateTime.Now;   // Esc schließt danach den Pool (wie im Plan)
+            geaendert(tag);
+        }
+        return ok;
+    }
+
     internal void MyBearbeiten(DateOnly tag, int personId, int? einsatzId, string? vorgabeTaetigkeit, string? vorgabeZeit,
                                Action<DateOnly> geaendert)
     {
@@ -373,6 +424,7 @@ public partial class HauptFenster
                                         // 1.445 (Wunsch 06.12.2026): Nummer + Enter füllt wie im Plan (AuS-MS-Nummer, Auftrag, Teil einer Nummer)
                                         (text, leise) => TerminNachschlagen(text, tag, muster.Name, muster.Art, leise),
                                         BelegteZeiten(woche, muster)) { Owner = this };
+        fenster.TeamOrgVon = org => MyTeamOrgAm(woche, tag, org, termin);   // 1.487: AuS-Team oben
         FensterGroesse.Anpassen(fenster, BlindFaktor);
         fenster.Fertig += f =>
         {
@@ -429,6 +481,33 @@ public partial class HauptFenster
     /// kommen nicht in die Liste, so verrät die Anzeige nichts, was nur das Recht "urlaub" sehen darf.
     /// VBA-Vergleich: AutoFilter auf Datum und Spalte "Gruppe", dann die sichtbaren Namen einsammeln.
     /// </summary>
+    /// <summary>
+    /// 1.487 (Wunsch 08.12.2026): Wie MyTeamAm, aber für eine Team-Org (Haken "Team", z. B. AuS): alle mit dieser
+    /// Org am Tag. null, wenn die Org kein Team ist. Abwesende und Urlaubsanträge nicht (wie oben).
+    /// </summary>
+    private List<TeamMitglied>? MyTeamOrgAm(IEnumerable<PlanZeile> woche, DateOnly tag, string org, int ohneEinsatz)
+    {
+        bool istTeam;
+        try { istTeam = _db?.LadeTeamOrgs().Any(t => string.Equals(t, org.Trim(), StringComparison.OrdinalIgnoreCase)) == true; }
+        catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); return null; }
+        if (!istTeam) return null;
+        return woche.Where(z => z.Datum == tag && z.MitarbeiterId != null && z.EinsatzId != null && z.EinsatzId != ohneEinsatz
+                                && !z.IstOutlook && !z.Abwesend && z.UrlaubsantragId == null && !z.UrlaubBeantragt
+                                && string.Equals(z.Org?.Trim(), org.Trim(), StringComparison.OrdinalIgnoreCase))
+                    .GroupBy(z => z.MitarbeiterId!.Value)
+                    .Select(g => new TeamMitglied(g.Key, g.First().Name, false,
+                        g.Where(z => !string.IsNullOrWhiteSpace(z.Fahrzeug))
+                         .Select(z =>
+                         {
+                             var teile = z.Fahrzeug!.Split('\n').Select(t => t.Trim()).Where(t => t.Length > 0).ToList();
+                             IReadOnlyList<string> geraete = teile.Skip(1).Select(t => t.TrimStart('+').Trim()).ToList();
+                             return (teile.FirstOrDefault() ?? "", geraete);
+                         })
+                         .Where(x => x.Item1.Length > 0)
+                         .ToList()))
+                    .ToList();
+    }
+
     private static List<TeamMitglied> MyTeamAm(IEnumerable<PlanZeile> woche, DateOnly tag, int avId, int ohneEinsatz)
     {
         var zeilen = woche.Where(z => z.Datum == tag && z.MitarbeiterId != null && z.EinsatzId != null && z.EinsatzId != ohneEinsatz
@@ -513,7 +592,13 @@ public partial class HauptFenster
                         Header = f, HeaderTemplate = PlanSpalte.FahrzeugVorlage,
                         IsCheckable = true, IsChecked = string.Equals(f.Text, jetzt, StringComparison.OrdinalIgnoreCase)
                     };
-                    if (f.Farbe != null) punkt.Background = Farbumwandler.Pinsel(f.Farbe);
+                    if (f.Farbe != null)
+                    {
+                        punkt.Background = Farbumwandler.Pinsel(f.Farbe);
+                        // 1.494 (Anwender): Schrift passend zur Standortfarbe (dunkle Menüs haben sonst weiße Schrift auf hellem Grund)
+                        if (new SchriftZuHintergrund().Convert(f.Farbe, typeof(object), null!, System.Globalization.CultureInfo.InvariantCulture) is System.Windows.Media.Brush schrift)
+                            punkt.Foreground = schrift;
+                    }
                     int id = f.Id;
                     punkt.Click += (_, _) => { Speichern(z, new (string, object?)[] { ("fahrzeug_id", id) }, $"Fahrzeug bei {z.Name}"); geaendert(z.Datum); };
                     fahrzeug.Items.Add(punkt);
@@ -630,5 +715,92 @@ public partial class HauptFenster
         Statuszeile.Text = "Geändert: " + was + "   (Strg + Z holt es zurück)";
         NeuLaden();
         return true;
+    }
+
+    /// <summary>
+    /// 1.483 (Wunsch 08.12.2026): Mehrere markierte Termine in der Planungsansicht zusammen verschieben
+    /// (anderer Tag und/oder andere Uhrzeit, jeder bleibt bei seinem Mitarbeiter). Alles in EINER Aktion:
+    /// entweder alle oder keiner, und ein Strg + Z holt alle zurück.
+    /// VBA-Vergleich: mehrere Zeilen auf einmal ausschneiden und einfügen, ein Rückgängig-Schritt.
+    /// </summary>
+    internal bool MyVerschiebenViele(List<(PlanZeile Z, DateOnly Tag, string? NeueZeit, bool ZeitAendern)> liste)
+    {
+        if (_db == null) return false;
+        var echt = liste.Where(x => x.Z.EinsatzId != null && (x.Tag != x.Z.Datum || (x.ZeitAendern && (x.NeueZeit ?? "") != (x.Z.Zeit ?? "")))).ToList();
+        if (echt.Count == 0) return false;
+        foreach (var x in echt)
+        {
+            if (MyGesperrt(this, x.Z)) return false;
+            if (GesperrtWeilBearbeitet(x.Z.EinsatzId!.Value, "Verschieben")) return false;
+        }
+        Handlungsergebnis? e;
+        try
+        {
+            e = HandlungAusfuehren(h =>
+            {
+                foreach (var (z, tag, neueZeit, zeitAendern) in echt)
+                {
+                    int id = z.EinsatzId!.Value;
+                    bool tagNeu = tag != z.Datum;
+                    if (tagNeu) h.Verschieben(id, z.Version, tag, z.MitarbeiterId, null);
+                    if (zeitAendern) h.Aendern(id, tagNeu ? null : z.Version, ("zeit", string.IsNullOrWhiteSpace(neueZeit) ? null : neueZeit));
+                }
+            }, "Der Kalender wird neu geladen, dann bitte noch einmal ziehen.");
+        }
+        catch (Exception f)
+        {
+            Meldung.Show(this, "Verschieben hat nicht geklappt (es wurde nichts geändert):\n\n" + Fehlerprotokoll.Verstaendlich(f), "My-Planer",
+                         MessageBoxButton.OK, MessageBoxImage.Warning);
+            NeuLaden();
+            return false;
+        }
+        if (e == null) return false;
+        var erster = echt[0];
+        string was = $"{echt.Count} Termine" + (erster.Tag != erster.Z.Datum ? $" {Datumshilfe.Anzeige(erster.Z.Datum)} → {Datumshilfe.Anzeige(erster.Tag)}" : $" ({Datumshilfe.Anzeige(erster.Tag)})")
+                     + (erster.ZeitAendern ? ", Zeit verschoben" : "");
+        ZustandMerken("My-Planer: " + was, erster.Tag, e);
+        Statuszeile.Text = "Geändert: " + was + "   (Strg + Z holt alle zurück)";
+        NeuLaden();
+        return true;
+    }
+
+    /// <summary>
+    /// 1.494 (Anwender 09.12.2026): Entf in der Planungsansicht. Ein Termin: wie Löschen im Plan (mit Frage).
+    /// Mehrere markierte: einmal fragen, alle in EINER Handlung löschen (ein Strg + Z holt alle zurück).
+    /// VBA-Vergleich: mehrere Zeilen markieren und Entf, mit einer Sicherheitsabfrage vorher.
+    /// </summary>
+    internal void MyLoeschen(List<PlanZeile> zeilen, Action<DateOnly> geaendert)
+    {
+        if (_db == null || zeilen.Count == 0) return;
+        if (zeilen.Count == 1) { EintragLoeschen(zeilen[0]); geaendert(zeilen[0].Datum); return; }
+        var echt = zeilen.Where(z => z.EinsatzId != null).ToList();
+        foreach (var z in echt)
+        {
+            if (MyGesperrt(this, z)) return;
+            if (GesperrtWeilBearbeitet(z.EinsatzId!.Value, "Löschen")) return;
+        }
+        string liste = string.Join("\n", echt.Take(8).Select(z => $"{Datumshilfe.Anzeige(z.Datum)}  {z.Name}  {z.Taetigkeit}".TrimEnd()))
+                       + (echt.Count > 8 ? $"\n… und {echt.Count - 8} weitere" : "");
+        if (Meldung.Show(this, $"Diese {echt.Count} Termine löschen?\n\n{liste}\n\n(Mit Strg + Z kannst du das zurücknehmen.)",
+                         "Termine löschen?", MessageBoxButton.YesNo, MessageBoxImage.Question, new[] { "Löschen", "Abbrechen" }) != MessageBoxResult.Yes)
+            return;
+        Handlungsergebnis? e;
+        try
+        {
+            e = HandlungAusfuehren(h => { foreach (var z in echt) h.Loeschen(z.EinsatzId!.Value, z.Version); },
+                                   "Der Kalender wird neu geladen, dann bitte noch einmal löschen.");
+        }
+        catch (Exception f)
+        {
+            Meldung.Show(this, "Löschen hat nicht geklappt (es wurde nichts gelöscht):\n\n" + Fehlerprotokoll.Verstaendlich(f), "My-Planer",
+                         MessageBoxButton.OK, MessageBoxImage.Warning);
+            NeuLaden();
+            return;
+        }
+        if (e == null) return;
+        ZustandMerken($"My-Planer: {echt.Count} Termine gelöscht", echt[0].Datum, e);
+        Statuszeile.Text = $"Gelöscht: {echt.Count} Termine   (Strg + Z holt alle zurück)";
+        NeuLaden();
+        foreach (var tag in echt.Select(z => Datumshilfe.Montag(z.Datum)).Distinct()) geaendert(tag);
     }
 }

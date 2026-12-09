@@ -75,6 +75,7 @@ public sealed class EigenesDesignFenster : Window
                                 string standardDesign, string ordner, Action<EigenesDesign> vorschau,
                                 IReadOnlyList<string>? rotation = null, Action<List<string>>? rotationSetzen = null)
     {
+        Wischen.Einschalten(this);   // Bildlauf mit dem Finger
         _wechsel = rotation?.ToList() ?? new List<string>();
         _rotationSetzen = rotationSetzen;
         _d = start.Kopie();
@@ -507,6 +508,20 @@ public sealed class EigenesDesignFenster : Window
         return new[] { WechselKnopf(), aus };
     }
 
+    /// <summary>Schließen mit Übernehmen, während noch Designs für die Rotation gewählt werden: zählt wie "Fertig".</summary>
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        if (Uebernommen && _wechselWaehlen) WechselAbschliessen();
+        base.OnClosing(e);
+    }
+
+    private void WechselAbschliessen()
+    {
+        _rotationSetzen?.Invoke(_wechsel.Count >= 2 ? _wechsel.ToList() : new List<string>());
+        if (_wechsel.Count < 2) _wechsel.Clear();
+        _wechselWaehlen = false;
+    }
+
     private Button WechselKnopf()
     {
         var knopf = new Button
@@ -522,12 +537,8 @@ public sealed class EigenesDesignFenster : Window
         if (_wechselWaehlen) Knoepfe.Haupt(knopf);
         knopf.Click += (_, _) =>
         {
-            if (_wechselWaehlen)
-            {
-                _rotationSetzen?.Invoke(_wechsel.Count >= 2 ? _wechsel.ToList() : new List<string>());
-                if (_wechsel.Count < 2) _wechsel.Clear();
-            }
-            _wechselWaehlen = !_wechselWaehlen;
+            if (_wechselWaehlen) WechselAbschliessen();
+            else _wechselWaehlen = true;
             Dispatcher.BeginInvoke(KartenBauen);
         };
         return knopf;

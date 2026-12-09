@@ -151,6 +151,9 @@ public class PlanSpalte : DataGridTextColumn
         // Hintergrund aus Auswahlwert.Farbe (z. B. Fahrzeuge in der Farbe ihres Standorts)
         stil.Setters.Add(new Setter(Control.BackgroundProperty,
                                     new Binding(nameof(Auswahlwert.Farbe)) { Converter = new Farbumwandler() }));
+        // 1.494: Schrift passend zum Hintergrund (dunkle Designs: sonst weiß auf hellen Standortfarben)
+        stil.Setters.Add(new Setter(Control.ForegroundProperty,
+                                    new Binding(nameof(Auswahlwert.Farbe)) { Converter = new SchriftZuHintergrund() }));
         // 1.285: Kopfzeile "▸ Abteilung X" fett; Leute anderer Abteilungen kursiv in der Fremd-Farbe
         var kopf = new DataTrigger { Binding = new Binding(nameof(Auswahlwert.Kopf)), Value = true };
         kopf.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.SemiBold));

@@ -42,7 +42,7 @@ public static class Leuchten
 
     /// <summary>
     /// Muster für die Tageszeile: "Streifen:#1A1A1A" (Warnstreifen), "Baken:#E30613" (rot-weiß wie
-    /// Absperrbaken), "Schiene:#1F3A5F" (Sammelschiene mit Knoten), "Freileitung:#1F3A5F" (Masten mit Leiterseilen), "Balken:#2EC4B6,#F4B942" (Septimotus-Zeichen), "Rauten:#0066B3"
+    /// Absperrbaken), "Schiene:#1F3A5F" (Sammelschiene mit Knoten), "Freileitung:#1F3A5F" (Masten mit Leiterseilen), "Balken:#2EC4B6,#F4B942" (Septimotus-Zeichen), "Lichterkette" (bunte Birnen, Farben mit Komma), "Rauten:#0066B3"
     /// (weiß-blaue Rauten), "Flagge:#000000,#DD0000,#FFCE00" (Fahnenband in voller Zeilenhöhe).
     /// </summary>
     public static (Brush? Pinsel, double Breite) Muster(string? wert)
@@ -73,6 +73,42 @@ public static class Leuchten
                 var bandS = new DrawingBrush(gruppe) { Stretch = Stretch.Fill, Viewbox = new Rect(0, 0, bandW, bandH), ViewboxUnits = BrushMappingMode.Absolute };
                 bandS.Freeze();
                 return (bandS, bandW);
+            }
+            case "lichterkette":
+            {
+                // Lichterkette als langes Band: Draht in Bögen, bunte Birnen mit weichem Schein, nach links ausgeblendet
+                double bandW = 640, bandH = 40, bogen = 160;
+                var lichtFarben = (teile.Length > 1 ? teile[1] : "#FFD36E,#FF6B5E,#7FD1FF,#9BE37A").Split(',')
+                    .Select(f => (Farbumwandler.Pinsel(f.Trim()) as SolidColorBrush)?.Color ?? Colors.Gold).ToList();
+                gruppe.Children.Add(new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(new Rect(0, 0, bandW, bandH))));
+                var draht = new StreamGeometry();
+                using (var sg = draht.Open())
+                    for (double x = 0; x < bandW; x += bogen)
+                    {
+                        sg.BeginFigure(new Point(x, 9), false, false);
+                        sg.QuadraticBezierTo(new Point(x + bogen / 2, 33), new Point(x + bogen, 9), true, true);
+                    }
+                draht.Freeze();
+                gruppe.Children.Add(new GeometryDrawing(null, new Pen(new SolidColorBrush(Color.FromRgb(0x3A, 0x30, 0x20)), 1.2), draht));
+                int n = 0;
+                for (double x = 0; x < bandW; x += bogen)
+                    for (int k = 0; k < 6; k++)
+                    {
+                        double t = (k + 0.5) / 6;
+                        var p = new Point(x + bogen * t, 9 + 2 * (1 - t) * t * 24);
+                        var c = lichtFarben[n++ % lichtFarben.Count];
+                        var schein = new RadialGradientBrush(Color.FromArgb(0x99, c.R, c.G, c.B), Color.FromArgb(0, c.R, c.G, c.B));
+                        gruppe.Children.Add(new GeometryDrawing(schein, null, new EllipseGeometry(p, 8, 8)));
+                        gruppe.Children.Add(new GeometryDrawing(new SolidColorBrush(c), null, new EllipseGeometry(p, 2.8, 3.2)));
+                    }
+                var aus = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
+                aus.GradientStops.Add(new GradientStop(Colors.Transparent, 0));
+                aus.GradientStops.Add(new GradientStop(Colors.Black, 0.3));
+                gruppe.OpacityMask = aus;
+                var kette = new DrawingBrush(gruppe) { Stretch = Stretch.Uniform, AlignmentX = AlignmentX.Right,
+                                                       Viewbox = new Rect(0, 0, bandW, bandH), ViewboxUnits = BrushMappingMode.Absolute };
+                kette.Freeze();
+                return (kette, bandW);
             }
             case "baken":
             {

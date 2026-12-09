@@ -289,10 +289,53 @@ public partial class HauptFenster
     //  Finger ein gutes Stück (um 30 %) auseinander = eine Stufe größer, zusammen = eine kleiner.
     private readonly Dictionary<int, Point> _leistenFinger = new();
     private double _leistenAbstand;
-    private const double BlindSchwelle = 1.3;
+    private const double BlindSchwelle = 1.25;   // 1.502: etwas leichter (vorher 1.3)
+
+    // ---- Vergessene Finger (1.502) ----------------------------------------------
+    //  Meldung Anwender 09.12.2026: Zwei-Finger-Zoom im My-Planer und auf der Knopfleiste wird oft schlecht
+    //  oder gar nicht erkannt; nach Zoomen in der Liste ging es danach besser.
+    //  Ursache: Die Finger stehen in Listen (_finger, _leistenFinger, _sichtFinger). Kam das Loslassen eines
+    //  Fingers hier nie an (der Tipp öffnete ein Fenster oder Menü, die Ansicht wechselte, das Wischen des
+    //  Bildlaufs hatte den Finger festgehalten), blieb er für immer "auf dem Bildschirm". Dann zählte der
+    //  Planer beim nächsten Zoom drei Finger statt zwei und tat nichts. Windows vergibt die Finger-Nummern
+    //  wieder neu; zufällig gleiche Nummern (z. B. beim Zoomen in der Liste) räumten den Rest manchmal weg,
+    //  darum ging es danach oft besser.
+    //  Jetzt: Bei jedem neuen Finger fliegen alle Finger aus den Listen, die Windows schon nicht mehr meldet
+    //  (TouchDevice.IsActive), und beim Abmelden eines Fingers (Deactivated) wird er überall gelöscht.
+    //  VBA-Vergleich: vor dem Zählen die Liste von Leichen befreien.
+    private readonly Dictionary<int, TouchDevice> _fingerGeraete = new();
+
+    private void FingerAufraeumen(TouchDevice neu)
+    {
+        foreach (var (id, geraet) in _fingerGeraete.ToList())
+            if (id != neu.Id && !geraet.IsActive) FingerVergessen(id, "nicht mehr aktiv");
+        if (_fingerGeraete.TryGetValue(neu.Id, out var alt) && alt == neu) return;
+        _fingerGeraete[neu.Id] = neu;
+        neu.Deactivated += (_, _) =>
+        {
+            // Ereignis kommt beim Loslassen; danach erst aufräumen, damit die TouchUp-Handler den Finger noch sehen
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+            {
+                if (_fingerGeraete.TryGetValue(neu.Id, out var g) && g == neu && !neu.IsActive) FingerVergessen(neu.Id, null);
+            });
+        };
+    }
+
+    private void FingerVergessen(int id, string? grund)
+    {
+        _fingerGeraete.Remove(id);
+        bool war = _finger.Remove(id) | _leistenFinger.Remove(id) | _sichtFinger.Remove(id);
+        _sichtFingerQuelle.Remove(id);
+        _sichtFingerLeiste.Remove(id);
+        if (_sichtVorschau && _sichtFinger.Count < 2 && _sichtEbene != null) SichtVorschauFertig(_sichtEbene);
+        if (war && grund != null) Leistungsprotokoll.Notiz($"Finger {id} vergessen ({grund})");
+    }
 
     private void LeistenTouchEinrichten()
     {
+        // 1.502: zuerst (vor allen anderen Finger-Handlern) vergessene Finger aufräumen, siehe FingerAufraeumen
+        AddHandler(PreviewTouchDownEvent, new EventHandler<TouchEventArgs>((_, e) => FingerAufraeumen(e.TouchDevice)),
+                   handledEventsToo: true);
         PreviewTouchDown += (_, e) =>
         {
             if (UeberPlan(e.OriginalSource)) return;   // im Plan zoomt Plan_FingerAuf

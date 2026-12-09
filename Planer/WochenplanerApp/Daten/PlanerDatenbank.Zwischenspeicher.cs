@@ -70,6 +70,8 @@ public partial class PlanerDatenbank
         // danach bei allen "Grunddaten geändert", und jedes Fenster jedes Kollegen warf alle gemerkten
         // Wochen weg (Neuladen 29 statt 7 Abfragen). Der Verlauf wird in der Woche nie angezeigt.
         "einsatz_verlauf",
+        // 1.478: Gedächtnis des laufenden Abgleichs (Übernahme aus einem anderen Plan), ändert sich mit den Einträgen
+        "uebernahme_zuordnung",
     };
 
     /// <summary>

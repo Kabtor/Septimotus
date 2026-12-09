@@ -98,3 +98,19 @@ public class Farbumwandler : IValueConverter
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
         => throw new NotSupportedException();
 }
+
+/// <summary>
+/// Schrift zu einer Hintergrundfarbe aus der Liste (z. B. Fahrzeuge in Standortfarbe):
+/// schwarz auf hellem, weiß auf dunklem Grund. Ohne Farbe bleibt die Schrift des Designs (UnsetValue).
+/// Sonst stand bei dunklen Menüs weiße Schrift auf hellen Standortfarben.
+/// </summary>
+public class SchriftZuHintergrund : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) =>
+        value is string farbe && Farbumwandler.Pinsel(farbe) is SolidColorBrush { Color.A: > 0 }
+            ? (Farbumwandler.IstDunkel(farbe) ? Brushes.White : Brushes.Black)
+            : System.Windows.DependencyProperty.UnsetValue;
+
+    public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) =>
+        throw new NotSupportedException();
+}

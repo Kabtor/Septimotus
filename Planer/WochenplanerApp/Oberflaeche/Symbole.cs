@@ -42,6 +42,29 @@ public static class Symbole
 
     /// <summary>Knöpfe, denen wir eine eigene Farbe gegeben haben (Rahmenstil mit KnopfFarben, 1.97).</summary>
     private static readonly ConditionalWeakTable<Button, object> Gefaerbt = new();
+    /// <summary>Knöpfe, die gerade auf etwas aufmerksam machen (z. B. Urlaub mit offenen Anträgen).</summary>
+    private static readonly ConditionalWeakTable<Button, object> Signale = new();
+
+    /// <summary>Knopf in der Signalfarbe des Designs zeigen (an) oder wieder normal (aus).</summary>
+    public static void Signal(Button k, bool an)
+    {
+        if (an) Signale.AddOrUpdate(k, true); else Signale.Remove(k);
+        Pruefen(k);
+    }
+
+    /// <summary>Signalfarbe des Designs: der Akzent, außer er ist vom Knopf kaum zu unterscheiden, dann Orange.</summary>
+    public static string SignalFarbe(Rahmenstil stil)
+    {
+        string akzent = stil.MenueAkzent ?? stil.Akzent;
+        var a = Farben.Aus(akzent, Colors.Orange);
+        double Abstand(string hex)
+        {
+            var b = Farben.Aus(hex, Colors.Gray);
+            return Math.Sqrt(Math.Pow(a.R - b.R, 2) + Math.Pow(a.G - b.G, 2) + Math.Pow(a.B - b.B, 2));
+        }
+        if (Abstand(stil.Knopf) >= 110 && Abstand(stil.Leiste) >= 110) return akzent;
+        return stil.Dunkel ? "#FF9F1C" : "#E8590C";
+    }
 
     /// <summary>Knöpfe der Leiste: Name → Icon. Nur Symbol ohne Text, wenn vorher nur ein Zeichen dastand.</summary>
     private static readonly Dictionary<string, string> NachName = new()
@@ -266,7 +289,11 @@ public static class Symbole
         var stil = Rahmenfarben.Von(k);   // 1.106: Stil des Fensters, in dem der Knopf steht
         // 1.126 (Wunsch): Palme/Drehpfeil nur bei Stilen mit Piktogrammen; manche Stile haben eigene Wörter
         string anzeige = text;
-        if (stil.KnopfWorte != null && stil.KnopfWorte.TryGetValue(k.Name, out var wort)) { anzeige = wort; icon = null; }
+        if (stil.KnopfWorte != null && stil.KnopfWorte.TryGetValue(k.Name, out var wort))
+        {
+            anzeige = wort + (text.EndsWith(" !") && !wort.EndsWith('!') ? " !" : "");
+            icon = null;
+        }
         bool pikto = icon != null && icon.StartsWith("Pikto_");
         if (pikto && !((stil.Icons && !stil.OhnePiktos) || stil.Piktos)) { icon = null; pikto = false; }
         if (pikto && stil.Piktos && !stil.Icons) icon = Win311Ersatz(icon);   // 1.229
@@ -341,6 +368,15 @@ public static class Symbole
     {
         var bunt = stil.Bunt;
         bool vonUns = Gefaerbt.TryGetValue(k, out _);
+        if (Signale.TryGetValue(k, out _))
+        {
+            string farbe = SignalFarbe(stil);
+            k.Background = Farbumwandler.Pinsel(farbe);
+            k.Foreground = Farbumwandler.Pinsel(Farbumwandler.IstDunkel(farbe) ? "#FFFFFF" : "#000000");
+            Gefaerbt.AddOrUpdate(k, "Signal");
+            return;
+        }
+        if (Gefaerbt.TryGetValue(k, out var war) && war is "Signal") k.ClearValue(Control.ForegroundProperty);
         if (bunt is { Length: > 0 } && k.Style == Application.Current?.TryFindResource("DunklerKnopf")
             && (vonUns || k.ReadLocalValue(Control.BackgroundProperty) == DependencyProperty.UnsetValue))
         {

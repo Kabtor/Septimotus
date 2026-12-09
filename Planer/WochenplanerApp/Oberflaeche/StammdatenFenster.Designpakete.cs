@@ -170,6 +170,7 @@ public partial class StammdatenFenster
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Background = (Brush)Application.Current.FindResource("LeisteHintergrund")
         };
+        Wischen.Einschalten(fenster);   // Bildlauf mit dem Finger
         fenster.SourceInitialized += (_, _) => Rahmenfarben.Titelleiste(fenster, anders: true);
 
         var name = Textfeld("", 100);

@@ -16,6 +16,7 @@ using System.Windows;
 using System.Windows.Input;
 using Wochenplaner.Daten;
 using Wochenplaner.Erweiterungen;
+using Wochenplaner.Plan;
 
 namespace Wochenplaner.Oberflaeche;
 
@@ -33,6 +34,7 @@ public partial class HauptFenster
         string vorher = Erweiterungen.Dienst.Name + Erweiterungen.Dienst.Kurz;
         string? logoVorher = DesignPakete.LogoVonPlugin;
         Erweiterungen.Tastenkuerzel.Leeren();   // 1.475: neu anmelden lassen
+        Erweiterungen.NeuLaden.Leeren();        // 1.495
         PluginLader.Starten(new Kontext(this));
         // 1.275: Plugin bringt ein Logo mit -> Leiste in allen Fenstern neu (das Logo kam vorher schon dran)
         if (DesignPakete.LogoVonPlugin != logoVorher)
@@ -197,5 +199,39 @@ public partial class HauptFenster
         // ---- Version 6 (1.475): Tastenkürzel -------------------------------
         public bool TastenkuerzelAnmelden(string tasten, string beschreibung, Action aktion, string? recht = null) =>
             Erweiterungen.Tastenkuerzel.Hinzufuegen(PluginLader.StartetGerade ?? "Plugin", tasten, beschreibung, aktion, recht) == null;
+
+        // ---- Version 7 (1.488): externe Pool-Quelle ------------------------
+        public void PoolExtern(string schluessel, string anzeige, string? nummernMuster) =>
+            Auftraege.ExternSetzen(schluessel, anzeige, nummernMuster);
+
+        public void PoolNeuZeigen() => _fenster.Dispatcher.BeginInvoke(() => PoolGeaendert?.Invoke());
+
+        // ---- Version 9 (1.495): F5 ---------------------------------------------
+        public void BeiF5(Action aktion) => Erweiterungen.NeuLaden.Hinzufuegen(PluginLader.StartetGerade ?? "Plugin", aktion);
+
+        // ---- Version 8 (1.489): Einplanen, Auftrag bearbeiten, Doppelklick --
+        public void PoolEinplanen(Func<PoolAuftrag, PlanZeile, PoolAuftrag?> vorher, Action<PoolAuftrag, int> nachher) =>
+            Auftraege.EinplanenHinzufuegen(vorher, nachher);
+
+        public void PoolBearbeitenKnoepfe(Func<PoolAuftrag, IEnumerable<PoolBearbeitenKnopf>> knoepfe) =>
+            Auftraege.BearbeitenKnoepfeHinzufuegen(knoepfe);
+
+        public void PlanDoppelklick(string spalte, Func<PlanZeile, Action?> aktion) => Auftraege.DoppelklickHinzufuegen(spalte, aktion);
+
+        public Task PoolAbgleichen() => _fenster.Dispatcher.Invoke(async () =>
+        {
+            if (_fenster._db is not { } db) return;
+            await PoolEinlesen(db, abgleichen: true);
+            PoolGeaendert?.Invoke();
+        });
+
+        public bool EintragAendern(int einsatzId, string spalte, string? wert, string was) => _fenster.Dispatcher.Invoke(() =>
+        {
+            if (!Erweiterungen.Nachschlagen.ErlaubteSpalten.Contains(spalte)) return false;
+            foreach (var f in Application.Current.Windows.OfType<HauptFenster>().Prepend(Aktiv(_fenster)))
+                if (f._alleZeilen.FirstOrDefault(z => z.EinsatzId == einsatzId) is { } zeile)
+                    return f.Speichern(zeile, new (string, object?)[] { (spalte, wert) }, was) != null;
+            return false;
+        });
     }
 }

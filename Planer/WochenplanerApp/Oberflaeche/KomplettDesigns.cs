@@ -80,6 +80,7 @@ public static class KomplettDesigns
         "Cupertino", "Cupertino dunkel", "Retro 3.11", "Klötzchenwelt", "Jump & Run",
         "Vice Sunset", "Matrix", "Zero Day", "Cyberpunk", "Cyberpunk Neon", "Schwarz-Rot-Gold", "Bayern", "Waldboden", "Toskana", "Myrte Nacht",
         "Bento", "Redaktion", "Glas", "Glas Robert", "Glas Kante", "Blaupause", "Knete", "DOS", "Regenbogen", "Maulwurf", "Maulwurf dunkel", "TeleText", "Netzplan", "Warnfarben", "Kabelfarben", "Baustelle", "Hochspannung", "Windpark", "Solarfeld", "Umspannwerk", "Ortsnetz", "Trafostation", "Vektor",
+        "Adventabend", "Christkindlmarkt", "Winternacht", "Frühling", "Sommer", "Herbst", "Winter", "Gothic", "Schwarze Rose", "Halloween",
         "Nordlicht", "Salbei", "Soft UI", "Tiefsee", "Kupfer & Schiefer"
     });
     private static KomplettDesign[]? _alle;
@@ -589,6 +590,150 @@ public static class KomplettDesigns
                          { ["farbe_tag_schrift"] = "#4DF07A" }
             },
             new TonRegel { Toene = new double[] { 140, 160, 90 }, Faktor = 0.8 }),
+
+        new("Adventabend", "Tannen unter einer bunten Lichterkette als Banner über die ganze Leiste, dunkler Plan in Tannengrün, Tage in Weinrot und Tannengrün mit Lichterkette, goldene Pillen",
+            new EigenesDesign
+            {
+                Rahmen = "Adventabend", Grunddesign = "Standard", Schrift = "Segoe UI Variable Display, Segoe UI",
+                PlanHintergrund = new() { "#10231A" }, DunkleZeilen = "#183325", PlanSchrift = "#F3EBD8",
+                Kopf = "#0B1F15", KopfSchrift = "#E9D9B0", Linie = "#0E2419", OhneLinieRechts = AlleFelder,
+                ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRundung = 12, OrgPassend = true,
+                Markierung = "#2F5A44", MeStrich = "#D9A441", MeBreite = 2, AktiveZeile = "#D9A441", AktiveBreite = 2, OhneAv = "#FF8A3D",
+                TagKopfMuster = "Lichterkette:#FFD36E,#FF6B5E,#7FD1FF,#9BE37A",
+                Farben = new(Tage("#7A1E24", "#1F5A3A", "#7A1E24", "#1F5A3A", "#7A1E24", "#5A4A1E", "#5A4A1E", "#D9A441", "#5A2B3B"))
+                         { ["farbe_tag_schrift"] = "#FFF4DC" }
+            },
+            new TonRegel { Toene = new double[] { 0, 140, 45 }, Faktor = 0.7 }),
+
+        new("Christkindlmarkt", "Buden, Lichterketten und Christbaum auf dem Weihnachtsmarkt als Banner über die ganze Leiste, warmer heller Plan, Tage in Weinrot und Holzbraun mit goldenem Rahmen",
+            new EigenesDesign
+            {
+                Rahmen = "Christkindlmarkt", Grunddesign = "Standard", Schrift = "Segoe UI Variable Display, Segoe UI",
+                Eckbild = Eckbild.Eingebaut + "Eck_Christbaum.png",
+                PlanHintergrund = new() { "#FBF6EE" },
+                Kopf = "#3A1418", KopfSchrift = "#F2C46B", Linie = "#EADCCB", OhneLinieRechts = AlleFelder,
+                ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRundung = 10, OrgPassend = true,
+                Markierung = "#F6E3CF", MeStrich = "#C8102E", MeBreite = 3, AktiveZeile = "#3A1418", AktiveBreite = 2, OhneAv = "#F2A33A",
+                TagBlockRahmen = 2, TagBlockFarbe = "#F2C46B", TagBlockRundung = 10, TagAbstand = 8,
+                Farben = new(Tage("#7A1E24", "#7A1E24", "#7A1E24", "#7A1E24", "#7A1E24", "#6B4528", "#6B4528", "#C8102E", "#F6D3C3"))
+                         { ["farbe_tag_schrift"] = "#FFFFFF" }
+            },
+            new TonRegel { Toene = new double[] { 0, 30, 120 }, Faktor = 0.5 }),
+
+        new("Winternacht", "Verschneiter Wald in der Nacht mit leuchtendem Christbaum als Banner über die ganze Leiste, dunkler Plan in Nachtblau, Tage mit eisblauem Rahmen",
+            new EigenesDesign
+            {
+                Rahmen = "Winternacht", Grunddesign = "Standard", Schrift = "Segoe UI Variable Display, Segoe UI",
+                Eckbild = Eckbild.Eingebaut + "Eck_Laterne.png",
+                PlanHintergrund = new() { "#0A1322" }, DunkleZeilen = "#111F36", PlanSchrift = "#E8F0FA",
+                Kopf = "#0E1A2E", KopfSchrift = "#A9D6FF", Linie = "#1C2C47", OhneLinieRechts = AlleFelder,
+                Markierung = "#1E3A60", MeStrich = "#F2C46B", MeBreite = 2, AktiveZeile = "#A9D6FF", AktiveBreite = 2, OhneAv = "#FF8A3D",
+                TagBlockRahmen = 2, TagBlockFarbe = "#A9D6FF", TagBlockRundung = 10, TagAbstand = 10, TagKopfLeuchten = "#A9D6FF",
+                Farben = new(Tage("#1A2E4F", "#1A2E4F", "#1A2E4F", "#1A2E4F", "#1A2E4F", "#3A2E5A", "#3A2E5A", "#F2C46B", "#5A2B3B"))
+                         { ["farbe_tag_schrift"] = "#E8F0FA" }
+            },
+            new TonRegel { Toene = new double[] { 210, 250, 0 }, Faktor = 0.8 }),
+
+        new("Frühling", "Blühende Bäume auf der Frühlingswiese als Banner über die ganze Leiste, heller Plan, Tage in frischem Grün und Blütenrosa",
+            new EigenesDesign
+            {
+                Rahmen = "Frühling", Grunddesign = "Standard", Schrift = "Segoe UI Variable Display, Segoe UI",
+                PlanHintergrund = new() { "#F7FBF4" },
+                Kopf = "#2F5E3A", KopfSchrift = "#FFFFFF", Linie = "#DDEBD6", OhneLinieRechts = AlleFelder,
+                ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRundung = 14, OrgPassend = true,
+                Markierung = "#FBE3EA", MeStrich = "#D9668A", MeBreite = 3, AktiveZeile = "#2F5E3A", AktiveBreite = 2, OhneAv = "#F2A33A",
+                TagBlockRahmen = 2, TagBlockFarbe = "#F7B2C4", TagBlockRundung = 14, TagAbstand = 8,
+                Farben = new(Tage("#4F8F55", "#4F8F55", "#4F8F55", "#4F8F55", "#4F8F55", "#C2577A", "#C2577A", "#D9668A", "#F9D3DF"))
+                         { ["farbe_tag_schrift"] = "#FFFFFF" }
+            },
+            new TonRegel { Toene = new double[] { 110, 340, 50 }, Faktor = 0.45 }),
+
+        new("Sommer", "Kornfeld mit Mohn unter blauem Himmel als Banner über die ganze Leiste, heller sonniger Plan, Tage in Himmelblau und Sonnengelb",
+            new EigenesDesign
+            {
+                Rahmen = "Sommer", Grunddesign = "Standard", Schrift = "Segoe UI Variable Display, Segoe UI",
+                PlanHintergrund = new() { "#FFFCF2" },
+                Kopf = "#1D5F8C", KopfSchrift = "#FFE08A", Linie = "#F0E6C8", OhneLinieRechts = AlleFelder,
+                ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRundung = 14, OrgPassend = true,
+                Markierung = "#FFF1C2", MeStrich = "#E9A21E", MeBreite = 3, AktiveZeile = "#1D5F8C", AktiveBreite = 2, OhneAv = "#F2A33A",
+                TagBlockRahmen = 2, TagBlockFarbe = "#FFD84D", TagBlockRundung = 14, TagAbstand = 8,
+                Farben = new(Tage("#1D6FA3", "#1D6FA3", "#1D6FA3", "#1D6FA3", "#1D6FA3", "#B9771A", "#B9771A", "#E9A21E", "#FBE3B0"))
+                         { ["farbe_tag_schrift"] = "#FFFFFF" }
+            },
+            new TonRegel { Toene = new double[] { 45, 200, 0 }, Faktor = 0.45 }),
+
+        new("Herbst", "Bunte Bäume im Abendlicht mit fallendem Laub als Banner über die ganze Leiste, warmer heller Plan, Tage in Rostrot und Ocker",
+            new EigenesDesign
+            {
+                Rahmen = "Herbst", Grunddesign = "Standard", Schrift = "Segoe UI Variable Display, Segoe UI",
+                Eckbild = Eckbild.Eingebaut + "Eck_Laubhaufen.png",
+                PlanHintergrund = new() { "#FBF5EC" },
+                Kopf = "#4A2E1B", KopfSchrift = "#F2B35A", Linie = "#EADCC8", OhneLinieRechts = AlleFelder,
+                ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRundung = 10, OrgPassend = true,
+                Markierung = "#F7E0C6", MeStrich = "#C0392B", MeBreite = 3, AktiveZeile = "#4A2E1B", AktiveBreite = 2, OhneAv = "#F2A33A",
+                TagBlockRahmen = 2, TagBlockFarbe = "#F2B35A", TagBlockRundung = 10, TagAbstand = 8,
+                Farben = new(Tage("#9A4520", "#9A4520", "#9A4520", "#9A4520", "#9A4520", "#7A5A1E", "#7A5A1E", "#C0392B", "#F5D0B8"))
+                         { ["farbe_tag_schrift"] = "#FFFFFF" }
+            },
+            new TonRegel { Toene = new double[] { 25, 40, 0 }, Faktor = 0.5 }),
+
+        new("Winter", "Verschneite Tannen im klaren Wintertag als Banner über die ganze Leiste, kühler heller Plan, Tage in Eisblau und Schiefer",
+            new EigenesDesign
+            {
+                Rahmen = "Winter", Grunddesign = "Standard", Schrift = "Segoe UI Variable Display, Segoe UI",
+                PlanHintergrund = new() { "#F2F6FA" },
+                Kopf = "#1F3B5A", KopfSchrift = "#DCEBFA", Linie = "#DCE4EC", OhneLinieRechts = AlleFelder,
+                ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRundung = 10, OrgPassend = true,
+                Markierung = "#DCEBFA", MeStrich = "#3F6E99", MeBreite = 3, AktiveZeile = "#1F3B5A", AktiveBreite = 2, OhneAv = "#F2A33A",
+                TagBlockRahmen = 2, TagBlockFarbe = "#CFE6FF", TagBlockRundung = 10, TagAbstand = 8,
+                Farben = new(Tage("#3F6E99", "#3F6E99", "#3F6E99", "#3F6E99", "#3F6E99", "#5E7088", "#5E7088", "#C0392B", "#F2D0D0"))
+                         { ["farbe_tag_schrift"] = "#FFFFFF" }
+            },
+            new TonRegel { Toene = new double[] { 210, 195, 230 }, Faktor = 0.4 }),
+
+        new("Gothic", "Gotisches Kirchenschiff im Kerzenlicht mit Spitzbögen und rot leuchtenden Glasfenstern als Banner über die ganze Leiste, fast schwarzer Plan, Tage in Steingrau und Blutrot mit kerzengoldenem Rahmen, Schrift Cambria",
+            new EigenesDesign
+            {
+                Rahmen = "Gothic", Grunddesign = "Standard", Schrift = "Cambria, Georgia",
+                PlanHintergrund = new() { "#0D0D0F" }, DunkleZeilen = "#18171B", PlanSchrift = "#E4DED6",
+                Kopf = "#08080A", KopfSchrift = "#E0B060", Linie = "#0D0D0F", OhneLinieRechts = AlleFelder,
+                ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRundung = 2, OrgPassend = true,
+                Markierung = "#3A2A2E", MeStrich = "#E0B060", MeBreite = 2, AktiveZeile = "#C0283A", AktiveBreite = 2, OhneAv = "#E07A3D",
+                TagBlockRahmen = 2, TagBlockFarbe = "#9A7840", TagAbstand = 6,
+                Farben = new(Tage("#6A121E", "#3A393F", "#6A121E", "#3A393F", "#6A121E", "#26252A", "#26252A", "#E0B060", "#4A2A30"))
+                         { ["farbe_tag_schrift"] = "#F2ECE4" }
+            },
+            new TonRegel { Toene = new double[] { 350, 240, 40 }, Faktor = 0.45 }),
+
+        new("Schwarze Rose", "Gotische Kapelle mit Kerzen, Samtvorhängen, roten Rosen und Glasfenstern als Banner über die ganze Leiste, schwarzer Plan, Tage in Samtrot und Schwarz mit rosenrotem Rahmen, Schrift Palatino",
+            new EigenesDesign
+            {
+                Rahmen = "Schwarze Rose", Grunddesign = "Standard", Schrift = "Palatino Linotype, Georgia",
+                Eckbild = Eckbild.Eingebaut + "Eck_SchwarzeRose.png",
+                PlanHintergrund = new() { "#0A0809" }, DunkleZeilen = "#161214", PlanSchrift = "#EDE3E0",
+                Kopf = "#060405", KopfSchrift = "#D9455A", Linie = "#0A0809", OhneLinieRechts = AlleFelder,
+                ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRundung = 8, OrgPassend = true,
+                Markierung = "#3A1A22", MeStrich = "#E8C07A", MeBreite = 2, AktiveZeile = "#D9455A", AktiveBreite = 2, OhneAv = "#E07A3D",
+                TagBlockRahmen = 2, TagBlockFarbe = "#9B1B30", TagBlockRundung = 8, TagAbstand = 6,
+                Farben = new(Tage("#5A0F1A", "#1E1A1C", "#5A0F1A", "#1E1A1C", "#5A0F1A", "#2A2226", "#2A2226", "#E8C07A", "#4A1A26"))
+                         { ["farbe_tag_schrift"] = "#F5ECEA" }
+            },
+            new TonRegel { Toene = new double[] { 350, 320, 40 }, Faktor = 0.5 }),
+
+        new("Halloween", "Kathedrale mit leuchtender Rosette vor dem Vollmond, Fledermäuse und Friedhofszaun als Banner über die ganze Leiste, geschnitzter Kürbis unten rechts, fast schwarzer Plan, Tage in Bordeaux und Violett mit altgoldenem Rahmen",
+            new EigenesDesign
+            {
+                Rahmen = "Halloween", Grunddesign = "Standard", Schrift = "Cambria, Georgia",
+                Eckbild = Eckbild.Eingebaut + "Eck_Kuerbis.png",
+                PlanHintergrund = new() { "#100C14" }, DunkleZeilen = "#1A1420", PlanSchrift = "#E6DDD0",
+                Kopf = "#0B080E", KopfSchrift = "#C9A45C", Linie = "#0E0A12", OhneLinieRechts = AlleFelder,
+                ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRundung = 2, OrgPassend = true,
+                Markierung = "#3A2440", MeStrich = "#C9A45C", MeBreite = 2, AktiveZeile = "#B23A48", AktiveBreite = 2, OhneAv = "#E07A3D",
+                TagBlockRahmen = 2, TagBlockFarbe = "#8C6A3A", TagAbstand = 6,
+                Farben = new(Tage("#5A1424", "#3A1F4A", "#5A1424", "#3A1F4A", "#5A1424", "#2A2230", "#2A2230", "#C9A45C", "#4A2A3A"))
+                         { ["farbe_tag_schrift"] = "#F0E6D6" }
+            },
+            new TonRegel { Toene = new double[] { 330, 280, 40 }, Faktor = 0.6 }),
 
         new("Baustelle", "Asphaltgrau mit gelber Baustellenmarkierung als Tagesrahmen und rot-weißen Absperrbaken",
             new EigenesDesign

@@ -228,6 +228,12 @@ public partial class PlanerDatenbank
         /// <summary>1.476: Hat diese Transaktion die Schreibsperre (den Zähler) schon? (ohne Versionen gibt es keine)</summary>
         public bool HatStand => _stand != null || !mitVersion;
 
+        /// <summary>
+        /// 1.478: Zeitlimit je Befehl in Sekunden (null = Vorgabe 30 s). Für große Aufräumarbeiten (Abteilung leeren,
+        /// Excel-Sync), bei denen ein einziger DELETE auf Azure Basic deutlich länger braucht.
+        /// </summary>
+        public int? Zeitlimit { get; set; }
+
         /// <summary>1.476: in dieser Transaktion schon nachgeschlagene Namen (Verlauf), Schlüssel = Spalte|Nummer.</summary>
         public Dictionary<string, string?> Namen { get; } = new();
 
@@ -300,6 +306,7 @@ public partial class PlanerDatenbank
             var befehl = verbindung.CreateCommand();
             befehl.Transaction = transaktion;
             befehl.CommandText = sql;
+            if (Zeitlimit is int sekunden) befehl.CommandTimeout = sekunden;
             foreach (var (name, wert) in parameter)
             {
                 var p = befehl.CreateParameter();
@@ -1116,6 +1123,7 @@ public partial class PlanerDatenbank
         neu.AddRange(AuftragspoolSchemaErgaenzen());   // 1.199
         neu.AddRange(ErweiterungenSchemaErgaenzen());  // 1.257: Plugins in der Datenbank (PlanerDatenbank.Erweiterungen.cs)
         neu.AddRange(AbteilungsSchemaBefehle());
+        neu.AddRange(ZuordnungSchemaBefehle());        // 1.478: Gedächtnis für den laufenden Abgleich (PlanerDatenbank.UebernahmeAbgleich.cs)
         neu.AddRange(VerlaufSchemaBefehle());          // 1.289: Änderungsverlauf je Eintrag (PlanerDatenbank.Verlauf.cs)       // 1.285: Mehrere Abteilungen (PlanerDatenbank.Abteilungen.cs)
         // Version 7: Serien, die zusammen angelegt wurden (Serie für mehrere Personen)
         if (!SpaltenVon("serientermin").Contains("gruppe_id"))
@@ -1414,6 +1422,9 @@ public partial class PlanerDatenbank
         lock (_spaltenCache) { _spaltenCache.Clear(); _katalogUm = null; }
         lock (KatalogeGeteilt) KatalogeGeteilt.Remove(DatenbankZiel);
     }
+
+    /// <summary>1.482: Für Tests/Werkzeuge, die die Tabellen an der Planer-Klasse vorbei ändern: Spalten neu lesen.</summary>
+    public void SpaltenNeuLesen() => SpaltenVergessen();
 
     /// <summary>1.464: Katalog je Datenbank (Typ und Ort), für alle Fenster des Programms gemeinsam.</summary>
     private static readonly Dictionary<string, (DateTime Um, Dictionary<string, HashSet<string>> Tabellen)> KatalogeGeteilt = new();

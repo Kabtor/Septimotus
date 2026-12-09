@@ -30,6 +30,12 @@ namespace Wochenplaner.Erweiterungen;
 /// </summary>
 public sealed record EintragsWerte(IReadOnlyList<(string Spalte, string? Wert)> Werte, string? Org = null);
 
+/// <summary>
+/// 1.489: Zusätzlicher Knopf im Fenster "Auftrag bearbeiten" (Doppelklick im Pool).
+/// Ein Klick speichert das Fenster, schließt es und ruft danach nachher auf.
+/// </summary>
+public sealed record PoolBearbeitenKnopf(string Text, string? Tipp, Action Nachher);
+
 public static class Auftraege
 {
     private static Func<string, PoolAuftrag?>? _ordnermuster;
@@ -46,6 +52,79 @@ public static class Auftraege
     public static void PoolQuelleHinzufuegen(string schluessel, string anzeige, Func<string?> einlesen) =>
         _quellen.Add((schluessel, anzeige, einlesen));
     public static void PoolKnopfHinzufuegen(Func<string> beschriftung, Func<object, int> klick) => _knoepfe.Add((beschriftung, klick));
+
+    /// <summary>
+    /// 1.488: externe Bestellliste (z. B. aus einem Web-Portal). Bekommt eine eigene Spalte im Pool,
+    /// ihre Zeilen werden über Auftrags-/Bestellnummer mit Ordner-Aufträgen zusammengeführt.
+    /// nummernMuster: Regex für Nummern in Texten (null = nur ganze Felder vergleichen).
+    /// </summary>
+    public static void ExternSetzen(string schluessel, string anzeige, string? nummernMuster)
+    {
+        PoolAuftrag.ExternQuelle = schluessel;
+        PoolAuftrag.ExternName = anzeige;
+        NummernMuster = string.IsNullOrWhiteSpace(nummernMuster) ? null : new Regex(nummernMuster, RegexOptions.Compiled);
+        if (!_quellen.Any(q => q.Schluessel == schluessel)) _quellen.Add((schluessel, anzeige, () => null));
+    }
+
+    // ---- 1.489: Einplanen, "Auftrag bearbeiten", Doppelklick im Plan --------
+    private static readonly List<(Func<PoolAuftrag, Wochenplaner.Plan.PlanZeile, PoolAuftrag?> Vorher, Action<PoolAuftrag, int> Nachher)> _einplanen = new();
+    private static readonly List<Func<PoolAuftrag, IEnumerable<PoolBearbeitenKnopf>>> _bearbeitenKnoepfe = new();
+    private static readonly List<(string Spalte, Func<Wochenplaner.Plan.PlanZeile, Action?> Aktion)> _doppelklicks = new();
+
+    public static void EinplanenHinzufuegen(Func<PoolAuftrag, Wochenplaner.Plan.PlanZeile, PoolAuftrag?> vorher, Action<PoolAuftrag, int> nachher) =>
+        _einplanen.Add((vorher, nachher));
+    public static void BearbeitenKnoepfeHinzufuegen(Func<PoolAuftrag, IEnumerable<PoolBearbeitenKnopf>> knoepfe) => _bearbeitenKnoepfe.Add(knoepfe);
+    public static void DoppelklickHinzufuegen(string spalte, Func<Wochenplaner.Plan.PlanZeile, Action?> aktion) => _doppelklicks.Add((spalte, aktion));
+
+    /// <summary>
+    /// Vor dem Eintragen eines Pool-Auftrags: jedes Plugin darf einen anderen Auftrag nehmen lassen
+    /// (z. B. die Zeile aus einer anderen Liste) oder abbrechen (null). Fehler im Plugin = weiter wie bisher.
+    /// </summary>
+    public static PoolAuftrag? VorEinplanen(PoolAuftrag a, Wochenplaner.Plan.PlanZeile zeile)
+    {
+        foreach (var (vorher, _) in _einplanen)
+        {
+            try { if (vorher(a, zeile) is not { } neu) return null; a = neu; }
+            catch (Exception f) { Fehlerprotokoll.Schreiben("Einplanen prüfen (Plugin)", f); }
+        }
+        return a;
+    }
+
+    /// <summary>Nach dem Eintragen (einsatzId = der neue Eintrag).</summary>
+    public static void NachEinplanen(PoolAuftrag a, int einsatzId)
+    {
+        foreach (var (_, nachher) in _einplanen)
+        {
+            try { nachher(a, einsatzId); }
+            catch (Exception f) { Fehlerprotokoll.Schreiben("Nach dem Einplanen (Plugin)", f); }
+        }
+    }
+
+    /// <summary>Knöpfe der Plugins für "Auftrag bearbeiten".</summary>
+    public static List<PoolBearbeitenKnopf> BearbeitenKnoepfe(PoolAuftrag a)
+    {
+        var liste = new List<PoolBearbeitenKnopf>();
+        foreach (var k in _bearbeitenKnoepfe)
+        {
+            try { liste.AddRange(k(a)); }
+            catch (Exception f) { Fehlerprotokoll.Schreiben("Knöpfe Auftrag bearbeiten (Plugin)", f); }
+        }
+        return liste;
+    }
+
+    /// <summary>Doppelklick eines Plugins auf diese Spalte (Feldname der Plan-Spalte), null = keiner.</summary>
+    public static Action? Doppelklick(string spalte, Wochenplaner.Plan.PlanZeile zeile)
+    {
+        foreach (var (sp, aktion) in _doppelklicks.Where(d => string.Equals(d.Spalte, spalte, StringComparison.OrdinalIgnoreCase)))
+        {
+            try { if (aktion(zeile) is { } a) return a; }
+            catch (Exception f) { Fehlerprotokoll.Schreiben("Doppelklick (Plugin)", f); }
+        }
+        return null;
+    }
+
+    /// <summary>1.488: Muster für Auftrags-/Bestellnummern in Texten (vom Plugin), null = keins.</summary>
+    public static Regex? NummernMuster { get; private set; }
 
     public static IReadOnlyList<(string Schluessel, string Anzeige, Func<string?> Einlesen)> PoolQuellen => _quellen;
     public static IReadOnlyList<(Func<string> Beschriftung, Func<object, int> Klick)> PoolKnoepfe => _knoepfe;
@@ -110,5 +189,7 @@ public static class Auftraege
     {
         _ordnermuster = null; _bereichsname = null;
         _poolWerte.Clear(); _quellen.Clear(); _knoepfe.Clear();
+        _einplanen.Clear(); _bearbeitenKnoepfe.Clear(); _doppelklicks.Clear();
+        PoolAuftrag.ExternQuelle = null; PoolAuftrag.ExternName = "Extern"; NummernMuster = null;
     }
 }

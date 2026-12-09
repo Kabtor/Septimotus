@@ -20,7 +20,7 @@ namespace Wochenplaner.Erweiterungen;
 /// <summary>Versionsnummer des Vertrags. Steigt, wenn IPlanerKontext neue Möglichkeiten bekommt.</summary>
 public static class PlanerSchnittstelle
 {
-    public const int Version = 6;   // 2 (1.260): Datenbank, Frage, Tagesmarkierung "Dienst"; 3 (1.262): Auswahl, ZumTag, Nachschlagen, Report-Abschnitt; 4 (1.263): Aufträge und Pool; 5 (1.439): WortWahl; 6 (1.475): Tastenkürzel
+    public const int Version = 9;   // 2 (1.260): Datenbank, Frage, Tagesmarkierung "Dienst"; 3 (1.262): Auswahl, ZumTag, Nachschlagen, Report-Abschnitt; 4 (1.263): Aufträge und Pool; 5 (1.439): WortWahl; 6 (1.475): Tastenkürzel; 7 (1.488): externe Pool-Quelle, Pool neu zeigen; 8 (1.489): Einplanen, Auftrag bearbeiten, Doppelklick, Eintrag ändern; 9 (1.495): F5
 }
 
 /// <summary>
@@ -156,4 +156,52 @@ public interface IPlanerKontext
     /// Grund im Fehlerprotokoll. Die Aktion läuft im Fenster-Thread; Fehler darin fängt der Planer ab.
     /// </summary>
     bool TastenkuerzelAnmelden(string tasten, string beschreibung, Action aktion, string? recht = null);
+
+    // ---- ab Version 7 (1.488) -----------------------------------------
+
+    /// <summary>
+    /// Externe Bestellliste für den Pool (z. B. aus einem Web-Portal). Der Pool bekommt dafür eine
+    /// Spalte (Kopf = anzeige) mit Phase/ungelesen; Zeilen mit gleicher Auftrags- oder Bestellnummer
+    /// werden mit Ordner-Aufträgen zusammengeführt (Ordner führend, die Liste füllt nur Lücken).
+    /// Übernehmen: Datenbank.PoolExternUebernehmen(liste). nummernMuster: Regex für Nummern in Texten.
+    /// </summary>
+    void PoolExtern(string schluessel, string anzeige, string? nummernMuster);
+
+    /// <summary>Offene Pool-Fenster neu laden (z. B. nachdem ein Plugin im Hintergrund Aufträge übernommen hat).</summary>
+    void PoolNeuZeigen();
+
+    // ---- ab Version 8 (1.489) -----------------------------------------
+
+    /// <summary>
+    /// Beim Einplanen eines Pool-Auftrags (Plan und My-Planer). vorher: anderen Auftrag nehmen lassen
+    /// oder abbrechen (null = nichts eintragen); läuft im Fenster-Thread, darf fragen.
+    /// nachher: nach dem Eintragen (Auftrag, Id des neuen Eintrags), etwas später im Fenster-Thread.
+    /// </summary>
+    void PoolEinplanen(Func<Daten.PoolAuftrag, Plan.PlanZeile, Daten.PoolAuftrag?> vorher, Action<Daten.PoolAuftrag, int> nachher);
+
+    /// <summary>Eigene Knöpfe im Fenster "Auftrag bearbeiten" (Doppelklick im Pool).</summary>
+    void PoolBearbeitenKnoepfe(Func<Daten.PoolAuftrag, IEnumerable<PoolBearbeitenKnopf>> knoepfe);
+
+    /// <summary>
+    /// Doppelklick auf eine Plan-Spalte (Feldname, z. B. "Erledigt"). aktion liefert, was passieren soll,
+    /// oder null (dann macht der Planer, was er sonst macht). Muss schnell sein (wird auch beim Klicken gefragt).
+    /// </summary>
+    void PlanDoppelklick(string spalte, Func<Plan.PlanZeile, Action?> aktion);
+
+    /// <summary>Ordner und Plugin-Listen jetzt neu einlesen und offene Pool-Fenster auffrischen.</summary>
+    Task PoolAbgleichen();
+
+    /// <summary>
+    /// Eine Spalte eines Eintrags im Plan ändern (wie getippt: mit Strg + Z, Mehrnutzer-Prüfung, Verlauf).
+    /// Nur Spalten wie beim Nachschlagen. false = Eintrag nicht in der angezeigten Woche oder nicht gespeichert.
+    /// </summary>
+    bool EintragAendern(int einsatzId, string spalte, string? wert, string was);
+
+    // ---- ab Version 9 (1.495) -----------------------------------------
+
+    /// <summary>
+    /// Wird ausgeführt, wenn jemand F5 drückt (Plan neu laden), im Fenster-Thread. Langes bitte im Hintergrund
+    /// starten (Task.Run), sonst wartet der Plan darauf.
+    /// </summary>
+    void BeiF5(Action aktion);
 }

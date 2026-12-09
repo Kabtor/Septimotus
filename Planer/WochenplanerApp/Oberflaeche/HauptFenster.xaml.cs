@@ -113,6 +113,8 @@ public partial class HauptFenster : Window
         SizeChanged += (_, _) => MaskottchenSetzen();
         Activated += (_, _) => RahmenBeiAktivierung();   // 1.106: Dialoge und Menüs im Rahmen dieses Fensters
         Plan.SelectedCellsChanged += (_, _) => ExcelRahmenSetzen();   // 1.101 Excel-Markierung
+        Loaded += (_, _) => PoolVorratEinrichten();   // 1.480: Auftragspool im Hintergrund vorladen (HauptFenster.PoolVorrat.cs)
+        Loaded += (_, _) => UrlaubSignalPruefen(sofort: true);   // 1.499: Knopf "Urlaub !" (HauptFenster.UrlaubSignal.cs)
         Loaded += (_, _) => OfflineEinrichten();   // 1.327: Offline-Kopie schreiben bzw. rote Warnung (HauptFenster.Offline.cs)
         Loaded += (_, _) =>
         {
@@ -662,8 +664,12 @@ public partial class HauptFenster : Window
     //    * Ort/Auftrag leer -> Fenster "Link bearbeiten"
     //  (die letzten drei stehen in HauptFenster.Bearbeiten.cs)
     // -----------------------------------------------------------------
+    /// <summary>1.489: Zeitpunkt des letzten Doppelklicks (verzögerte Auswahlliste in HauptFenster.Extras.cs).</summary>
+    private long _letzterDoppelklick;
+
     private void Plan_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
+        _letzterDoppelklick = Environment.TickCount64;
         // 1.231: Doppeltippen mit Finger oder Stift erkennt HauptFenster.Touch.cs selbst (großzügiger als
         // Windows). Den Doppelklick, den Windows daraus zusätzlich macht, hier nur noch schlucken.
         if (e.StylusDevice != null && Environment.TickCount64 - _doppelGetipptUm < 1000) { e.Handled = true; return; }
@@ -700,6 +706,13 @@ public partial class HauptFenster : Window
                 && Environment.TickCount64 - _bearbeitenPerKlick <= GetDoubleClickTime() + 100;
             if (!geradeErstPerKlick || !DoppelklickHatAktion(spalte, planZeile)) return false;
             Plan.CancelEdit(DataGridEditingUnit.Row);
+        }
+
+        // 1.489: Doppelklick-Aktion eines Plugins (Firma: "Erledigt" öffnet die Bestellung in Bestellportal)
+        if (planZeile.Art != Zeilenart.Tageskopf && Erweiterungen.Auftraege.Doppelklick(spalte.Feld, planZeile) is { } pluginAktion)
+        {
+            Dispatcher.BeginInvoke(pluginAktion);
+            return true;
         }
 
         switch (spalte.Feld)
@@ -793,7 +806,7 @@ public partial class HauptFenster : Window
         "Auftrag" => string.IsNullOrWhiteSpace(z.Auftrag) || !string.IsNullOrWhiteSpace(z.AuftragLink)
                      || IstNachschlagbar(ErsteZeile(z.Auftrag)),
         "Taetigkeit" => IstNachschlagbar(z.Taetigkeit?.Trim()),
-        _ => false
+        _ => Erweiterungen.Auftraege.Doppelklick(spalte.Feld, z) != null   // 1.489: Plugin-Doppelklick
     };
 
     /// <summary>Öffnet die Liste aller Wochen; die gewählte wird angezeigt.</summary>
@@ -1084,9 +1097,38 @@ public partial class HauptFenster : Window
             return;
         }
 
+        // 1.484 (Anwender 08.12.2026): Esc hebt die Markierung im Listenplan auf (danach blättern die Pfeile die KW).
+        // Nicht beim Bearbeiten einer Zelle (da nimmt Esc die Eingabe zurück) und nicht direkt nach dem
+        // Hineinziehen aus dem Auftragspool (da schließt Esc den Pool, HauptFenster.Ziehen.cs).
+        if (e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.None
+            && _sicht == null && !_bearbeitetGerade && !RolltGerade && _poolAbgelegtUm == DateTime.MinValue
+            && Plan.SelectedCells.Count > 0
+            && Keyboard.FocusedElement is DependencyObject escFokus && SucheEltern<DataGrid>(escFokus) == Plan
+            && SucheEltern<DataGridCell>(escFokus) is not { IsEditing: true })
+        {
+            Plan.UnselectAllCells();
+            e.Handled = true;
+            return;
+        }
+
+        // 1.482 (Anwender 08.12.2026): Ist im Listenplan KEINE Zelle markiert, blättern Pfeil links/rechts
+        // ohne Alt die KW (es gibt dann keine Zelle, von der aus man wandern könnte).
+        // VBA-Vergleich: If Selection Is Nothing Then WocheZurueck
+        if (e.Key is Key.Left or Key.Right && Keyboard.Modifiers == ModifierKeys.None
+            && _sicht == null && !_bearbeitetGerade && Plan.SelectedCells.Count == 0
+            && Keyboard.FocusedElement is null or Window or Button
+                                        or DependencyObject and not System.Windows.Controls.Primitives.TextBoxBase and not ComboBox
+            && (Keyboard.FocusedElement is not DependencyObject f || f is Window or Button || SucheEltern<DataGrid>(f) == Plan))
+        {
+            ZeigeWoche(_angezeigterMontag.AddDays(e.Key == Key.Left ? -7 : 7), imHintergrund: true);
+            e.Handled = true;
+            return;
+        }
+
         // F5 = Woche neu laden (z. B. wenn jemand anderes etwas geändert hat)
         if (e.Key == Key.F5)
         {
+            Erweiterungen.NeuLaden.Ausfuehren();   // 1.495: Plugins dürfen mitmachen (z. B. Excel-Übergang sofort abgleichen)
             ZeigeWoche(_angezeigterMontag);
             e.Handled = true;
             return;

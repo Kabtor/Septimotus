@@ -29,6 +29,7 @@ public class KiDesignFenster : Window
 
     public KiDesignFenster()
     {
+        Wischen.Einschalten(this);   // Bildlauf mit dem Finger
         Title = "Eigenes Design mit KI erstellen";
         Width = 980; Height = 640; MinWidth = 640; MinHeight = 420;
         ShowInTaskbar = false;

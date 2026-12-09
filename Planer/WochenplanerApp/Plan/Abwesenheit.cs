@@ -106,15 +106,18 @@ public static class Abwesenheit
 
     /// <summary>
     /// Für jeden Tag von "von" bis "bis": wie sieht es in der Gruppe der Person aus?
-    /// Höchstens 366 Tage.
+    /// Höchstens 366 Tage. ohneAntrag (1.499): die Tage dieses Antrags nicht mitzählen
+    /// (beim Ändern des eigenen Antrags sind das ja die Tage, die neu gewählt werden).
     /// </summary>
-    public static List<TagesLage> Berechnen(PlanerDatenbank db, int mitarbeiterId, DateOnly von, DateOnly bis, UrlaubRegeln regeln)
+    public static List<TagesLage> Berechnen(PlanerDatenbank db, int mitarbeiterId, DateOnly von, DateOnly bis, UrlaubRegeln regeln,
+                                            int? ohneAntrag = null)
     {
         if (bis < von || bis.DayNumber - von.DayNumber > 366) return new();
         var feiertage = db.LadeFeiertage(von, bis);
         var sperren = db.LadeUrlaubssperren(von, bis);
         // ALLE Einträge (auch beantragter Urlaub zählt), ohne Rücksicht auf die Sicht
-        var abwesend = db.LadeEinsaetze(von, bis).Where(e => e.IstAbwesend && e.MitarbeiterId != null)
+        var abwesend = db.LadeEinsaetze(von, bis).Where(e => e.IstAbwesend && e.MitarbeiterId != null
+                                                             && (ohneAntrag == null || e.UrlaubsantragId != ohneAntrag))
                          .Select(e => (e.Datum, e.MitarbeiterId!.Value)).ToHashSet();
 
         var liste = new List<TagesLage>();

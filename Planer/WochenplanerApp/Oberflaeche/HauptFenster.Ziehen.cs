@@ -28,7 +28,7 @@ public partial class HauptFenster
     /// <summary>Kennung der gezogenen Daten (andere Programme verstehen sie nicht und lassen sie in Ruhe).</summary>
     private const string ZiehFormat = "Wochenplaner.Eintrag";
     /// <summary>1.201: ein Auftrag aus dem Auftragspool wird in den Plan gezogen (Daten: PoolAuftrag).</summary>
-    private const string PoolFormat = "Wochenplaner.PoolAuftrag";
+    internal const string PoolFormat = "Wochenplaner.PoolAuftrag";
 
     /// <summary>Zieht gerade jemand etwas, das in den Plan darf (Eintrag oder Pool-Auftrag)?</summary>
     private static bool IstPlanZiehen(IDataObject daten) => daten.GetDataPresent(ZiehFormat) || daten.GetDataPresent(PoolFormat);
@@ -69,7 +69,7 @@ public partial class HauptFenster
     /// <summary>Maus beim Ziehen außerhalb des Plans: oberhalb = hochrollen, unterhalb = runterrollen.</summary>
     private void Fenster_DragOver(object sender, DragEventArgs e)
     {
-        if (!IstPlanZiehen(e.Data)) return;
+        if (!IstPlanZiehen(e.Data) || _sicht == "MyPlaner") return;   // im My-Planer macht MyPlaner das Ziehen
         if (e.OriginalSource is DependencyObject d && IstInPlan(d)) return;   // im Plan macht das Ziehen_DragOver
         double y = e.GetPosition(Plan).Y;
         if (y < Spaltenkopfhoehe() || y > Plan.ActualHeight - BreiteWaagrechteLeiste()) RandScrollen(y);

@@ -1,0 +1,62 @@
+// =====================================================================
+//  HauptFenster.UrlaubSignal.cs – Knopf "Urlaub" meldet offene Anträge (1.499)
+// =====================================================================
+//  Wunsch Anwender 09.12.2026: Gibt es neue Urlaubsanträge, bekommt der
+//  Knopf "Urlaub" bei den Steuerern (Recht 'urlaub') die Signalfarbe des
+//  Designs und ein Ausrufezeichen ("Urlaub !"). Gezählt wird beim Laden
+//  der Woche (höchstens alle 10 Sekunden) und jede Minute im Hintergrund,
+//  damit auch Anträge von Kollegen bald auffallen.
+//  VBA-Vergleich: Application.OnTime, das jede Minute zählt und die Farbe
+//  eines Buttons setzt.
+// =====================================================================
+
+using System.Windows;
+using System.Windows.Threading;
+using Wochenplaner.Daten;
+
+namespace Wochenplaner.Oberflaeche;
+
+public partial class HauptFenster
+{
+    private DispatcherTimer? _urlaubSignalTimer;
+    private DateTime _urlaubSignalGeprueft = DateTime.MinValue;
+    private bool _urlaubSignalLaeuft;
+    private int _urlaubOffen;
+
+    /// <summary>Offene Anträge zählen (im Hintergrund) und den Knopf setzen. sofort = auch wenn gerade erst gezählt.</summary>
+    private async void UrlaubSignalPruefen(bool sofort = false)
+    {
+        if (_urlaubSignalTimer == null)
+        {
+            _urlaubSignalTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+            _urlaubSignalTimer.Tick += (_, _) => { if (IsVisible) UrlaubSignalPruefen(sofort: true); };
+            _urlaubSignalTimer.Start();
+            Closed += (_, _) => _urlaubSignalTimer.Stop();
+        }
+        var db = _db;
+        if (db == null || !_darfUrlaub) { UrlaubKnopfSetzen(0); return; }
+        if (_urlaubSignalLaeuft || (!sofort && DateTime.Now - _urlaubSignalGeprueft < TimeSpan.FromSeconds(10))) return;
+        _urlaubSignalGeprueft = DateTime.Now;
+        _urlaubSignalLaeuft = true;
+        try
+        {
+            int anzahl = await Task.Run(db.OffeneUrlaubsantraege);
+            if (_db == db) UrlaubKnopfSetzen(_darfUrlaub ? anzahl : 0);
+        }
+        catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
+        finally { _urlaubSignalLaeuft = false; }
+    }
+
+    /// <summary>Knopf "Urlaub" normal (0) oder mit Signalfarbe und "!" (offene Anträge).</summary>
+    private void UrlaubKnopfSetzen(int anzahl)
+    {
+        if (anzahl == _urlaubOffen && (anzahl > 0) == (Symbole.Text(KnopfUrlaub) == "Urlaub !")) return;
+        _urlaubOffen = anzahl;
+        KnopfUrlaub.Content = anzahl > 0 ? "Urlaub !" : "Urlaub";
+        KnopfUrlaub.ToolTip = anzahl > 0
+            ? $"{anzahl} Urlaubsantr{(anzahl == 1 ? "ag wartet" : "äge warten")} auf Entscheidung. " +
+              "Doppelklick auf „beantragt“ im Plan oder im Abwesenheitsplaner: Genehmigen oder Ablehnen."
+            : "Eigenen Urlaub beantragen, mit Überblick, wie viele schon fehlen";
+        Symbole.Signal(KnopfUrlaub, anzahl > 0);
+    }
+}

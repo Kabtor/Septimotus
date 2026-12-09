@@ -258,6 +258,7 @@ Text in der Form `"Art:Farbe"`:
 | `"Rauten:#FFFFFF"` | Rautenband rechts, nach links ausgeblendet |
 | `"Balken:#2EC4B6,#F4B942"` | sieben Balken in zwei Farben |
 | `"Flagge:#000000,#DD0000,#FFCE00"` | Fahnenband aus drei Streifen |
+| `"Lichterkette:#FFD36E,#FF6B5E,#7FD1FF,#9BE37A"` | Lichterkette mit bunten Birnen rechts, nach links ausgeblendet (Farben frei wählbar) |
 | `"Ortsnetz:#1F3A5F,#C0392B"` | kleiner Ortsnetzplan (zwei Farben) |
 | `"Schiene:#Farbe"`, `"Freileitung:#Farbe"` | Sammelschiene bzw. Freileitung |
 

@@ -70,6 +70,13 @@ public partial class MyPlaner
     /// <summary>Angeklickter Termin (hervorgehoben; an seinen Enden länger/kürzer ziehen).</summary>
     private int? _planAuswahl;
 
+    /// <summary>
+    /// 1.483 (Wunsch 08.12.2026): Mit Strg markierte Termine (EinsatzIds). Strg + Klick auf einen Termin nimmt
+    /// seine Gruppe mit (AV und alle ihm Zugeteilten, bzw. alle derselben Team-Org wie AuS am Tag); Strg + Klick
+    /// auf einen markierten nimmt nur diesen wieder heraus. Zieht man einen davon, wandern alle mit.
+    /// </summary>
+    private readonly HashSet<int> _planMehr = new();
+
     /// <summary>Ein laufendes Ziehen eines Balkens: 0 = verschieben, 1 = Anfang, 2 = Ende.</summary>
     private sealed class BalkenZug
     {
@@ -724,6 +731,7 @@ public partial class MyPlaner
             b.Child = dock;
         }
         if (z.EinsatzId != null && z.EinsatzId == _planAuswahl) { BalkenHervorheben(b); _planAuswahlBalken = b; }
+        else if (z.EinsatzId is int mehrId && _planMehr.Contains(mehrId)) BalkenHervorheben(b);
         KarteMerken(z, b);
         if (WirdGespeichert(z)) { b.Opacity = 0.55; b.Cursor = Cursors.Wait; b.ToolTip = "Wird gespeichert …"; }
         BalkenZiehbar(b, z);
@@ -804,6 +812,7 @@ public partial class MyPlaner
         var tag = _planTage[i];
         _planPerson = personId;
         _gewaehlt = tag;
+        if (!Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) MehrfachAufheben();   // 1.483
         FokusHolen();
         if (klicks != 2) return;
         double stunde = _planVon + (inZeile.X - i * _tagBreite) / Math.Max(1, _stundeBreite);
@@ -841,6 +850,9 @@ public partial class MyPlaner
             e.Handled = true;
             _planPerson = z.MitarbeiterId;
             if (e.ClickCount == 2) { _balkenZug = null; Bearbeiten(z.Datum, z.EinsatzId, null, null); return; }
+            // 1.483: Strg + Klick markiert (mit Gruppe) bzw. nimmt heraus, gezogen wird dabei nicht
+            if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) { MehrfachUmschalten(z); return; }
+            if (z.EinsatzId is not int geklickt || !_planMehr.Contains(geklickt)) MehrfachAufheben();
             BalkenAuswaehlen(b, z);
             if (!Ziehbar(z) || _planKoerper == null) return;
             var sp = Zeitspanne(z.Zeit);
@@ -939,6 +951,13 @@ public partial class MyPlaner
             else bis = t < von.Value + viertel ? von.Value + viertel : t;
         }
 
+        // 1.483: mehrere markiert: alle wandern mit, jeder bleibt bei seinem Mitarbeiter
+        if (zug.Modus == 0 && z.EinsatzId is int gezogen && _planMehr.Contains(gezogen) && _planMehr.Count > 1)
+        {
+            MehrereZiehen(zug, tag, von, person, fahrzeug, zeile, ablegen);
+            return;
+        }
+
         // Geist: Rechteck an der Zielstelle
         int ti = Array.IndexOf(_planTage, tag);
         double l = von is TimeSpan gv ? X(ti, gv) : ti * _tagBreite;
@@ -964,6 +983,13 @@ public partial class MyPlaner
             return;
         }
         bool zeitAendern = von != zug.Von || bis != zug.Bis;
+        // 1.484 (Meldung 08.12.2026): Länge ziehen bei mehreren markierten: alle bekommen dieselbe Änderung
+        if (zug.Modus != 0 && zeitAendern && von is TimeSpan gVon && bis is TimeSpan gBis
+            && z.EinsatzId is int laengeId && _planMehr.Contains(laengeId) && _planMehr.Count > 1)
+        {
+            MehrereLaengeAendern(zug, gVon, gBis);
+            return;
+        }
         string? neueZeit = zeitAendern && von is TimeSpan nv && bis is TimeSpan nb ? Zeittext.Ersetzen(z.Zeit, nv, nb) : z.Zeit;
         int ziel = person ?? _personId;
         if (tag == z.Datum && ziel == z.MitarbeiterId && !zeitAendern) { Neuzeichnen(); return; }
@@ -977,5 +1003,133 @@ public partial class MyPlaner
     {
         if (!string.IsNullOrWhiteSpace(hex) && Farbumwandler.Pinsel(hex) is SolidColorBrush b) return new SolidColorBrush(Color.FromArgb(alpha, b.Color.R, b.Color.G, b.Color.B));
         return new SolidColorBrush(Color.FromArgb(0x22, 0x80, 0x80, 0x80));
+    }
+
+    // ---- 1.483: mehrere Termine markieren und zusammen verschieben ---------------------------
+    //  VBA-Vergleich: Zellen mit Strg anklicken (Mehrfachauswahl) und dann alle zusammen verschieben.
+
+    /// <summary>Alle geladenen Termine (aus allen Wochen) mit dieser EinsatzId.</summary>
+    /// <summary>1.494: Die gewählten Termine (markierte, sonst der angeklickte), z. B. zum Löschen mit Entf.</summary>
+    private List<PlanZeile> PlanGewaehlte()
+    {
+        var ids = _planMehr.Count > 0 ? _planMehr.ToList() : _planAuswahl is int id ? new List<int> { id } : new List<int>();
+        return ids.Select(TerminMitId).Where(x => x != null).Select(x => x!).ToList();
+    }
+
+    private PlanZeile? TerminMitId(int id) =>
+        _wochen.Values.SelectMany(w => w).FirstOrDefault(x => x.EinsatzId == id && !x.IstOutlook);
+
+    /// <summary>Die Gruppe eines Termins am selben Tag: AV mit seinen Zugeteilten, Team-Org (z. B. AuS), sonst nur er.</summary>
+    private List<PlanZeile> TerminGruppe(PlanZeile z)
+    {
+        var gruppe = new List<PlanZeile> { z };
+        if (!_wochen.TryGetValue(Datumshilfe.Montag(z.Datum), out var w)) return gruppe;
+        var tag = w.Where(x => x.Datum == z.Datum && x.EinsatzId != null && !x.IstOutlook).ToList();
+        int? av = z.IstAv ? z.MitarbeiterId : z.AvMitarbeiterId;
+        if (av is int avId)
+            gruppe.AddRange(tag.Where(x => (x.IstAv && x.MitarbeiterId == avId) || x.AvMitarbeiterId == avId
+                                           || (z.IstAv && x.MitarbeiterId == z.MitarbeiterId && x.IstAv)));
+        if (z.IstTeamOrg && !string.IsNullOrWhiteSpace(z.Org))
+            gruppe.AddRange(tag.Where(x => x.IstTeamOrg && string.Equals(x.Org?.Trim(), z.Org.Trim(), StringComparison.OrdinalIgnoreCase)));
+        return gruppe.Where(Ziehbar).GroupBy(x => x.EinsatzId).Select(g => g.First()).ToList();
+    }
+
+    private void MehrfachUmschalten(PlanZeile z)
+    {
+        if (z.EinsatzId is not int id || !Ziehbar(z)) return;
+        // Der vorher normal angeklickte Termin gehört mit dazu
+        if (_planMehr.Count == 0 && _planAuswahl is int vorher && vorher != id) _planMehr.Add(vorher);
+        if (_planMehr.Contains(id)) _planMehr.Remove(id);
+        else foreach (var x in TerminGruppe(z)) _planMehr.Add(x.EinsatzId!.Value);
+        _planAuswahl = null;
+        _planAuswahlBalken = null;
+        Neuzeichnen();
+    }
+
+    private void MehrfachAufheben()
+    {
+        if (_planMehr.Count == 0) return;
+        foreach (var id in _planMehr)
+            if (_kartenJeEintrag.TryGetValue(id, out var balken)) foreach (var b in balken) BalkenNormal(b);
+        _planMehr.Clear();
+    }
+
+    /// <summary>Geist bzw. Ablegen, wenn mehrere markiert sind und einer davon gezogen wird.</summary>
+    private void MehrereZiehen(BalkenZug zug, DateOnly tag, TimeSpan? von, int? person, int? fahrzeug,
+                               (double Oben, double Hoehe, int? Person, int? Fahrzeug)? zeile, bool ablegen)
+    {
+        var z = zug.Z;
+        int tage = tag.DayNumber - z.Datum.DayNumber;
+        var verschiebung = von is TimeSpan nv && zug.Von is TimeSpan av ? nv - av : TimeSpan.Zero;
+        bool gleichePerson = fahrzeug == null && (person ?? z.MitarbeiterId) == z.MitarbeiterId;
+        var alle = _planMehr.Select(TerminMitId).Where(x => x != null).Select(x => x!).ToList();
+        var zz = zeile ?? _planZeilen.FirstOrDefault(x => x.Person == z.MitarbeiterId);
+        int ti = Array.IndexOf(_planTage, tag);
+        var lage = Lage(z);
+        double breite = lage == null ? _tagBreite : lage.Value.Rechts - lage.Value.Links;
+        double l = ti * _tagBreite + (lage == null ? 0 : lage.Value.Links - Array.IndexOf(_planTage, z.Datum) * _tagBreite) + verschiebung.TotalHours * _stundeBreite;
+        if (!ablegen)
+        {
+            string text = gleichePerson
+                ? $"{alle.Count} Termine  " + (tage == 0 ? "" : $"{(tage > 0 ? "+" : "")}{tage} Tag{(Math.Abs(tage) == 1 ? "" : "e")}  ")
+                  + (verschiebung == TimeSpan.Zero ? "" : $"{(verschiebung > TimeSpan.Zero ? "+" : "−")}{Zeittext.Format(verschiebung.Duration())} h")
+                : "Mehrere: nur beim selben Mitarbeiter ablegen";
+            var ecke = _planKoerper!.TranslatePoint(new Point(l, zz.Oben), _ueber);
+            GeistZeigen(new Rect(ecke.X, ecke.Y, Math.Max(30, breite), Math.Max(22, Math.Min(zz.Hoehe, 40))), text);
+            return;
+        }
+        if (!gleichePerson || (tage == 0 && verschiebung == TimeSpan.Zero)) { Neuzeichnen(); return; }
+
+        var auftrag = new List<(PlanZeile Z, DateOnly Tag, string? NeueZeit, bool ZeitAendern)>();
+        var paare = new List<(PlanZeile Alt, PlanZeile Neu)>();
+        foreach (var x in alle)
+        {
+            var neuTag = x.Datum.AddDays(tage);
+            string? neueZeit = x.Zeit;
+            bool zeitAendern = false;
+            if (verschiebung != TimeSpan.Zero && Zeitspanne(x.Zeit) is { } sp)
+            {
+                // Uhrzeit um dasselbe Stück schieben, aber im Tag lassen (0 bis 24 Uhr), Dauer bleibt
+                var dauer = sp.Bis - sp.Von;
+                var neuVon = sp.Von + verschiebung;
+                if (neuVon < TimeSpan.Zero) neuVon = TimeSpan.Zero;
+                if (neuVon + dauer > TimeSpan.FromHours(24)) neuVon = TimeSpan.FromHours(24) - dauer;
+                neueZeit = Zeittext.Ersetzen(x.Zeit, neuVon, neuVon + dauer);
+                zeitAendern = neueZeit != x.Zeit;
+            }
+            if (neuTag == x.Datum && !zeitAendern) continue;
+            auftrag.Add((x, neuTag, neueZeit, zeitAendern));
+            paare.Add((x, x with { Datum = neuTag, Zeit = neueZeit }));
+        }
+        if (auftrag.Count == 0) { Neuzeichnen(); return; }
+        ErstZeigenDannSpeichernViele(paare, () => _plan.MyVerschiebenViele(auftrag));
+    }
+
+    /// <summary>
+    /// 1.484/1.486: Anfang oder Ende eines markierten Termins gezogen: alle markierten bekommen GENAU diesen
+    /// Anfang (bzw. dieses Ende), auch wenn sie vorher verschiedene Zeiten hatten (Wunsch 08.12.2026: alle
+    /// sollen auf dieselbe Endzeit kommen). Das andere Ende bleibt, mindestens 15 Minuten bleiben.
+    /// Termine ohne Uhrzeit bekommen die ganze neue Zeit des gezogenen.
+    /// </summary>
+    private void MehrereLaengeAendern(BalkenZug zug, TimeSpan neuVon, TimeSpan neuBis)
+    {
+        var viertel = TimeSpan.FromMinutes(15);
+        var auftrag = new List<(PlanZeile Z, DateOnly Tag, string? NeueZeit, bool ZeitAendern)>();
+        var paare = new List<(PlanZeile Alt, PlanZeile Neu)>();
+        foreach (var x in _planMehr.Select(TerminMitId).Where(x => x != null).Select(x => x!))
+        {
+            TimeSpan v = neuVon, b = neuBis;
+            if (Zeitspanne(x.Zeit) is { } sp)
+            {
+                if (zug.Modus == 1) { b = sp.Bis; if (v > b - viertel) v = b - viertel; }
+                else { v = sp.Von; if (b < v + viertel) b = v + viertel; }
+            }
+            string? neueZeit = Zeittext.Ersetzen(x.Zeit, v, b);
+            if (neueZeit == x.Zeit) continue;
+            auftrag.Add((x, x.Datum, neueZeit, true));
+            paare.Add((x, x with { Zeit = neueZeit }));
+        }
+        if (auftrag.Count == 0) { Neuzeichnen(); return; }
+        ErstZeigenDannSpeichernViele(paare, () => _plan.MyVerschiebenViele(auftrag));
     }
 }
