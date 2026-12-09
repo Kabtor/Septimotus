@@ -26,7 +26,7 @@
       Stand (jeder Update-Zip) die zweite Zahl um 1 erhöhen und das Datum
       unten bei "Stand" anpassen. 1.18 = Runde 18 der Entwicklung.
     -->
-    <Version>1.510</Version>
+    <Version>1.511</Version>
     <!--
       Keine Wochenplaner.exe erzeugen. Auf den Firmenrechnern sind .exe-Dateien
       gesperrt; "dotnet run" startet das Programm dann über dotnet selbst
@@ -61,6 +61,19 @@
     <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.2" />
   </ItemGroup>
 
+  <!--
+    1.488: eingebauter Edge-Browser (WebView2) für Plugins (z. B. ein Bestellportal im Auftragspool).
+    Paket Microsoft.Web.WebView2: Herausgeber Microsoft, Lizenz BSD-artig (frei, auch für
+    Firmen), laufend gepflegt. Der Browser selbst (WebView2-Laufzeit) kommt mit Edge und ist auf
+    Windows 10/11 schon da. Der Planer selbst benutzt es nicht; es liegt hier, weil Plugins aus
+    der Datenbank geladen werden und keine eigenen DLLs mitbringen können.
+    Seit 09.12.2026 (Alexander): immer dabei, auch in der öffentlichen Fassung, damit ein
+    Firmen-Plugin auch in einer von der IT installierten Fassung seinen Browser findet.
+    VBA-Vergleich: ein Verweis (Extras › Verweise) auf das WebBrowser-Steuerelement.
+  -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
+  </ItemGroup>
 
   <ItemGroup>
     <!-- Eigenes Programmsymbol (Kalenderblatt in den Wochentagsfarben) statt des .NET-Logos.
