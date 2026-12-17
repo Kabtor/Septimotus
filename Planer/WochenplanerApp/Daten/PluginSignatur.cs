@@ -158,8 +158,7 @@ public static class PluginSignatur
 
     /// <summary>%LOCALAPPDATA%\Wochenplaner\Signatur\plugin_schluessel.bin (mit DPAPI verschlüsselt).</summary>
     public static string EigeneSchluesselDatei =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                     "Wochenplaner", "Signatur", "plugin_schluessel.bin");
+        Path.Combine(Fehlerprotokoll.Ordner, "Signatur", "plugin_schluessel.bin");
 
     /// <summary>Gibt es auf diesem Rechner einen eigenen Signierschlüssel?</summary>
     public static bool HatEigenenSchluessel => File.Exists(EigeneSchluesselDatei);

@@ -59,7 +59,7 @@ public partial class HauptFenster
     /// <summary>Die gemerkte Woche ist angezeigt: jetzt im Hintergrund frisch laden und austauschen.</summary>
     private async void WocheImHintergrundAuffrischen(DateOnly montag)
     {
-        if (_db == null) return;
+        if (_db == null || Verbindungslage.Weg) return;
         int nummer = ++_auffrischNummer;
         var db = _db;
         var extra = _extraZeilen.ToList();
@@ -85,6 +85,14 @@ public partial class HauptFenster
         {
             LadenAus();
             _auffrischStand = null;   // 1.254: nächster Takt versucht es noch einmal
+            if (Verbindungslage.Melden(f))
+            {
+                // 1.547: Netz kurz weg: der nächste Takt mit Verbindung lädt die Woche neu
+                _wochenStand = "";
+                if (nummer == _auffrischNummer && _angezeigterMontag == montag)
+                    Statuszeile.Text = $"Keine Verbindung zur Datenbank ({DateTime.Now:HH:mm:ss}). Gemerkter Stand angezeigt, wird neu geladen, sobald das Netz wieder da ist.";
+                return;
+            }
             if (nummer == _auffrischNummer && _angezeigterMontag == montag)
                 Statuszeile.Text = "Gemerkter Stand angezeigt, Auffrischen ging nicht: " + Fehlerprotokoll.VerstaendlichKurz(f);
             return;
@@ -176,6 +184,14 @@ public partial class HauptFenster
         }
         catch (Exception f)
         {
+            // 1.592: Netz weg: still die Offline-Kopie zeigen (ZeigeWoche liest sie, solange Verbindungslage.Weg)
+            if (Verbindungslage.Melden(f) && nummer == _ladeNummer && _db == db && OfflineDb() != null)
+            {
+                Fehlerprotokoll.Schreiben("Woche laden (Netz weg)", f);
+                Mouse.OverrideCursor = null;
+                ZeigeWoche(tag, zumTag);
+                return;
+            }
             if (nummer == _ladeNummer) Statuszeile.Text = "Die Woche konnte nicht geladen werden: " + Fehlerprotokoll.VerstaendlichKurz(f);
         }
         finally
@@ -200,7 +216,7 @@ public partial class HauptFenster
 
     private async void NachbarnVorladen(DateOnly montag)
     {
-        if (_db == null || !IsActive || _extraZeilen.Count > 0) return;
+        if (_db == null || !IsActive || _extraZeilen.Count > 0 || Verbindungslage.Weg) return;
         int nummer = ++_vorladenNummer;
         var db = _db;
         var sicht = UrlaubSichtJetzt;

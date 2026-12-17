@@ -694,6 +694,19 @@ public class TerminFenster : Window
         Close();
     }
 
+    /// <summary>
+    /// 1.518: Vorgabe für einen NEUEN Termin (Sichten: Doppelklick in eine Team-Zeile = Org "Mitarbeit" und dieser AV,
+    /// in eine Team-Org-Zeile = diese Org). Gespeichert wird es wie eine Auswahl von Hand.
+    /// </summary>
+    public void Vorgeben(string? org, int? av)
+    {
+        if (_zeile != null) return;
+        if (org != null && _org.Items.OfType<Auswahlwert>().FirstOrDefault(o => o.Id != 0 && string.Equals(o.Text, org, StringComparison.OrdinalIgnoreCase)) is { } o)
+            _org.SelectedItem = o;
+        if (av is int a && _gruppe.Items.OfType<Auswahlwert>().FirstOrDefault(g => g.Id == a) is { } g)
+            _gruppe.SelectedItem = g;
+    }
+
     private void Uebernehmen()
     {
         FelderInZeit();   // gerade in "von"/"bis" getippt, ohne das Feld zu verlassen

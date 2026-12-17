@@ -117,6 +117,10 @@ public partial class PlanerDatenbank
                 Aendern("einsatz", "urlaubsantrag_id = NULL", "urlaubsantrag_id IN (SELECT id FROM urlaubsantrag WHERE abteilung_id = @a)");
             Weg("urlaubsantrag", "abteilung_id = @a");
             Weg("wochen_automatik", "abteilung_id = @a");
+            // 1.525: faire Verteilung (Mitglieder, Teamregeln, Nachjustieren); die Einstellungen bleiben wie die Hülle
+            Weg("verteilung_mitglied", "abteilung_id = @a");
+            Weg("verteilung_regel", "abteilung_id = @a");
+            Weg("verteilung_konto", "abteilung_id = @a");
 
             // 2) Geräte und Fahrzeuge: nur die, auf die sonst nichts mehr zeigt
             //    (erst inaktiv, sonst verbietet der Trigger das Löschen)

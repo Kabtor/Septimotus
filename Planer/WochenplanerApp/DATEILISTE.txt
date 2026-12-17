@@ -1,0 +1,311 @@
+﻿Wochenplaner – alle Dateien mit kurzer Beschreibung (automatisch erzeugt mit Werkzeuge/dateiliste.py)
+
+Programmordner (Programm_braucht_dotnet) – das läuft beim Start
+===============================================================
+de\                                              Ordner: deutsche Fehlertexte des SQL-Server-Treibers.
+e_sqlite3.dll                                    SQLite-Kern selbst (die eigentliche Datenbank-Maschine).
+Microsoft.Bcl.Cryptography.dll                   SQL Server: Verschlüsselung der Verbindung.
+Microsoft.Data.SqlClient.dll                     Zugriff auf SQL Server / Azure. Microsoft, MIT.
+Microsoft.Data.SqlClient.Extensions.Abstractions.dll SQL Server: Erweiterungspunkte des Treibers.
+Microsoft.Data.SqlClient.Internal.Logging.dll    SQL Server: interne Protokollierung des Treibers.
+Microsoft.Data.SqlClient.SNI.dll                 SQL Server: Netzwerkteil der Verbindung (Windows).
+Microsoft.Data.Sqlite.dll                        Zugriff auf SQLite-Datenbanken (lokale Datei, Netzlaufwerk, Offline-Kopie). Microsoft, MIT.
+Microsoft.Extensions.Caching.Abstractions.dll    SQL Server: Zwischenspeicher des Treibers (Grundtypen).
+Microsoft.Extensions.Caching.Memory.dll          SQL Server: Zwischenspeicher des Treibers.
+Microsoft.Extensions.DependencyInjection.Abstractions.dll SQL Server: Hilfsbaustein des Treibers.
+Microsoft.Extensions.Logging.Abstractions.dll    SQL Server: Protokoll-Schnittstelle des Treibers.
+Microsoft.Extensions.Options.dll                 SQL Server: Einstellungen des Treibers.
+Microsoft.Extensions.Primitives.dll              SQL Server: Hilfsbaustein des Treibers.
+Microsoft.IdentityModel.Abstractions.dll         SQL Server: Anmeldung (Grundtypen), bringt der Treiber mit.
+Microsoft.IdentityModel.JsonWebTokens.dll        SQL Server: Anmeldung mit Microsoft-Konto (Token), bringt der Treiber mit.
+Microsoft.IdentityModel.Logging.dll              SQL Server: Protokoll der Anmeldung, bringt der Treiber mit.
+Microsoft.IdentityModel.Protocols.dll            SQL Server: Anmeldeverfahren (Grundlage), bringt der Treiber mit.
+Microsoft.IdentityModel.Protocols.OpenIdConnect.dll SQL Server: Anmeldeverfahren OpenID, bringt der Treiber mit.
+Microsoft.IdentityModel.Tokens.dll               SQL Server: Anmelde-Token, bringt der Treiber mit.
+Microsoft.SqlServer.Server.dll                   SQL Server: gemeinsame Typen des Treibers.
+Microsoft.Web.WebView2.Core.dll                  Edge-Browser im Programm (WebView2) für Plugins, z. B. Bestellportal. Microsoft.
+Microsoft.Web.WebView2.WinForms.dll              Edge-Browser: Anzeige in WinForms (kommt im Paket mit, ungenutzt).
+Microsoft.Web.WebView2.Wpf.dll                   Edge-Browser: Anzeige in WPF-Fenstern.
+runtimes\                                        Ordner: Windows-Teile der Bibliotheken (WebView2Loader).
+SQLitePCLRaw.batteries_v2.dll                    SQLite: verbindet Microsoft.Data.Sqlite mit dem SQLite-Kern.
+SQLitePCLRaw.core.dll                            SQLite: Grundbaustein der Verbindung zum SQLite-Kern.
+SQLitePCLRaw.provider.e_sqlite3.dll              SQLite: ruft den SQLite-Kern (e_sqlite3.dll) auf.
+System.Diagnostics.EventLog.Messages.dll         SQL Server: Texte für die Windows-Ereignisanzeige (Treiber).
+System.IdentityModel.Tokens.Jwt.dll              SQL Server: Anmelde-Token (JWT), bringt der Treiber mit.
+System.Threading.RateLimiting.dll                SQL Server: begrenzt zu viele gleichzeitige Anfragen (Treiber).
+WebView2Loader.dll                               Edge-Browser: findet den auf Windows installierten Edge.
+Wochenplaner.deps.json                           Liste, welche Bibliotheken das Programm braucht (liest .NET beim Start).
+Wochenplaner.dll                                 Das eigentliche Programm (der ganze Quellcode, übersetzt).
+Wochenplaner.pdb                                 Zeilennummern für fehler.log (ohne sie stünde dort nur, in welcher Methode ein Fehler war).
+Wochenplaner.runtimeconfig.json                  Sagt .NET, welche Version (9, Windows-Desktop) das Programm braucht.
+
+Quellcode und übrige Dateien (Programm_braucht_dotnet wird daraus gebaut)
+=========================================================================
+
+--- WochenplanerApp  (Hauptordner)
+ANLEITUNG.md                                     Anleitung mit allen Versionen und Änderungen.
+App.xaml                                         Programmweite Farben und Stile (Grundlage aller Fenster).
+App.xaml.cs                                      Code zur App.xaml
+DESIGNS_SELBST_ERSTELLEN.md                      Anleitung: eigene Designs bauen (auch für KI), steckt auch im Programm.
+EinmalStarten.cs                                 der Planer läuft nur einmal
+planer.einstellungen.json                        Eigene Einstellungen (Datenbank, Benutzer) dieses Rechners.
+planer.vorgaben.json                             Vorgaben, die mit dem Update kommen.
+UEBERGABE.md                                     Übergabe-Notizen für die Weiterentwicklung.
+WochenplanerApp.csproj                           Projektdatei: was gebaut wird, Version, Pakete (wie "Extras > Verweise").
+
+--- Bilder  (Programmsymbol)
+septimotus.ico                                   Bild für das Programm/Designs
+wochenplaner.ico                                 Bild für das Programm/Designs
+
+--- Daten  (Daten: Datenbank-Zugriff, Einstellungen, alles ohne Fenster)
+Aktualisierung.cs                                gibt es eine neuere Version des Planers?
+AnzeigenameRegel.cs                              Vorschlag für den Namen im Plan (Wunsch 04.12.2026)
+Arbeitsmappe.cs                                  Excel-Datei lesen, ohne Excel und ohne Zusatzpaket
+ArbeitsmappeXlsb.cs                              Excel-Binärdatei (.xlsb) lesen, ohne Excel (1.475)
+Auftragsliste.cs                                 Auftragsnummer eintippen: Ordner suchen
+Auftragspool.cs                                  alle Aufträge an einer Stelle (1.199)
+Beispieldatenbank.cs                             eine Datenbank zum Ausprobieren (1.267)
+Datumshilfe.cs                                   alles rund ums Datum an einer Stelle
+Einstellungen.cs                                 liest die Datei "planer.einstellungen.json"
+EinstellungsPaket.cs                             Einstellungen exportieren und importieren (1.265)
+Fehlerprotokoll.cs                               schreibt Fehler in eine Textdatei, statt sie
+Feiertagsrechnung.cs                             Feiertage und besondere Tage für jedes Jahr
+Koordinaten.cs                                   aus Koordinaten einen Google-Maps-Link machen
+Modelle.cs                                       die "Datensätze", die aus der Datenbank kommen
+NeueDatenbank.cs                                 eine leere Datenbank anlegen (1.265)
+OfflineKopie.cs                                  die Datenbank zusätzlich auf diesem Rechner (1.327)
+OneDrivePfad.cs                                  macht aus einem SharePoint-Link den lokalen Ordner
+OneDriveSuche.cs                                 den synchronisierten OneDrive-Ordner finden, auch
+PdfText.cs                                       Text aus einem PDF lesen, ohne Zusatzpaket (1.199)
+PlanerDatenbank.Abteilungen.cs                   mehrere Abteilungen in einer Datenbank (1.285)
+PlanerDatenbank.AbteilungEntfernen.cs            ganze Abteilung löschen (1.289)
+PlanerDatenbank.AbteilungLeeren.cs               Abteilung leeren, Hülle bleibt (1.475)
+PlanerDatenbank.Anhaenger.cs                     welcher Führerschein für Fahrzeug + Anhänger?
+PlanerDatenbank.Auftragspool.cs                  Tabelle auftrag (1.199)
+PlanerDatenbank.cs                               der EINZIGE Ort, an dem SQL steht
+PlanerDatenbank.Erweiterungen.cs                 Plugins und Design-Pakete in der Datenbank
+PlanerDatenbank.Geraetekalender.cs               Termine aus dem Outlook-Kalender
+PlanerDatenbank.Grunddaten.cs                    feste Grunddaten einmalig nachtragen
+PlanerDatenbank.Gruppen.cs                       eigene Gruppen für Serientermine
+PlanerDatenbank.Handlung.cs                      eine Bedienhandlung = EINE Transaktion
+PlanerDatenbank.Listen.cs                        kleine Stammdaten-Listen pflegen
+PlanerDatenbank.Mail.cs                          kleine Helfer für Version 1.63
+PlanerDatenbank.OutlookKalender.cs               wer will seine Planer-Termine im
+PlanerDatenbank.Report.cs                        Auswertungen für einen Zeitraum (1.128)
+PlanerDatenbank.Schreiben.cs                     Einträge ändern, anlegen, löschen
+PlanerDatenbank.Serien.cs                        Serientermine anlegen und entfernen
+PlanerDatenbank.Sitzung.cs                       wer steht gerade wo? (Mehrnutzer, 1.174)
+PlanerDatenbank.SkillTree.cs                     Daten für den Skill Tree einer Person
+PlanerDatenbank.Stammdaten.cs                    Fahrzeuge, Anhänger/Geräte,
+PlanerDatenbank.Stresstest.cs                    NUR ZUM TESTEN (1.464, Wunsch 06.12.2026):
+PlanerDatenbank.Suchen.cs                        Suchen und Ersetzen (wie Strg + F in Excel)
+PlanerDatenbank.SyncSicherung.cs                 Sicherung vor einer Übernahme (1.477)
+PlanerDatenbank.Uebernahme.cs                    viele Daten auf einmal übernehmen (1.475)
+PlanerDatenbank.UebernahmeAbgleich.cs            laufender Abgleich aus einer Quelle (1.478)
+PlanerDatenbank.Urlaub.cs                        Urlaub beantragen, genehmigen, Sperren
+PlanerDatenbank.UrlaubOffen.cs                   offene Urlaubsanträge (1.499)
+PlanerDatenbank.Verfuegbar.cs                    "nicht verfügbar": Grund, wer, seit wann
+PlanerDatenbank.Verlauf.cs                       wer hat was in einer Zeile geändert (1.289)
+PlanerDatenbank.Verschieben.cs                   einen Eintrag mit der Maus verschieben
+PlanerDatenbank.Viele.cs                         viele Einträge auf einmal (Serien)
+PlanerDatenbank.Zwischenspeicher.cs              Woche schneller laden (1.245)
+PluginSignatur.cs                                Plugins unterschreiben und prüfen (Sicherheit P2)
+Programmversion.cs                               welche Version des Planers läuft gerade?
+Serienmuster.cs                                  an welchen Tagen findet eine Serie statt?
+SqlServer.cs                                     Helfer für SQL Server (1.266)
+Texte.cs                                         kleine Text-Helfer an einer Stelle
+Textformat.cs                                    einzelne Wörter fett, kursiv, unterstrichen, farbig, groß
+Uebungsmodus.cs                                  Beispieldatenbank ausprobieren, ohne etwas umzustellen (1.475)
+
+--- Daten/Schema  (Datenbank-Aufbau (SQL))
+sqlite_leer.sql                                  Leere SQLite-Datenbank anlegen (mit Grundeinstellungen).
+sqlite_schema.sql                                Tabellen der SQLite-Datenbank.
+sqlserver_leer.sql                               Leere SQL-Server-Datenbank anlegen (mit Grundeinstellungen).
+sqlserver_schema.sql                             Tabellen der SQL-Server-Datenbank.
+
+--- Erweiterungen  (Plugin-Schnittstelle)
+Auftraege.cs                                     Auftragsordner und Pool-Quellen (1.263)
+Dienst.cs                                        die neutrale Tagesmarkierung "Dienst"
+Nachschlagen.cs                                  Nummer eintippen, ein Plugin füllt aus
+NeuLaden.cs                                      Plugins bei F5 mitmachen lassen (Plugin-Schnittstelle 9, 1.495)
+PluginLader.cs                                   Plugins beim Start finden und laden
+PluginSchnittstelle.cs                           was ein Plugin kann und darf
+PluginsMitUpdate.cs                              Plugins, die mit dem Update kommen, selbst einspielen
+ReportErweiterung.cs                             eigener Abschnitt im Report
+Tastenkuerzel.cs                                 Plugins melden eigene Tasten an (1.475)
+
+--- Oberflaeche  (Oberfläche: Fenster, Leisten, Designs)
+AbteilungEntfernenDialog.cs                      Abteilung löschen, Rückfragen (1.288/1.289)
+AbwesenheitsPlaner.cs                            alle Mitarbeiter, je Tag eine Spalte
+AdressBuch.cs                                    E-Mail-Adresse zur Windows-Kennung (KID) suchen
+BenutzerWechsel.cs                               NUR ZUM TESTEN: mit Strg + X als jemand anderes
+DesignPakete.cs                                  Designs, Rahmen und Knöpfe als Dateien und Pakete
+DunkleTitelleiste.cs                             färbt die Titelleiste eines Fensters dunkel
+Eckbild.cs                                       Bild unten rechts im Planer (1.102)
+EigeneErweiterungen.cs                           Plugins und Designs nur für mich
+EigenesDesignFenster.cs                          Fenster "Eigene Einstellungen" (1.83)
+Eingabe.cs                                       kleine Frage mit Textfeld im dunklen Stil
+FarbAuswahl.cs                                   Farbrad mit R/G/B-Feldern (Grunddaten, alle Farbfelder)
+Farben.cs                                        kleine Farb-Rechnungen an einer Stelle
+Farbschemata.cs                                  25 Farbschemata als Rahmenstile (1.119, aus dem CD-Thread,
+Farbumwandler.cs                                 macht aus "#FCE4D6" eine Farbe für das Fenster
+FensterGroesse.cs                                kleine Fenster mit dem Blindfischmodus vergrößern
+FremdesFahrzeugFenster.cs                        Fahrzeug einer anderen Abteilung (1.285)
+FuellGriff.cs                                    das kleine Quadrat unten rechts an der Markierung
+HauptFenster.Abteilungen.cs                      mehrere Abteilungen im Fenster (1.285)
+HauptFenster.Aktualisierung.cs                   beim Start nach einer neuen Version fragen
+HauptFenster.Ansicht.cs                          welche Gruppen angezeigt werden
+HauptFenster.Auftrag.cs                          Nummer eintippen, der Rest füllt sich
+HauptFenster.Auftragspool.cs                     Fenster "Auftragspool" (1.199)
+HauptFenster.Ausfuellen.cs                       Zellen nach unten ziehen und kopieren
+HauptFenster.Ausruestung.cs                      Anhänger und Geräte zum Fahrzeug planen
+HauptFenster.AutoRollen.cs                       Mausrad-Klick: in alle Richtungen rollen
+HauptFenster.Bearbeiten.cs                       Einträge im Plan ändern
+HauptFenster.Bildschirm.cs                       Bildschirm gedreht oder umgestellt
+HauptFenster.Design.cs                           Zahnrad › Designs (Aussehen der Tabelle)
+HauptFenster.EigenesDesign.cs                    Zahnrad › Designs › Eigene Einstellungen
+HauptFenster.Einstellungen.cs                    das Zahnrad ⚙ unten rechts
+HauptFenster.EintragZeigen.cs                    "Im Plan zeigen" zeilengenau (1.371)
+HauptFenster.Erweiterungen.cs                    was Plugins im Hauptfenster dürfen
+HauptFenster.ExcelMarkierung.cs                  Markieren wie im Excel (1.101)
+HauptFenster.Extras.cs                           Hilfen beim Bearbeiten
+HauptFenster.Fenster.cs                          mehrere Planer-Fenster gleichzeitig
+HauptFenster.Geraetekalender.cs                  freigegebene Outlook-Kalender von
+HauptFenster.Gruppe.cs                           Spalte "Gruppe": Liste und "zum AV machen" (1.290)
+HauptFenster.Kontrast.cs                         Kontrast in vier Stufen (Rechtsklick-Menü)
+HauptFenster.Leiste.cs                           obere Leiste rückt bei schmalem Fenster zusammen
+HauptFenster.Mehrnutzer.cs                       andere Nutzer im Plan sehen (1.174)
+HauptFenster.Menueband.cs                        Menüband wie im Excel (Design "Old Robert")
+HauptFenster.Modus.cs                            Knopf "Modus" unten links, Blindfischmodus
+HauptFenster.MyPlaner.cs                         Verbindung zum My-Planer (1.292, Modus seit 1.294)
+HauptFenster.Offline.cs                          Offline-Kopie schreiben und rote Warnung (1.327)
+HauptFenster.Outlook.cs                          meine Outlook-Termine im Plan (1.161, beta)
+HauptFenster.OutlookKalender.cs                  Planer-Termine in die Outlook-
+HauptFenster.PoolBearbeiten.cs                   Doppelklick im Auftragspool (1.489)
+HauptFenster.PoolVorrat.cs                       Auftragspool im Hintergrund vorladen (1.480)
+HauptFenster.Report.cs                           Report (Zahnrad › Report …), 1.128
+HauptFenster.Schmal.cs                           sehr schmales Fenster: Spalte B weg, Rand dünn
+HauptFenster.Serien.cs                           Serientermine eintragen und entfernen
+HauptFenster.Sichten.cs                          andere Darstellungen der Woche (1.146, beta)
+HauptFenster.SichtTabelle.cs                     1.519 (Alexander 10.12.2026): Sicht "Horizontal" als Excel-Tabelle wie die Arbeitsplanung einer
+HauptFenster.Statusliste.cs                      alle Meldungen und alle Anwesenden (1.247)
+HauptFenster.Suchen.cs                           Suchen und Ersetzen im Plan (Strg + F, F3)
+HauptFenster.TagRand.cs                          Wochentag und Datum senkrecht am Rand (1.89)
+HauptFenster.Touch.cs                            Bedienung mit dem Finger (Touchbildschirm)
+HauptFenster.Urlaub.cs                           Urlaub beantragen, genehmigen, Sperren
+HauptFenster.UrlaubSignal.cs                     Knopf "Urlaub" meldet offene Anträge (1.499)
+HauptFenster.Verlauf.cs                          Änderungen einer Zeile ansehen (1.289)
+HauptFenster.Wachhund.cs                         merkt, wenn ein Fenster sich nicht mehr neu aufbaut (1.522)
+HauptFenster.Wochenspeicher.cs                   schon angezeigte Wochen sofort zeigen (1.181)
+HauptFenster.xaml                                Aufbau des Hauptfensters (Leisten, Tabelle, Knöpfe).
+HauptFenster.xaml.cs                             was im Hauptfenster passiert
+HauptFenster.Ziehen.cs                           einen Eintrag mit der Maus verschieben
+KalenderFeld.cs                                  Datumsfeld mit Kalenderknopf 📅 daneben
+KennwortFenster.cs                               Kennwort für die SQL-Server-Anmeldung (1.287)
+KiDesignFenster.cs                               "Eigenes Design mit KI erstellen"
+Knoepfe.cs                                       einheitliche Knöpfe in allen Fenstern
+KomplettDesigns.cs                               fertige Gesamt-Looks (1.84)
+KwUebersicht.xaml                                Aufbau des Fensters KW-Übersicht.
+KwUebersicht.xaml.cs                             füllt die Liste und meldet die gewählte Woche
+Leistungsprotokoll.cs                            messen, warum der Rechner hängt (1.210)
+Leuchten.cs                                      Neon-Leuchten und abgeschrägte Ecken für Designs
+LinkFenster.cs                                   kleines Fenster zum Ändern eines Links
+LinkTextFenster.cs                               kleines Fenster "Link einfügen" für einen
+Meldung.cs                                       Meldungen und Fragen im dunklen Stil des Planers
+Monatskalender.cs                                kleiner Kalender zum Auswählen eines Tages
+MyPlaner.cs                                      My-Planer: Kalender wie in Outlook (1.292, Modus seit 1.294)
+MyPlaner.Planung.cs                              Planungsansicht im My-Planer (1.296, Zeitstrahl seit 1.306)
+PaketeMitUpdate.cs                               Designpakete, die mit dem Update kommen, selbst einspielen
+Piktogramme.xaml                                 Gezeichnete Symbole für Knöpfe.
+PlanSpalte.cs                                    eine Textspalte, die Fett, Farbe und Links kann
+PlanTabelle.cs                                   die Tabelle des Wochenplans, schnell auf Firmenrechnern
+Rahmenfarben.cs                                  Farben für Leisten, Knöpfe, Menüs und Titelleiste
+RichText.cs                                      formatierter Text in der Anzeige und beim Bearbeiten
+SchluesselKennwortFenster.cs                     Kennwort für die Sicherung des
+SerienFenster.cs                                 Fenster "Serientermin eintragen"
+SkillTreeFenster.cs                              "Skill Tree" einer Person (wie im alten Planer)
+StammdatenFenster.Abteilungen.cs                 feste Infozeilen und Abteilungen (1.285)
+StammdatenFenster.Adressen.cs                    Knopf „E-Mail-Adressen holen …“
+StammdatenFenster.Ausruestung.cs                 Reiter "Anhänger und Geräte"
+StammdatenFenster.Bild.cs                        Bild bei Fahrzeugen, Anhängern und Geräten
+StammdatenFenster.cs                             Mitarbeiter, Fahrzeuge, Anhänger/Geräte und
+StammdatenFenster.Designpakete.cs                Designs im Reiter "Erweiterungen"
+StammdatenFenster.Einstellungen.cs               Reiter "Einstellungen"
+StammdatenFenster.Erweiterungen.cs               Reiter "Erweiterungen"
+StammdatenFenster.Fahrzeuge.cs                   Reiter "Fahrzeuge"
+StammdatenFenster.Listen.cs                      Reiter "Org-Werte", "Rollen und
+StammdatenFenster.Mitarbeiter.cs                 Reiter "Mitarbeiter"
+StammdatenFenster.Signatur.cs                    Plugins unterschreiben (Sicherheit P2)
+StammdatenFenster.Verfuegbar.cs                  Grund für "nicht verfügbar" (1.74)
+StammdatenFenster.Waechter.cs                    "Änderungen speichern?" (1.75)
+Startbild.cs                                     Bild beim Programmstart, mit dem, was gerade passiert
+StartFenster.cs                                  erster Start ohne Datenbank (1.265)
+Stresstest.cs                                    NUR ZUM TESTEN (Wunsch 02.12.2026): viele Planer
+Stresstest.Jahreswoche.cs                        NUR ZUM TESTEN (1.464, Wunsch 06.12.2026)
+StresstestAuswertung.cs                          Diagramme nach dem Stresstest (1.243)
+StresstestLive.cs                                NUR ZUM TESTEN (1.473, Wunsch 07.12.2026)
+SuchFenster.cs                                   "Suchen und Ersetzen" (Strg + F), wie in Excel
+Symbole.cs                                       Symbole auf Knöpfen und in Menüs
+Taskleiste.cs                                    unser Symbol in der Windows-Taskleiste festschreiben
+TerminFenster.cs                                 Termin im My-Planer bearbeiten, wie in Outlook (1.294)
+TonRegel.cs                                      wie ein Komplett-Design Zeilen- und Org-Farben umfärbt
+UrlaubFenster.cs                                 Fenster "Urlaub beantragen"
+UrlaubMail.cs                                    Mail an den Antragsteller, wenn über Urlaub entschieden ist
+Wischen.cs                                       Bildlauf mit dem Finger in Fenstern mit vielen Karten
+ZeitBalken.cs                                    Uhrzeit mit der Maus einstellen (1.448)
+
+--- Oberflaeche/Bilder  (Bilder für Designs (Banner, Eckbilder, Maskottchen))
+Banner_Adventabend.png                           Bild für das Programm/Designs
+Banner_Bayern.png                                Bild für das Programm/Designs
+Banner_Blaupause.png                             Bild für das Programm/Designs
+Banner_Christkindlmarkt.png                      Bild für das Programm/Designs
+Banner_CyberRose.png                             Bild für das Programm/Designs
+Banner_Elektro.png                               Bild für das Programm/Designs
+Banner_Fruehling.png                             Bild für das Programm/Designs
+Banner_Gothic.png                                Bild für das Programm/Designs
+Banner_Halloween.png                             Bild für das Programm/Designs
+Banner_Herbst.png                                Bild für das Programm/Designs
+Banner_Hochspannung.png                          Bild für das Programm/Designs
+Banner_Kornblume.png                             Bild für das Programm/Designs
+Banner_MyrteNacht.png                            Bild für das Programm/Designs
+Banner_Nordlicht.png                             Bild für das Programm/Designs
+Banner_Ortsnetz.png                              Bild für das Programm/Designs
+Banner_Sauna.jpg                                 Bild für das Programm/Designs
+Banner_SchwarzeRose.png                          Bild für das Programm/Designs
+Banner_SchwarzRotGold.png                        Bild für das Programm/Designs
+Banner_Septimotus.png                            Bild für das Programm/Designs
+Banner_Solarfeld.png                             Bild für das Programm/Designs
+Banner_Sommer.png                                Bild für das Programm/Designs
+Banner_Toskana.png                               Bild für das Programm/Designs
+Banner_Trafostation.png                          Bild für das Programm/Designs
+Banner_Umspannwerk.png                           Bild für das Programm/Designs
+Banner_Vektor.png                                Bild für das Programm/Designs
+Banner_Windpark.png                              Bild für das Programm/Designs
+Banner_Winter.png                                Bild für das Programm/Designs
+Banner_Winternacht.png                           Bild für das Programm/Designs
+Banner_ZeroDay.jpg                               Bild für das Programm/Designs
+Blaupause_Isolator_Notiz.png                     Bild für das Programm/Designs
+Blaupause_Mast.png                               Bild für das Programm/Designs
+Eck_Christbaum.png                               Bild für das Programm/Designs
+Eck_Kuerbis.png                                  Bild für das Programm/Designs
+Eck_Laterne.png                                  Bild für das Programm/Designs
+Eck_Laubhaufen.png                               Bild für das Programm/Designs
+Eck_Sauna.png                                    Bild für das Programm/Designs
+Eck_SchwarzeRose.png                             Bild für das Programm/Designs
+Elektro_Eckbild.png                              Bild für das Programm/Designs
+Vektor_Hintergrund.png                           Bild für das Programm/Designs
+
+--- Plan  (Plan: Wochenplan aufbauen und anordnen, ohne Fenster)
+Abwesenheit.cs                                   wer fehlt wann? (für "Urlaub" und den Abwesenheitsplaner)
+Anordnung.cs                                     Reihenfolge und Auswahl der Zeilen (Knopf "Modus")
+EigeneFarbe.cs                                   Schlüssel für eigene Farben (Eigene Einstellungen, 1.83)
+OutlookKalender.cs                               was soll im Outlook-Kalender eines Mitarbeiters
+PlanZeile.cs                                     eine Zeile, wie sie im Wochenplan angezeigt wird
+Wochenplan.cs                                    baut aus den Daten die Zeilen einer Woche
+Zeittext.cs                                      Uhrzeit im freien Text der Spalte "Zeit" erkennen
+
+--- Plugin-Beispiel  (Beispiel-Plugin)
+TestPlugin.dll                                   Beispiel-Plugin zum Ausprobieren der Plugin-Schnittstelle.
+
+--- SQL  (SQL-Hilfsskripte)
+planer_benutzer.sql                              SQL Server: Datenbank-Benutzer für die Kollegen anlegen.

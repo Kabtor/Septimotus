@@ -210,7 +210,7 @@ public static class DesignPakete
     /// %LOCALAPPDATA%\Wochenplaner\Eigene\Designs. Kein Recht nötig.
     /// </summary>
     public static string EigenerOrdner =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Wochenplaner", "Eigene", "Designs");
+        Path.Combine(Fehlerprotokoll.Ordner, "Eigene", "Designs");
 
     /// <summary>Die eigenen Design-Dateien (.plandesign, .planpaket), nach Namen sortiert.</summary>
     public static List<string> EigeneDateien()

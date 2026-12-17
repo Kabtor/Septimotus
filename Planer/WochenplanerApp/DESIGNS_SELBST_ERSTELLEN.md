@@ -169,6 +169,8 @@ Alle Felder sind optional. Was fehlt, bleibt wie im Standard.
 | `InfoDeckkraft` | eigene Deckkraft für Infozeilen |
 | `ZeilenNeutral` | alle Zeilen in dieser einen Farbe (Gruppenfarbe bleibt nur im Namensfeld) |
 | `DunkleZeilen` | dunkle Zeilen in dieser Farbe; Gruppen-, Org- und Fahrzeugfarben werden zur Schriftfarbe. Dazu `PlanSchrift` hell setzen |
+| `NeonSchrift` | `true` = mit `DunkleZeilen` werden diese Schriftfarben leuchtend (gleicher Farbton, volle Sättigung) statt pastell. Gut zusammen mit `"Regel": { "Faktor": 1 }`, damit die echten Farbtöne bleiben |
+| `SichtTabelle` | `true` = die Sicht „Horizontal“ sieht aus wie eine Excel-Tabelle: je Tag feste Spalten (Name, Tätigkeit, Ort, Auftrag, Fahrzeug), eine Zeile je Person, jedes Team mit mindestens vier Zeilen, dicke Linie zwischen den Tagen. Linien in der Farbe `Linie` |
 | `GruppenAbstand` | Abstand zwischen Plangruppen in Pixel |
 | `ZeilenMindesthoehe` | Mindesthöhe jeder Zeile in Pixel |
 
@@ -220,6 +222,8 @@ Alle Felder sind optional. Was fehlt, bleibt wie im Standard.
 |---|---|
 | `farbe_montag` … `farbe_sonntag` | Farbe der Tageszeile je Wochentag |
 | `farbe_tag_schrift` | Schrift auf allen Tageszeilen (muss auf allen 7 Tagesfarben lesbar sein) |
+| `orgfest:AV` | Feste Farbe für eine Org (hier „AV“), wird von der `Regel` nicht umgefärbt. Bei `DunkleZeilen` ist das die Schriftfarbe |
+| `orgfett:AV` | `"ja"` = diese Org fett, `"nein"` = normal (sonst wie in den Grunddaten) |
 | `farbe_bereitschaft_name` | Farbe des Namens bei Bereitschaft/Dienst |
 | `farbe_doppelbelegung` | Hintergrund bei doppelt belegten Fahrzeugen |
 

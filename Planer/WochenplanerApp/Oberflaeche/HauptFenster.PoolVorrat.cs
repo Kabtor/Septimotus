@@ -53,7 +53,7 @@ public partial class HauptFenster
             // Nur wer planen darf (Plan nicht schreibgeschützt): Monteure lesen den Pool nicht, das spart Datenbank-Last
             var db = Application.Current.Windows.OfType<HauptFenster>().Where(f => !f.Plan.IsReadOnly)
                                 .Select(f => f._db).FirstOrDefault(d => d != null);
-            if (db == null || db.NurLesen || db.Einstellungen.OfflineGeoeffnet) return;
+            if (db == null || db.NurLesen || db.Einstellungen.OfflineGeoeffnet || Verbindungslage.Weg) return;
             if (DateTime.Now - _poolAbgeglichenUm < PoolVorratAbstand) return;   // gerade erst (z. B. vom offenen Fenster)
             _ = PoolEinlesen(db, abgleichen: true);
         };

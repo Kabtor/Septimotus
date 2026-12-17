@@ -401,6 +401,12 @@ public class AbwesenheitsPlaner : Window
         try
         {
             zeilen = Abwesenheit.PlanerLaden(_db, _montag, bis, _sicht);
+            // 1.525 (Regeln 2.5): Zeile „AuS-Rotation“ ganz oben, nur wenn die faire Verteilung dafür an ist
+            _rotation = null;
+            try { _rotation = _db.TeamVerfuegbarkeit(_montag, bis, DateOnly.FromDateTime(DateTime.Today)); }
+            catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
+            if (_rotation is { } rot)
+                zeilen.Insert(0, new PlanerZeile(rot.Name + "-Rotation", true, null, RotationsZeile, null, new()));
             feiertage = _db.LadeFeiertage(_montag, bis);
             sperren = _db.LadeUrlaubssperren(_montag, bis);
         }
@@ -563,6 +569,10 @@ public class AbwesenheitsPlaner : Window
         }
     }
 
+    /// <summary>1.525: Kennung der Zeile „AuS-Rotation“ (keine echte Plangruppe).</summary>
+    private const int RotationsZeile = int.MinValue;
+    private (string Name, int Soll, int Mitglieder, Dictionary<DateOnly, int> Verfuegbar)? _rotation;
+
     private void TabelleBauen(List<PlanerZeile> zeilen, List<DateOnly> tage, Dictionary<DateOnly, Feiertag> feiertage,
                               List<Urlaubssperre> sperren, DateOnly heute)
     {
@@ -595,7 +605,8 @@ public class AbwesenheitsPlaner : Window
             var nameZeile = new DockPanel();
             if (z.IstGruppe)
             {
-                int anzahl = gruppenLeute.TryGetValue(z.PlangruppeId, out var l) ? l.Count : 0;
+                int anzahl = z.PlangruppeId == RotationsZeile ? _rotation?.Mitglieder ?? 0
+                           : gruppenLeute.TryGetValue(z.PlangruppeId, out var l) ? l.Count : 0;
                 var zahl = new TextBlock { Text = anzahl.ToString(), FontSize = 12, FontWeight = FontWeights.Bold, Foreground = Schrift,
                                            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 6, 0),
                                            ToolTip = $"{anzahl} Personen in {z.Text}" };
@@ -625,7 +636,23 @@ public class AbwesenheitsPlaner : Window
                     Background = sperre != null && !frei ? Gesperrt : frei ? Frei : Arbeitstag
                 };
 
-                if (z.IstGruppe)
+                if (z.PlangruppeId == RotationsZeile)
+                {
+                    // 1.525: Wie viele feste Mitglieder der Rotation sind da? Weniger als die Teamgröße: dunkelrot
+                    if (!frei && _rotation is { } rot && rot.Verfuegbar.TryGetValue(tag, out int da))
+                    {
+                        if (da < rot.Soll)
+                        {
+                            var (hinter, schrift) = UrlaubFenster.StufenFarbe(UrlaubStufe.Dunkelrot);
+                            zelle.Background = Farbumwandler.Pinsel(hinter);
+                            zelle.Child = new TextBlock { Text = da.ToString(), FontSize = 11, Foreground = Farbumwandler.Pinsel(schrift),
+                                                          HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                        }
+                        zelle.ToolTip = $"{z.Text}, {Datumshilfe.Anzeige(tag)}: {da} von {rot.Mitglieder} festen Mitgliedern verfügbar" +
+                                        (da < rot.Soll ? $" (weniger als {rot.Soll})" : "");
+                    }
+                }
+                else if (z.IstGruppe)
                 {
                     // Wie viele der Gruppe fehlen? Farbe wie im Urlaubsfenster
                     if (!frei && gruppenLeute.TryGetValue(z.PlangruppeId, out var leute) && leute.Count > 0)

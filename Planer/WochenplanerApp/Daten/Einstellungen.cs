@@ -25,6 +25,9 @@ namespace Wochenplaner.Daten;
 /// </summary>
 public class Einstellungen
 {
+    /// <summary>1.592: flache Kopie (z. B. um nebenher die Offline-Kopie zu öffnen, ohne die echten Einstellungen zu ändern).</summary>
+    public Einstellungen Kopie() => (Einstellungen)MemberwiseClone();
+
     // JSON-Optionen einmal anlegen und wiederverwenden (wie eine Modul-Konstante in VBA).
     // System.Text.Json merkt sich darin, wie es eine Klasse liest; neu anlegen kostet jedes Mal.
     private static readonly JsonSerializerOptions LeseOptionen = new()
@@ -77,6 +80,7 @@ public class Einstellungen
     /// <summary>1.277: Fehlende Werte aus planer.vorgaben.json übernehmen (neben der Einstellungsdatei oder dem Programm).</summary>
     private void FirmenVorgabenLesen(string einstellungsText)
     {
+        StartDesignLesen(einstellungsText);
         try
         {
             // Nur was in der eigenen Datei fehlt; wer "NetzlaufwerkVorschlaege": "" einträgt, schaltet es bewusst aus
@@ -93,6 +97,33 @@ public class Einstellungen
             }
         }
         catch (Exception fehler) { Fehlerprotokoll.Schreiben("Firmenvorgaben lesen", fehler); }
+    }
+
+    /// <summary>
+    /// 1.580 (Anwender 16.12.2026): Komplett-Design, das ein Fenster bekommt, solange es noch kein
+    /// eigenes gemerktes Design hat (erste Installation). Eine eigene Wahl überschreibt es nie.
+    /// Steht in planer.vorgaben.json, z. B. "StartDesign": "Old Robert". Leer = Programm-Standard.
+    /// VBA-Vergleich: If Range("Design").Value = "" Then Range("Design").Value = Vorgabe.
+    /// </summary>
+    public string StartDesign { get; set; } = "";
+
+    /// <summary>1.580: StartDesign aus planer.vorgaben.json holen, wenn es in der eigenen Datei nicht steht.</summary>
+    private void StartDesignLesen(string einstellungsText)
+    {
+        try
+        {
+            if (einstellungsText.Contains("\"StartDesign\"", StringComparison.OrdinalIgnoreCase)) return;
+            foreach (var ordner in new[] { Ordner, AppContext.BaseDirectory })
+            {
+                string pfad = Path.Combine(ordner, VorgabenDateiname);
+                if (!File.Exists(pfad)) continue;
+                var vorgaben = JsonSerializer.Deserialize<Einstellungen>(File.ReadAllText(pfad), LeseOptionen);
+                if (vorgaben != null && !string.IsNullOrWhiteSpace(vorgaben.StartDesign))
+                    StartDesign = vorgaben.StartDesign.Trim();
+                return;
+            }
+        }
+        catch (Exception fehler) { Fehlerprotokoll.Schreiben("Start-Design lesen", fehler); }
     }
 
     /// <summary>Die Vorschläge als Liste (leere Teile weggelassen).</summary>

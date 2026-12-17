@@ -61,7 +61,7 @@ public partial class HauptFenster
     private async void OfflineKopieAuffrischen(bool sofort = false)
     {
         var db = _db;
-        if (db == null || db.Einstellungen.OfflineGeoeffnet || _offlineLaeuft) return;
+        if (db == null || db.Einstellungen.OfflineGeoeffnet || _offlineLaeuft || Verbindungslage.Weg) return;
         // Liegt noch eine Kopie MIT Urlaub/Krank da (z. B. von einem Steuerer an diesem Rechner), sofort abgedeckt neu schreiben
         if (!_darfUrlaub && OfflineKopie.Vorhanden && !OfflineKopie.Abgedeckt) sofort = true;
         if (!sofort && OfflineKopie.Stand() is var (stand, _) && DateTime.Now - stand < OfflineAbstand) return;

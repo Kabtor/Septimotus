@@ -376,7 +376,7 @@ public partial class MyPlaner
         gitter.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         gitter.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         gitter.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        var ecke = new TextBlock { Text = $"KW {kw}", FontSize = 11, Opacity = 0.75, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(6, 0, 0, 4) };
+        var ecke = _planEcke = new TextBlock { Text = $"KW {kw}", FontSize = 11, Opacity = 0.75, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(6, 0, 0, 4) };
         gitter.Children.Add(ecke);
         var kopfRoller = new ScrollViewer { Content = kopf, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
                                             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
@@ -505,10 +505,32 @@ public partial class MyPlaner
     /// <summary>Beim Weiterrücken: welcher Tag (und welcher Anteil davon) stand links im Bild.</summary>
     private (DateOnly Tag, double Anteil)? _planLinks;
 
+    // 1.517 (Meldung Anwender 10.12.2026): Titel, KW in der Ecke links oben und die Woche des Hauptfensters
+    // (KW oben in der Leiste, Datum, KW-Knöpfe unten) zeigten verschiedene Wochen: die Ecke blieb bei der Woche
+    // vom Aufbau stehen, das Hauptfenster folgte dem seitlichen Rollen gar nicht. Jetzt folgt alles dem Tag,
+    // der links im Bild steht; das Hauptfenster erst, wenn man kurz (0,6 s) ruhig steht.
+    // VBA-Vergleich: Worksheet_SelectionChange setzt die KW-Zelle oben, Application.OnTime für den Rest.
+    private TextBlock? _planEcke;
+    private System.Windows.Threading.DispatcherTimer? _planWocheTimer;
+    private DateOnly _planWocheZiel;
+
     private void PlanungTitel(DateOnly tag)
     {
         int kw = ISOWeek.GetWeekOfYear(tag.ToDateTime(TimeOnly.MinValue));
         _titel.Text = $"{tag.ToString("dddd dd.MM.yyyy", De)}  (KW {kw})";
+        if (_planEcke != null) _planEcke.Text = $"KW {kw}";
+        _planWocheZiel = tag;
+        if (_planWocheTimer == null)
+        {
+            _planWocheTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
+            _planWocheTimer.Tick += (_, _) =>
+            {
+                _planWocheTimer!.Stop();
+                if (_art == Art.Planung && _zug == null && !_mitteLaeuft) _plan.MyZeigeWoche(_planWocheZiel);
+            };
+        }
+        _planWocheTimer.Stop();
+        _planWocheTimer.Start();
     }
 
     /// <summary>
@@ -521,14 +543,18 @@ public partial class MyPlaner
 
     private void PlanungRand(ScrollViewer roller)
     {
-        if (_bautGerade || _balkenZug != null || _tagBreite <= 0 || _planTage.Length == 0 || roller != _roller) return;
+        if (_bautGerade || _tagBreite <= 0 || _planTage.Length == 0 || roller != _roller) return;
+        // 1.517: Titel auch beim Ziehen eines Balkens nachführen (vorher blieb er dann stehen)
+        double xTitel = _sanftAngemeldet && _sanftRoller == roller && !double.IsNaN(_zielX) ? _zielX : roller.HorizontalOffset;
+        // Tag, der links den größeren Teil des Bildes hat (ist vom linken Tag weniger als die Hälfte übrig, schon der nächste)
+        PlanungTitel(_planTage[Math.Clamp((int)(xTitel / _tagBreite + 0.5), 0, _planTage.Length - 1)]);
+        if (_balkenZug != null) return;
         // 1.335: Gleitet es gerade (Pfeiltasten), zählt fürs Merken das Ziel, nicht die Zwischenstellung -
         // sonst blieb nach dem Neubau ein halber Tag unter der Namensspalte stehen
         double x = _sanftAngemeldet && _sanftRoller == roller && !double.IsNaN(_zielX) ? _zielX : roller.HorizontalOffset;
         double pos = x / _tagBreite;
         int i = Math.Clamp((int)pos, 0, _planTage.Length - 1);
         var links = _planTage[i];
-        PlanungTitel(links);
         int richtung = roller.HorizontalOffset < _tagBreite * 0.5 ? -1
                      : roller.ExtentWidth > 0 && roller.HorizontalOffset + roller.ViewportWidth > roller.ExtentWidth - _tagBreite * 0.5 ? 1 : 0;
         if (richtung == 0)

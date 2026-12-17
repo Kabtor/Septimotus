@@ -41,6 +41,10 @@ public sealed class PdfText
     /// <summary>Notizen/Kommentare im PDF (z. B. rote Textfelder im Orientierungsplan), mit Seite.</summary>
     public List<(int Seite, string Text)> Notizen { get; } = new();
     public int Seiten { get; private set; }
+    /// <summary>Objektnummern der Seiten in Seitenreihenfolge (für PdfVermerk.cs: Kommentare an eine Seite hängen).</summary>
+    public IReadOnlyList<int> SeitenObjekte { get; private set; } = Array.Empty<int>();
+    /// <summary>Wörterbuch eines Objekts als Text, z. B. "&lt;&lt; /Type /Page ... &gt;&gt;" (für PdfVermerk.cs).</summary>
+    public string ObjektText(int nr) => Kopf(nr);
 
     // ---- Objekte -------------------------------------------------------
     private readonly byte[] _b;
@@ -208,6 +212,7 @@ public sealed class PdfText
         if (seiten.Count == 0)   // Notlösung: Seiten in Dateireihenfolge
             seiten = _obj.Keys.Where(n => Regex.IsMatch(Kopf(n), @"/Type\s*/Page\b")).OrderBy(n => _obj[n].Start).ToList();
         Seiten = seiten.Count;
+        SeitenObjekte = seiten;
 
         int laufNr = 0;
         for (int i = 0; i < seiten.Count; i++)

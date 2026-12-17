@@ -120,6 +120,11 @@ public partial class HauptFenster
             NeuLaden();
             Statuszeile.Text = $"Urlaub beantragt: {tage.Count} Tag{(tage.Count == 1 ? "" : "e")} ({zeitraum}). " +
                                "Ein Steuerer muss ihn noch genehmigen.  Strg + Z nimmt den Antrag zurück.";
+            // 1.525 (Regeln 2.5): Engpass in der AuS-Rotation? Der Antrag bleibt trotzdem gestellt.
+            string engpass = _db.UrlaubVerteilungsHinweis(ich.Id, ich.Name, tage, Heute(), mitDienst: false);
+            if (engpass.Length > 0)
+                Meldung.Show(this, "Dein Antrag ist gestellt. Bitte beachten:\n\n" + engpass, "Urlaub",
+                             MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         catch (Exception fehler)
         {
@@ -282,10 +287,14 @@ public partial class HauptFenster
         }
         catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); /* ohne Hinweis geht es auch */ }
 
+        // 1.525 (Regeln 2.5 und 4.5): AuS-Rotation zu dünn? Bereitschaft in der Urlaubszeit?
+        string verteilung = _db.UrlaubVerteilungsHinweis(antrag.MitarbeiterId, antrag.Name, antrag.Tage.ToList(), Heute(), mitDienst: true);
+        if (verteilung.Length > 0) verteilung = "\n\n" + verteilung;
+
         string zeitraum = antrag.Von == antrag.Bis ? Datumshilfe.Anzeige(antrag.Von)
                                                    : $"{Datumshilfe.Anzeige(antrag.Von)} bis {Datumshilfe.Anzeige(antrag.Bis)}";
         string text = $"Urlaubsantrag von {antrag.Name}: {zeitraum} ({antrag.Tage.Count} Arbeitstag{(antrag.Tage.Count == 1 ? "" : "e")})." +
-                      lage + andere +
+                      lage + andere + verteilung +
                       "\n\nGenehmigen: Die Tage stehen dann als „Urlaub“ im Plan (das sehen nur Steuerer, alle anderen sehen „Abwesend“).\nAblehnen: Die Tage werden entfernt.";
 
         // Mehrere Tage und ein bestimmter Tag angeklickt: auch "nur diesen Tag" anbieten

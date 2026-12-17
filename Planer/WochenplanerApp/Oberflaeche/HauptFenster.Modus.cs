@@ -49,6 +49,7 @@ public partial class HauptFenster
         _abcAbwaerts = gemerkt.AbcAbwaerts;
         _meModus = gemerkt.MeModus;
         _sicht = gemerkt.Sicht;   // 1.146
+        _sichtArbeitswoche = gemerkt.SichtArbeitswoche;   // 1.544
         _meMarkierung = gemerkt.MeMarkierung;
         MenueMeMarkierung.IsChecked = _meMarkierung;
         _outlookTermine = gemerkt.OutlookTermine;   // 1.161
@@ -223,6 +224,25 @@ public partial class HauptFenster
     // -----------------------------------------------------------------
     //  Blindfischmodus
     // -----------------------------------------------------------------
+    /// <summary>Listenfenster, die mit dem Blindfisch dieses Planerfensters wachsen (offen und von diesem Fenster).</summary>
+    private readonly List<Window> _blindListenfenster = new();
+
+    /// <summary>
+    /// Ein großes Listenfenster an den Blindfisch dieses Planerfensters hängen: gleich auf die
+    /// aktuelle Stufe bringen und bei jeder Änderung der Stufe mitziehen.
+    /// </summary>
+    internal void BlindfischListenfensterAnmelden(Window fenster)
+    {
+        if (_blindListenfenster.Contains(fenster)) return;
+        _blindListenfenster.Add(fenster);
+        fenster.Closed += (_, _) => _blindListenfenster.Remove(fenster);
+        void Anwenden() => FensterGroesse.GanzSkalieren(fenster, BlindFaktor);
+        if (fenster.Content != null && fenster.IsLoaded) Anwenden();
+        else fenster.Loaded += (_, _) => Anwenden();
+    }
+
+    private IEnumerable<Window> BlindfischListenfenster() => _blindListenfenster.Where(f => f.IsVisible).ToList();
+
     private void BlindfischSetzen(int stufe)
     {
         _blindStufe = Math.Clamp(stufe, 0, 3);
@@ -230,6 +250,9 @@ public partial class HauptFenster
         // Offene Nebenfenster (Suchen, Serie, Urlaub) wachsen gleich mit
         foreach (var nebenfenster in new Window?[] { _suchFenster, _serienFenster, _urlaubFenster })
             if (nebenfenster is { IsVisible: true }) FensterGroesse.Umstellen(nebenfenster, BlindFaktor);
+        // Große Listenfenster (Auftragspool, Aufmaße aus dem Plugin) werden ganz mitvergrößert
+        foreach (var listenfenster in BlindfischListenfenster())
+            FensterGroesse.GanzSkalieren(listenfenster, BlindFaktor);
         if (_suchFenster is { IsVisible: true } suche)
             Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, suche.ListeEinpassen);
         var gross = _blindStufe == 0 ? Transform.Identity : new ScaleTransform(BlindFaktor, BlindFaktor);

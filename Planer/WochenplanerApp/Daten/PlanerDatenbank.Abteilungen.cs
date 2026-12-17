@@ -198,8 +198,12 @@ public partial class PlanerDatenbank
         // Vorher nachsehen, welche Tabellen es gibt (nicht mitten im Schreiben lesen)
         bool infoDa = TabelleDa("infozeile"), rpDa = TabelleDa("rolle_plangruppe"), aeDa = TabelleDa("aenderung");
         bool sitzungDa = TabelleDa("sitzung") && SpaltenVon("sitzung").Contains("zeile_standort_id");
+        // 1.525: Merkliste der Automatik und die faire Verteilung dieser Abteilung gehen mit
+        var verteilung = new[] { "wochen_automatik", "verteilung_mitglied", "verteilung_regel", "verteilung_konto" }.Where(TabelleDa).ToList();
         Schreiben(s =>
         {
+            foreach (var t in verteilung) s.Ausfuehren($"DELETE FROM {t} WHERE abteilung_id = @a", ("@a", id));
+            s.Ausfuehren($"DELETE FROM einstellung WHERE schluessel LIKE 'verteilung\\_{id}\\_%' ESCAPE '\\'", ("@a", id));
             if (infoDa)
                 s.Ausfuehren("DELETE FROM infozeile WHERE plangruppe_id IN (SELECT id FROM plangruppe WHERE abteilung_id = @a)", ("@a", id));
             if (rpDa) s.Ausfuehren("DELETE FROM rolle_plangruppe WHERE abteilung_id = @a", ("@a", id));
@@ -221,7 +225,8 @@ public partial class PlanerDatenbank
     private List<string> AbteilungBenutzt(List<(string Tabelle, HashSet<string> Spalten)> tabellen, Func<string, int> zaehle)
     {
         var mitLoeschen = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-            { "abteilung", "standort", "plangruppe", "infozeile", "rolle_plangruppe", "aenderung", "sitzung" };
+            { "abteilung", "standort", "plangruppe", "infozeile", "rolle_plangruppe", "aenderung", "sitzung",
+              "wochen_automatik", "verteilung_mitglied", "verteilung_regel", "verteilung_konto" };   // 1.525: gehen beim Löschen mit
         var bedingungen = new (string Spalte, string Sql)[]
         {
             ("abteilung_id", "abteilung_id = @a"),

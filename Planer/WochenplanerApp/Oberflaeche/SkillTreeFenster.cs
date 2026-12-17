@@ -42,7 +42,7 @@ public class SkillTreeFenster : Window
     /// <summary>true = "Alles bearbeiten …" gedrückt: der Planer öffnet danach das Stammdatenfenster.</summary>
     public bool AllesBearbeiten { get; private set; }
 
-    public SkillTreeFenster(PlanerDatenbank db, Window besitzer, int mitarbeiterId, DateOnly heute, bool darfAendern)
+    public SkillTreeFenster(PlanerDatenbank db, Window besitzer, int mitarbeiterId, DateOnly heute, bool darfAendern, bool wunschZeigen = false)
     {
         _darfAendern = darfAendern && !db.NurLesen;
 
@@ -88,6 +88,10 @@ public class SkillTreeFenster : Window
         foreach (var art in arten)
             Info(art + "-Zähler", zaehler.GetValueOrDefault(art).ToString() + " Tage");
         Info(Erweiterungen.Dienst.Mehrzahl, zaehler.GetValueOrDefault("Bereitschaft").ToString() + " Tage");
+        // 1.525: Wunschfaktor der fairen Verteilung als Text (nur eingeschaltete Arten, Regeln 1.6)
+        if (wunschZeigen)
+            foreach (var (name, faktor, springer) in Versuch(() => db.LadeVerteilungsWunsch(mitarbeiterId, heute)) ?? new())
+                Info(name + "-Wunsch", springer ? "Springer – nur wenn sonst niemand kann" : VerteilungsMitglied.WunschText(faktor));
         if (!string.IsNullOrWhiteSpace(person.Bemerkung)) Info("Bemerkung", person.Bemerkung);
         stapel.Children.Add(info);
 

@@ -36,6 +36,10 @@ public static class Fehlerprotokoll
             return fehler.Message;
 
         Schreiben(fehler, methode, datei, zeile);
+        // 1.592: Netz weg sah bisher aus wie "Die Datenbank hat den Schritt abgelehnt"
+        if (IstVerbindungsfehler(fehler))
+            return "Keine Verbindung zur Datenbank (Netz oder VPN kurz weg?). Es wurde nichts gespeichert.\n\n" +
+                   "Einzelheiten stehen im Fehlerprotokoll (fehler.log).";
         string satz = fehler switch
         {
             Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 5 or 6 } =>
@@ -84,6 +88,36 @@ public static class Fehlerprotokoll
         return text.Replace("\n\n", " ").Replace("\n", " ");
     }
 
+    /// <summary>
+    /// 1.547: Ist das nur ein kurzer Netzausfall (Netz gewechselt, VPN noch nicht da, Rechner
+    /// gerade aufgewacht)? Dann soll kein Meldungsfenster kommen, sondern ein Hinweis in der
+    /// Statuszeile, und der Planer versucht es später von selbst noch einmal.
+    /// VBA-Vergleich: wie "On Error" nur für Err.Number = Netzwerkfehler abfangen.
+    /// </summary>
+    public static bool IstVerbindungsfehler(Exception? fehler)
+    {
+        for (var f = fehler; f != null; f = f.InnerException)
+        {
+            switch (f)
+            {
+                // -2 Zeitüberschreitung, 53/40 Server nicht gefunden, 258 Warten abgebrochen,
+                // 10053/10054 Verbindung getrennt, 10060/10061 keine Antwort, 11001 Name unbekannt,
+                // 47073 Azure: Zugriff aus "öffentlichem" Netz (VPN noch nicht verbunden),
+                // 40613/40197/40501 Azure: Datenbank kurz nicht verfügbar
+                case Microsoft.Data.SqlClient.SqlException { Number: -2 or 0 or 40 or 53 or 121 or 258 or 10053 or 10054
+                                                             or 10060 or 10061 or 11001 or 47073 or 40613 or 40197 or 40501 }:
+                case TimeoutException:
+                case System.Net.Sockets.SocketException:
+                    return true;
+                // 1.592: "Timeout … Verbindung aus dem Pool" (alle Verbindungen hängen am toten Netz)
+                case InvalidOperationException io when (io.Source ?? "").Contains("SqlClient", StringComparison.OrdinalIgnoreCase)
+                                                      && io.Message.Contains("ool", StringComparison.Ordinal):
+                    return true;
+            }
+        }
+        return false;
+    }
+
     /// <summary>Grobe Prüfung, ob ein Text deutsch ist (dann hat ihn der Planer selbst geschrieben).</summary>
     private static bool IstDeutsch(string text) =>
         text.IndexOfAny(new[] { 'ä', 'ö', 'ü', 'Ä', 'Ö', 'Ü', 'ß', '„' }) >= 0
@@ -94,9 +128,21 @@ public static class Fehlerprotokoll
     /// sonst füllt ein Fehler, der alle 3 Sekunden kommt, die Datei.</summary>
     private static readonly HashSet<string> _schonGeschrieben = new();
 
-    /// <summary>Ordner der Protokolldatei.</summary>
+    /// <summary>
+    /// 1.550: Liegt das Programm in einem Ordner "Wochenplaner_Test" (Test-Installation neben der echten
+    /// auf demselben PC), bekommt es einen eigenen Ordner unter %LOCALAPPDATA%. Sonst teilen sich
+    /// beide Plugins, Designpakete, Update und Offline-Kopie, und Test-Sachen landen im echten Planer.
+    /// VBA-Vergleich: wie InStr(ThisWorkbook.Path, "\Wochenplaner_Test\") > 0.
+    /// </summary>
+    public static bool IstTestInstallation { get; } =
+        (AppContext.BaseDirectory ?? "").Replace('/', '\\').Contains("\\Wochenplaner_Test\\", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Name des Ordners unter %LOCALAPPDATA%: "Wochenplaner" bzw. "Wochenplaner_Test".</summary>
+    public static string LokalName => IstTestInstallation ? "Wochenplaner_Test" : "Wochenplaner";
+
+    /// <summary>Ordner der Protokolldatei = Ordner für alles, was nur auf diesem Rechner liegt.</summary>
     public static string Ordner =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Wochenplaner");
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), LokalName);
 
     /// <summary>Vollständiger Pfad der Protokolldatei.</summary>
     public static string Datei => Path.Combine(Ordner, "fehler.log");

@@ -58,7 +58,7 @@ public partial class HauptFenster
 
     private async void OutlookKalenderAbgleichen()
     {
-        if (_kalenderLaeuft || _db == null || _db.NurLesen) return;
+        if (_kalenderLaeuft || _db == null || _db.NurLesen || Verbindungslage.Weg) return;
         _kalenderLaeuft = true;
         var uhr = System.Diagnostics.Stopwatch.StartNew();
         try

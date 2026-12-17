@@ -43,6 +43,11 @@ public static class Auftraege
     private static readonly List<Func<PoolAuftrag, EintragsWerte?>> _poolWerte = new();
     private static readonly List<(string Schluessel, string Anzeige, Func<string?> Einlesen)> _quellen = new();
     private static readonly List<(Func<string> Beschriftung, Func<object, int> Klick)> _knoepfe = new();
+    private static readonly List<(string Kopf, Func<PoolAuftrag, string?> Wert, double Breite)> _spalten = new();
+
+    /// <summary>1.589 (Schnittstelle 13): zusätzliche Spalten im Pool (Kopf, Wert je Auftrag, Breite).</summary>
+    public static IReadOnlyList<(string Kopf, Func<PoolAuftrag, string?> Wert, double Breite)> PoolSpalten => _spalten;
+    public static void PoolSpalteHinzufuegen(string kopf, Func<PoolAuftrag, string?> wert, double breite) => _spalten.Add((kopf, wert, breite));
 
     // ---- vom Plugin (über den Kontext) ---------------------------------
 
@@ -123,6 +128,20 @@ public static class Auftraege
         return null;
     }
 
+    // ---- 1.551 (Schnittstelle 10): Knopf neben „Ordner öffnen“, Rechtsklick am Eintrag ----------
+    private static readonly List<(string Text, string? Tipp, Action<object> Klick)> _knoepfeRechts = new();
+    private static readonly List<(string Text, string? Tipp, Func<Wochenplaner.Plan.PlanZeile, bool> Aktiv, Action<Wochenplaner.Plan.PlanZeile> Aktion)> _eintragMenue = new();
+
+    public static void PoolKnopfRechtsHinzufuegen(string text, string? tipp, Action<object> klick) => _knoepfeRechts.Add((text, tipp, klick));
+    public static void EintragMenueHinzufuegen(string text, string? tipp, Func<Wochenplaner.Plan.PlanZeile, bool> aktiv, Action<Wochenplaner.Plan.PlanZeile> aktion) =>
+        _eintragMenue.Add((text, tipp, aktiv, aktion));
+
+    /// <summary>Knöpfe der Plugins rechts neben „Ordner öffnen“ im Pool.</summary>
+    public static IReadOnlyList<(string Text, string? Tipp, Action<object> Klick)> PoolKnoepfeRechts => _knoepfeRechts;
+
+    /// <summary>Punkte der Plugins im Rechtsklickmenü eines Eintrags.</summary>
+    public static IReadOnlyList<(string Text, string? Tipp, Func<Wochenplaner.Plan.PlanZeile, bool> Aktiv, Action<Wochenplaner.Plan.PlanZeile> Aktion)> EintragMenue => _eintragMenue;
+
     /// <summary>1.488: Muster für Auftrags-/Bestellnummern in Texten (vom Plugin), null = keins.</summary>
     public static Regex? NummernMuster { get; private set; }
 
@@ -190,6 +209,7 @@ public static class Auftraege
         _ordnermuster = null; _bereichsname = null;
         _poolWerte.Clear(); _quellen.Clear(); _knoepfe.Clear();
         _einplanen.Clear(); _bearbeitenKnoepfe.Clear(); _doppelklicks.Clear();
+        _knoepfeRechts.Clear(); _eintragMenue.Clear();
         PoolAuftrag.ExternQuelle = null; PoolAuftrag.ExternName = "Extern"; NummernMuster = null;
     }
 }

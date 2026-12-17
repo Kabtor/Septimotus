@@ -353,7 +353,8 @@ public partial class StammdatenFenster
 
         Teil("Gruppen im Plan", () =>
         {
-            var orte = _db.LadeStandortWahl().Select(s => ((object?)s.Id, s.Text)).Prepend((null, "– (Rollen-Gruppe)")).ToList();
+            // 1.534: Rollen-Gruppen haben einen versteckten Info-Standort „… (Info)“ für ihre Infos
+            var orte = _db.LadeStandortWahl(auchNurInfo: true).Select(s => ((object?)s.Id, s.Text)).Prepend((null, "– (Rollen-Gruppe)")).ToList();
             return ListenReiter("plangruppe",
                 "Die Abschnitte im Tagesplan in dieser Reihenfolge und Farbe. Standort-Gruppen zeigen alle vom Standort; " +
                 "Rollen-Gruppen (Steuerung, SB, Ausbildung) bekommen ihre Leute über die Rolle.",
@@ -363,6 +364,7 @@ public partial class StammdatenFenster
                     new("standort_id", "Standort", FeldArt.Wahl, null, orte),
                     new("farbe_hintergrund", "Farbe", FeldArt.Farbe, "Hintergrund der Zeilen dieser Gruppe"),
                     new("nach_standort_unterteilen", "Innerhalb der Gruppe nach Standort sortieren", FeldArt.JaNein, "z. B. Ausbildung NOR / Ausbildung WES"),
+                    new("infozeile", "Infozeile", FeldArt.JaNein, "Jeden Tag eine Infozeile oben in der Gruppe (nur bei Gruppen mit Standort). Aus = keine leere Infozeile; vorhandene Infos bleiben sichtbar."),
                     new("sortierung", "Sortierung", FeldArt.Zahl, "Reihenfolge im Plan"),
                 },
                 d => Feld(d, "name") ?? "", d => orte.FirstOrDefault(o => Equals(o.Item1, d.GetValueOrDefault("standort_id") is { } x ? Convert.ToInt32(x) : null)).Item2);

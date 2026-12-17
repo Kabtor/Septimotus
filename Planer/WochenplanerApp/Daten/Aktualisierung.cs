@@ -52,7 +52,7 @@ public static class Aktualisierung
 
     /// <summary>Ordner für Download und Auspacken (gehört nur diesem Nutzer).</summary>
     public static string Arbeitsordner =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Wochenplaner", "Update");
+        Path.Combine(Fehlerprotokoll.Ordner, "Update");
 
     /// <summary>Ordner, in dem das laufende Programm liegt.</summary>
     public static string Programmordner => AppContext.BaseDirectory;

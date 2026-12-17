@@ -57,7 +57,7 @@ public partial class HauptFenster
         foreach (var spalte in Plan.Columns.OfType<PlanSpalte>()) spalte.Schriftstaerke = staerke;
         KontrastKnoepfeMarkieren();
         // Hintergrundfarben und Schrift kommen über Bindungen/Zellaufbau: neu zeichnen
-        if (alt != _kontrast && IsLoaded) Plan.Items.Refresh();
+        if (alt != _kontrast) PlanAuffrischen();   // 1.542: sicher neu zeichnen (HauptFenster.TagRand.cs)
     }
 
     /// <summary>Linienfarbe und -dicke aus Design und Kontraststufe (auch von DesignAnwenden aufgerufen).</summary>
@@ -125,7 +125,7 @@ public partial class HauptFenster
             Resources["KopfUnterlinie"] = Brushes.Transparent;
             Resources["KopfUnterlinieDicke"] = new Thickness(0);
             Resources["KopfGewicht"] = FontWeights.SemiBold;
-            Resources["AussenLinie"] = Resources["Licht3D"];
+            Resources["AussenLinie"] = Wirksam?.TagBlockRahmen > 0 ? Brushes.Transparent : Resources["Licht3D"];
             Resources["LetzteZeileDicke"] = Resources["ZellLinienDicke"];
         }
         // 1.89 Old Robert: Datum senkrecht am Rand (HauptFenster.TagRand.cs), Tageskopf wie im Excel

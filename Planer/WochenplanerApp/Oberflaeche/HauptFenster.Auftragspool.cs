@@ -154,6 +154,7 @@ public partial class HauptFenster
         fenster.SourceInitialized += (_, _) => DunkleTitelleiste.Anwenden(fenster);
         fenster.Closed += (_, _) => _poolFenster = null;
         _poolFenster = fenster;
+        BlindfischListenfensterAnmelden(fenster);   // Blindfisch dieses Planerfensters gilt auch im Pool
 
         Button Knopf(string text, string tipp)
         {
@@ -184,6 +185,17 @@ public partial class HauptFenster
         if (pluginKnoepfe.Count > 0) knoepfe.Children.Add(new Border { Width = 18 });
         knoepfe.Children.Add(uebernehmen);
         knoepfe.Children.Add(ordnerAuf);
+        // 1.551 (Schnittstelle 10): Knöpfe der Plugins rechts neben „Ordner öffnen“ (Pool lädt danach nicht neu)
+        foreach (var (text, tipp, klick) in Erweiterungen.Auftraege.PoolKnoepfeRechts)
+        {
+            var k = Knopf(text, tipp ?? "");
+            k.Click += (_, _) =>
+            {
+                try { klick(fenster); }
+                catch (Exception fehler) { Fehlerprotokoll.Schreiben("Pool-Knopf (Plugin)", fehler); Hinweis("Das hat nicht geklappt:\n\n" + Fehlerprotokoll.Verstaendlich(fehler)); }
+            };
+            knoepfe.Children.Add(k);
+        }
 
         // ---- Liste ----------------------------------------------------------
         bool darfAendern = !db.NurLesen;
@@ -225,7 +237,7 @@ public partial class HauptFenster
         Spalte("Ordner", nameof(PoolAuftrag.OrdnerText), 68);   // 1.488: Klick öffnet den OneDrive-Ordner
         // 1.488 (Anwender): Auftragsnummer und Listen-Nummer in eigenen Spalten
         Spalte("Auftrag", nameof(PoolAuftrag.AuftragNr), 95);
-        Spalte(PoolAuftrag.ListenNrKopf, nameof(PoolAuftrag.ListenNr), 62);
+        Spalte(PoolAuftrag.ListenNrKopf, nameof(PoolAuftrag.ListenNrText), 62);   // 1.589: mit ✓ für Markierte, wenn gleich benannt
         Spalte("Ort", nameof(PoolAuftrag.OrtText), 220, umbruch: true, aenderbar: true);   // 1.488: Ort, Zusatz in einer Spalte
         Spalte("Tätigkeit", nameof(PoolAuftrag.Taetigkeit), 260, umbruch: true, aenderbar: true);
         Spalte("Anlage", nameof(PoolAuftrag.AnlagenText), 110, umbruch: true);
@@ -233,12 +245,26 @@ public partial class HauptFenster
         Spalte("Notiz", nameof(PoolAuftrag.Planungsnotiz), 160, umbruch: true, aenderbar: true);
         Spalte("Von", nameof(PoolAuftrag.SteuererKuerzel), 45, aenderbar: true);
         Spalte("Datum", nameof(PoolAuftrag.DatumText), 62);
-        Spalte(PoolAuftrag.MarkierungName, nameof(PoolAuftrag.MarkierungText), 52);
-        var ausSpalte = liste.Columns[^1];   // 1.263: nur sichtbar, wenn ein Auftrag so markiert ist
+        // 1.263: nur sichtbar, wenn ein Auftrag so markiert ist; 1.589: gar nicht, wenn sie wie die Listen-Spalte heißt
+        DataGridColumn? ausSpalte = null;
+        if (!PoolAuftrag.MarkierungInListenSpalte)
+        {
+            Spalte(PoolAuftrag.MarkierungName, nameof(PoolAuftrag.MarkierungText), 52);
+            ausSpalte = liste.Columns[^1];
+        }
         Spalte("Ausführung", nameof(PoolAuftrag.AusfuehrungText), 115);   // 1.488 (Anwender): vor Bestellung
         Spalte("Bestellung", nameof(PoolAuftrag.BestellNr), 85, aenderbar: true);   // 1.208: ganz hinten; 1.488: änderbar = mit externer Liste verknüpfen
         // 1.488: Spalte der externen Liste (Plugin, z. B. Web-Portal): Phase, ● = dort ungelesen
         if (PoolAuftrag.ExternQuelle != null) Spalte(PoolAuftrag.ExternName, nameof(PoolAuftrag.ExternText), 110);
+        // 1.589: Spalten von Plugins (Schnittstelle 13, z. B. Produkt); Wert wird beim Anzeigen gefragt
+        foreach (var (kopf, wert, breite) in Erweiterungen.Auftraege.PoolSpalten)
+        {
+            Spalte(kopf, ".", breite);
+            ((DataGridTextColumn)liste.Columns[^1]).Binding = new System.Windows.Data.Binding
+            {
+                Mode = System.Windows.Data.BindingMode.OneWay, Converter = new PoolSpaltenWert(wert)
+            };
+        }
 
         // ---- rechts: alles zum Auftrag --------------------------------------
         var details = new TextBox
@@ -375,7 +401,7 @@ public partial class HauptFenster
         {
             double oben = SucheKind<ScrollViewer>(liste)?.VerticalOffset ?? 0;
             AblagenSchalter();
-            ausSpalte.Visibility = pool.Any(a => a.Markiert) ? Visibility.Visible : Visibility.Collapsed;
+            if (ausSpalte != null) ausSpalte.Visibility = pool.Any(a => a.Markiert) ? Visibility.Visible : Visibility.Collapsed;
             Filtern();
             if (oben > 0) liste.Dispatcher.BeginInvoke(() => SucheKind<ScrollViewer>(liste)?.ScrollToVerticalOffset(oben), System.Windows.Threading.DispatcherPriority.Loaded);
             if (meldung != null) zeile.Text = meldung + "   " + zeile.Text;
@@ -752,8 +778,12 @@ public partial class HauptFenster
         }
     }
 
-    /// <summary>1.208: Im Plan in die Woche wechseln und den Eintrag markieren (Spalte Auftrag), Planer nach vorn.</summary>
-    private void EintragZeigen(int einsatzId, DateOnly datum)
+    /// <summary>
+    /// 1.208: Im Plan in die Woche wechseln und den Eintrag markieren (Spalte Auftrag), Planer nach vorn.
+    /// ausPool = false: Aufruf aus einem Plugin (Schnittstelle 11), dann schließt Esc danach nicht den Pool.
+    /// Rückgabe false = Eintrag gerade ausgeblendet.
+    /// </summary>
+    private bool EintragZeigen(int einsatzId, DateOnly datum, bool ausPool = true)
     {
         if (Datumshilfe.Montag(datum) != _angezeigterMontag) ZeigeWoche(datum);
         var zeile = _zeilen.FirstOrDefault(z => z.EinsatzId == einsatzId);
@@ -761,11 +791,12 @@ public partial class HauptFenster
         if (zeile == null)
         {
             Statuszeile.Text = $"{Datumshilfe.AnzeigeMitWochentag(datum)}: Der Eintrag ist gerade ausgeblendet (Gruppe abgehakt oder Me-Modus).";
-            return;
+            return false;
         }
         if ((SpalteVon("Auftrag") ?? SpalteVon("Taetigkeit")) is { } spalte) ZelleAuswaehlen(zeile, spalte);
-        Statuszeile.Text = $"{Datumshilfe.AnzeigeMitWochentag(datum)}, {zeile.Name}: Eintrag aus dem Auftragspool.";
-        _poolAbgelegtUm = DateTime.Now;   // Esc im Planer schließt jetzt den Pool (wie nach dem Hineinziehen)
+        Statuszeile.Text = $"{Datumshilfe.AnzeigeMitWochentag(datum)}, {zeile.Name}: " + (ausPool ? "Eintrag aus dem Auftragspool." : "Eintrag zum Auftrag.");
+        if (ausPool) _poolAbgelegtUm = DateTime.Now;   // Esc im Planer schließt jetzt den Pool (wie nach dem Hineinziehen)
+        return true;
     }
 
     /// <summary>Den Auftrag in die markierte Planzeile schreiben (wie Nachschlagen einer Nummer).</summary>
@@ -946,17 +977,31 @@ public partial class HauptFenster
     //  Vergrößert wird nur die Liste (über LayoutTransform, wie eine Lupe,
     //  Spaltenbreiten wachsen mit), nicht die Infos rechts.
     // =================================================================
-    private void PoolZoomEinrichten(DataGrid liste)
+    private void PoolZoomEinrichten(DataGrid liste) =>
+        ListeZoomEinrichten(liste, _poolZoom, (prozent, merken) =>
+        {
+            if (prozent == _poolZoom && !merken) return;
+            _poolZoom = prozent;
+            if (merken) PoolAnsichtSchreiben();
+        });
+
+    /// <summary>
+    /// Die Lupe des Pools für eine beliebige Liste (Plugin-Schnittstelle 11, ListeBedienen).
+    /// geaendert bekommt (Prozent, merken): merken = true nach Strg + Mausrad, Rad-Klick und
+    /// nach dem Loslassen der Finger, false während die Finger noch zoomen.
+    /// VBA-Vergleich: wie ActiveWindow.Zoom, nur für ein einzelnes Steuerelement.
+    /// </summary>
+    private static void ListeZoomEinrichten(FrameworkElement liste, int start, Action<int, bool> geaendert)
     {
-        var lupe = new ScaleTransform(_poolZoom / 100.0, _poolZoom / 100.0);
+        int aktuell = Math.Clamp(start, 50, 300);
+        var lupe = new ScaleTransform(aktuell / 100.0, aktuell / 100.0);
         liste.LayoutTransform = lupe;
         void Setzen(int prozent, bool merken)
         {
             prozent = Math.Clamp(prozent, 50, 300);
             lupe.ScaleX = lupe.ScaleY = prozent / 100.0;
-            if (prozent == _poolZoom && !merken) return;
-            _poolZoom = prozent;
-            if (merken) PoolAnsichtSchreiben();
+            aktuell = prozent;
+            geaendert(prozent, merken);
         }
 
         // Strg + Mausrad: je Raste 10 %
@@ -964,7 +1009,7 @@ public partial class HauptFenster
         {
             if ((Keyboard.Modifiers & ModifierKeys.Control) == 0) return;
             e.Handled = true;
-            Setzen((int)Math.Round((_poolZoom + Math.Sign(e.Delta) * 10) / 10.0) * 10, merken: true);
+            Setzen((int)Math.Round((aktuell + Math.Sign(e.Delta) * 10) / 10.0) * 10, merken: true);
         };
         // Strg + Mausrad drücken: zurück auf 100 %
         liste.PreviewMouseDown += (_, e) =>
@@ -974,24 +1019,26 @@ public partial class HauptFenster
             Setzen(100, merken: true);
         };
 
-        // Zwei Finger: Abstand jetzt / Abstand beim Aufsetzen = Faktor (wie HauptFenster.Touch.cs)
+        // Zwei Finger: Abstand jetzt / Abstand beim Aufsetzen = Faktor (wie HauptFenster.Touch.cs).
+        // Gemessen im Fenster, nicht in der Liste (die wächst beim Zoomen mit).
+        IInputElement Bezug() => (IInputElement?)Window.GetWindow(liste) ?? liste;
         var finger = new Dictionary<int, Point>();
         double startAbstand = 0;
         int startZoom = 100;
         double Abstand() { var p = finger.Values.Take(2).ToArray(); return (p[0] - p[1]).Length; }
         liste.PreviewTouchDown += (_, e) =>
         {
-            finger[e.TouchDevice.Id] = e.GetTouchPoint(this).Position;
-            if (finger.Count == 2) { startAbstand = Math.Max(Abstand(), 1); startZoom = _poolZoom; e.Handled = true; }
+            finger[e.TouchDevice.Id] = e.GetTouchPoint(Bezug()).Position;
+            if (finger.Count == 2) { startAbstand = Math.Max(Abstand(), 1); startZoom = aktuell; e.Handled = true; }
         };
         liste.PreviewTouchMove += (_, e) =>
         {
             if (!finger.ContainsKey(e.TouchDevice.Id)) return;
-            finger[e.TouchDevice.Id] = e.GetTouchPoint(this).Position;
+            finger[e.TouchDevice.Id] = e.GetTouchPoint(Bezug()).Position;
             if (finger.Count < 2) return;
             e.Handled = true;   // kein Bildlauf/Markieren, solange gezoomt wird
             int neu = (int)Math.Round(startZoom * Abstand() / startAbstand / 5.0) * 5;
-            if (neu != _poolZoom) Setzen(neu, merken: false);
+            if (neu != aktuell) Setzen(neu, merken: false);
         };
         void FingerWeg(int id, RoutedEventArgs? e)
         {
@@ -1000,7 +1047,7 @@ public partial class HauptFenster
             if (warZoom)
             {
                 if (e != null) e.Handled = true;
-                if (finger.Count < 2) PoolAnsichtSchreiben();   // erst beim Loslassen merken
+                if (finger.Count < 2) geaendert(aktuell, true);   // erst beim Loslassen merken
             }
         }
         liste.PreviewTouchUp += (_, e) => FingerWeg(e.TouchDevice.Id, e);

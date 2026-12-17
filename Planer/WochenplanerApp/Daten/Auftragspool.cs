@@ -156,6 +156,13 @@ public sealed class PoolAuftrag
         && new[] { AuftragNr, BestellNr, ListenNr }.Any(n => string.Equals(n?.Trim(), nr.Trim(), StringComparison.OrdinalIgnoreCase));
     public string DatumText => OrdnerDatum is { } d ? d.ToString("dd.MM.yy") : "";
     public string MarkierungText => Markiert ? MarkierungName : "";
+
+    /// <summary>
+    /// 1.589: Heißen Markierung und Listen-Nummer gleich (z. B. beide „AuS MS“), gibt es nur EINE Spalte:
+    /// die Listen-Nummer, bei markierten Aufträgen ohne Nummer ein ✓.
+    /// </summary>
+    public static bool MarkierungInListenSpalte => string.Equals(MarkierungName, ListenNrKopf, StringComparison.OrdinalIgnoreCase);
+    public string ListenNrText => !string.IsNullOrWhiteSpace(ListenNr) ? ListenNr! : Markiert && MarkierungInListenSpalte ? "✓" : "";
     /// <summary>
     /// 1.496 (Anwender): In einer Plugin-Liste (z. B. AuS-Liste) ist derselbe Auftrag als erledigt markiert.
     /// Wird nur beim Laden gerechnet, nicht gespeichert (der Ordner bleibt, wo er ist).

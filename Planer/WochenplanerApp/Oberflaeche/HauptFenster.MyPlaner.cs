@@ -349,7 +349,7 @@ public partial class HauptFenster
     }
 
     internal void MyBearbeiten(DateOnly tag, int personId, int? einsatzId, string? vorgabeTaetigkeit, string? vorgabeZeit,
-                               Action<DateOnly> geaendert)
+                               Action<DateOnly> geaendert, string? vorgabeOrg = null, int? vorgabeAv = null)
     {
         if (_db == null) return;
         List<PlanZeile> woche;
@@ -425,6 +425,7 @@ public partial class HauptFenster
                                         (text, leise) => TerminNachschlagen(text, tag, muster.Name, muster.Art, leise),
                                         BelegteZeiten(woche, muster)) { Owner = this };
         fenster.TeamOrgVon = org => MyTeamOrgAm(woche, tag, org, termin);   // 1.487: AuS-Team oben
+        if (p == null && (vorgabeOrg != null || vorgabeAv != null)) fenster.Vorgeben(vorgabeOrg, vorgabeAv);   // 1.518: Sichten
         FensterGroesse.Anpassen(fenster, BlindFaktor);
         fenster.Fertig += f =>
         {
@@ -556,6 +557,47 @@ public partial class HauptFenster
     }
 
     /// <summary>
+    /// 1.544: Fahrzeugliste (wie im Plan: Strich = schon verplant, ✖ = andere Abteilung, Standortfarbe)
+    /// in ein Menü füllen. Benutzt vom My-Planer (Rechtsklick › Fahrzeug) und von Horizontal (Klick aufs Fahrzeug).
+    /// VBA-Vergleich: eine Prozedur, die eine ComboBox mit .AddItem füllt.
+    /// </summary>
+    internal void FahrzeugPunkte(ItemsControl ziel, PlanZeile z, Action<DateOnly> geaendert)
+    {
+        string? jetzt = z.Fahrzeug?.Split('\n')[0].Trim();
+        var keins = new MenuItem { Header = "(kein Fahrzeug)", IsEnabled = !string.IsNullOrEmpty(jetzt) };
+        keins.Click += (_, _) => { Speichern(z, new (string, object?)[] { ("fahrzeug_id", null) }, $"Fahrzeug bei {z.Name}"); geaendert(z.Datum); };
+        ziel.Items.Add(keins);
+        ziel.Items.Add(new Separator());
+        try
+        {
+            // 1.348 (Anwender 05.12.2026): wie die Liste im Plan: Strich = schon verplant, ✖ = andere Abteilung,
+            // Hintergrund in Standortfarbe, rot = nicht verfügbar. Belegung aus der Woche des Termins.
+            var woche = Datumshilfe.Montag(z.Datum) == _angezeigterMontag || _db == null ? MitEchtenFarben(_alleZeilen)
+                        : Wochenplan.Laden(_db, z.Datum, null, UrlaubSichtJetzt, EigeneFarben).Zeilen;
+            foreach (var f in FahrzeugAuswahl(z, woche))
+            {
+                if (f.Id == 0 || f.Kopf) continue;
+                var punkt = new MenuItem
+                {
+                    Header = f, HeaderTemplate = PlanSpalte.FahrzeugVorlage,
+                    IsCheckable = true, IsChecked = string.Equals(f.Text, jetzt, StringComparison.OrdinalIgnoreCase)
+                };
+                if (f.Farbe != null)
+                {
+                    punkt.Background = Farbumwandler.Pinsel(f.Farbe);
+                    // 1.494 (Anwender): Schrift passend zur Standortfarbe (dunkle Menüs haben sonst weiße Schrift auf hellem Grund)
+                    if (new SchriftZuHintergrund().Convert(f.Farbe, typeof(object), null!, System.Globalization.CultureInfo.InvariantCulture) is System.Windows.Media.Brush schrift)
+                        punkt.Foreground = schrift;
+                }
+                int id = f.Id;
+                punkt.Click += (_, _) => { Speichern(z, new (string, object?)[] { ("fahrzeug_id", id) }, $"Fahrzeug bei {z.Name}"); geaendert(z.Datum); };
+                ziel.Items.Add(punkt);
+            }
+        }
+        catch (Exception f) { ziel.Items.Add(new MenuItem { Header = "Fehler: " + Fehlerprotokoll.VerstaendlichKurz(f), IsEnabled = false }); }
+    }
+
+    /// <summary>
     /// 1.294 (Wunsch): Rechtsklick auf einen Termin im My-Planer: Fahrzeug wählen, Anhänger/Geräte
     /// anhängen, bearbeiten, im Plan zeigen, löschen. Gespeichert wird wie im Plan (Warnungen, Strg + Z).
     /// VBA-Vergleich: ein Kontextmenü (CommandBar "Cell"), das je nach Zeile neu gefüllt wird.
@@ -571,41 +613,7 @@ public partial class HauptFenster
 
         // Fahrzeug: dieselbe Liste wie im Plan (schon verplante mit Hinweis), oben "kein Fahrzeug"
         var fahrzeug = new MenuItem { Header = "Fahrzeug", IsEnabled = darf };
-        if (darf)
-        {
-            string? jetzt = z.Fahrzeug?.Split('\n')[0].Trim();
-            var keins = new MenuItem { Header = "(kein Fahrzeug)", IsEnabled = !string.IsNullOrEmpty(jetzt) };
-            keins.Click += (_, _) => { Speichern(z, new (string, object?)[] { ("fahrzeug_id", null) }, $"Fahrzeug bei {z.Name}"); geaendert(z.Datum); };
-            fahrzeug.Items.Add(keins);
-            fahrzeug.Items.Add(new Separator());
-            try
-            {
-                // 1.348 (Anwender 05.12.2026): wie die Liste im Plan: Strich = schon verplant, ✖ = andere Abteilung,
-                // Hintergrund in Standortfarbe, rot = nicht verfügbar. Belegung aus der Woche des Termins.
-                var woche = Datumshilfe.Montag(z.Datum) == _angezeigterMontag || _db == null ? MitEchtenFarben(_alleZeilen)
-                            : Wochenplan.Laden(_db, z.Datum, null, UrlaubSichtJetzt, EigeneFarben).Zeilen;
-                foreach (var f in FahrzeugAuswahl(z, woche))
-                {
-                    if (f.Id == 0 || f.Kopf) continue;
-                    var punkt = new MenuItem
-                    {
-                        Header = f, HeaderTemplate = PlanSpalte.FahrzeugVorlage,
-                        IsCheckable = true, IsChecked = string.Equals(f.Text, jetzt, StringComparison.OrdinalIgnoreCase)
-                    };
-                    if (f.Farbe != null)
-                    {
-                        punkt.Background = Farbumwandler.Pinsel(f.Farbe);
-                        // 1.494 (Anwender): Schrift passend zur Standortfarbe (dunkle Menüs haben sonst weiße Schrift auf hellem Grund)
-                        if (new SchriftZuHintergrund().Convert(f.Farbe, typeof(object), null!, System.Globalization.CultureInfo.InvariantCulture) is System.Windows.Media.Brush schrift)
-                            punkt.Foreground = schrift;
-                    }
-                    int id = f.Id;
-                    punkt.Click += (_, _) => { Speichern(z, new (string, object?)[] { ("fahrzeug_id", id) }, $"Fahrzeug bei {z.Name}"); geaendert(z.Datum); };
-                    fahrzeug.Items.Add(punkt);
-                }
-            }
-            catch (Exception f) { fahrzeug.Items.Add(new MenuItem { Header = "Fehler: " + Fehlerprotokoll.VerstaendlichKurz(f), IsEnabled = false }); }
-        }
+        if (darf) FahrzeugPunkte(fahrzeug, z, geaendert);
         menue.Items.Add(fahrzeug);
 
         // 1.347 (Wunsch 05.12.2026): Status setzen (Spalte "Erledigt" im Plan), Haken = jetziger Status

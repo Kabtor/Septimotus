@@ -8,11 +8,17 @@
 //  1.475 (Version 6): Tastenkürzel der Plugins (Erweiterungen/Tastenkuerzel.cs),
 //  ausgewertet in Fenster_PreviewKeyDown (HauptFenster.xaml.cs) über
 //  PluginKuerzelAusfuehren. Die Kürzel des Planers gehen immer vor.
+//  1.551 (Version 10): eigene Punkte im Rechtsklickmenü eines Eintrags
+//  (PluginMenueVorbereiten, aus MenueVorbereiten), Knopf neben „Ordner öffnen“
+//  im Pool, Einstellungen und Pool-Ablagen lesen.
+//  Version 11: eigene Listen der Plugins bedienen wie den Pool (Zoom,
+//  Rad-Klick-Rollen) und aus einem Plugin zu einem Eintrag im Plan springen.
 //  VBA-Vergleich: öffentliche Prozeduren in der Arbeitsmappe, die ein
 //  Add-In aufrufen darf.
 // =====================================================================
 
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using Wochenplaner.Daten;
 using Wochenplaner.Erweiterungen;
@@ -24,6 +30,8 @@ public partial class HauptFenster
 {
     /// <summary>Zahnrad-Punkte, die Plugins hinzugefügt haben (Text, Aktion).</summary>
     private readonly List<(string Text, Action Aktion)> _pluginPunkte = new();
+    // Punkte, die direkt unter „Auftragspool …“ stehen sollen (Schnittstelle 12)
+    private readonly List<(string Text, Action Aktion)> _pluginPoolPunkte = new();
 
     /// <summary>Einmal nach dem Öffnen des Fensters: alle geladenen Plugins starten.</summary>
     public void PluginsStarten()
@@ -57,9 +65,15 @@ public partial class HauptFenster
     {
         if (_pluginPunkte.Count == 0) return;
         menue.Items.Add(new System.Windows.Controls.Separator());
-        foreach (var (text, aktion) in _pluginPunkte)
+        PluginPunkteAnhaengen(menue, _pluginPunkte, true);
+    }
+
+    /// <summary>Plugin-Punkte ins Menü hängen; ein Fehler im Plugin wird gemeldet, stört den Planer aber nicht.</summary>
+    private void PluginPunkteAnhaengen(System.Windows.Controls.ContextMenu menue, List<(string Text, Action Aktion)> punkte, bool aktiv)
+    {
+        foreach (var (text, aktion) in punkte)
         {
-            var punkt = new System.Windows.Controls.MenuItem { Header = text };
+            var punkt = new System.Windows.Controls.MenuItem { Header = text, IsEnabled = aktiv };
             punkt.Click += (_, _) =>
             {
                 // Ein Fehler im Plugin soll den Planer nicht stören
@@ -72,6 +86,58 @@ public partial class HauptFenster
                 }
             };
             menue.Items.Add(punkt);
+        }
+    }
+
+    // -----------------------------------------------------------------
+    //  1.551: Rechtsklickmenü am Eintrag (Schnittstelle 10)
+    // -----------------------------------------------------------------
+    /// <summary>Die Menüpunkte der Plugins in diesem Fenster (einmal angelegt) und die Zeile, für die das Menü offen ist.</summary>
+    private List<MenuItem>? _pluginMenue;
+    private PlanZeile? _pluginMenueZeile;
+
+    /// <summary>
+    /// Beim Öffnen des Rechtsklickmenüs (MenueVorbereiten): die Punkte der Plugins beim ersten Mal unter
+    /// „Serie entfernen …“ einhängen (mit Trennlinie) und jedes Mal fragen, ob sie für diese Zeile gelten.
+    /// Graue Punkte blendet NichtNutzbareAusblenden danach aus.
+    /// VBA-Vergleich: CommandBars("Cell").Controls.Add mit .Enabled je nach markierter Zelle.
+    /// </summary>
+    private void PluginMenueVorbereiten(PlanZeile zeile)
+    {
+        var punkte = Erweiterungen.Auftraege.EintragMenue;
+        if (punkte.Count == 0 || Plan.ContextMenu is not { } menue) return;
+        if (_pluginMenue == null)
+        {
+            _pluginMenue = new List<MenuItem>();
+            int nach = menue.Items.IndexOf(MenueSerieEntfernen);
+            int stelle = nach >= 0 ? nach + 1 : menue.Items.Count;
+            menue.Items.Insert(stelle++, new System.Windows.Controls.Separator());
+            foreach (var (text, tipp, _, aktion) in punkte)
+            {
+                var punkt = new MenuItem { Header = text, ToolTip = tipp };
+                punkt.Click += (_, _) =>
+                {
+                    if (_pluginMenueZeile is not { } z) return;
+                    // Ein Fehler im Plugin soll den Planer nicht stören (wie bei den Zahnrad-Punkten)
+                    try { aktion(z); }
+                    catch (Exception f)
+                    {
+                        Fehlerprotokoll.Schreiben("Plugin-Menüpunkt " + text, f);
+                        Meldung.Show("Der Menüpunkt „" + text + "“ eines Plugins hat einen Fehler gemeldet:\n\n" + Fehlerprotokoll.Verstaendlich(f),
+                                     "Wochenplaner", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    }
+                };
+                menue.Items.Insert(stelle++, punkt);
+                _pluginMenue.Add(punkt);
+            }
+        }
+        _pluginMenueZeile = zeile;
+        for (int i = 0; i < _pluginMenue.Count && i < punkte.Count; i++)
+        {
+            bool an;
+            try { an = punkte[i].Aktiv(zeile); }
+            catch (Exception f) { Fehlerprotokoll.Schreiben("Plugin-Menüpunkt " + punkte[i].Text, f); an = false; }
+            _pluginMenue[i].IsEnabled = an;
         }
     }
 
@@ -147,6 +213,9 @@ public partial class HauptFenster
             Oberflaeche.Meldung.Show(text, "Wochenplaner", MessageBoxButton.OK, MessageBoxImage.Information));
 
         public void ZahnradPunkt(string text, Action aktion) => _fenster._pluginPunkte.Add((text, aktion));
+        public void ZahnradPunktBeimPool(string text, Action aktion) => _fenster._pluginPoolPunkte.Add((text, aktion));
+        public void PoolSpalte(string kopf, Func<Daten.PoolAuftrag, string?> wert, double breite = 70) =>
+            Erweiterungen.Auftraege.PoolSpalteHinzufuegen(kopf, wert, breite);
 
         public PlanerDatenbank? Datenbank => _fenster._db;
 
@@ -208,6 +277,35 @@ public partial class HauptFenster
 
         // ---- Version 9 (1.495): F5 ---------------------------------------------
         public void BeiF5(Action aktion) => Erweiterungen.NeuLaden.Hinzufuegen(PluginLader.StartetGerade ?? "Plugin", aktion);
+
+        // ---- Version 10 (1.551): Rechtsklick am Eintrag, Pool-Knopf rechts, Einstellungen ----
+        public void EintragMenuePunkt(string text, string? tipp, Func<PlanZeile, bool> aktiv, Action<PlanZeile> aktion) =>
+            Auftraege.EintragMenueHinzufuegen(text, tipp, aktiv, aktion);
+
+        public void PoolKnopfRechts(string text, string? tipp, Action<object> klick) => Auftraege.PoolKnopfRechtsHinzufuegen(text, tipp, klick);
+
+        public string? Einstellung(string schluessel) =>
+            _fenster._db?.LadeEinstellungswerte().GetValueOrDefault(schluessel) is { } w && PoolPfad(w) is { Length: > 0 } p ? p : null;
+
+        public IReadOnlyList<(string Name, string Pfad)> PoolBereiche() =>
+            _fenster._db is { } db ? HauptFenster.PoolBereiche(db.LadeEinstellungswerte()) : Array.Empty<(string, string)>();
+
+        // ---- Version 11: Liste bedienen wie im Pool, zum Eintrag springen ----
+        public void ListeBedienen(object fensterObjekt, object listeObjekt, int zoom = 100, Action<int>? gemerkt = null)
+        {
+            if (fensterObjekt is not Window fenster || listeObjekt is not FrameworkElement liste) return;
+            // dieselbe Lupe wie im Auftragspool (HauptFenster.Auftragspool.cs, ListeZoomEinrichten)
+            ListeZoomEinrichten(liste, zoom, (prozent, merken) => { if (merken) gemerkt?.Invoke(prozent); });
+            // Rad-Klick-Rollen und seitlich kippen wie im Pool (HauptFenster.AutoRollen.cs)
+            ScrollViewer? Roller() => liste as ScrollViewer ?? SucheKind<ScrollViewer>(liste);
+            _fenster.AutoRollenAn(fenster, e => Drueber(liste, e) && Roller() is { } r ? (liste, r) : (null, null));
+            SeitlichRollenAn(fenster, () => fenster.IsMouseOver && liste.IsMouseOver ? Roller() : null);
+            // Blindfisch des Planerfensters gilt auch für dieses Fenster (wie beim Auftragspool)
+            Aktiv(_fenster).BlindfischListenfensterAnmelden(fenster);
+        }
+
+        public bool EintragZeigen(int einsatzId, DateOnly datum) =>
+            _fenster.Dispatcher.Invoke(() => Aktiv(_fenster).EintragZeigen(einsatzId, datum, ausPool: false));
 
         // ---- Version 8 (1.489): Einplanen, Auftrag bearbeiten, Doppelklick --
         public void PoolEinplanen(Func<PoolAuftrag, PlanZeile, PoolAuftrag?> vorher, Action<PoolAuftrag, int> nachher) =>

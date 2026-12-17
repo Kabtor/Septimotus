@@ -41,7 +41,7 @@ public partial class HauptFenster
     /// </summary>
     private static readonly (string Text, string[] Gruppen)[] FesteHaken =
     {
-        ("Einteiler", new[] { "Steuerung" }),
+        ("Steuerer", new[] { "Steuerung" }),
         // Azubis zeigt auch die Ausbilder, die bei einem Standort stehen (Wunsch 27.11.2026)
         ("Azubis", new[] { "Ausbildung", RollePrefix + "Ausbilder" }),
     };
@@ -64,15 +64,25 @@ public partial class HauptFenster
         {
             if (!_db.NurLesen && _benutzer is { } ich && _db.HatRecht(ich.Id, "erweiterungen"))
             {
-                var neu = PaketeMitUpdate.Einspielen(_db, ich.Id);
-                if (neu.Count > 0)
+                // 1.524 (Anwender 13.12.2026: Start stand 35 s bei "Ansicht einrichten"): Das Hochladen großer
+                // Pakete zu Azure dauert. Darum im Hintergrund, der Planer ist sofort bedienbar.
+                // VBA-Vergleich: wie Application.OnTime für eine lange Arbeit, statt sie im Workbook_Open zu machen.
+                var db = _db;
+                int ichId = ich.Id;
+                Task.Run(() => PaketeMitUpdate.Einspielen(db, ichId)).ContinueWith(t =>
                 {
+                    if (t.IsFaulted || t.Result.Count == 0) return;
                     // 1.401: Die Pakete waren schon geladen (LogoUndAbteilungLaden), also gleich neu laden,
                     // sonst erscheinen die frischen Designs erst beim übernächsten Start.
-                    DesignPakete.Laden(_db, neu: true);
-                    LeisteLogoForm.Data = DesignPakete.Logo();
-                    Statuszeile.Text = "Designpakete aus dem Update eingespielt: " + string.Join(", ", neu);
-                }
+                    try
+                    {
+                        DesignPakete.Laden(db, neu: true);
+                        LeisteLogoForm.Data = DesignPakete.Logo();
+                        Statuszeile.Text = "Designpakete aus dem Update eingespielt: " + string.Join(", ", t.Result) +
+                                           ". Neue Designs gelten nach erneutem Anklicken.";
+                    }
+                    catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
+                }, TaskScheduler.FromCurrentSynchronizationContext());
                 // 1.491 (Anwender): auch neuere Plugins aus dem Update (Planer\Plugins\<Name>\<Name>.dll) selbst
                 // einspielen, bevor sie geladen werden (Erweiterungen/PluginsMitUpdate.cs)
                 var (plugins, hinweis) = Erweiterungen.PluginsMitUpdate.Einspielen(_db, ich.Id);
@@ -138,6 +148,20 @@ public partial class HauptFenster
             foreach (var paar in wert.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                 if (paar.Split('=', 2, StringSplitOptions.TrimEntries) is [var von, var zu] && von.Length > 0 && zu.Length > 0)
                     mitnehmen[von] = zu;
+        }
+        catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
+        // 1.521 (Anwender): Infozeilen eines Standorts bleiben zu sehen, wenn ein anderer Haken an ist
+        // (Einstellung haken_infozeilen, z. B. "AuS=MM": nur AuS an -> Infozeilen von MM trotzdem da).
+        // VBA-Vergleich: eine kleine Nachschlagetabelle "wenn Haken X an, dann Infozeilen von Y zeigen".
+        _infoMit.Clear();
+        try
+        {
+            string wert = _db.LadeEinstellungswerte().GetValueOrDefault("haken_infozeilen") ?? "";
+            foreach (var paar in wert.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                if (paar.Split('=', 2, StringSplitOptions.TrimEntries) is [var wenn, var dann]
+                    && haken.FirstOrDefault(h => h.Text.Equals(wenn, StringComparison.OrdinalIgnoreCase)) is { Text: not null } quelle
+                    && haken.FirstOrDefault(h => h.Text.Equals(dann, StringComparison.OrdinalIgnoreCase)) is { Text: not null } ziel)
+                    _infoMit.Add((quelle.Gruppen, ziel.Gruppen.Where(g => !g.StartsWith(OrgPrefix) && !g.StartsWith(RollePrefix)).ToArray()));
         }
         catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
         var boxen = new Dictionary<string, (CheckBox Box, string[] Gruppen)>();
@@ -235,7 +259,15 @@ public partial class HauptFenster
                                         ? !_ausgeblendet.Contains(OrgPrefix + z.Org)
                                         : !_ausgeblendet.Contains(z.Plangruppe)
                                           || (z.Art != Zeilenart.Info && z.MitarbeiterId is int m && _ausbilder.Contains(m)
-                                              && !_ausgeblendet.Contains(RollePrefix + "Ausbilder")))).ToList();
+                                              && !_ausgeblendet.Contains(RollePrefix + "Ausbilder"))
+                                          || (z.Art == Zeilenart.Info && InfozeileMitgenommen(z.Plangruppe)))).ToList();
+
+    /// <summary>1.521: Paare aus haken_infozeilen: (Gruppen des Hakens, der mitnimmt; Plangruppen, deren Infozeilen bleiben).</summary>
+    private readonly List<(string[] Wenn, string[] Dann)> _infoMit = new();
+
+    /// <summary>1.521: Bleibt die Infozeile dieser Plangruppe zu sehen, weil ein Haken aus haken_infozeilen an ist?</summary>
+    private bool InfozeileMitgenommen(string plangruppe) =>
+        _infoMit.Any(p => p.Dann.Contains(plangruppe, StringComparer.OrdinalIgnoreCase) && !p.Wenn.All(_ausgeblendet.Contains));
 
     /// <summary>Haken, Spaltenbreiten usw. dieses Fensters in planer.ansicht.json schreiben.</summary>
     private void AnsichtSpeichern()

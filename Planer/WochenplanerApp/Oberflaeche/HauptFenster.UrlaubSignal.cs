@@ -35,6 +35,7 @@ public partial class HauptFenster
         }
         var db = _db;
         if (db == null || !_darfUrlaub) { UrlaubKnopfSetzen(0); return; }
+        if (Verbindungslage.Weg) return;   // 1.592
         if (_urlaubSignalLaeuft || (!sofort && DateTime.Now - _urlaubSignalGeprueft < TimeSpan.FromSeconds(10))) return;
         _urlaubSignalGeprueft = DateTime.Now;
         _urlaubSignalLaeuft = true;

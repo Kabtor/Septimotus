@@ -106,7 +106,7 @@ public partial class PlanerDatenbank
     //  Änderungsdatum auf dem Server geändert hat.
 
     private static string ZwischenspeicherOrdner =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Wochenplaner", "Erweiterungen");
+        Path.Combine(Fehlerprotokoll.Ordner, "Erweiterungen");
 
     private static byte[]? AusZwischenspeicher(string pruefsumme)
     {
@@ -161,9 +161,19 @@ public partial class PlanerDatenbank
             if (schluessel != null) signatur = PluginSignatur.Signieren(inhalt, schluessel);
         }
         bool mitSignatur = HatSignaturSpalte;
-        return Schreiben(s => EinspielenIn(s, art, name, version, herausgeber, beschreibung, dateiName, inhalt, aktiv, vonId, am,
-                                           mitSignatur ? signatur : null, mitSignatur));
+        // 1.524: große Pakete (Großes Paket ~9 MB) brauchen auf Azure Basic länger als die üblichen 30 s
+        return Schreiben(s => { s.Zeitlimit = 300; return EinspielenIn(s, art, name, version, herausgeber, beschreibung, dateiName, inhalt, aktiv, vonId, am,
+                                           mitSignatur ? signatur : null, mitSignatur); });
     }
+
+    /// <summary>
+    /// 1.524: Nur den Zeitpunkt "eingespielt am" einer Erweiterung neu setzen, ohne den Inhalt zu schicken.
+    /// PaketeMitUpdate braucht das für die Reihenfolge (später eingespielt gewinnt), wenn sich ein Paket
+    /// nicht geändert hat. VBA-Vergleich: nur die Datumszelle überschreiben statt die ganze Zeile.
+    /// </summary>
+    public void ErweiterungZeitSetzen(string art, string dateiName, DateTime am) =>
+        Schreiben(s => s.Ausfuehren("UPDATE erweiterung SET eingespielt_am = @am WHERE art = @a AND datei_name = @d",
+                                    ("@am", am.ToString("yyyy-MM-dd HH:mm:ss")), ("@a", art), ("@d", dateiName)));
 
     private int EinspielenIn(Schreiber s, string art, string name, string? version, string? herausgeber, string? beschreibung,
                              string dateiName, byte[] inhalt, bool aktiv, int? vonId, DateTime? am, string? signatur, bool mitSignatur)

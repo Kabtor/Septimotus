@@ -120,10 +120,12 @@ public partial class PlanerDatenbank
         return d;
     }
 
-    public List<Stammwahl> LadeStandortWahl()
+    /// <param name="auchNurInfo">1.534: auch die versteckten Info-Standorte der Rollen-Gruppen (nur für „Gruppen im Plan“)</param>
+    public List<Stammwahl> LadeStandortWahl(bool auchNurInfo = false)
     {
         var liste = new List<Stammwahl>();
-        Abfrage("SELECT id, name, kurzname FROM standort WHERE abteilung_id = @a AND aktiv = 1 ORDER BY name",
+        string ohneInfo = !auchNurInfo && SpaltenVon("standort").Contains("nur_info") ? " AND nur_info = 0" : "";
+        Abfrage($"SELECT id, name, kurzname FROM standort WHERE abteilung_id = @a AND aktiv = 1{ohneInfo} ORDER BY name",
                 r => liste.Add(new Stammwahl(Zahl(r, "id")!.Value, Text(r, "name") ?? "")),
                 ("@a", _einstellungen.AbteilungId));
         return liste;

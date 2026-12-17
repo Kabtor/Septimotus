@@ -119,6 +119,13 @@ public class KennwortFenster : Window
         {
             return "Benutzer oder Kennwort stimmt nicht.";
         }
+        catch (Exception f) when (Fehlerprotokoll.IstVerbindungsfehler(f))
+        {
+            // 1.592: Netz weg sah aus wie ein falsches Kennwort (Kollege 17.12.2026)
+            Fehlerprotokoll.Schreiben("SQL-Anmeldung", f);
+            return "Keine Verbindung zum Datenbank-Server (Netz, VPN oder Mobilfunk weg?).\n" +
+                   "Das Kennwort wurde gar nicht geprüft. Bitte Netz prüfen und noch einmal „OK“ drücken.";
+        }
         catch (Exception f)
         {
             Fehlerprotokoll.Schreiben("SQL-Anmeldung", f);

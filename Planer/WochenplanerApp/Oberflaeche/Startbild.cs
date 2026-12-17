@@ -38,7 +38,7 @@ public static class Startbild
     private static TextBlock? _hinweis;
 
     private static string Datei => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Wochenplaner", "startbild.txt");
+        Fehlerprotokoll.Ordner, "startbild.txt");
 
     /// <summary>Startbild zeigen (kehrt sofort zurück, das Bild läuft nebenher).</summary>
     public static void Zeigen()

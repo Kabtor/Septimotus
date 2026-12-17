@@ -144,7 +144,7 @@ public static class PluginLader
 
     /// <summary>1.268: Ordner für eigene Plugins (nur für mich, auf diesem Rechner).</summary>
     public static string EigenerOrdner =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Wochenplaner", "Eigene", "Plugins");
+        Path.Combine(Fehlerprotokoll.Ordner, "Eigene", "Plugins");
 
     /// <summary>Die eigenen Plugin-Dateien (nur .dll direkt im Ordner).</summary>
     public static List<string> EigeneDateien()
@@ -155,7 +155,7 @@ public static class PluginLader
 
     /// <summary>Zwischenordner für Plugins aus der Datenbank (je Prüfsumme ein Unterordner).</summary>
     public static string ZwischenOrdner =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Wochenplaner", "Plugins");
+        Path.Combine(Fehlerprotokoll.Ordner, "Plugins");
 
     /// <summary>
     /// Datei aus der Datenbank in den Zwischenordner legen (nur wenn sie dort noch nicht genau so liegt).

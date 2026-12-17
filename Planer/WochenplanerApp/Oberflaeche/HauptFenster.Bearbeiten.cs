@@ -326,6 +326,13 @@ public partial class HauptFenster
     /// <summary>Darf diese Zelle bearbeitet werden?</summary>
     private void Plan_BeginningEdit(object? sender, DataGridBeginningEditEventArgs e)
     {
+        // 1.592: Netz weg: nur lesen (gezeigt wird ggf. die Offline-Kopie)
+        if (Verbindungslage.Weg)
+        {
+            e.Cancel = true;
+            Statuszeile.Text = "Keine Verbindung zur Datenbank: gerade nur lesen. Eintragen geht wieder, sobald das Netz da ist.";
+            return;
+        }
         bool erlaubt = !Plan.IsReadOnly
                        && e.Row.Item is PlanZeile zeile
                        && e.Column is PlanSpalte spalte
@@ -893,6 +900,7 @@ public partial class HauptFenster
     private void NeuLaden(bool weitersagen = true)
     {
         if (_db == null) return;
+        if (Verbindungslage.Weg) { ZeigeWoche(_angezeigterMontag); return; }   // 1.592: Offline-Kopie zeigen
         using var messung = Leistungsprotokoll.Messen("Woche neu laden" + (IsActive ? "" : " (Hintergrund)"));   // 1.210
         _auffrischenOffen = false;   // jetzt ist alles frisch, auch was andere Fenster geändert haben
         if (weitersagen) AndereFensterAuffrischen();
@@ -917,6 +925,14 @@ public partial class HauptFenster
             SichtAktualisieren();   // 1.146 (HauptFenster.Sichten.cs)
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, ZeilenRahmenSetzen);
             UrlaubSignalPruefen();   // 1.499: Knopf "Urlaub !" bei offenen Anträgen
+        }
+        catch (Exception fehler) when (Verbindungslage.Melden(fehler))
+        {
+            // 1.547: Netz kurz weg (Netz gewechselt, Rechner aufgewacht): kein Meldungsfenster,
+            // das verunsichert nur. Hinweis unten, der Mehrnutzer-Takt lädt nach, sobald das Netz da ist.
+            Fehlerprotokoll.Schreiben("Woche neu laden (Netz kurz weg)", fehler);
+            _wochenStand = "";   // erzwingt beim nächsten Takt mit Verbindung ein Neuladen
+            Statuszeile.Text = $"Keine Verbindung zur Datenbank ({DateTime.Now:HH:mm:ss}). Die Woche wird neu geladen, sobald das Netz wieder da ist.";
         }
         catch (Exception fehler)
         {
@@ -1394,6 +1410,12 @@ public partial class HauptFenster
         MenueVorbereiten(element);
     }
 
+    // 1.582 (Anwender 17.12.): Zwischenablage im Rechtsklickmenü, dieselben Wege wie die Knöpfe im Menüband.
+    // VBA-Vergleich: Selection.Copy / Selection.Cut / ActiveSheet.Paste aus einem eigenen Kontextmenü.
+    private void Menue_Kopieren(object sender, RoutedEventArgs e) => Kopieren();
+    private void Menue_Ausschneiden(object sender, RoutedEventArgs e) { if (Kopieren()) MarkierteZellenLeeren(); }
+    private void Menue_Einfuegen(object sender, RoutedEventArgs e) => Einfuegen();
+
     /// <summary>true = das nächste Rechtsklickmenü nicht öffnen (es gingen schon die Grunddaten auf).</summary>
     private bool _menueUnterdruecken;
 
@@ -1428,6 +1450,10 @@ public partial class HauptFenster
             MenueOutlookEintragen.Visibility = zeile.IstOutlook ? Visibility.Visible : Visibility.Collapsed;   // 1.164
             MenueOutlookEintragen.IsEnabled = !Plan.IsReadOnly;
             OutlookKalenderMenueVorbereiten();   // 1.303
+            // 1.582: Kopieren geht immer (auch nur lesen), Ausschneiden/Einfügen nur wer bearbeiten darf
+            MenueKopieren.IsEnabled = Plan.SelectedCells.Count > 0;
+            MenueAusschneiden.IsEnabled = bearbeitbar && Plan.SelectedCells.Count > 0;
+            MenueEinfuegen.IsEnabled = bearbeitbar && Clipboard.ContainsText();
             MenueLink.IsEnabled = bearbeitbar && zelle.Column is PlanSpalte { LinkFeld: not null } && zeile.EinsatzId != null;
             MenueLoeschen.IsEnabled = bearbeitbar && zeile.EinsatzId != null;
             // Leer: "mich eintragen"; gefüllt: "entfernen"
@@ -1436,6 +1462,7 @@ public partial class HauptFenster
             AusruestungMenue(zeile, bearbeitbar);   // HauptFenster.Ausruestung.cs
             MenueSerieEntfernen.IsEnabled = bearbeitbar && _darfSerien && zeile.SerienterminId != null;
             MenueSerieAendern.IsEnabled = bearbeitbar && _darfSerien && zeile.SerienterminId != null;
+            PluginMenueVorbereiten(zeile);   // 1.551: Punkte der Plugins (HauptFenster.Erweiterungen.cs)
             MenueRueckgaengig.IsEnabled = _rueckgaengig.Count > 0;
             MenueWiederholen.IsEnabled = _wiederholen.Count > 0;
             MenueWiederholen.Header = _wiederholen.Count > 0 ? "Wiederholen: " + _wiederholen.Peek().Beschreibung : "Wiederholen";
@@ -1535,7 +1562,7 @@ public partial class HauptFenster
         var w = Wirksam;
         zeilen = RollenZeilen(zeilen, w);   // 1.188 Old Robert: Ausbilder-Zeile ganz gelb
         // Der My-Planer zeichnet Karten und Balken selbst und braucht die echten Feldfarben
-        if (w?.DunkleZeilen is { } dunkel && !fuerMyPlaner) return DunkleZeilen(zeilen, dunkel, w.ZeilenDeckkraft);
+        if (w?.DunkleZeilen is { } dunkel && !fuerMyPlaner) return DunkleZeilen(zeilen, dunkel, w.ZeilenDeckkraft, w.NeonSchrift);
         string? neutral = w?.ZeilenNeutral;
         double zeilenDeck = Math.Clamp(w?.ZeilenDeckkraft ?? 1, 0.05, 1);
         double infoDeck = Math.Clamp(w?.InfoDeckkraft ?? zeilenDeck, 0.05, 1);   // 1.209 (Blaupause)
@@ -1585,14 +1612,16 @@ public partial class HauptFenster
     internal static List<PlanZeile> MitEchtenFarben(List<PlanZeile> zeilen) =>
         zeilen.Select(z => _vorDunkel.TryGetValue(z, out var echt) ? echt : z).ToList();
 
-    private static List<PlanZeile> DunkleZeilen(List<PlanZeile> zeilen, string dunkel, double deckkraft = 1)
+    private static List<PlanZeile> DunkleZeilen(List<PlanZeile> zeilen, string dunkel, double deckkraft = 1, bool neon = false)
     {
         // Zeilen leicht durchsichtig, damit ein Hintergrundbild durchscheint (z. B. Vektor)
         if (deckkraft < 1 && Farbumwandler.Pinsel(dunkel) is System.Windows.Media.SolidColorBrush db)
             dunkel = $"#{(byte)Math.Round(Math.Clamp(deckkraft, 0.05, 1) * 255):X2}{db.Color.R:X2}{db.Color.G:X2}{db.Color.B:X2}";
-        static string? Hell(string? hex)
+        string? Hell(string? hex)
         {
             if (string.IsNullOrWhiteSpace(hex)) return null;
+            // Neon-Designs: gleicher Farbton, aber leuchtend statt pastell (KomplettDesigns.Neon)
+            if (neon) return KomplettDesigns.Neon(hex);
             try
             {
                 var c = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(hex);

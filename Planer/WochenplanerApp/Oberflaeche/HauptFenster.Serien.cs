@@ -62,11 +62,24 @@ public partial class HauptFenster
                               .Select(g => g.First())
                               .OrderBy(z => z.Name, StringComparer.CurrentCultureIgnoreCase)
                               .ToList();
-        var ziele = personen.Select(z => new SerienZiel(z.MitarbeiterId, null, z.Name))
-                            .Concat(_alleZeilen.Where(z => z.Art == Zeilenart.Info && z.StandortId != null)
-                                           .GroupBy(z => z.StandortId!.Value)
-                                           .Select(g => new SerienZiel(null, g.Key, "Info " + g.First().Plangruppe)))
-                            .ToList();
+        // 1.534 (Wunsch 13.12.2026): Infos für ALLE Gruppen, auch ohne Infozeile (Ausbildung, Steuerung ...).
+        // Gruppen ohne Standort bekommen dafür zuerst ihren versteckten Info-Standort.
+        List<Plangruppe> plangruppen;
+        try
+        {
+            if (!_db.NurLesen) _db.InfoStandorteSicherstellen();   // NeuLaden nach dem Speichern der Serie zeigt die neue Zeile
+            plangruppen = _db.LadePlangruppen();
+        }
+        catch (Exception f) { Fehlerprotokoll.Schreiben("Info-Standorte", f); plangruppen = new(); }
+        var infoZiele = plangruppen.Where(g => g.StandortId != null)
+                                   .GroupBy(g => g.StandortId!.Value)
+                                   .Select(g => new SerienZiel(null, g.Key, "Info " + g.First().Name))
+                                   .ToList();
+        // Infozeilen, die im Plan stehen, aber zu keiner Gruppe dieser Abteilung gehören, wie bisher dazu
+        infoZiele.AddRange(_alleZeilen.Where(z => z.Art == Zeilenart.Info && z.StandortId is int st && infoZiele.All(i => i.StandortId != st))
+                                      .GroupBy(z => z.StandortId!.Value)
+                                      .Select(g => new SerienZiel(null, g.Key, "Info " + g.First().Plangruppe)));
+        var ziele = personen.Select(z => new SerienZiel(z.MitarbeiterId, null, z.Name)).Concat(infoZiele).ToList();
 
         // Vorauswahl aus der markierten Zeile
         SerienZiel? vorauswahl = zeile switch
@@ -203,13 +216,13 @@ public partial class HauptFenster
             }
         }
         catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
-        // Wie die Haken unten rechts (ohne Team-Orgs); "Einteiler" heißt hier "Steuerer"
+        // Wie die Haken unten rechts (ohne Team-Orgs)
         foreach (var (kurz, gruppen) in _haken)
         {
             var ids = personen.Where(p => gruppen.Contains(p.Plangruppe, StringComparer.OrdinalIgnoreCase))
                               .Select(p => p.MitarbeiterId!.Value).ToList();
             if (ids.Count > 0)
-                liste.Add(new(kurz == "Einteiler" ? "Steuerer" : kurz, ids, Erklaerung: "Plangruppe " + string.Join(", ", gruppen)));
+                liste.Add(new(kurz, ids, Erklaerung: "Plangruppe " + string.Join(", ", gruppen)));
         }
         // Eigene Gruppen für Serientermine gibt es nicht mehr (Wunsch 27.11.2026: "brauche ich nicht")
         return liste;

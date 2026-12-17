@@ -18,7 +18,8 @@ public record Plangruppe(
     string Name,
     int? StandortId,       // gefüllt = Standort-Gruppe (hat eine Infozeile)
     string? Farbe,         // Hintergrundfarbe, z. B. "#FCE4D6"
-    int Sortierung);
+    int Sortierung,
+    bool Infozeile = true); // 1.533: leere Infozeile zeigen (nur Standort-Gruppen; Einträge darin stehen immer da)
 
 /// <summary>Eine Person, die an einem bestimmten Tag im Plan steht (Ergebnis von Beispielabfrage 1).</summary>
 public record PlanPerson(

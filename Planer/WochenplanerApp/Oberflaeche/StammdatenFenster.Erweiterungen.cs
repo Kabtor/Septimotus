@@ -105,8 +105,6 @@ public partial class StammdatenFenster
             inhalt.Children.Add(kasten);
         }
 
-        rechts.MaxWidth = 900;
-        rechts.HorizontalAlignment = HorizontalAlignment.Left;
         return rechts;
     }
 

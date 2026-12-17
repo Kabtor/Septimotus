@@ -80,7 +80,7 @@ public static class KomplettDesigns
         "Cupertino", "Cupertino dunkel", "Retro 3.11", "Klötzchenwelt", "Jump & Run",
         "Vice Sunset", "Matrix", "Zero Day", "Cyberpunk", "Cyberpunk Neon", "Schwarz-Rot-Gold", "Bayern", "Waldboden", "Toskana", "Myrte Nacht",
         "Bento", "Redaktion", "Glas", "Glas Robert", "Glas Kante", "Blaupause", "Knete", "DOS", "Regenbogen", "Maulwurf", "Maulwurf dunkel", "TeleText", "Netzplan", "Warnfarben", "Kabelfarben", "Baustelle", "Hochspannung", "Windpark", "Solarfeld", "Umspannwerk", "Ortsnetz", "Trafostation", "Vektor",
-        "Adventabend", "Christkindlmarkt", "Winternacht", "Frühling", "Sommer", "Herbst", "Winter", "Gothic", "Schwarze Rose", "Halloween",
+        "Adventabend", "Christkindlmarkt", "Winternacht", "Frühling", "Sommer", "Herbst", "Winter", "Gothic", "Schwarze Rose", "Cyber Rose", "Halloween", "Sauna", "Abendnetz", "Kabelgraben", "Abendeinsatz",
         "Nordlicht", "Salbei", "Soft UI", "Tiefsee", "Kupfer & Schiefer"
     });
     private static KomplettDesign[]? _alle;
@@ -720,6 +720,21 @@ public static class KomplettDesigns
             },
             new TonRegel { Toene = new double[] { 350, 320, 40 }, Faktor = 0.5 }),
 
+        new("Cyber Rose", "Schwarze Rose auf nassem Boden mit rot leuchtenden Leiterbahnen als Banner über die ganze Leiste, schwarzer Plan mit silberner Schrift, Tage mit rot leuchtender Kante",
+            new EigenesDesign
+            {
+                Rahmen = "Cyber Rose", Grunddesign = "Standard", Schrift = "Bahnschrift, Segoe UI",
+                PlanHintergrund = new() { "#050507" }, DunkleZeilen = "#0E0F13", PlanSchrift = "#D8DEE6",
+                Kopf = "#08080B", KopfSchrift = "#FF3B48", Linie = "#16171C", OhneLinieRechts = AlleFelder,
+                ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRundung = 2, OrgPassend = true,
+                Markierung = "#3A1016", MeStrich = "#C8D4E0", MeBreite = 2, AktiveZeile = "#FF2A3A", AktiveBreite = 2, OhneAv = "#FF9A3D",
+                TagBlockRahmen = 1, TagBlockFarbe = "#FF2A3A", TagBlockRundung = 2, TagAbstand = 8, TagKopfLeuchten = "#FF2A3A",
+                TagKopfStriche = true, NeonSchrift = true,
+                Farben = new(Tage("#2A0A10", "#2A0A10", "#2A0A10", "#2A0A10", "#2A0A10", "#1A1C22", "#1A1C22", "#C8D4E0", "#4A1A24"))
+                         { ["farbe_tag_schrift"] = "#F2F4F7" }
+            },
+            new TonRegel { Faktor = 1 }),
+
         new("Halloween", "Kathedrale mit leuchtender Rosette vor dem Vollmond, Fledermäuse und Friedhofszaun als Banner über die ganze Leiste, geschnitzter Kürbis unten rechts, fast schwarzer Plan, Tage in Bordeaux und Violett mit altgoldenem Rahmen",
             new EigenesDesign
             {
@@ -734,6 +749,63 @@ public static class KomplettDesigns
                          { ["farbe_tag_schrift"] = "#F0E6D6" }
             },
             new TonRegel { Toene = new double[] { 330, 280, 40 }, Faktor = 0.6 }),
+
+        new("Sauna", "Finnische Sauna mit Holzbänken, dampfendem Ofen und Birkenzweigen als Banner über die ganze Leiste, Saunakübel mit Kelle unten rechts, heller Plan wie helles Saunaholz, Tage in warmem Holzbraun, Wochenende in Ofenstein-Grau",
+            new EigenesDesign
+            {
+                Rahmen = "Sauna", Grunddesign = "Standard", Schrift = "Segoe UI Variable Display, Segoe UI",
+                Eckbild = Eckbild.Eingebaut + "Eck_Sauna.png",
+                PlanHintergrund = new() { "#FBF4EA", "#F6EBDC" },
+                Kopf = "#3A2616", KopfSchrift = "#E8A55A", Linie = "#EADCC8", OhneLinieRechts = AlleFelder,
+                ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRundung = 10, OrgPassend = true,
+                Markierung = "#F6DFC2", MeStrich = "#B5541E", MeBreite = 3, AktiveZeile = "#3A2616", AktiveBreite = 2, OhneAv = "#E8823A",
+                TagBlockRahmen = 2, TagBlockFarbe = "#C8925A", TagBlockRundung = 10, TagAbstand = 8,
+                Farben = new(Tage("#8A5A32", "#8A5A32", "#8A5A32", "#8A5A32", "#8A5A32", "#5A5650", "#5A5650", "#B5541E", "#F5D0B8"))
+                         { ["farbe_tag_schrift"] = "#FFFFFF" }
+            },
+            new TonRegel { Toene = new double[] { 30, 95, 205 }, Faktor = 0.5 }),
+
+        new("Abendnetz", "Freileitung, Trafostation und Hubsteiger im Abendlicht über dem Feld als Banner über die ganze Leiste, ruhiger heller Plan, Tage in Wolkengrau-Blau, Wochenende in Feldgrün, dünner roter Me-Strich",
+            new EigenesDesign
+            {
+                Rahmen = "Abendnetz", Grunddesign = "Standard", Schrift = "Segoe UI Variable Display, Segoe UI",
+                PlanHintergrund = new() { "#FAF9F6", "#F3F2EE" },
+                Kopf = "#34404C", KopfSchrift = "#F2D3A0", Linie = "#E4E6E3", OhneLinieRechts = AlleFelder,
+                ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRundung = 8, OrgPassend = true,
+                Markierung = "#F4E6D0", MeStrich = "#FF0000", MeBreite = 1, AktiveZeile = "#34404C", AktiveBreite = 2, OhneAv = "#E8A03A",
+                TagBlockRahmen = 2, TagBlockFarbe = "#C9D2DA", TagBlockRundung = 10, TagAbstand = 8,
+                Farben = new(Tage("#5A6B7B", "#5A6B7B", "#5A6B7B", "#5A6B7B", "#5A6B7B", "#6B7A52", "#6B7A52", "#B5541E", "#F5D0B8"))
+                         { ["farbe_tag_schrift"] = "#FFFFFF" }
+            },
+            new TonRegel { Toene = new double[] { 210, 90, 35 }, Faktor = 0.4 }),
+
+        new("Kabelgraben", "Kabelmontage im Graben bei Dämmerung mit Baustellenlicht, Absperrung und Kabeltrommel als Banner über die ganze Leiste, dunkler Plan in Abendblau, ruhige Farben, Me-Strich gelbweiß wie das Licht der Lampen",
+            new EigenesDesign
+            {
+                Rahmen = "Kabelgraben", Grunddesign = "Standard", Schrift = "Segoe UI Variable Display, Segoe UI",
+                PlanHintergrund = new() { "#121821" }, DunkleZeilen = "#1A212C", PlanSchrift = "#E2E6EC",
+                Kopf = "#141B26", KopfSchrift = "#F5E6A0", Linie = "#121821", OhneLinieRechts = AlleFelder,
+                ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRundung = 6, OrgPassend = true,
+                Markierung = "#2C3A52", MeStrich = "#FFF4C2", MeBreite = 2, AktiveZeile = "#F5E6A0", AktiveBreite = 1, OhneAv = "#E8A03A",
+                TagBlockRahmen = 2, TagBlockFarbe = "#3C4C66", TagBlockRundung = 6, TagAbstand = 8,
+                Farben = new(Tage("#2C3C56", "#2C3C56", "#2C3C56", "#2C3C56", "#2C3C56", "#3A3A44", "#3A3A44", "#F5E6A0", "#4A2A30"))
+                         { ["farbe_tag_schrift"] = "#EEF1F5", ["orgfest:AV"] = "#6CCB5F", ["orgfett:AV"] = "ja", ["orgfest:Mitarbeit"] = "#A9C25A", ["orgfett:Mitarbeit"] = "nein" }
+            },
+            new TonRegel { Toene = new double[] { 215, 60, 15 }, Faktor = 0.5 }),
+
+        new("Abendeinsatz", "Störungseinsatz am Abend: Feldweg, Einsatzwagen mit Warnlicht und Hubsteiger am Mast vor dem Sonnenuntergang als Banner über die ganze Leiste, ruhiger heller Plan, Tage in Dämmerungsblau, Wochenende in Feldgrün, Me-Strich orange wie das Warnlicht",
+            new EigenesDesign
+            {
+                Rahmen = "Abendeinsatz", Grunddesign = "Standard", Schrift = "Segoe UI Variable Display, Segoe UI",
+                PlanHintergrund = new() { "#F4F5F7", "#ECEEF1" },
+                Kopf = "#262E38", KopfSchrift = "#F3C48A", Linie = "#E1E4E8", OhneLinieRechts = AlleFelder,
+                ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRundung = 8, OrgPassend = true,
+                Markierung = "#F7E3CC", MeStrich = "#FF8A1E", MeBreite = 2, AktiveZeile = "#262E38", AktiveBreite = 2, OhneAv = "#E07A2E",
+                TagBlockRahmen = 2, TagBlockFarbe = "#C5CDD8", TagBlockRundung = 10, TagAbstand = 8,
+                Farben = new(Tage("#41506A", "#41506A", "#41506A", "#41506A", "#41506A", "#4E5A44", "#4E5A44", "#B8572E", "#F6D9C4"))
+                         { ["farbe_tag_schrift"] = "#FFFFFF" }
+            },
+            new TonRegel { Toene = new double[] { 215, 30, 95 }, Faktor = 0.4 }),
 
         new("Baustelle", "Asphaltgrau mit gelber Baustellenmarkierung als Tagesrahmen und rot-weißen Absperrbaken",
             new EigenesDesign
@@ -827,6 +899,28 @@ public static class KomplettDesigns
             if (Helligkeit(AusHsl(h2, s2, mitte)) < ziel) lo = mitte; else hi = mitte;
         }
         var n = AusHsl(h2, s2, (lo + hi) / 2);
+        return $"#{n.R:X2}{n.G:X2}{n.B:X2}";
+    }
+
+    /// <summary>
+    /// Leuchtende Schriftfarbe auf dunklem Grund: Farbton bleibt, Sättigung voll, Helligkeit in einem
+    /// Band, das auf Schwarz gut lesbar und noch farbig ist. Graue Farben bleiben grau (nur heller).
+    /// </summary>
+    public static string? Neon(string? hex, double mindestHell = 150, double hoechstHell = 175)
+    {
+        if (string.IsNullOrWhiteSpace(hex) || !TryRgb(hex, out var c)) return null;
+        var (h, s, _) = Hsl(c);
+        bool grau = s < 0.08;
+        double s2 = grau ? s : 1;
+        // Pastellfarben (z. B. Gruppen) werden dunkler und damit kräftiger, dunkle Farben heller
+        double ziel = grau ? Math.Max(Helligkeit(c), mindestHell) : Math.Clamp(Helligkeit(c), mindestHell, hoechstHell);
+        double lo = 0, hi = 1;
+        for (int i = 0; i < 24; i++)
+        {
+            double mitte = (lo + hi) / 2;
+            if (Helligkeit(AusHsl(h, s2, mitte)) < ziel) lo = mitte; else hi = mitte;
+        }
+        var n = AusHsl(h, s2, (lo + hi) / 2);
         return $"#{n.R:X2}{n.G:X2}{n.B:X2}";
     }
 

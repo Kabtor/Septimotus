@@ -81,6 +81,13 @@ public static class PaketeMitUpdate
             {
                 var (datei, inhalt, p) = pakete[i];
                 bool aktiv = !vorhanden.TryGetValue(datei, out var alt) || alt.Aktiv;
+                // 1.524: Unverändertes Paket nicht noch einmal hochschicken (das Große Paket hat ~9 MB und lief auf
+                // Azure in die 30-s-Grenze), nur seinen Zeitpunkt für die Reihenfolge nachziehen.
+                if (alt != null && string.Equals(alt.Pruefsumme, PlanerDatenbank.Pruefsumme(inhalt), StringComparison.OrdinalIgnoreCase))
+                {
+                    db.ErweiterungZeitSetzen("design", datei, start.AddSeconds(i));
+                    continue;
+                }
                 db.ErweiterungEinspielen("design", p.Name, p.Version, p.Herausgeber, p.Beschreibung,
                                          datei, inhalt, aktiv, benutzerId, am: start.AddSeconds(i));
                 eingespielt.Add(p.Name);

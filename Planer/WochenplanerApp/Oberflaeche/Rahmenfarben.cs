@@ -126,7 +126,7 @@ public static class Rahmenfarben
         "Grau (klassisch)", "Dunkelblau", "Hellblau", "Dunkelrot", "Hellrot",
         "Nordlicht", "Salbei", "Soft UI", "Tiefsee", "Kupfer & Schiefer",
         "Bento", "Redaktion", "Glas", "Glas Robert", "Glas Kante", "Blaupause", "Knete", "DOS", "Regenbogen", "Maulwurf", "Maulwurf dunkel", "TeleText", "Netzplan", "Warnfarben", "Kabelfarben", "Baustelle", "Hochspannung", "Windpark", "Solarfeld", "Umspannwerk", "Ortsnetz", "Trafostation", "Vektor",
-        "Adventabend", "Christkindlmarkt", "Winternacht", "Frühling", "Sommer", "Herbst", "Winter", "Gothic", "Schwarze Rose", "Halloween"
+        "Adventabend", "Christkindlmarkt", "Winternacht", "Frühling", "Sommer", "Herbst", "Winter", "Gothic", "Schwarze Rose", "Cyber Rose", "Halloween", "Sauna", "Abendnetz", "Kabelgraben", "Abendeinsatz"
     });
 
     /// <summary>Erst die Namen aus der Liste in dieser Reihenfolge, dann der Rest in der alten Reihenfolge.</summary>
@@ -360,11 +360,36 @@ public static class Rahmenfarben
               Flaeche = "#141012", Titel = "#000000", TitelSchrift = "#D9455A", Rundung = 8, Status = "#000000",
               KwAktiv = "#5A0F1A", KwHeute = "#E8C07A",
               Banner = Eckbild.Eingebaut + "Banner_SchwarzeRose.png", BannerLeiste = true },
+        new("Cyber Rose", true, "#000000", "#2A0A10", "#E4E8EE", "#8E98A4", "#121318", "#3A1218", "#FF2A3A", "#FF2A3A", "#3A1218", "#2A0C12", "#5A5E66", "#2A2C33", "#5A1A22", "#FF2A3A", "#121318", "#FF2A3A")
+            { KnopfSchrift = "#E4E8EE", Menue = "#0B0B0E", MenueSchrift = "#E4E8EE", MenueSchriftLeise = "#8E98A4", MenueAkzent = "#FF3B48",
+              Flaeche = "#0E0F13", Titel = "#000000", TitelSchrift = "#FF3B48", Rundung = 2, Status = "#000000",
+              KwAktiv = "#6A0E18", KwHeute = "#FF3B48", KnopfLeuchten = "#FF2A3A",
+              Banner = Eckbild.Eingebaut + "Banner_CyberRose.png", BannerLeiste = true },
         new("Halloween", true, "#0E0A12", "#2A1F30", "#E6DDD0", "#A89CA8", "#1E1624", "#3A2A40", "#C9A45C", "#C9A45C", "#3A2A40", "#2A1C30", "#6A5E6A", "#3A2A40", "#5A3A60", "#C9A45C", "#1A1420", "#B23A48")
             { KnopfSchrift = "#E6DDD0", Menue = "#140F18", MenueSchrift = "#E6DDD0", MenueSchriftLeise = "#A89CA8", MenueAkzent = "#C9A45C",
               Flaeche = "#16111B", Titel = "#0E0A12", TitelSchrift = "#C9A45C", Rundung = 2, Status = "#0E0A12",
               KwAktiv = "#5A1424", KwHeute = "#C9A45C",
               Banner = Eckbild.Eingebaut + "Banner_Halloween.png", BannerLeiste = true },
+        new("Sauna", true, "#3A2616", "#5A3B22", "#F6E7D2", "#CDB394", "#5A3B22", "#7A5432", "#E8A55A", "#E8823A", "#E2D2BC", "#F6EADB", "#9A8670", "#C9B396", "#A88A68", "#B5541E", "#FFFFFF", "#E8A55A")
+            { KnopfSchrift = "#F6E7D2", Menue = "#FFFFFF", MenueSchrift = "#3A2616", MenueSchriftLeise = "#6E5A46", MenueAkzent = "#E8823A",
+              Flaeche = "#FAF2E7", Titel = "#3A2616", TitelSchrift = "#F6E7D2", Rundung = 10, Status = "#3A2616", StatusSchrift = "#F6E7D2",
+              KwAktiv = "#8A5A32", KwHeute = "#E8A55A",
+              Banner = Eckbild.Eingebaut + "Banner_Sauna.jpg", BannerLeiste = true },
+        new("Abendnetz", true, "#34404C", "#46525E", "#F2EEE8", "#C3C9CF", "#46525E", "#5D6A77", "#E8B26A", "#E8B26A", "#D3D8DD", "#EEF1F4", "#8E979F", "#C2CAD1", "#A3AEB8", "#D98B3A", "#FFFFFF", "#E8B26A")
+            { KnopfSchrift = "#F2EEE8", Menue = "#FFFFFF", MenueSchrift = "#2A333C", MenueSchriftLeise = "#5E6873", MenueAkzent = "#D98B3A",
+              Flaeche = "#F6F5F1", Titel = "#34404C", TitelSchrift = "#F2EEE8", Rundung = 10, Status = "#34404C", StatusSchrift = "#F2EEE8",
+              KwAktiv = "#5A6B7B", KwHeute = "#E8B26A",
+              Banner = Eckbild.Eingebaut + "Banner_Abendnetz.png", BannerLeiste = true },
+        new("Kabelgraben", true, "#1A2230", "#2A3445", "#E8ECF2", "#A7B1BF", "#2A3445", "#3C4860", "#F5E6A0", "#F5E6A0", "#2A3445", "#24303F", "#6B7585", "#3C4860", "#56647C", "#F5E6A0", "#1E2735", "#F5E6A0")
+            { KnopfSchrift = "#E8ECF2", Menue = "#1C2431", MenueSchrift = "#E8ECF2", MenueSchriftLeise = "#A7B1BF", MenueAkzent = "#F5E6A0",
+              Flaeche = "#1E2735", Titel = "#141B26", TitelSchrift = "#E8ECF2", Rundung = 6, Status = "#141B26",
+              KwAktiv = "#3C5070", KwHeute = "#F5E6A0",
+              Banner = Eckbild.Eingebaut + "Banner_Kabelgraben.png", BannerLeiste = true },
+        new("Abendeinsatz", true, "#262E38", "#38424F", "#F1ECE4", "#B9C0C9", "#38424F", "#4E5968", "#F3A45A", "#F08A2E", "#D2D7DD", "#EDF0F3", "#8A939D", "#C0C8D0", "#A0AAB5", "#F08A2E", "#FFFFFF", "#F3A45A")
+            { KnopfSchrift = "#F1ECE4", Menue = "#FFFFFF", MenueSchrift = "#262E38", MenueSchriftLeise = "#5B6570", MenueAkzent = "#E07A2E",
+              Flaeche = "#F4F5F7", Titel = "#262E38", TitelSchrift = "#F1ECE4", Rundung = 10, Status = "#262E38", StatusSchrift = "#F1ECE4",
+              KwAktiv = "#41506A", KwHeute = "#F3A45A",
+              Banner = Eckbild.Eingebaut + "Banner_Abendeinsatz.png", BannerLeiste = true },
         new("Baustelle",         true,  "#262626", "#F5C400", "#F5C400", "#BFA000", "#333333", "#F5C400", "#FFFFFF", "#F5C400", "#F5C400", "#3A3300", "#666666", "#4A4A4A", "#F5C400", "#FFFFFF", "#2E2E2E", "#F5C400")
             { KnopfSchrift = "#F5C400", Menue = "#262626", MenueSchrift = "#EDEDED", MenueSchriftLeise = "#BFBFBF", MenueAkzent = "#F5C400",
               Flaeche = "#3A3A3A", Titel = "#262626", TitelSchrift = "#F5C400", Rundung = 2, KnopfRandDicke = new Thickness(2),

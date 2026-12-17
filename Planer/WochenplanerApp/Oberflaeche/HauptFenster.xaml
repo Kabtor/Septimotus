@@ -888,6 +888,11 @@
                         </MenuItem.Header>
                     </MenuItem>
                     <Separator/>
+                    <!-- 1.582: Zwischenablage auch im Rechtsklick (markierte Zellen, wie Strg + C/X/V) -->
+                    <MenuItem x:Name="MenueAusschneiden" Header="Ausschneiden" InputGestureText="Strg+X" Click="Menue_Ausschneiden"/>
+                    <MenuItem x:Name="MenueKopieren" Header="Kopieren" InputGestureText="Strg+C" Click="Menue_Kopieren"/>
+                    <MenuItem x:Name="MenueEinfuegen" Header="Einfügen" InputGestureText="Strg+V" Click="Menue_Einfuegen"/>
+                    <Separator/>
                     <MenuItem x:Name="MenueLink" Header="Link bearbeiten …"
                               InputGestureText="Strg+K" Click="Menue_Link"/>
                     <!-- nur bei Infozeilen: Name umschalten (Einträge kommen aus der Tabelle einstellung) -->

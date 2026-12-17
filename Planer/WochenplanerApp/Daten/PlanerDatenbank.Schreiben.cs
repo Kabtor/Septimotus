@@ -616,7 +616,7 @@ public partial class PlanerDatenbank
 
     /// <summary>Prüft den Spaltennamen gegen die erlaubte Liste (schützt vor Tippfehlern im Code).</summary>
     private static string PruefeSpalte(string spalte) =>
-        Spalten.Values.Contains(spalte) || spalte is "eingetragen_am" or "ort_link" or "auftrag_link" or "neu_planen_grund" or "outlook_id"
+        Spalten.Values.Contains(spalte) || spalte is "eingetragen_am" or "ort_link" or "auftrag_link" or "neu_planen_grund" or "outlook_id" or "automatisch"
             ? spalte
             : throw new ArgumentException($"Spalte '{spalte}' darf nicht geändert werden.");
 
@@ -1113,6 +1113,10 @@ public partial class PlanerDatenbank
             neu.Add("ALTER TABLE einsatz_format ADD schriftgroesse INT NULL");
         if (!vorhanden.Contains("text_html"))
             neu.Add("ALTER TABLE einsatz_format ADD text_html NVARCHAR(4000) NULL");
+        // 1.533: plangruppe.infozeile (Haken „Infozeile“ je Gruppe im Plan, ab Werk ja)
+        if (TabelleDa("plangruppe") && !SpaltenVon("plangruppe").Contains("infozeile"))
+            neu.Add("ALTER TABLE plangruppe ADD infozeile BIT NOT NULL DEFAULT 1");
+        neu.AddRange(InfoGruppenSchemaBefehle());     // 1.534: Info-Standorte für Gruppen ohne Standort (PlanerDatenbank.InfoGruppen.cs)
         // einsatz.info_titel (eigener Name einer Infozeile)
         if (!SpaltenVon("einsatz").Contains("info_titel"))
             neu.Add("ALTER TABLE einsatz ADD info_titel NVARCHAR(100) NULL");
@@ -1124,6 +1128,7 @@ public partial class PlanerDatenbank
         neu.AddRange(ErweiterungenSchemaErgaenzen());  // 1.257: Plugins in der Datenbank (PlanerDatenbank.Erweiterungen.cs)
         neu.AddRange(AbteilungsSchemaBefehle());
         neu.AddRange(ZuordnungSchemaBefehle());        // 1.478: Gedächtnis für den laufenden Abgleich (PlanerDatenbank.UebernahmeAbgleich.cs)
+        neu.AddRange(VerteilungSchemaBefehle());      // 1.525: faire Verteilung (PlanerDatenbank.Verteilung.cs)
         neu.AddRange(VerlaufSchemaBefehle());          // 1.289: Änderungsverlauf je Eintrag (PlanerDatenbank.Verlauf.cs)       // 1.285: Mehrere Abteilungen (PlanerDatenbank.Abteilungen.cs)
         // Version 7: Serien, die zusammen angelegt wurden (Serie für mehrere Personen)
         if (!SpaltenVon("serientermin").Contains("gruppe_id"))

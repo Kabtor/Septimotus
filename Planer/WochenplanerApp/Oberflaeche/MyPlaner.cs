@@ -134,6 +134,11 @@ public partial class MyPlaner : DockPanel
     private readonly Dictionary<DateOnly, FrameworkElement> _spalten = new();   // Tag/Woche: Stundenspalte je Tag
     private TextBox? _schnell;
     private Zug? _zug;
+
+    /// <summary>1.522: Merker, die das Neuzeichnen aufhalten, als Text für den Wachhund (HauptFenster.Wachhund.cs).</summary>
+    internal string Zustand() =>
+        $"Ansicht {_art}, Ziehen {_zug != null}, Balken ziehen {_balkenZug != null}, Mausrad-Rollen {_mitteLaeuft}, " +
+        $"baut gerade {_bautGerade}, Neuzeichnen geplant {_neuzeichnenGeplant}, Vorladen {_vorladenLaeuft}, markiert {_planMehr.Count}";
     private Border? _geist;
 
     // Monat: erste gezeigte Woche, Anzahl Wochen (wächst beim Scrollen), Zeilen je Montag
@@ -278,7 +283,8 @@ public partial class MyPlaner : DockPanel
         if (neueWoche)
         {
             if (Gitter && !SichtbareWochen().Contains(montag)) { _anker = montag; Zeigen(zuAnker: true); return; }
-            if (!Gitter && Datumshilfe.Montag(_anker) != montag)
+            // 1.517: Planungsansicht: liegt die Woche schon im Bild (seitlich gerollt, Hauptfenster zieht nach), nicht springen
+            if (!Gitter && Datumshilfe.Montag(_anker) != montag && !(_art == Art.Planung && PlanungWochen().Contains(montag)))
             {
                 _anker = montag.AddDays(((int)_anker.DayOfWeek + 6) % 7);
                 Zeigen(zuAnker: true);
@@ -2412,6 +2418,22 @@ public partial class MyPlaner : DockPanel
         }
         roller.ScrollChanged += (_, e) => { if (e.ViewportWidthChange != 0 || e.ExtentWidthChange != 0) Rechnen(); };
         roller.Loaded += (_, _) => Rechnen();
+        roller.SizeChanged += (_, e) => { if (e.WidthChanged) Rechnen(); };
+    }
+
+    /// <summary>
+    /// 1.543 (Anwender 13.12.2026, Old Robert): Die oberen Teile (Tageskopf, Ganztägig-Zeile) liegen in einem
+    /// Bildlauf ohne Breitengrenze. Hat SpaltenEinpassen die Breiten noch nicht gesetzt, richteten sich die
+    /// Spalten dort nach dem längsten Text: die Ganztägig-Spalten passten nicht mehr unter die Tage, und ein Tag
+    /// mit zwei Karten sprang laufend zwischen "untereinander" und "nebeneinander" hin und her.
+    /// Jetzt sind die oberen Teile immer genau so breit wie das Stundenraster darunter, die Spalten
+    /// verteilen sich darin wie unten. VBA-Vergleich: Spaltenbreite fest vorgeben statt "AutoFit".
+    /// </summary>
+    private static void BreiteWieRaster(Grid raster, params Grid[] oben)
+    {
+        foreach (var g in oben)
+            g.SetBinding(FrameworkElement.WidthProperty,
+                new System.Windows.Data.Binding(nameof(FrameworkElement.ActualWidth)) { Source = raster });
     }
 
     private void WocheBauen(DateOnly[] tage, bool zuAnker)
@@ -2601,6 +2623,7 @@ public partial class MyPlaner : DockPanel
         });
         // Spaltenbreiten selbst ausrechnen und allen drei Teilen (Kopf, Ganztägig, Stunden) gleich geben
         SpaltenEinpassen(_roller, tage, raster, kopf, ganz);
+        BreiteWieRaster(raster, kopf, ganz);
         _roller.ScrollChanged += (_, e) =>
         {
             if (e.HorizontalChange == 0) return;

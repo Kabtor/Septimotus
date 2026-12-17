@@ -57,7 +57,8 @@ public partial class HauptFenster
         Closed += (_, _) =>
         {
             _mehrnutzerTimer?.Stop();
-            try { if (_db != null && !_db.NurLesen && _db.HatSitzung) _db.SitzungAbmelden(_sitzung); } catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
+            // 1.592: Netz weg: nicht abmelden (würde bis zum Zeitlimit hängen), die Sitzung läuft nach 20 s von selbst ab
+            try { if (_db != null && !_db.NurLesen && _db.HatSitzung && !Verbindungslage.Weg) _db.SitzungAbmelden(_sitzung); } catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
         };
     }
 
@@ -263,6 +264,13 @@ public partial class HauptFenster
             // roter Hinweis und mit wachsendem Abstand neu versuchen.
             _fehlerInFolge++;
             if (_fehlerInFolge == 3) Fehlerprotokoll.Schreiben("MehrnutzerTick", fehler);
+            // 1.592: Netz weg: sofort umschalten (Offline-Kopie, nur lesen) und alle 20 s prüfen, ob es wieder da ist
+            if (Verbindungslage.Melden(fehler))
+            {
+                _naechsterVersuch = DateTime.Now.AddSeconds(20);
+                NetzWegHinweis();
+                return;
+            }
             if (_fehlerInFolge >= 3)
             {
                 int sekunden = Math.Min(300, 15 * (1 << Math.Min(_fehlerInFolge - 3, 5)));
@@ -274,6 +282,7 @@ public partial class HauptFenster
             }
             return;
         }
+        if (db.HatSitzung) Verbindungslage.WiederDa();   // 1.592 (meldet sich in NetzLageGeaendert)
         if (_fehlerInFolge >= 3)
         {
             // Verbindung wieder da: Hinweis weg, Woche frisch laden (es kann sich viel geändert haben)

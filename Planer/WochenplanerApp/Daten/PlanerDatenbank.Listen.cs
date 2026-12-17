@@ -47,7 +47,7 @@ public partial class PlanerDatenbank
                     "SELECT COUNT(*) FROM plangruppe WHERE standort_id = @id", "SELECT COUNT(*) FROM einsatz WHERE standort_id = @id",
                     "SELECT COUNT(*) FROM ausruestung WHERE standort_id = @id" }),
         ["plangruppe"] = new("plangruppe",
-            new[] { "name", "standort_id", "farbe_hintergrund", "nach_standort_unterteilen", "sortierung" },
+            new[] { "name", "standort_id", "farbe_hintergrund", "nach_standort_unterteilen", "infozeile", "sortierung" },
             "aktiv DESC, sortierung, name", true, true, "name",
             new[] { "SELECT COUNT(*) FROM rolle WHERE plangruppe_id = @id" }),
         ["fahrzeuggruppe"] = new("fahrzeuggruppe",
@@ -64,6 +64,9 @@ public partial class PlanerDatenbank
     {
         var t = Liste(tabelle);
         string wo = t.MitAbteilung ? "WHERE abteilung_id = @a" : "";
+        // 1.535: versteckte Info-Standorte der Rollen-Gruppen (PlanerDatenbank.InfoGruppen.cs) nicht in der Standort-Liste
+        if (tabelle == "standort" && SpaltenVon("standort").Contains("nur_info"))
+            wo += (wo == "" ? "WHERE " : " AND ") + "nur_info = 0";
         string sql = $"SELECT id, {(t.HatAktiv ? "aktiv" : "1 AS aktiv")}, {string.Join(", ", t.Spalten)} FROM {t.Tabelle} {wo} ORDER BY {t.Sortierung}";
         var liste = new List<Dictionary<string, object?>>();
         Abfrage(sql, r =>
@@ -85,7 +88,7 @@ public partial class PlanerDatenbank
         var t = Liste(tabelle);
         foreach (var spalte in werte.Keys)
             if (!t.Spalten.Contains(spalte)) throw new ArgumentException($"Spalte {spalte} gehört nicht zu {tabelle}.");
-        return Schreiben(s =>
+        int neueId = Schreiben(s =>
         {
             if (t.Eindeutig != null && werte.TryGetValue(t.Eindeutig, out var wert))
             {
@@ -115,6 +118,10 @@ public partial class PlanerDatenbank
             return Convert.ToInt32(s.Wert($"INSERT INTO {t.Tabelle} ({string.Join(", ", spalten)}) VALUES ({string.Join(", ", platzhalter)}); {NeueIdSql}",
                                           parameter));
         });
+        // 1.534: neue/geänderte Gruppe ohne Standort bekommt gleich ihren Info-Standort (für Serien und Infos)
+        if (tabelle == "plangruppe")
+            try { InfoStandorteSicherstellen(); } catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
+        return neueId;
     }
 
     /// <summary>Ausblenden (aktiv = 0) oder wieder aufnehmen. Nur bei Listen mit Spalte aktiv.</summary>

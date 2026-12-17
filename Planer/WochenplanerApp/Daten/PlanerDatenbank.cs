@@ -427,8 +427,10 @@ public partial class PlanerDatenbank
 
     private List<Plangruppe> PlangruppenLesen()
     {
-        const string sql = """
-            SELECT id, name, standort_id, farbe_hintergrund, sortierung
+        // 1.533: Spalte infozeile (Haken „Infozeile“ in Grunddaten › Standorte und Gruppen); ältere Datenbank: immer ja
+        string info = SpaltenVon("plangruppe").Contains("infozeile") ? "infozeile" : "1 AS infozeile";
+        string sql = $"""
+            SELECT id, name, standort_id, farbe_hintergrund, sortierung, {info}
             FROM plangruppe
             WHERE abteilung_id = @abteilung AND aktiv = 1
             ORDER BY sortierung, name
@@ -440,7 +442,8 @@ public partial class PlanerDatenbank
                 Name:       Text(r, "name") ?? "",
                 StandortId: Zahl(r, "standort_id"),
                 Farbe:      Text(r, "farbe_hintergrund"),
-                Sortierung: Zahl(r, "sortierung") ?? 0)),
+                Sortierung: Zahl(r, "sortierung") ?? 0,
+                Infozeile:  (Zahl(r, "infozeile") ?? 1) != 0)),
             ("@abteilung", _einstellungen.AbteilungId));
         return liste;
     }

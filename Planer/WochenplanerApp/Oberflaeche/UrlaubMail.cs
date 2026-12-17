@@ -98,7 +98,19 @@ public static class UrlaubMail
             }
             catch { /* nicht gefunden: wie bisher */ }
         }
-        var (betreff, text) = TextBauen(meine, vorname ?? meine[0].Name);
+        // 1.525 (Regel 4.5): Bereitschaft in den Wochen des genehmigten Urlaubs? Dann ein roter Absatz.
+        string? rot = null;
+        try
+        {
+            var genehmigt = meine.Where(w => w.Genehmigt).SelectMany(w => w.Tage).Distinct().ToList();
+            var dienst = genehmigt.Count > 0 ? db.DienstInUrlaubswochen(mitarbeiterId, genehmigt) : new();
+            if (dienst.Count > 0)
+                rot = $"ACHTUNG: Du hast in dieser Zeit {Erweiterungen.Dienst.Name} ({PlanerDatenbank.Zeitspanne(dienst)}). " +
+                      "Bitte kümmere dich selbst um einen Ersatz und teile den Ersatz den Einteilern mit. " +
+                      $"Bis dahin bleibt die {Erweiterungen.Dienst.Name} bei dir eingetragen.";
+        }
+        catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
+        var (betreff, text) = TextBauen(meine, vorname ?? meine[0].Name, rot);
         string name = meine[0].Name;
 
         switch (Modus)
@@ -114,7 +126,7 @@ public static class UrlaubMail
                     break;
                 }
                 Verschicken(besitzer, TestAdresse.Trim(), "[TEST] " + betreff,
-                            $"(Test: Diese E-Mail ginge an {name} <{email ?? "keine Adresse in den Grunddaten"}>.)\n\n" + text);
+                            $"(Test: Diese E-Mail ginge an {name} <{email ?? "keine Adresse in den Grunddaten"}>.)\n\n" + text, rot);
                 break;
             default:   // echt
                 if (email == null)
@@ -123,12 +135,12 @@ public static class UrlaubMail
                                          "Die E-Mail wurde deshalb nicht verschickt:", betreff, text);
                     break;
                 }
-                Verschicken(besitzer, email, betreff, text);
+                Verschicken(besitzer, email, betreff, text, rot);
                 break;
         }
     }
 
-    private static (string Betreff, string Text) TextBauen(List<Wartend> meine, string anrede)
+    private static (string Betreff, string Text) TextBauen(List<Wartend> meine, string anrede, string? rot = null)
     {
         var ja = meine.Where(w => w.Genehmigt).SelectMany(w => w.Tage).Distinct().OrderBy(t => t).ToList();
         var nein = meine.Where(w => !w.Genehmigt).SelectMany(w => w.Tage).Distinct().OrderBy(t => t).ToList();
@@ -148,6 +160,7 @@ public static class UrlaubMail
             text.Append("\nAbgelehnt:\n");
             foreach (var z in Zeitraeume(nein)) text.Append("   • " + z + "\n");
         }
+        if (rot != null) text.Append("\n" + rot + "\n");
         var wer = meine.Select(w => w.Entscheider).Where(w => !string.IsNullOrWhiteSpace(w)).Distinct().ToList();
         text.Append("\nBei Fragen melde dich bitte bei den Steuerern" + (wer.Count > 0 ? $" (entschieden hat: {string.Join(", ", wer)})" : "") + ".\n");
         text.Append("\nDiese Nachricht hat der Wochenplaner automatisch erstellt.");
@@ -184,7 +197,9 @@ public static class UrlaubMail
     /// Über Outlook verschicken (late binding wie in VBA: CreateObject("Outlook.Application")).
     /// "dynamic" heißt: welche Befehle es gibt, prüft erst Outlook beim Ausführen.
     /// </summary>
-    private static void Verschicken(Window? besitzer, string an, string betreff, string text)
+    /// <param name="rot">1.525: dieser Absatz (steht auch in text) erscheint in der Mail rot und fett.
+    /// Dann geht die Mail als HTML raus (wie in VBA mail.HTMLBody statt mail.Body).</param>
+    private static void Verschicken(Window? besitzer, string an, string betreff, string text, string? rot = null)
     {
         try
         {
@@ -194,7 +209,8 @@ public static class UrlaubMail
             dynamic mail = outlook.CreateItem(0);   // 0 = olMailItem
             mail.To = an;
             mail.Subject = betreff;
-            mail.Body = text;
+            if (rot == null) mail.Body = text;
+            else mail.HTMLBody = AlsHtml(text, rot);
             mail.Send();
             if (besitzer is HauptFenster h) h.StatusMelden($"E-Mail an {an} verschickt: {betreff}");
         }
@@ -203,6 +219,14 @@ public static class UrlaubMail
             TextZeigen(besitzer, $"Die E-Mail an {an} konnte nicht verschickt werden ({Fehlerprotokoll.VerstaendlichKurz(fehler)}). " +
                                  "Hier der Text zum Kopieren:", betreff, text);
         }
+    }
+
+    /// <summary>Text als einfaches HTML; der Absatz "rot" wird rot und fett.</summary>
+    private static string AlsHtml(string text, string rot)
+    {
+        static string Html(string t) => System.Net.WebUtility.HtmlEncode(t).Replace("\n", "<br>");
+        string koerper = Html(text).Replace(Html(rot), $"<span style=\"color:#C00000;font-weight:bold\">{Html(rot)}</span>");
+        return $"<html><body style=\"font-family:Calibri,Arial,sans-serif;font-size:11pt\">{koerper}</body></html>";
     }
 
     /// <summary>Kleines Fenster mit Betreff und Text (markierbar, mit Knopf zum Kopieren).</summary>

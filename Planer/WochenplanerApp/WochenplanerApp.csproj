@@ -23,10 +23,10 @@
     <!--
       Versionsnummer des Planers. Steht unten rechts in der Statusleiste,
       damit man sieht, welchen Stand ein Kollege hat. Bei jedem neuen
-      Stand (jeder Update-Zip) die zweite Zahl um 1 erhöhen und das Datum
-      unten bei "Stand" anpassen. 1.18 = Runde 18 der Entwicklung.
+      Stand (jeder Update-Zip) die zweite Zahl um 1 erhöhen (das Datum
+      unten bei "Stand" setzt sich seit 1.524 selbst). 1.18 = Runde 18 der Entwicklung.
     -->
-    <Version>1.511</Version>
+    <Version>1.592</Version>
     <!--
       Keine Wochenplaner.exe erzeugen. Auf den Firmenrechnern sind .exe-Dateien
       gesperrt; "dotnet run" startet das Programm dann über dotnet selbst
@@ -45,6 +45,15 @@
       VBA-Vergleich: wie "Kompilieren von VBAProject" vor dem Weitergeben.
     -->
     <PublishReadyToRun Condition="'$(RuntimeIdentifier)' != ''">true</PublishReadyToRun>
+    <!--
+      1.523 (Alexander 13.12.2026: zu viele Dateien): Übersetzungen der Microsoft-Bibliotheken nur
+      Deutsch (Englisch ist ohnehin eingebaut) statt 13 Sprachordnern (cs, fr, ja ...), und keine
+      .xml-Hilfedateien der Pakete (nur für Programmierer in Visual Studio gedacht).
+      VBA-Vergleich: nicht benutzte Verweise aus "Extras > Verweise" entfernen.
+    -->
+    <SatelliteResourceLanguages>de</SatelliteResourceLanguages>
+    <AllowedReferenceRelatedFileExtensions>.pdb</AllowedReferenceRelatedFileExtensions>
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
   </PropertyGroup>
 
   <ItemGroup>
@@ -95,6 +104,7 @@
 
   <!-- Datum des Stands, steht neben der Versionsnummer (Daten/Programmversion.cs liest es) -->
   <ItemGroup>
-    <AssemblyMetadata Include="Stand" Value="06.12.2026" />
+    <!-- 1.524: Datum = Tag des Bauens (vorher von Hand, wurde vergessen) -->
+    <AssemblyMetadata Include="Stand" Value="$([System.DateTime]::Now.ToString('dd.MM.yyyy'))" />
   </ItemGroup>
 </Project>

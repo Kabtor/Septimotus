@@ -141,7 +141,8 @@ public partial class HauptFenster
             if (alt.Bearbeitet) { alt.Activate(); return; }
             alt.Close();
         }
-        var fenster = new SkillTreeFenster(_db, this, id, Heute(), darfAendern);
+        // 1.525: Wunschfaktor der fairen Verteilung sieht man nur bei sich selbst, Steuerer bei allen
+        var fenster = new SkillTreeFenster(_db, this, id, Heute(), darfAendern, wunschZeigen: _darfUrlaub || _benutzer?.Id == id);
         _skillTree = fenster;
         _skillTreeGeoeffnet = DateTime.Now;
         // 1.76: Schon beim Schließen austragen. Sonst wird beim Schließen der Planer aktiv,

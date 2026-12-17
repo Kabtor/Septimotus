@@ -51,10 +51,12 @@ public partial class HauptFenster
         menue.Items.Add(new Separator());
         Punkt("Abwesenheitsplaner …", () => AbwesenheitsPlanerOeffnen(_angezeigterMontag), _db != null);
         if (_darfUrlaub) Punkt("Urlaubssperren …", UrlaubssperrenZeigen);
+        // 1.527 (Wunsch 13.12.2026): faire Verteilung jetzt in Grunddaten › Einstellungen, nicht mehr im Zahnrad
         // 1.128 (Wunsch): Report (Team-Tage, Fahrzeugtage), nur für Steuerer
         if (_darfUrlaub) Punkt("Report …", ReportZeigen);
         // 1.199 (Wunsch): Auftragspool (Ordner Ablagen, Auftragsliste, Bestell-Zips aus dem Download-Ordner)
         Punkt("Auftragspool …", AuftragspoolZeigen, _db != null);
+        PluginPunkteAnhaengen(menue, _pluginPoolPunkte, _db != null);   // 1.567: z. B. „Aufmaße …“ direkt darunter
         menue.Items.Add(new Separator());
         Punkt("Zoom auf 100 %", () => SetzeZoom(100));
         UpdatePunktAnhaengen(menue);   // 1.284: Haken „nach neuen Versionen suchen“ (HauptFenster.Aktualisierung.cs)

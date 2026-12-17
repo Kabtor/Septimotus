@@ -20,7 +20,7 @@ namespace Wochenplaner.Erweiterungen;
 /// <summary>Versionsnummer des Vertrags. Steigt, wenn IPlanerKontext neue Möglichkeiten bekommt.</summary>
 public static class PlanerSchnittstelle
 {
-    public const int Version = 9;   // 2 (1.260): Datenbank, Frage, Tagesmarkierung "Dienst"; 3 (1.262): Auswahl, ZumTag, Nachschlagen, Report-Abschnitt; 4 (1.263): Aufträge und Pool; 5 (1.439): WortWahl; 6 (1.475): Tastenkürzel; 7 (1.488): externe Pool-Quelle, Pool neu zeigen; 8 (1.489): Einplanen, Auftrag bearbeiten, Doppelklick, Eintrag ändern; 9 (1.495): F5
+    public const int Version = 13;   // 2 (1.260): Datenbank, Frage, Tagesmarkierung "Dienst"; 3 (1.262): Auswahl, ZumTag, Nachschlagen, Report-Abschnitt; 4 (1.263): Aufträge und Pool; 5 (1.439): WortWahl; 6 (1.475): Tastenkürzel; 7 (1.488): externe Pool-Quelle, Pool neu zeigen; 8 (1.489): Einplanen, Auftrag bearbeiten, Doppelklick, Eintrag ändern; 9 (1.495): F5; 10 (1.551): Rechtsklick am Eintrag, Pool-Knopf neben „Ordner öffnen“, Einstellung, Pool-Bereiche; 11 (1.564): Liste bedienen wie im Pool, zum Eintrag im Plan springen; 12 (1.567): Zahnrad-Punkt beim Auftragspool; 13 (1.589): eigene Spalte im Pool
 }
 
 /// <summary>
@@ -204,4 +204,62 @@ public interface IPlanerKontext
     /// starten (Task.Run), sonst wartet der Plan darauf.
     /// </summary>
     void BeiF5(Action aktion);
+
+    // ---- ab Version 10 (1.551) -----------------------------------------
+
+    /// <summary>
+    /// Eigener Punkt im Rechtsklickmenü eines Eintrags im Plan, unter „Serie entfernen …“ (mit Trennlinie davor).
+    /// aktiv wird bei jedem Öffnen des Menüs gefragt (false = Punkt ausgeblendet, wie andere graue Punkte);
+    /// muss schnell sein. aktion läuft beim Klick im Fenster-Thread und bekommt die Zeile (Org, Auftrag,
+    /// Tätigkeit, Produkt, Datum, AuftragLink, EinsatzId …). Fehler darin fängt der Planer ab.
+    /// </summary>
+    void EintragMenuePunkt(string text, string? tipp, Func<Plan.PlanZeile, bool> aktiv, Action<Plan.PlanZeile> aktion);
+
+    /// <summary>
+    /// Eigener Knopf oben im Pool-Fenster, rechts neben „Ordner öffnen“. Anders als PoolKnopf lädt der
+    /// Pool danach nicht neu (z. B. für ein eigenes Fenster). klick bekommt das Pool-Fenster (als Besitzer).
+    /// </summary>
+    void PoolKnopfRechts(string text, string? tipp, Action<object> klick);
+
+    /// <summary>Wert einer Einstellung (Grunddaten › Einstellungen), {USERPROFILE} ersetzt. null = fehlt oder leer.</summary>
+    string? Einstellung(string schluessel);
+
+    /// <summary>Die Ablagen des Auftragspools (Einstellung auftragspool_bereiche): Name und Pfad, OneDrive-Ordner gesucht.</summary>
+    IReadOnlyList<(string Name, string Pfad)> PoolBereiche();
+
+    // ---- ab Version 11 -------------------------------------------------
+
+    /// <summary>
+    /// Eine Liste in einem eigenen Fenster so bedienen wie den Auftragspool: Strg + Mausrad zoomt (50–300 %,
+    /// je Raste 10 %), Strg + Mausrad-Klick = 100 %, zwei Finger zoomen; Mausrad-Klick = Steuerkreuz
+    /// (Rollen in alle Richtungen), Mausrad seitlich kippen rollt waagrecht. Das normale Mausrad rollt wie immer.
+    /// zoom = Startwert in Prozent; gemerkt bekommt den neuen Wert, wenn er gemerkt werden soll (darf null sein).
+    /// fenster = das eigene Fenster (Window), liste = die Liste darin (z. B. DataGrid); andere Arten werden übergangen.
+    /// Im Fenster-Thread aufrufen, bevor das Fenster gezeigt wird.
+    /// </summary>
+    void ListeBedienen(object fenster, object liste, int zoom = 100, Action<int>? gemerkt = null);
+
+    /// <summary>
+    /// Im Plan zu einem Eintrag springen wie aus der Historie des Auftragspools: Woche wechseln, Eintrag in der
+    /// Spalte Auftrag markieren, Planer nach vorn. Die Einträge zu einer Auftragsnummer liefert
+    /// Datenbank.PoolHistorie(new PoolAuftrag { AuftragNr = … }). false = Eintrag gerade nicht sichtbar
+    /// (Hinweis steht dann in der Statuszeile).
+    /// </summary>
+    bool EintragZeigen(int einsatzId, DateOnly datum);
+
+    // ---- ab Version 12 -------------------------------------------------
+
+    /// <summary>
+    /// Wie ZahnradPunkt, aber der Punkt steht im Zahnrad-Menü direkt unter „Auftragspool …“ (statt unten
+    /// bei den Erweiterungen). Ohne geöffnete Datenbank ist er ausgegraut wie der Auftragspool.
+    /// </summary>
+    void ZahnradPunktBeimPool(string text, Action aktion);
+
+    // ---- ab Version 13 -------------------------------------------------
+
+    /// <summary>
+    /// Eigene Spalte im Auftragspool (hinten). wert wird beim Anzeigen je Zeile gefragt, muss also schnell sein
+    /// (nichts aus der Datenbank je Zeile, keine Fenster). null = leer.
+    /// </summary>
+    void PoolSpalte(string kopf, Func<Daten.PoolAuftrag, string?> wert, double breite = 70);
 }

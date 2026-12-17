@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  StammdatenFenster.Einstellungen.cs – Reiter "Einstellungen"
 // =====================================================================
 //  Die Werte aus der Tabelle einstellung (gelten für ALLE Steuerer,
@@ -33,6 +33,7 @@ public partial class StammdatenFenster
         ["farbe_donnerstag"] = "Donnerstag", ["farbe_freitag"] = "Freitag", ["farbe_samstag"] = "Samstag",
         ["farbe_sonntag"] = "Sonntag", ["farbe_bereitschaft_name"] = "Name bei " + Erweiterungen.Dienst.Name,
         ["farbe_doppelbelegung"] = "Fahrzeug doppelt belegt",
+        ["abrechnung_ordner"] = "Ordner zum Abrechnen", ["archiv_ordner"] = "Archiv (konventionell)", ["archiv_ordner_aus"] = "Archiv (Spezialteam)",
         ["farbe_fremdes_fahrzeug"] = "Fahrzeug anderer Abteilung",
         ["urlaub_stufen"] = "Ampel-Stufen (%)", ["urlaub_mindestens_da"] = "Mindestens da",
         ["aufbewahrung_jahre"] = "Löschfrist (Jahre)", ["automatik_wochen_voraus"] = "Automatik: Wochen voraus",
@@ -44,14 +45,20 @@ public partial class StammdatenFenster
         ["live_mitlesen"] = "Live mitlesen, was andere tippen",
         ["outlook_kalender_tage"] = "Outlook-Kalender: Tage im Voraus",
         ["gleichzeitig_fragen"] = "Nachfragen, wenn ein Kollege gleichzeitig in dieselbe leere Zeile eingetragen hat",
-        ["team_qualifikation"] = "Team: Qualifikation", ["team_name"] = "Team: Name",
+        ["team_qualifikation"] = "Qualifikation", ["team_name"] = "Name (Org-Wert)",
         ["auftragsordner_tiefe"] = "Ordnertiefe für die Suche", ["auftragsordner_min_ziffern"] = "Auftragsnummer ab Ziffern",
+        ["haken_mitnehmen"] = "Haken „Anzeigen“: diese Gruppen mitzeigen",
+        ["haken_infozeilen"] = "Haken „Anzeigen“: diese Infozeilen mitzeigen",
+        ["geraetekalender_tage_zurueck"] = "Gerätekalender: Tage zurück",
+        ["auftragspool_bereiche"] = "Auftragspool: Bereiche", ["auftragspool_download"] = "Auftragspool: Download-Ordner",
+        ["auftragspool_steuerer"] = "Auftragspool: Steuerer", ["auftragspool_betriebsstellen"] = "Auftragspool: Betriebsstellen",
     };
 
     /// <summary>Diese Einstellungen sind reine Zahlen (wird beim Speichern geprüft).</summary>
     private static readonly HashSet<string> ZahlEinstellungen = new(StringComparer.OrdinalIgnoreCase)
     {
-        "aufbewahrung_jahre", "automatik_wochen_voraus", "urlaub_mindestens_da", "outlook_kalender_tage", "auftragsordner_tiefe", "auftragsordner_min_ziffern"
+        "aufbewahrung_jahre", "automatik_wochen_voraus", "urlaub_mindestens_da", "outlook_kalender_tage", "auftragsordner_tiefe", "auftragsordner_min_ziffern",
+        "geraetekalender_tage_zurueck"
     };
 
     /// <summary>
@@ -64,16 +71,52 @@ public partial class StammdatenFenster
         "live_mitlesen", "gleichzeitig_fragen"
     };
 
-    private static string Thema(string schluessel) => schluessel.ToLowerInvariant() switch
+    /// <summary>
+    /// 1.529 (Wunsch 13.12.2026: seitliches Menü, thematisch sortiert): Bereich links im Menü
+    /// und Gruppe (Zwischenüberschrift) je Schlüssel. Unbekannte Schlüssel (z. B. von Plugins)
+    /// landen unter „Sonstiges“. VBA-Vergleich: Select Case mit "Like"-Mustern.
+    /// </summary>
+    private static (string Bereich, string Gruppe) Thema(string schluessel) => schluessel.ToLowerInvariant() switch
     {
-        var s when s.StartsWith("farbe_") => "Farben",
-        var s when s.StartsWith("urlaub_") => "Urlaub",
-        var s when s.StartsWith("onedrive_") || s.StartsWith("auftrag") || s.StartsWith("sta_") => "Aufträge und OneDrive",
-        var s when s.StartsWith("info_titel_") => "Namen der Infozeilen",
-        _ => "Allgemein",
+        "abteilung_bezeichnung" or "logo_datei" or "bilder_ordner" => (BAbteilung, "Name und Logo"),
+        "rollen_wie_steuerer" => (BAbteilung, "Rechte"),
+        var s when s.StartsWith("haken_") || s.StartsWith("team_") => (BPlanen, GTeam),
+        "automatik_wochen_voraus" => (BPlanen, GAutomatik),
+        "live_mitlesen" or "gleichzeitig_fragen" => (BPlanen, "Mehrere Steuerer gleichzeitig"),
+        var s when s.StartsWith("urlaub_") => (BPlanen, "Urlaub"),
+        "aufbewahrung_jahre" => (BPlanen, "Aufbewahren"),
+        var s when s.StartsWith("farbe_") => (BFarben, "Farben im Plan"),
+        var s when s.StartsWith("outlook_") || s.StartsWith("geraetekalender") => (BOutlook, "Kalender"),
+        var s when s.StartsWith("auftragspool_") => (BAuftraege, "Auftragspool"),
+        var s when s.StartsWith("onedrive_") => (BAuftraege, "OneDrive und SharePoint"),
+        var s when s.StartsWith("auftrag") || s.StartsWith("sta_") => (BAuftraege, "Aufträge"),
+        // Ablage-Ordner für Abrechnung und Archiv (bringt ein Plugin mit, z. B. für den Abrechnungs-Ablauf)
+        "abrechnung_ordner" or "archiv_ordner" or "archiv_ordner_aus" => (BAuftraege, "Aufträge"),
+        _ => (BSonstiges, "Sonstiges"),
     };
 
-    private static readonly string[] Themen = { "Allgemein", "Farben", "Urlaub", "Aufträge und OneDrive" };
+    private const string BAbteilung = "Abteilung", BPlanen = "Planen und Anzeigen", BFarben = "Aussehen",
+                         BOutlook = "Outlook-Anbindung", BAuftraege = "Aufträge und OneDrive", BSonstiges = "Sonstiges",
+                         BRechner = "Weitergeben und dieser Rechner", GAutomatik = "Automatik", GTeam = "Spezialteam";
+
+    /// <summary>Reihenfolge links im Menü, mit kurzer Zeile darunter (was drin ist).</summary>
+    private static readonly (string Name, string Details)[] Bereiche =
+    {
+        (BAbteilung, "Name, Logo, Rechte"),
+        (BPlanen, "Spezialteam, Automatik, Urlaub, Infozeilen, Qualifikationen"),
+        (BFarben, "Reihenfolge der Designs, Farben im Plan"),
+        (BOutlook, "Kalender"),
+        (BAuftraege, "Auftragsliste, Ordner, Auftragspool"),
+        (BSonstiges, "Weitere Werte"),
+        (BRechner, "Exportieren, Datenbank, dieser PC"),
+    };
+
+    /// <summary>Reihenfolge der Gruppen innerhalb eines Bereichs.</summary>
+    private static readonly string[] Gruppen =
+    {
+        "Name und Logo", "Rechte", GTeam, GAutomatik, "Mehrere Steuerer gleichzeitig", "Urlaub", "Aufbewahren",
+        "Farben im Plan", "Kalender", "Aufträge", "OneDrive und SharePoint", "Auftragspool", "Sonstiges",
+    };
 
     /// <summary>Ausgeblendet: wird an anderer Stelle gepflegt oder ist nur für die Testdatenbank.</summary>
     private static bool Versteckt(string schluessel) =>
@@ -82,6 +125,19 @@ public partial class StammdatenFenster
         || schluessel.StartsWith("info_titel_", StringComparison.OrdinalIgnoreCase)
         || schluessel.Equals("testdaten_ab_id", StringComparison.OrdinalIgnoreCase)
         || schluessel.Equals("grunddaten_stand", StringComparison.OrdinalIgnoreCase)   // nur fürs Programm (PlanerDatenbank.Grunddaten.cs)
+        // 1.525: faire Verteilung hat ihr eigenes Fenster (Planen und Anzeigen › Automatik › „Regeln für Automatik …“)
+        || schluessel.StartsWith("verteilung_", StringComparison.OrdinalIgnoreCase)
+        // 1.527: Reihenfolge der Designs/Rahmen hat ein eigenes Fenster (Einstellungen › Aussehen und Erweiterungen › „Reihenfolge …“)
+        || schluessel.Contains("reihenfolge", StringComparison.OrdinalIgnoreCase)
+        // 1.527: Plugin-Fenster mit eigenem Menü (Excel-Übergang: nur Strg+Ü, AuS-Report: Zuordnung im Report)
+        || schluessel.StartsWith("excel_uebergang_", StringComparison.OrdinalIgnoreCase)
+        || schluessel.Equals("report_sta_zuordnung", StringComparison.OrdinalIgnoreCase)
+        || schluessel.Equals("schema_geprueft", StringComparison.OrdinalIgnoreCase)
+        // 1.531: alter Wert aus dem ersten Datenbankentwurf, wird nirgends gelesen; die Wochen voraus
+        // stehen je Art (AuS, SET, Bereitschaft) unter Planen und Anzeigen › Automatik
+        || schluessel.Equals("automatik_wochen_voraus", StringComparison.OrdinalIgnoreCase)
+        // 1.533 (Anwender): Testdatum war nur in Excel für Tests nötig; wer es braucht, trägt es von Hand in die Tabelle ein
+        || schluessel.Equals("test_datum", StringComparison.OrdinalIgnoreCase)
         // 1.276: Logo legt ein Plugin fest (Firmen-Branding), dann gibt es hier nichts einzustellen
         || (schluessel.Equals("logo_datei", StringComparison.OrdinalIgnoreCase) && DesignPakete.LogoFest);
 
@@ -120,38 +176,94 @@ public partial class StammdatenFenster
                 ? z with { Wert = name, Beschreibung = "Name der gerade gezeigten Abteilung (steht oben in der Leiste und in der Auswahl zum Umschalten)." }
                 : z).ToList();
         }
-        foreach (var thema in Themen)
+        // 1.529: Jeder Bereich ist ein eigener StackPanel; links im Menü wählt man, welcher sichtbar ist.
+        // Alle Felder gibt es trotzdem gleichzeitig, deshalb speichert „Speichern“ wie bisher alles.
+        // VBA-Vergleich: eine UserForm mit MultiPage, die Seiten wählt man über eine Liste links.
+        var bereiche = new Dictionary<string, StackPanel>();
+        StackPanel Bereich(string name)
         {
-            var teil = zeilen.Where(z => Thema(z.Schluessel) == thema).ToList();
-            if (teil.Count == 0) continue;
-            inhalt.Children.Add(Ueberschrift(thema));
-            var formular = new Formular(this, 220);
-            foreach (var z in teil.OrderBy(z => z.Schluessel.StartsWith("farbe_") ? FarbReihenfolge(z.Schluessel) : 0).ThenBy(z => z.Schluessel))
-            {
-                var feld = Textfeld(z.Wert, 400);
-                felder[z.Schluessel] = (feld, z.Wert);
-                FrameworkElement element = feld;
-                if (z.Schluessel.StartsWith("farbe_", StringComparison.OrdinalIgnoreCase))
-                    element = Farbfeld(feld);
-                else if (ZahlEinstellungen.Contains(z.Schluessel))
-                    feld.Width = 100;
-                else if (JaNeinEinstellungen.Contains(z.Schluessel))
-                {
-                    // wie ein Kontrollkästchen in VBA, das in eine Zelle "ja"/"nein" schreibt
-                    var haken = new CheckBox
-                    {
-                        IsChecked = !string.Equals(z.Wert?.Trim(), "nein", StringComparison.OrdinalIgnoreCase),
-                        VerticalAlignment = VerticalAlignment.Center,
-                    };
-                    haken.Click += (_, _) => feld.Text = haken.IsChecked == true ? "ja" : "nein";
-                    element = haken;
-                }
-                string tipp = (z.Beschreibung ?? "") + $"\n(Schlüssel in der Datenbank: {z.Schluessel})";
-                var zeile = formular.Zeile(Anzeigename(z.Schluessel), element, tipp.Trim());
-                if ((element == feld && ZahlEinstellungen.Contains(z.Schluessel)) || element is CheckBox) zeile.HorizontalAlignment = HorizontalAlignment.Left;
-            }
-            inhalt.Children.Add(formular.Gitter);
+            if (!bereiche.TryGetValue(name, out var b)) bereiche[name] = b = new StackPanel();
+            return b;
         }
+
+        // Faire Verteilung: feste Wochen voraus je Art (AuS, SET, Bereitschaft), Werte über die Verteilung
+        // laden/speichern (Schlüssel verteilung_<Abteilung>_<Art>_fest, je Abteilung)
+        bool darfVerteilung = false;
+        try { darfVerteilung = BenutzerId is int ichB && _db.HatRecht(ichB, "urlaub"); }
+        catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
+        var verteilFelder = new List<(VerteilungsArt Art, TextBox Feld, string Alt)>();
+        foreach (var art in new[] { VerteilungsArt.Team, VerteilungsArt.Sonderdienst, VerteilungsArt.Dienst })
+        {
+            string alt = Sicher(() => _db.LadeVerteilungsEinstellung(art).FesteWochen.ToString()) ?? "";
+            var feld = Textfeld(alt, 100);
+            feld.IsEnabled = darfVerteilung && !_db.NurLesen;
+            verteilFelder.Add((art, feld, alt));
+        }
+        bool verteilGeaendert() => verteilFelder.Any(v => (Wert(v.Feld) ?? "") != v.Alt);
+        waechter.IstGeaendert = () => felder.Any(p => (Wert(p.Value.Feld) ?? "") != (p.Value.Alt ?? "")) || verteilGeaendert();
+
+        var gruppen = zeilen.GroupBy(z => Thema(z.Schluessel)).ToDictionary(g => g.Key, g => g.ToList());
+        // Automatik soll auch erscheinen, wenn automatik_wochen_voraus (noch) nicht in der Datenbank steht
+        if (!gruppen.ContainsKey((BPlanen, GAutomatik))) gruppen[(BPlanen, GAutomatik)] = new();
+        foreach (var (bereich, _) in Bereiche)
+            foreach (var gruppe in Gruppen)
+            {
+                if (!gruppen.TryGetValue((bereich, gruppe), out var teil)) continue;
+                var ziel = Bereich(bereich);
+                // 1.533: neutral „Spezialteam“, dahinter der eigene Name (bei uns AuS, in Septimotus frei)
+                string kopf = gruppe == GTeam && teil.FirstOrDefault(z => z.Schluessel.Equals("team_name", StringComparison.OrdinalIgnoreCase))?.Wert is { } tn
+                              && !string.IsNullOrWhiteSpace(tn) ? $"{GTeam} „{tn.Trim()}“" : gruppe;
+                ziel.Children.Add(Ueberschrift(kopf));
+                var formular = new Formular(this, 260);
+                foreach (var z in teil.OrderBy(z => z.Schluessel.StartsWith("farbe_") ? FarbReihenfolge(z.Schluessel) : 0).ThenBy(z => z.Schluessel))
+                {
+                    var feld = Textfeld(z.Wert, 400);
+                    felder[z.Schluessel] = (feld, z.Wert);
+                    FrameworkElement element = feld;
+                    if (z.Schluessel.StartsWith("farbe_", StringComparison.OrdinalIgnoreCase))
+                        element = Farbfeld(feld);
+                    else if (ZahlEinstellungen.Contains(z.Schluessel))
+                        feld.Width = 100;
+                    else if (JaNeinEinstellungen.Contains(z.Schluessel))
+                    {
+                        // wie ein Kontrollkästchen in VBA, das in eine Zelle "ja"/"nein" schreibt
+                        var haken = new CheckBox
+                        {
+                            IsChecked = !string.Equals(z.Wert?.Trim(), "nein", StringComparison.OrdinalIgnoreCase),
+                            VerticalAlignment = VerticalAlignment.Center,
+                        };
+                        haken.Click += (_, _) => feld.Text = haken.IsChecked == true ? "ja" : "nein";
+                        element = haken;
+                    }
+                    string tipp = (z.Beschreibung ?? "") + $"\n(Schlüssel in der Datenbank: {z.Schluessel})";
+                    var zeile = formular.Zeile(Anzeigename(z.Schluessel), element, tipp.Trim());
+                    if ((element == feld && ZahlEinstellungen.Contains(z.Schluessel)) || element is CheckBox) zeile.HorizontalAlignment = HorizontalAlignment.Left;
+                }
+                if (gruppe == GAutomatik)
+                {
+                    // je Art ein Feld „Wochen voraus“ und darunter der Knopf zu den Regeln
+                    foreach (var (art, feld, _) in verteilFelder)
+                    {
+                        string name = Sicher(() => _db.VerteilungsName(art)) ?? art.ToString();
+                        var zeile = formular.Zeile("Wochen voraus: " + name, feld,
+                            $"So viele Wochen trägt die faire Verteilung für {name} fest im Plan ein (1 bis 60). " +
+                            "Wirkt nur, wenn die Verteilung in den Regeln eingeschaltet ist." +
+                            (darfVerteilung ? "" : "\nNur Steuerer können das ändern."));
+                        zeile.HorizontalAlignment = HorizontalAlignment.Left;
+                    }
+                }
+                ziel.Children.Add(formular.Gitter);
+                if (gruppe == GAutomatik && darfVerteilung)
+                {
+                    var regeln = Knopf("Regeln für Automatik …", () =>
+                    {
+                        if (VerteilungFenster.Oeffnen(_db, this, BenutzerId)) Geaendert = true;   // Hauptfenster lädt danach neu
+                    }, "Faire Verteilung von AuS, SET und Bereitschaft: einschalten, Mitglieder, Konten, Teamregeln");
+                    regeln.HorizontalAlignment = HorizontalAlignment.Left;
+                    regeln.Margin = new Thickness(0, 6, 0, 4);
+                    ziel.Children.Add(regeln);
+                }
+            }
 
         // Haken bei den Qualifikationen (weiter unten) speichern sofort beim Anklicken, nicht mit "Speichern"
         bool qualiSchonGespeichert = false;
@@ -173,6 +285,29 @@ public partial class StammdatenFenster
                     feld.Text = Datumshilfe.FuerDatenbank(d);   // in der Datenbank steht JJJJ-MM-TT
                 }
             }
+            // 1.529: Wochen voraus der fairen Verteilung prüfen (1 bis 60)
+            var verteilNeu = new List<(VerteilungsArt Art, int Wochen)>();
+            foreach (var (art, feld, alt) in verteilFelder)
+            {
+                string w = Wert(feld) ?? "";
+                if (w == alt) continue;
+                if (!int.TryParse(w, out int n) || n < 1 || n > 60)
+                { Fehler(new InvalidOperationException($"„Wochen voraus: {Sicher(() => _db.VerteilungsName(art))}“: bitte eine ganze Zahl von 1 bis 60.")); return; }
+                verteilNeu.Add((art, n));
+            }
+            if (verteilNeu.Count > 0)
+            {
+                foreach (var (art, n) in verteilNeu)
+                    if (!Sicher(() => { var e = _db.LadeVerteilungsEinstellung(art); e.FesteWochen = n; _db.SpeichereVerteilungsEinstellung(e); })) return;
+                for (int v = 0; v < verteilFelder.Count; v++)
+                    verteilFelder[v] = verteilFelder[v] with { Alt = Wert(verteilFelder[v].Feld) ?? "" };
+                if (geaendert.Count == 0)
+                {
+                    Gespeichert();
+                    Meldung.Show(this, "Gespeichert.", "Einstellungen", MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
+            }
             if (geaendert.Count == 0 && qualiSchonGespeichert)
             {
                 Meldung.Show(this, "Die Haken bei den Qualifikationen sind schon gespeichert (das geht sofort beim Anklicken).\n\n" +
@@ -186,34 +321,46 @@ public partial class StammdatenFenster
             if (!Sicher(() => _db.EinstellungenSpeichern(geaendert.Where(p => !istName(p.Key)).Select(p => (p.Key, Wert(p.Value.Feld)))))) return;
             foreach (var (schluessel, (feld, _)) in geaendert) felder[schluessel] = (feld, Wert(feld));
             Gespeichert();
-            Meldung.Show(this, $"{geaendert.Count} Einstellung(en) gespeichert.", "Einstellungen", MessageBoxButton.OK, MessageBoxImage.Information);
+            Meldung.Show(this, $"{geaendert.Count + verteilNeu.Count} Einstellung(en) gespeichert.", "Einstellungen", MessageBoxButton.OK, MessageBoxImage.Information);
         }, "Alle geänderten Felder speichern"));
 
+        // ---- 1.549 (Anwender 15.12.2026): Reihenfolge der Designs auch unter Aussehen ----------
+        // Das Fenster gab es schon (Grunddaten › Erweiterungen), dort hat es aber niemand mehr gefunden.
+        // Gleiches Recht wie dort: nur wer Erweiterungen für alle pflegen darf (Administrator).
+        bool darfReihenfolge = false;
+        try { darfReihenfolge = BenutzerId is int ichR && _db.HatRecht(ichR, "erweiterungen"); }
+        catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
+        Bereich(BFarben).Children.Add(Ueberschrift("Reihenfolge der Designs"));
+        Bereich(BFarben).Children.Add(Hinweis("In welcher Reihenfolge die Designs und Rahmen bei allen in der Design-Auswahl stehen. " +
+                                              "Kacheln mit der Maus an die gewünschte Stelle ziehen." +
+                                              (darfReihenfolge ? "" : " Ändern dürfen das nur Administratoren."), 13));
+        var reihenfolgeKnopf = Knopf("Reihenfolge der Designs festlegen …", DesignReihenfolge,
+            "In welcher Reihenfolge die Designs bei allen in der Design-Auswahl stehen.");
+        reihenfolgeKnopf.IsEnabled = darfReihenfolge;
+        reihenfolgeKnopf.HorizontalAlignment = HorizontalAlignment.Left;
+        Bereich(BFarben).Children.Add(reihenfolgeKnopf);
+
         // ---- Namen der Infozeilen ------------------------------------------
-        inhalt.Children.Add(Ueberschrift("Namen der Infozeilen"));
-        inhalt.Children.Add(Hinweis("Weitere Namen, die man im Plan per Rechtsklick auf die Infozeile › „Name der Infozeile“ " +
+        Bereich(BPlanen).Children.Add(Ueberschrift("Namen der Infozeilen"));
+        Bereich(BPlanen).Children.Add(Hinweis("Weitere Namen, die man im Plan per Rechtsklick auf die Infozeile › „Name der Infozeile“ " +
                                     "auswählen kann. Der erste Name („Info …“) ist immer da. Wird sofort gespeichert."));
-        inhalt.Children.Add(InfozeilenNamenBauen());
+        Bereich(BPlanen).Children.Add(InfozeilenNamenBauen());
 
-        // ---- 1.285: Feste Infozeilen je Plangruppe ---------------------------
-        inhalt.Children.Add(Ueberschrift("Feste Infozeilen"));
-        inhalt.Children.Add(Hinweis("Zeilen, die jeden Tag unter der Plangruppe stehen, jede mit eigenem Namen (z. B. „Info Netz“, " +
-                                    "„Info Zähler“). Ohne feste Zeilen gibt es wie bisher eine Zeile „Info …“. Wird sofort gespeichert."));
-        inhalt.Children.Add(FesteInfozeilenBauen());
-
+        // 1.533 (Anwender): „Feste Infozeilen“ entfällt hier; ob eine Gruppe eine Infozeile hat, steht jetzt
+        // als Haken in Grunddaten › Standorte und Gruppen › Gruppen im Plan
         // ---- 1.285: Abteilungen (nur Administratoren) ----------------------
         if (IstAdministrator())
         {
-            inhalt.Children.Add(Ueberschrift("Abteilungen"));
-            inhalt.Children.Add(Hinweis("Mehrere Abteilungen in derselben Datenbank. Jede sieht nur ihre eigenen Mitarbeiter, " +
+            Bereich(BAbteilung).Children.Add(Ueberschrift("Abteilungen"));
+            Bereich(BAbteilung).Children.Add(Hinweis("Mehrere Abteilungen in derselben Datenbank. Jede sieht nur ihre eigenen Mitarbeiter, " +
                                         "Fahrzeuge und Einträge; Steuerer und Administratoren schalten oben am Abteilungsnamen um. " +
                                         "Nur für Administratoren sichtbar."));
-            inhalt.Children.Add(AbteilungenBauen());
+            Bereich(BAbteilung).Children.Add(AbteilungenBauen());
         }
 
         // ---- Qualifikationen --------------------------------------------
-        inhalt.Children.Add(Ueberschrift("Qualifikationen"));
-        inhalt.Children.Add(Hinweis("Fähigkeiten, die man bei Mitarbeitern anhaken kann (und die Fahrzeuge/Geräte verlangen können). " +
+        Bereich(BPlanen).Children.Add(Ueberschrift("Qualifikationen"));
+        Bereich(BPlanen).Children.Add(Hinweis("Fähigkeiten, die man bei Mitarbeitern anhaken kann (und die Fahrzeuge/Geräte verlangen können). " +
                                     "Haken weg = nicht mehr zur Auswahl; wer sie hat, behält sie. ✎ = umbenennen, ✕ = löschen (nur wenn nirgends benutzt). " +
                                     "Alles hier wird sofort gespeichert (ohne „Speichern“)."));
         var qualiGitter = new UniformGrid { Columns = 2 };
@@ -276,12 +423,12 @@ public partial class StammdatenFenster
             if (Sicher(() => _db.QualifikationAnlegen(name))) { Gespeichert(); QualisFuellen(); }
         });
         neueQuali.HorizontalAlignment = HorizontalAlignment.Left;
-        inhalt.Children.Add(neueQuali);
-        inhalt.Children.Add(qualiGitter);
+        Bereich(BPlanen).Children.Add(neueQuali);
+        Bereich(BPlanen).Children.Add(qualiGitter);
 
         // ---- 1.265: Einstellungen weitergeben ---------------------------
-        inhalt.Children.Add(Ueberschrift("Einstellungen weitergeben"));
-        inhalt.Children.Add(Hinweis("Eine Datei „" + EinstellungsPaket.Endung + "“ mit dem Ort der Datenbank, diesen Einstellungen " +
+        Bereich(BRechner).Children.Add(Ueberschrift("Einstellungen weitergeben"));
+        Bereich(BRechner).Children.Add(Hinweis("Eine Datei „" + EinstellungsPaket.Endung + "“ mit dem Ort der Datenbank, diesen Einstellungen " +
                                     "und den Plugins/Designs. Ein Kollege importiert sie beim ersten Start; eine neue Abteilung " +
                                     "bekommt so dieselben Einstellungen. Mitarbeiter, Fahrzeuge und Einträge sind nie dabei."));
         var weitergeben = new WrapPanel();
@@ -290,10 +437,10 @@ public partial class StammdatenFenster
                                 "Einstellungen (und mit Recht auch Plugins/Designs) aus einer Datei in diese Datenbank übernehmen");
         importKnopf.IsEnabled = !_db.NurLesen;
         weitergeben.Children.Add(importKnopf);
-        inhalt.Children.Add(weitergeben);
+        Bereich(BRechner).Children.Add(weitergeben);
 
         // ---- Nur dieser Rechner -----------------------------------------
-        inhalt.Children.Add(Ueberschrift("Nur dieser Rechner"));
+        Bereich(BRechner).Children.Add(Ueberschrift("Nur dieser Rechner"));
         string ordner = "";
         bool sqlServer = false;
         try
@@ -301,10 +448,10 @@ public partial class StammdatenFenster
             var e = Einstellungen.Laden();
             ordner = e.Ordner;
             sqlServer = e.Datenbanktyp.Equals("SqlServer", StringComparison.OrdinalIgnoreCase);
-            inhalt.Children.Add(Hinweis("Datenbank: " + _db.Beschreibung, 13));
+            Bereich(BRechner).Children.Add(Hinweis("Datenbank: " + _db.Beschreibung, 13));
         }
         catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
-        inhalt.Children.Add(Hinweis($"Diese Werte stehen in {Einstellungen.Dateiname} (z. B. welche Datenbank, nur lesen). " +
+        Bereich(BRechner).Children.Add(Hinweis($"Diese Werte stehen in {Einstellungen.Dateiname} (z. B. welche Datenbank, nur lesen). " +
                                     "Sie gelten nur hier und werden beim Update nicht überschrieben."));
         var ordnerKnopf = Knopf("Ordner mit den Einstellungsdateien öffnen", () =>
         {
@@ -331,12 +478,47 @@ public partial class StammdatenFenster
         if (darfVorgeben && sqlServer)
             rechnerKnoepfe.Children.Add(Knopf("Kollegen-Zugang einrichten …", KollegenZugangEinrichten,
                 "Eigener SQL-Benutzer wp_kollegen: darf Einträge ändern, aber keine Tabellen und keine Plugins (Sicherheit)"));
-        inhalt.Children.Add(rechnerKnoepfe);
+        Bereich(BRechner).Children.Add(rechnerKnoepfe);
 
-        rechts.MaxWidth = 900;
-        rechts.HorizontalAlignment = HorizontalAlignment.Left;
-        return rechts;
+        // ---- 1.529: seitliches Menü (wie Mitarbeiter/Fahrzeuge: links Liste, rechts Inhalt) ----
+        var seite = new ContentControl();
+        var menueListe = new ListBox
+        {
+            Background = ListeHintergrund, Foreground = _schrift, BorderBrush = Abschnittslinie,
+            FontSize = 13, Width = 240, Margin = new Thickness(0, 0, 14, 0), HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        };
+        ScrollViewer.SetHorizontalScrollBarVisibility(menueListe, ScrollBarVisibility.Disabled);
+        foreach (var (name, details) in Bereiche)
+        {
+            if (!bereiche.TryGetValue(name, out var b) || b.Children.Count == 0) continue;
+            var eintrag = new StackPanel { Margin = new Thickness(4, 5, 4, 5) };
+            eintrag.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+            eintrag.Children.Add(new TextBlock { Text = details, FontSize = 11.5, Foreground = _leise, TextTrimming = TextTrimming.CharacterEllipsis });
+            menueListe.Items.Add(new ListBoxItem { Content = eintrag, Tag = b, ToolTip = name + ": " + details });
+        }
+        menueListe.SelectionChanged += (_, _) =>
+        {
+            if (menueListe.SelectedItem is ListBoxItem { Tag: StackPanel b })
+            {
+                seite.Content = b;
+                (inhalt.Parent as ScrollViewer)?.ScrollToTop();
+            }
+        };
+        if (menueListe.Items.Count > 0) menueListe.SelectedIndex = _einstellungenBereich < menueListe.Items.Count ? _einstellungenBereich : 0;
+        menueListe.SelectionChanged += (_, _) => _einstellungenBereich = Math.Max(0, menueListe.SelectedIndex);
+        inhalt.Children.Add(seite);
+
+        // Menü links neben dem ganzen rechten Teil (Speichern-Knopf und Inhalt)
+        var ganz = new DockPanel { Margin = rechts.Margin };
+        rechts.Margin = new Thickness(0);
+        DockPanel.SetDock(menueListe, Dock.Left);
+        ganz.Children.Add(menueListe);
+        ganz.Children.Add(rechts);
+        return ganz;
     }
+
+    /// <summary>1.529: zuletzt gewählter Bereich im Einstellungsmenü (bleibt beim Neuaufbau nach dem Speichern).</summary>
+    private int _einstellungenBereich;
 
     /// <summary>
     /// Sicherheit P4: SQL-Benutzer wp_kollegen anlegen (oder sein Kennwort ändern). Das Skript

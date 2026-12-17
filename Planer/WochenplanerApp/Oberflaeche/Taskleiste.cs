@@ -58,7 +58,7 @@ public static class Taskleiste
         if (_symbolDatei != null) return _symbolDatei;
         try
         {
-            string ordner = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Wochenplaner");
+            string ordner = Wochenplaner.Daten.Fehlerprotokoll.Ordner;
             string datei = Path.Combine(ordner, "septimotus.ico");
             var quelle = Application.GetResourceStream(new Uri("pack://application:,,,/Bilder/wochenplaner.ico", UriKind.Absolute));
             if (quelle == null) return null;

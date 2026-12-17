@@ -102,6 +102,27 @@ public static class FensterGroesse
         return frei / f;
     }
 
+    /// <summary>
+    /// Große Listenfenster (Auftragspool, Aufmaße): den ganzen Inhalt mit dem Blindfisch-Faktor zeichnen,
+    /// ohne Bildlauf drumherum (die Liste rollt selbst). Fenstergröße wächst mit, höchstens 95 % des Bildschirms.
+    /// Darf beliebig oft aufgerufen werden (auch zum Umstellen auf eine neue Stufe).
+    /// VBA-Vergleich: UserForm.Zoom setzen und Width/Height im selben Verhältnis ändern.
+    /// </summary>
+    public static void GanzSkalieren(Window fenster, double faktor)
+    {
+        if (fenster.Content is not FrameworkElement inhalt) return;
+        double alt = FaktorVon(fenster);
+        fenster.Resources[FaktorSchluessel] = faktor;
+        inhalt.LayoutTransform = Math.Abs(faktor - 1) < 0.001 ? Transform.Identity : new ScaleTransform(faktor, faktor);
+        if (Math.Abs(alt - faktor) < 0.001 || fenster.WindowState != WindowState.Normal) return;
+        Rect b = SystemParameters.WorkArea;
+        double breite = double.IsNaN(fenster.Width) ? fenster.ActualWidth : fenster.Width;
+        double hoehe = double.IsNaN(fenster.Height) ? fenster.ActualHeight : fenster.Height;
+        if (breite > 0) fenster.Width = Math.Min(breite / alt * faktor, b.Width * 0.95);
+        if (hoehe > 0) fenster.Height = Math.Min(hoehe / alt * faktor, b.Height * 0.95);
+        fenster.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () => ImBildschirmHalten(fenster));
+    }
+
     /// <summary>Schiebt das Fenster zurück, falls es rechts oder unten aus dem Bildschirm ragt.</summary>
     public static void ImBildschirmHalten(Window fenster)
     {

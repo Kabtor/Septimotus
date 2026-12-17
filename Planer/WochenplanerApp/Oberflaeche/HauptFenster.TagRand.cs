@@ -187,6 +187,9 @@ public partial class HauptFenster
         if (double.IsNaN(x0)) return;
         double mittel = anzahl > 0 ? summe / anzahl : 22;
         double breite = Plan.Columns.Where(s => s != SpalteFueller && s.Visibility == Visibility.Visible).Sum(s => s.ActualWidth);
+        // Seitlich gerollt: die festen Spalten links bleiben stehen, also auch der linke Rand des Tages
+        double seitlich = (_planScroller ??= SucheKind<ScrollViewer>(Plan))?.HorizontalOffset ?? 0;
+        x0 += seitlich; breite -= seitlich;
         double dicke = e.TagBlockRahmen;
 
         foreach (var (datum, (o, u, erster, letzter, tagesfarbe)) in tage)
@@ -325,7 +328,38 @@ public partial class HauptFenster
             spalte.Hintergrund = pinsel;
             geaendert = true;
         }
-        if (geaendert && IsLoaded) Plan.Items.Refresh();
+        if (geaendert) PlanAuffrischen();
+    }
+
+    /// <summary>
+    /// 1.542 (Fehler beim Designwechsel, Anwender 13.12.2026): Tabelle neu zeichnen. Steht gerade eine Zeile
+    /// in Bearbeitung (Tippen, neue Zeile), verbietet WPF das Neuzeichnen ("Refresh ist während einer AddNew-
+    /// oder EditItem-Transaktion nicht zulässig"). Darum erst die Bearbeitung abschließen; klappt es trotzdem
+    /// nicht, kurz danach noch einmal versuchen statt einer Fehlermeldung.
+    /// VBA-Vergleich: wie vor Application.ScreenUpdating erst die Zelle mit Enter verlassen.
+    /// </summary>
+    private void PlanAuffrischen()
+    {
+        if (!IsLoaded) return;
+        try
+        {
+            Plan.CommitEdit(DataGridEditingUnit.Cell, true);
+            Plan.CommitEdit(DataGridEditingUnit.Row, true);
+            if (Plan.Items is System.ComponentModel.IEditableCollectionView ansicht)
+            {
+                if (ansicht.IsAddingNew) ansicht.CommitNew();
+                if (ansicht.IsEditingItem) ansicht.CommitEdit();
+            }
+            Plan.Items.Refresh();
+        }
+        catch (InvalidOperationException)
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+            {
+                try { Plan.CancelEdit(); Plan.Items.Refresh(); }
+                catch (InvalidOperationException stillerFehler) { Wochenplaner.Daten.Fehlerprotokoll.Schreiben(stillerFehler); }
+            });
+        }
     }
 
     /// <summary>

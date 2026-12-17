@@ -114,7 +114,10 @@ public partial class HauptFenster : Window
         Activated += (_, _) => RahmenBeiAktivierung();   // 1.106: Dialoge und Menüs im Rahmen dieses Fensters
         Plan.SelectedCellsChanged += (_, _) => ExcelRahmenSetzen();   // 1.101 Excel-Markierung
         Loaded += (_, _) => PoolVorratEinrichten();   // 1.480: Auftragspool im Hintergrund vorladen (HauptFenster.PoolVorrat.cs)
+        Loaded += (_, _) => WachhundEinrichten();   // 1.522: hängenden Fensteraufbau erkennen (HauptFenster.Wachhund.cs)
         Loaded += (_, _) => UrlaubSignalPruefen(sofort: true);   // 1.499: Knopf "Urlaub !" (HauptFenster.UrlaubSignal.cs)
+        Loaded += (_, _) => VerteilungAutomatikStarten();   // 1.525: faire Verteilung, nur wenn eingeschaltet (HauptFenster.Verteilung.cs)
+        Loaded += (_, _) => NetzLageEinrichten();   // 1.592: Netz weg -> Offline-Kopie (HauptFenster.NetzWeg.cs)
         Loaded += (_, _) => OfflineEinrichten();   // 1.327: Offline-Kopie schreiben bzw. rote Warnung (HauptFenster.Offline.cs)
         Loaded += (_, _) =>
         {
@@ -161,6 +164,7 @@ public partial class HauptFenster : Window
                             (WochenplanErgebnis Ergebnis, string? Stand)? vorab = null)
     {
         if (_db == null) return;
+        if (Verbindungslage.Weg) imHintergrund = false;   // 1.592: Offline-Kopie ist lokal und schnell
         if (vorab == null) _ladeNummer++;   // 1.253: ein noch laufendes Laden im Hintergrund ist damit überholt
         using var messung = Leistungsprotokoll.Messen("Woche zeigen");   // 1.210
 
@@ -186,18 +190,35 @@ public partial class HauptFenster : Window
             }
             string? standVorher = null;
             WochenplanErgebnis ergebnis;
+            bool ausOffline = false;   // 1.592
             if (gemerkt != null) ergebnis = gemerkt;
             else if (vorab is { } v) { ergebnis = v.Ergebnis; standVorher = v.Stand; }
+            else if (Verbindungslage.Weg && OfflineDb() is { } offline1)
+            {
+                // 1.592: Netz weg: gar nicht erst den Server fragen (das hängt bis zum Zeitlimit)
+                ergebnis = Wochenplan.Laden(offline1, tag, _extraZeilen, UrlaubSichtJetzt, EigeneFarben);
+                ausOffline = true;
+            }
             else
             {
-                // 1.250: Stand und Woche in EINEM Lesevorgang (Netzlaufwerk: einmal sperren statt zweimal)
-                using (_db.Lesevorgang())
+                try
                 {
-                    standVorher = WochenStandLesen(Datumshilfe.Montag(tag));   // 1.185: VOR dem Laden (M5)
-                    ergebnis = Wochenplan.Laden(_db, tag, _extraZeilen, UrlaubSichtJetzt, EigeneFarben);
+                    // 1.250: Stand und Woche in EINEM Lesevorgang (Netzlaufwerk: einmal sperren statt zweimal)
+                    using (_db.Lesevorgang())
+                    {
+                        standVorher = WochenStandLesen(Datumshilfe.Montag(tag));   // 1.185: VOR dem Laden (M5)
+                        ergebnis = Wochenplan.Laden(_db, tag, _extraZeilen, UrlaubSichtJetzt, EigeneFarben);
+                    }
+                }
+                catch (Exception netz) when (Verbindungslage.Melden(netz) && OfflineDb() is not null)
+                {
+                    // 1.592 (Anwender 17.12.2026): Netz weg -> still die Offline-Kopie, roter Hinweis statt Meldungsfenster
+                    Fehlerprotokoll.Schreiben("Woche laden (Netz weg)", netz);
+                    ergebnis = Wochenplan.Laden(OfflineDb()!, tag, _extraZeilen, UrlaubSichtJetzt, EigeneFarben);
+                    ausOffline = true;
                 }
             }
-            if (gemerkt == null) WocheMerken(ergebnis);
+            if (gemerkt == null && !ausOffline) WocheMerken(ergebnis);   // Offline-Stand nicht merken (später frisch aus der DB)
             _angezeigterMontag = ergebnis.Montag;
             long msDaten = uhr.ElapsedMilliseconds;   // Datenbank lesen + Zeilen zusammenstellen
 
@@ -260,6 +281,12 @@ public partial class HauptFenster : Window
                     $"Bedienungshilfen: {PlanTabelle.ModusBeschreibung()}   ·   " +
                     _db.Beschreibung;
             });
+        }
+        catch (Exception fehler) when (Verbindungslage.Melden(fehler))
+        {
+            // 1.592: Netz weg und keine Offline-Kopie: kein Meldungsfenster, Hinweis unten
+            Fehlerprotokoll.Schreiben("Woche laden (Netz weg, keine Offline-Kopie)", fehler);
+            Statuszeile.Text = $"Keine Verbindung zur Datenbank ({DateTime.Now:HH:mm:ss}). Die Woche wird geladen, sobald das Netz wieder da ist.";
         }
         catch (Exception fehler)
         {
@@ -1057,6 +1084,14 @@ public partial class HauptFenster : Window
 
     private void SeitlichScrollen(int weite)
     {
+        // 1.546 (Wunsch 14.12.2026): in Horizontal, Personen- und Fahrzeug-Woche rollt Kippen die Sicht,
+        // Strg + Kippen macht die Tage breiter/schmaler (wie im My-Planer)
+        if (_sicht is "Horizontal" or "Personen" or "Fahrzeuge" && _sichtRoller != null)
+        {
+            if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) SichtStrecken(weite);
+            else _sichtRoller.ScrollToHorizontalOffset(_sichtRoller.HorizontalOffset + weite * 100.0 / 120.0);
+            return;
+        }
         _planScroller ??= SucheKind<ScrollViewer>(Plan);
         if (_planScroller == null) return;
         // Eine Raste (120) = etwa 100 Bildpunkte
@@ -1119,6 +1154,26 @@ public partial class HauptFenster : Window
             && Keyboard.FocusedElement is null or Window or Button
                                         or DependencyObject and not System.Windows.Controls.Primitives.TextBoxBase and not ComboBox
             && (Keyboard.FocusedElement is not DependencyObject f || f is Window or Button || SucheEltern<DataGrid>(f) == Plan))
+        {
+            ZeigeWoche(_angezeigterMontag.AddDays(e.Key == Key.Left ? -7 : 7), imHintergrund: true);
+            e.Handled = true;
+            return;
+        }
+
+        // 1.546 (Wunsch 14.12.2026): Strg + Pfeil links/rechts = Tage schmaler/breiter wie Strg + Mausrad kippen
+        if (e.Key is Key.Left or Key.Right && Keyboard.Modifiers == ModifierKeys.Control
+            && _sicht is "Horizontal" or "Personen" or "Fahrzeuge"
+            && Keyboard.FocusedElement is not (System.Windows.Controls.Primitives.TextBoxBase or ComboBox))
+        {
+            SichtStrecken(e.Key == Key.Left ? -120 : 120);
+            e.Handled = true;
+            return;
+        }
+
+        // 1.545 (Wunsch 13.12.2026): in Horizontal, Personen- und Fahrzeug-Woche blättern Pfeil links/rechts die Woche
+        if (e.Key is Key.Left or Key.Right && Keyboard.Modifiers == ModifierKeys.None
+            && _sicht is "Horizontal" or "Personen" or "Fahrzeuge"
+            && Keyboard.FocusedElement is not (System.Windows.Controls.Primitives.TextBoxBase or ComboBox))
         {
             ZeigeWoche(_angezeigterMontag.AddDays(e.Key == Key.Left ? -7 : 7), imHintergrund: true);
             e.Handled = true;

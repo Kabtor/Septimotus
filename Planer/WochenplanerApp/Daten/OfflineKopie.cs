@@ -34,7 +34,7 @@ public static class OfflineKopie
 {
     /// <summary>Ordner der Kopie (nur dieser Windows-Benutzer kann hinein).</summary>
     public static string Ordner { get; set; } =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Wochenplaner", "Offline");
+        Path.Combine(Fehlerprotokoll.Ordner, "Offline");
 
     public static string Datei => Path.Combine(Ordner, "wochenplaner_offline.db");
     private static string StandDatei => Path.Combine(Ordner, "wochenplaner_offline.stand");

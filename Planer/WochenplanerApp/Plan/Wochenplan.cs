@@ -124,6 +124,16 @@ public static class Wochenplan
         {
             plangruppen = plangruppen.Select(g => eigeneFarben.TryGetValue(EigeneFarbe.Plangruppe(g.Name), out var f) ? g with { Farbe = f } : g).ToList();
             einsaetze = einsaetze.Select(e => e.Org != null && eigeneFarben.TryGetValue(EigeneFarbe.Org(e.Org), out var f) ? e with { OrgFarbe = f } : e).ToList();
+            // 1.541 (Anwender 13.12.2026, Design Kabelgraben): ein Design kann einer Org eine feste Farbe geben
+            // ("orgfest:AV", wird nicht umgefärbt) und sie fett oder normal schreiben ("orgfett:AV" = "ja"/"nein").
+            // VBA-Vergleich: wie eine bedingte Formatierung nur für diesen einen Org-Text.
+            einsaetze = einsaetze.Select(e =>
+            {
+                if (e.Org == null) return e;
+                if (eigeneFarben.TryGetValue(EigeneFarbe.OrgFest(e.Org), out var fest)) e = e with { OrgFarbe = fest };
+                if (eigeneFarben.TryGetValue(EigeneFarbe.OrgFett(e.Org), out var fett)) e = e with { OrgFett = fett.Trim().ToLowerInvariant() is "ja" or "1" or "true" };
+                return e;
+            }).ToList();
             // 1.101: Fahrzeugfarbe tauschen ("fahrzeug:#ALT" -> neu), z. B. Old Robert wie im Excel
             einsaetze = einsaetze.Select(e => e.FahrzeugFarbe != null
                 && eigeneFarben.TryGetValue("fahrzeug:" + e.FahrzeugFarbe.Trim().ToUpperInvariant(), out var f) ? e with { FahrzeugFarbe = f } : e).ToList();
@@ -541,7 +551,8 @@ public static class Wochenplan
                 int n = 0;
                 // 1.285: feste Infozeilen dieser Gruppe zuerst, jede mit ihren Einträgen (gleicher info_titel),
                 // ohne Eintrag als leere Zeile mit ihrem Namen. VBA-Vergleich: feste Zeilen mit Überschrift.
-                var feste = infozeilen.Where(f => f.PlangruppeId == gruppe.Id).ToList();
+                // 1.533: Haken „Infozeile“ aus = keine leeren Infozeilen; Einträge darin stehen trotzdem da (geht nichts verloren)
+                var feste = gruppe.Infozeile ? infozeilen.Where(f => f.PlangruppeId == gruppe.Id).ToList() : new();
                 foreach (var fest in feste)
                 {
                     var passend = infos.Where(x => string.Equals(x.InfoTitel?.Trim(), fest.Name, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -559,7 +570,7 @@ public static class Wochenplan
                                          gruppe.Farbe, null, gruppe.Name,
                                          gruppe.Farbe, null, info, false, n++, standort));
                 // keine Info da: eine leere Zeile; dazu die "weiteren Zeilen", die man angefordert hat
-                int leere = (infos.Count == 0 && feste.Count == 0 ? 1 : 0) + Extra(tag, null, standort);
+                int leere = (infos.Count == 0 && feste.Count == 0 && gruppe.Infozeile ? 1 : 0) + Extra(tag, null, standort);
                 for (int k = 0; k < leere; k++)
                     zeilen.Add(NeueZeile(Zeilenart.Info, infoName, gruppe.Farbe, null, gruppe.Name,
                                          gruppe.Farbe, null, null, false, n++, standort));

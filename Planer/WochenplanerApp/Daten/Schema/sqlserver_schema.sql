@@ -543,7 +543,49 @@ CREATE TABLE wochen_automatik (
     set_am        DATETIME2(0) NULL,                     -- wann Sonderdienst vergeben wurde
     aus_ms_am     DATETIME2(0) NULL,                     -- wann das Team eingetragen wurde
     aus_team_id   INT NULL,                          -- welches Team (Verweis auf aus_team.id)
+    dienst_am     DATETIME2(0) NULL,    -- wann der Dienst (Bereitschaft) verteilt wurde (1.525)
     PRIMARY KEY (abteilung_id, montag)
+);
+
+-- ---------------------------------------------------------------------
+-- verteilung_mitglied / verteilung_regel / verteilung_konto (1.525):
+-- faire Verteilung AuS MS, SET, Bereitschaft (Regeln/ROTATION_REGELN.md).
+-- art = 'team' (AuS MS), 'sonderdienst' (SET), 'dienst' (Bereitschaft).
+-- Die Einstellungen stehen in "einstellung" (Schlüssel verteilung_<Abteilung>_<art>_...).
+-- Das Programm legt die Tabellen auch selbst an (SchemaErgaenzen).
+-- ---------------------------------------------------------------------
+CREATE TABLE verteilung_mitglied (
+    abteilung_id   INT NOT NULL,
+    art            NVARCHAR(20) NOT NULL,
+    mitarbeiter_id INT NOT NULL,
+    springer       BIT NOT NULL DEFAULT 0,       -- 1 = nur wenn sonst niemand kann
+    faktor_prozent INT NOT NULL DEFAULT 100,     -- Wunschfaktor: 100 = 1,0
+    dabei_ab       DATE NULL,                    -- ab hier sammelt die Person Soll
+    PRIMARY KEY (abteilung_id, art, mitarbeiter_id)
+);
+
+CREATE TABLE verteilung_regel (                  -- Teamregeln (nur AuS MS)
+    id INT IDENTITY(1,1) PRIMARY KEY,
+    abteilung_id  INT NOT NULL,
+    art           NVARCHAR(20) NOT NULL,
+    mitarbeiter_a INT NOT NULL,
+    mitarbeiter_b INT NOT NULL,
+    mitarbeiter_c INT NULL,                      -- leer = Paar
+    typ           NVARCHAR(20) NOT NULL          -- verboten / bevorzugt / vermeiden
+);
+
+CREATE TABLE verteilung_konto (                  -- Nachjustieren
+    id INT IDENTITY(1,1) PRIMARY KEY,
+    abteilung_id       INT NOT NULL,
+    art                NVARCHAR(20) NOT NULL,
+    mitarbeiter_id     INT NOT NULL,
+    typ                NVARCHAR(20) NOT NULL,    -- pause / korrektur / null (Konto auf 0)
+    von                DATE NOT NULL,
+    bis                DATE NULL,
+    hundertstel        INT NOT NULL DEFAULT 0,   -- Korrektur in Hundertstel Wochen (+150 = +1,5)
+    grund              NVARCHAR(200) NULL,
+    eingetragen_von_id INT NULL,
+    eingetragen_am     DATETIME2(0) NULL
 );
 
 -- ---------------------------------------------------------------------

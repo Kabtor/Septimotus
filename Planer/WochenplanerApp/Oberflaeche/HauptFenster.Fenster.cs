@@ -104,6 +104,8 @@ public partial class HauptFenster
         public bool MeModus { get; set; }
         /// <summary>1.146: andere Darstellung (null = Tabelle, "Horizontal", "Personen", "Fahrzeuge").</summary>
         public string? Sicht { get; set; }
+        /// <summary>1.544: Sichten (Horizontal, Personen-, Fahrzeug-Woche) nur Montag bis Freitag.</summary>
+        public bool SichtArbeitswoche { get; set; }
         public bool MeMarkierung { get; set; } = true;   // roter Strich unter mir und meinem AV
         public bool OutlookTermine { get; set; } = true;  // 1.161: meine Outlook-Termine als Zeile (1.164: Standard ein)
         public int Blindfisch { get; set; }
@@ -188,7 +190,14 @@ public partial class HauptFenster
             FensterName.Text = _meineDaten?.Name ?? "";
             TitelSetzen();
         }
-        Activated += (_, _) => { if (_auffrischenOffen && !_bearbeitetGerade) NeuLaden(weitersagen: false); };
+        // 1.547: beim Anklicken im Hintergrund laden statt die Oberfläche anzuhalten. Nach dem Aufwachen
+        // oder Netzwechsel wartete NeuLaden sonst bis zu 16 s auf die Datenbank (Fenster eingefroren).
+        Activated += (_, _) =>
+        {
+            if (!_auffrischenOffen || _bearbeitetGerade) return;
+            _auffrischenOffen = false;
+            WocheImHintergrundAuffrischen(_angezeigterMontag);
+        };
         Plan.ContextMenuOpening += Plan_MenueOeffnet;   // 1.77: Rechtsklick Name beim Steuerer = Grunddaten
         Activated += (_, _) => SkillTreeSchliessen();
         Activated += (_, _) => HinweisZoomSetzen();   // Hinweise in der Blindfisch-Stufe dieses Fensters   // 1.69: Klick in den Planer schließt den Skill Tree
@@ -244,7 +253,9 @@ public partial class HauptFenster
 
     /// <summary>Titelleiste (und damit Taskleiste, Alt + Tab).</summary>
     private void TitelSetzen() =>
-        Title = (IstHauptfenster ? "Wochenplaner" : $"Wochenplaner – {Anzeigename}")
+        // 1.550: Test-Installation deutlich kennzeichnen (Titel muss mit "Wochenplaner" beginnen, darauf wartet das Startbild)
+        Title = (Fehlerprotokoll.IstTestInstallation ? "Wochenplaner TEST" : "Wochenplaner")
+                + (IstHauptfenster ? "" : $" – {Anzeigename}")
                 + (_kwTitel.Length > 0 ? " – " + _kwTitel : "");
 
     private void FensterName_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
@@ -311,8 +322,23 @@ public partial class HauptFenster
             _meineDaten = new FensterDaten { Nummer = Nummer };
             _ansicht.Fenster.Add(_meineDaten);
         }
+        StartDesignAnwenden(_meineDaten, einstellungen.StartDesign);
         RotationAnwenden(_meineDaten);
         return _meineDaten;
+    }
+
+    /// <summary>
+    /// 1.580 (Anwender): Hat dieses Fenster noch kein gemerktes Design (erste Installation),
+    /// bekommt es das Start-Design aus planer.vorgaben.json samt Rahmen. Wer schon etwas gewählt
+    /// hat, behält es. VBA-Vergleich: If IsEmpty(Design) Then Design = Vorgabe.
+    /// </summary>
+    private static void StartDesignAnwenden(FensterDaten daten, string startDesign)
+    {
+        if (string.IsNullOrWhiteSpace(startDesign) || daten.Design != null || daten.Eigen != null) return;
+        if (KomplettDesigns.Finde(startDesign) is not { } kd) return;
+        daten.Design = kd.Name;
+        daten.Rahmen = kd.Werte.Rahmen ?? daten.Rahmen;
+        AnsichtDateiSchreiben(null);
     }
 
     /// <summary>Die Komplett-Designs im Wechsel für dieses Fenster (Designs-Fenster › "Rotieren …").</summary>
@@ -413,6 +439,7 @@ public partial class HauptFenster
         d.AbcAbwaerts = _abcAbwaerts;
         d.MeModus = _meModus;
         d.Sicht = _sicht;
+        d.SichtArbeitswoche = _sichtArbeitswoche;
         d.MeMarkierung = _meMarkierung;
         d.OutlookTermine = _outlookTermine;
         d.Blindfisch = _blindStufe;
@@ -517,7 +544,8 @@ public partial class HauptFenster
 
     private void NeuesFenster_Click(object sender, RoutedEventArgs e) => NeuesFensterOeffnen();
 
-    private void NeuesFensterOeffnen()
+    /// <param name="gleicheStelle">1.522 (Wachhund): genau an derselben Stelle und Woche statt versetzt mit der Woche danach.</param>
+    private void NeuesFensterOeffnen(bool gleicheStelle = false)
     {
         if (_db == null || _ansicht == null) return;
         Plan.CommitEdit(DataGridEditingUnit.Row, true);
@@ -526,6 +554,14 @@ public partial class HauptFenster
         // Kleinste freie Nummer ab 2 (ein neues Fenster bekommt noch keinen Namen)
         int nummer = 2;
         while (AlleFenster.Any(f => f.Nummer == nummer) || NochZuOeffnen.Contains(nummer)) nummer++;
+
+        // 1.526 (Meldung Anwender 13.12.2026: neues Fenster immer ganz schmal): Ist dieses Fenster maximiert,
+        // nimmt Windows als Größe "nicht maximiert" die letzte Größe vor dem Maximieren. War die zufällig ganz
+        // schmal, kam jedes neue Fenster schmal. Dann bekommt das neue Fenster 70 % x 80 % des Bildschirms.
+        // VBA-Vergleich: Application.WindowState = xlNormal und dann .Width/.Height selbst setzen.
+        Rect? platzNeu = null;
+        if (!gleicheStelle && WindowState == WindowState.Maximized && BildschirmInEinheiten() is Rect bild)
+            platzNeu = new Rect(bild.Left + bild.Width * 0.15 + 40, bild.Top + bild.Height * 0.1 + 40, bild.Width * 0.7, bild.Height * 0.8);
 
         // Das neue Fenster übernimmt die Ansicht von diesem (Haken, Breiten, Zoom),
         // steht etwas versetzt daneben und zeigt die Woche danach.
@@ -541,6 +577,7 @@ public partial class HauptFenster
             AbcAbwaerts = vorlage.AbcAbwaerts,
             MeModus = vorlage.MeModus,
             Sicht = vorlage.Sicht,
+            SichtArbeitswoche = vorlage.SichtArbeitswoche,
             MeMarkierung = vorlage.MeMarkierung,
             OutlookTermine = vorlage.OutlookTermine,
             Blindfisch = vorlage.Blindfisch,
@@ -548,22 +585,37 @@ public partial class HauptFenster
             Design = vorlage.Design,
             Eigen = vorlage.Eigen?.Kopie(),   // 1.105: neues Fenster bekommt auch die eigenen Einstellungen
             Rahmen = _rahmen,                  // 1.106: und denselben Rahmen
-            Links = vorlage.Links + 40,
-            Oben = vorlage.Oben + 40,
-            Breite = vorlage.Breite,
-            Hoehe = vorlage.Hoehe,
-            Maximiert = false
+            Links = platzNeu is Rect pl ? Math.Round(pl.Left) : vorlage.Links + (gleicheStelle ? 0 : 40),
+            Oben = platzNeu is Rect po ? Math.Round(po.Top) : vorlage.Oben + (gleicheStelle ? 0 : 40),
+            // 1.522: Beim Wachhund ist ActualWidth veraltet (der Aufbau hängt), darum die Größe laut Windows
+            Breite = platzNeu is Rect pb ? Math.Round(pb.Width) : gleicheStelle && WindowState == WindowState.Normal && WindowsGroesse().Breite > 100 ? Math.Round(WindowsGroesse().Breite) : vorlage.Breite,
+            Hoehe = platzNeu is Rect ph ? Math.Round(ph.Height) : gleicheStelle && WindowState == WindowState.Normal && WindowsGroesse().Hoehe > 100 ? Math.Round(WindowsGroesse().Hoehe) : vorlage.Hoehe,
+            Maximiert = gleicheStelle && WindowState == WindowState.Maximized
         });
 
         // 1.291: jeden Schritt messen (Messprotokoll), siehe Aufbauen
         HauptFenster fenster;
         using (Leistungsprotokoll.Messen("Fenster öffnen: Fenster bauen"))
-            fenster = new HauptFenster(nummer, _angezeigterMontag.AddDays(7));
+            fenster = new HauptFenster(nummer, _angezeigterMontag.AddDays(gleicheStelle ? 0 : 7));
         using (Leistungsprotokoll.Messen("Fenster öffnen: anzeigen (Show, erstes Zeichnen)"))
             fenster.Show();
         fenster.Activate();
         using (Leistungsprotokoll.Messen("Fenster öffnen: Ansicht-Datei schreiben"))
             AnsichtDateiSchreiben(this);
+    }
+
+    /// <summary>1.526: Arbeitsbereich (Bildschirm ohne Taskleiste) dieses Fensters in WPF-Einheiten, null wenn unbekannt.</summary>
+    private Rect? BildschirmInEinheiten()
+    {
+        var quelle = PresentationSource.FromVisual(this);
+        if (quelle?.CompositionTarget == null) return null;
+        var zuPixel = quelle.CompositionTarget.TransformToDevice;
+        var vonPixel = quelle.CompositionTarget.TransformFromDevice;
+        var mitte = zuPixel.Transform(new Point(Left + ActualWidth / 2, Top + ActualHeight / 2));
+        if (WindowState == WindowState.Maximized && MaximiertMitte() is { } m) mitte = zuPixel.Transform(m);
+        Rect bereich = ArbeitsbereichAn(mitte);
+        if (bereich.Width <= 0 || bereich.Height <= 0) return null;
+        return new Rect(vonPixel.Transform(bereich.TopLeft), vonPixel.Transform(bereich.BottomRight));
     }
 
     // -----------------------------------------------------------------

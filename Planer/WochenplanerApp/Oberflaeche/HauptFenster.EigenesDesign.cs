@@ -165,6 +165,13 @@ public sealed class EigenesDesign
     /// Fahrzeug werden zur Schriftfarbe. null = aus.
     /// </summary>
     public string? DunkleZeilen { get; set; }
+    /// <summary>
+    /// Nur mit DunkleZeilen: Gruppen-, Org- und Fahrzeugfarben als kräftige Neonschrift
+    /// (Farbton bleibt, volle Sättigung, gut lesbar auf dunkel) statt aufgehellt-pastell.
+    /// </summary>
+    public bool NeonSchrift { get; set; }
+    /// <summary>1.519: Sicht "Horizontal" als Excel-Tabelle (feste Unterspalten je Tag, eine Zeile je Person, Teams mit vier Zeilen).</summary>
+    public bool SichtTabelle { get; set; }
     /// <summary>Schrift im Plan, wo der Inhalt keine eigene Farbe hat (null = schwarz).</summary>
     public string? PlanSchrift { get; set; }
     /// <summary>Runde Ecken am Tagesrahmen (Pixel, 0 = eckig).</summary>
