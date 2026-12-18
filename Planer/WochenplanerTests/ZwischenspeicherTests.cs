@@ -378,4 +378,111 @@ public class ZwischenspeicherTests
             }
         }
     }
+
+    // =================================================================
+    //  1.605 (zweite Tempo-Prüfung N1-N3)
+    // =================================================================
+    private static long Grunddatenstand(Testdatenbank t) => Convert.ToInt64(t.Wert("SELECT zaehler FROM grunddaten_stand WHERE id = 1"));
+
+    // N1: Jeder Weg, der einen Urlaubsantrag schreibt, zeigt bei Kollegen den neuen Stand, ohne alle Grunddaten neu zu laden
+    [TestMethod]
+    public void Urlaubsantraege_aendern_die_Woche_ohne_Grunddaten()
+    {
+        using var t = new Testdatenbank();
+        var db = t.Oeffnen();
+        var kollege = t.Oeffnen();
+        int m = Testdatenbank.Monteur, st = Testdatenbank.Steuerer;
+        Assert.AreEqual("voll", LadenUndVergleichen(t, db));
+        long gd = Grunddatenstand(t);
+
+        void Pruefen(string schritt)
+        {
+            string art = LadenUndVergleichen(t, db);
+            Assert.AreNotEqual("voll", art, $"{schritt}: Woche wurde ganz neu geladen");
+            Assert.AreEqual(gd, Grunddatenstand(t), $"{schritt}: Grunddaten-Zähler gestiegen");
+        }
+
+        int a = kollege.UrlaubBeantragen(m, null, new List<DateOnly> { Montag.AddDays(1), Montag.AddDays(2) }, m);
+        Pruefen("beantragen");
+        var e = kollege.UrlaubEntscheiden(a, true, st);
+        Pruefen("genehmigen");
+        kollege.UrlaubEntscheidungZuruecknehmen(e);
+        Pruefen("Entscheidung zurücknehmen");
+        var teil = kollege.UrlaubsantragTeilen(a, new List<DateOnly> { Montag.AddDays(2) });
+        Pruefen("teilen");
+        kollege.UrlaubsantragZusammenfuehren(teil);
+        Pruefen("zusammenführen");
+        kollege.UrlaubsantragAendern(a, m, null, new List<DateOnly> { Montag.AddDays(2), Montag.AddDays(3) }, m);
+        Pruefen("ändern");
+        e = kollege.UrlaubEntscheiden(a, false, st);
+        Pruefen("ablehnen");
+        kollege.UrlaubEntscheidungZuruecknehmen(e);
+        Pruefen("Ablehnung zurücknehmen");
+        var weg = kollege.UrlaubsantragZurueckziehen(a);
+        Pruefen("zurückziehen");
+        kollege.UrlaubsantragWiederherstellen(weg);
+        Pruefen("wiederherstellen");
+        int a2 = Convert.ToInt32(t.Wert("SELECT MAX(id) FROM urlaubsantrag"));
+        kollege.UrlaubsantragEntfernen(a2);
+        Pruefen("entfernen");
+        // Nur der Status geändert (reines SQL, wie ein künftiger Weg): der Trigger meldet die Tage trotzdem
+        int a3 = kollege.UrlaubBeantragen(m, null, new List<DateOnly> { Montag.AddDays(4) }, m);
+        Pruefen("beantragen 2");
+        t.Sql("UPDATE urlaubsantrag SET status = 'genehmigt' WHERE id = @a", ("@a", a3));
+        Pruefen("Status per SQL");
+    }
+
+    // N1: Serien, Wochen-Automatik und Verteilung zählen nicht als Grunddaten; andere Tabellen weiter
+    [TestMethod]
+    public void Serien_Automatik_Verteilung_zaehlen_nicht_als_Grunddaten()
+    {
+        using var t = new Testdatenbank();
+        foreach (var tabelle in new[] { "serientermin", "urlaubsantrag", "wochen_automatik", "verteilung_konto", "verteilung_mitglied", "verteilung_regel" })
+        {
+            string katalog = t.SqlServerVerbindung != null ? "sys.triggers WHERE" : "sqlite_master WHERE type = 'trigger' AND";
+            long n = Convert.ToInt64(t.Wert($"SELECT COUNT(*) FROM {katalog} name LIKE 'trg_gd_{tabelle}%'"));
+            Assert.AreEqual(0L, n, $"{tabelle} hat noch einen Grunddaten-Trigger");
+        }
+        long gd = Grunddatenstand(t);
+        t.Sql("UPDATE serientermin SET art = art");
+        Assert.AreEqual(gd, Grunddatenstand(t), "Serie");
+        t.Sql("UPDATE org SET kuerzel = kuerzel WHERE id = (SELECT MIN(id) FROM org)");
+        Assert.AreEqual(gd + 1, Grunddatenstand(t), "Org zählt weiter");
+    }
+
+    // N2: Der Staffelstab der Excel-Lese-Kopie zählt nicht, jede andere Einstellung schon
+    [TestMethod]
+    public void Staffelstab_der_Lesekopie_zaehlt_nicht_als_Grunddaten()
+    {
+        using var t = new Testdatenbank();
+        var db = t.Oeffnen();
+        long gd = Grunddatenstand(t);
+        db.EinstellungenSpeichern(new[] { ("excel_uebergang_1_lesekopie_sperre_1", (string?)"PC/ich|2026-12-17T22:00:00Z") });   // neu
+        db.EinstellungenSpeichern(new[] { ("excel_uebergang_1_lesekopie_sperre_1", (string?)"PC/ich|2026-12-17T22:05:00Z") });   // ändern
+        t.Sql("DELETE FROM einstellung WHERE schluessel = 'excel_uebergang_1_lesekopie_sperre_1'");
+        Assert.AreEqual(gd, Grunddatenstand(t), "Staffelstab");
+        db.EinstellungenSpeichern(new[] { ("excel_uebergang_1_lesekopie_auto_1", (string?)"ja") });
+        Assert.AreEqual(gd + 1, Grunddatenstand(t), "andere Einstellung zählt weiter");
+        // Zweiter Start: nichts doppelt, Trigger bleiben
+        t.Oeffnen().SchemaErgaenzen();
+        db.EinstellungenSpeichern(new[] { ("excel_uebergang_1_lesekopie_auto_1", (string?)"nein") });
+        Assert.AreEqual(gd + 2, Grunddatenstand(t), "nach zweitem Start");
+    }
+
+    // N3: Die Zahl offener Urlaubsanträge teilen sich alle Fenster
+    [TestMethod]
+    public void Offene_Urlaubsantraege_gelten_fuer_alle_Fenster()
+    {
+        using var t = new Testdatenbank();
+        var eins = t.Oeffnen();
+        var zwei = t.Oeffnen();
+        int vorher = eins.OffeneUrlaubsantraege();
+        PlanerDatenbank.AbfragenSeitLetztem();
+        Assert.AreEqual(vorher, zwei.OffeneUrlaubsantraege(TimeSpan.FromSeconds(50)));
+        Assert.AreEqual(0L, PlanerDatenbank.AbfragenSeitLetztem(), "zweites Fenster nimmt das Gezählte");
+        eins.UrlaubBeantragen(Testdatenbank.Monteur, null, new List<DateOnly> { Montag.AddDays(5) }, Testdatenbank.Monteur);
+        Assert.AreEqual(vorher, zwei.OffeneUrlaubsantraege(TimeSpan.FromSeconds(50)), "noch das Gemerkte");
+        Assert.AreEqual(vorher + 1, zwei.OffeneUrlaubsantraege(), "frisch gezählt");
+        Assert.AreEqual(vorher + 1, eins.OffeneUrlaubsantraege(TimeSpan.FromSeconds(50)), "frisches Ergebnis gilt für alle");
+    }
 }

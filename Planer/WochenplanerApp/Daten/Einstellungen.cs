@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  Einstellungen.cs – liest die Datei "planer.einstellungen.json"
 // =====================================================================
 //  In der Datei steht, WELCHE Datenbank das Programm benutzt. So kann man
@@ -81,6 +81,7 @@ public class Einstellungen
     private void FirmenVorgabenLesen(string einstellungsText)
     {
         StartDesignLesen(einstellungsText);
+        FehlerSammelordnerLesen(einstellungsText);
         try
         {
             // Nur was in der eigenen Datei fehlt; wer "NetzlaufwerkVorschlaege": "" einträgt, schaltet es bewusst aus
@@ -124,6 +125,36 @@ public class Einstellungen
             }
         }
         catch (Exception fehler) { Fehlerprotokoll.Schreiben("Start-Design lesen", fehler); }
+    }
+
+    /// <summary>
+    /// 1.594 (Anwender 17.12.2026): Ordner, in den jeder Planer eine Kopie seines fehler.log legt
+    /// (Name fehler_KENNUNG.log), damit man Fehler aller Kollegen an einer Stelle sieht.
+    /// Steht in planer.vorgaben.json, z. B. "FehlerSammelordner": "%USERPROFILE%\\...\\Fehler".
+    /// Leer = nur lokal wie bisher.
+    /// VBA-Vergleich: wie ein zweites "Print #2" in eine Datei im gemeinsamen Ordner.
+    /// </summary>
+    public string FehlerSammelordner { get; set; } = "";
+
+    /// <summary>1.594: FehlerSammelordner aus planer.vorgaben.json holen (eigene Datei hat Vorrang) und dem Protokoll geben.</summary>
+    private void FehlerSammelordnerLesen(string einstellungsText)
+    {
+        try
+        {
+            if (!einstellungsText.Contains("\"FehlerSammelordner\"", StringComparison.OrdinalIgnoreCase))
+            {
+                foreach (var ordner in new[] { Ordner, AppContext.BaseDirectory })
+                {
+                    string pfad = Path.Combine(ordner, VorgabenDateiname);
+                    if (!File.Exists(pfad)) continue;
+                    var vorgaben = JsonSerializer.Deserialize<Einstellungen>(File.ReadAllText(pfad), LeseOptionen);
+                    if (vorgaben != null) FehlerSammelordner = vorgaben.FehlerSammelordner ?? "";
+                    break;
+                }
+            }
+            Fehlerprotokoll.SammelordnerSetzen(FehlerSammelordner);
+        }
+        catch (Exception fehler) { Fehlerprotokoll.Schreiben("Fehler-Sammelordner lesen", fehler); }
     }
 
     /// <summary>Die Vorschläge als Liste (leere Teile weggelassen).</summary>
@@ -472,7 +503,7 @@ public class Einstellungen
             WertSpeichern("Testdatenbank", "false");
             WertSpeichern("NetzlaufwerkVorgabe", "3");
             WertSpeichern("DatenbankVorgabeStand", JsonSerializer.Serialize(v.Stand));
-            Fehlerprotokoll.Schreiben("Datenbank-Vorgabe", new InvalidOperationException($"Hinweis, kein Fehler: übernommen (Stand {v.Stand}, von {v.Von})"));
+            Fehlerprotokoll.Hinweis("Datenbank-Vorgabe", $"übernommen (Stand {v.Stand}, von {v.Von})");   // 1.607: hinweise.log
         }
         catch (Exception fehler)
         {

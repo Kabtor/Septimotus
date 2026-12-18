@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  HauptFenster.OutlookKalender.cs – Planer-Termine in die Outlook-
 //  Kalender der Mitarbeiter schreiben (1.303)
 // =====================================================================
@@ -21,6 +21,8 @@
 // =====================================================================
 
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Wochenplaner.Daten;
 using Wochenplaner.Plan;
@@ -35,6 +37,8 @@ public partial class HauptFenster
     private static string _kalenderStand = "";
     /// <summary>Gemerkt fürs Rechtsklickmenü: habe ich es eingeschaltet? (null = noch nicht gelesen)</summary>
     private bool? _meinKalenderAn;
+    /// <summary>1.608/1.609: Erinnerung in meinen Outlook-Terminen, Minuten vorher (null = ohne, Standard).</summary>
+    private int? _meineErinnerung;
 
     private static readonly TimeSpan KalenderTakt = TimeSpan.FromMinutes(3);
     private static readonly TimeSpan KalenderFrist = TimeSpan.FromMinutes(10);
@@ -63,6 +67,8 @@ public partial class HauptFenster
         var uhr = System.Diagnostics.Stopwatch.StartNew();
         try
         {
+            // 1.596/1.604: Outlook erst 3 Minuten nach dem Windows-Start selbst starten; nächster Takt
+            if (!OutlookOrdnerMerker.OutlookDarfStarten()) { _kalenderStand = $"{DateTime.Now:HH:mm}: Outlook kurz nach dem Windows-Start noch nicht angefragt, später wieder."; return; }
             var db = _db;
             int? ich = _benutzer?.Id;
             bool darfAndere = !Plan.IsReadOnly;
@@ -73,6 +79,7 @@ public partial class HauptFenster
             {
                 var personen = db.OutlookKalenderPersonen();
                 _meinKalenderAnStatisch = ich is int i0 && personen.Any(p => p.Id == i0);
+                _meineErinnerungStatisch = personen.FirstOrDefault(p => p.Id == ich).Erinnerung;
                 var meine = personen.Where(p => p.Id == ich || (darfAndere && !string.IsNullOrWhiteSpace(p.Mail))).ToList();
                 if (meine.Count == 0) return new List<(int Id, string? Mail, bool Eigener, List<KalenderSoll> Soll)>();
                 var heute = DateOnly.FromDateTime(DateTime.Today);
@@ -89,11 +96,12 @@ public partial class HauptFenster
                     // Fremder Kalender ging vor Kurzem nicht (z. B. keine Rechte): eine Weile in Ruhe lassen
                     lock (KalenderFehler) if (KalenderFehler.TryGetValue(p.Id, out var bis2) && bis2 > DateTime.Now) continue;
                     if (!db.OutlookKalenderTicket(p.Id, wer, KalenderFrist, vorrang: p.Id == ich)) continue;   // macht gerade ein anderer Rechner
-                    liste.Add((p.Id, p.Mail, p.Id == ich, OutlookKalender.SollAus(zeilen, p.Id, heute, bis)));
+                    liste.Add((p.Id, p.Mail, p.Id == ich, OutlookKalender.SollAus(zeilen, p.Id, heute, bis, p.Erinnerung)));
                 }
                 return liste;
             });
             _meinKalenderAn = _meinKalenderAnStatisch;
+            _meineErinnerung = _meineErinnerungStatisch;
             if (arbeit.Count == 0) return;
 
             // 2) Outlook (eigener STA-Thread wie in VBA)
@@ -111,7 +119,8 @@ public partial class HauptFenster
                             app = Activator.CreateInstance(typ)!;
                             ns = app.GetNamespace("MAPI");
                         }
-                        dynamic ordner = eigener ? ns!.GetDefaultFolder(9) : FreigegebenerKalender(ns!, mail!);
+                        dynamic? ordner = eigener ? ns!.GetDefaultFolder(9) : FreigegebenerKalender(ns!, mail!);
+                        if (ordner == null) continue;   // 1.595: kurz nach dem Windows-Start, später nachholen
                         (int neu, int geaendert, int weg) = ((int, int, int))KalenderAbgleichen(ordner, soll);
                         if (neu + geaendert + weg > 0) meldungen.Add($"Nr. {id}: {neu} neu, {geaendert} geändert, {weg} gelöscht");
                     }
@@ -130,23 +139,34 @@ public partial class HauptFenster
         catch (Exception f)
         {
             _kalenderStand = $"{DateTime.Now:HH:mm}: Abgleich ging nicht: {InnersteMeldung(f)}";
+            Verbindungslage.Melden(f);   // 1.607: Netz weg -> Planer still auf "nur lesen", nächster Abgleich später
             Fehlerprotokoll.Schreiben("Outlook-Kalender", f);
         }
         finally { _kalenderLaeuft = false; }
     }
 
     private static bool _meinKalenderAnStatisch;
+    private static int? _meineErinnerungStatisch;
 
     /// <summary>Fremde Kalender, die zuletzt nicht gingen: bis wann nicht mehr versuchen (keine Fehlerflut alle 3 Minuten).</summary>
     private static readonly Dictionary<int, DateTime> KalenderFehler = new();
 
-    /// <summary>Freigegebener Standardkalender eines Postfachs (VBA: GetSharedDefaultFolder(CreateRecipient(adresse), 9)).</summary>
-    private static dynamic FreigegebenerKalender(dynamic ns, string adresse)
+    /// <summary>Freigegebener Standardkalender eines Postfachs (VBA: GetSharedDefaultFolder(CreateRecipient(adresse), 9)).
+    /// 1.595: erst über die gemerkte Kennung (fragt nie), Adresse auflösen erst 10 Minuten nach dem
+    /// Windows-Start (sonst kommt die Outlook-Sicherheitsfrage), dann Kennung merken.
+    /// null = jetzt noch nicht, beim nächsten Takt wieder.</summary>
+    private static dynamic? FreigegebenerKalender(dynamic ns, string adresse)
     {
+        string schluessel = "kalender:" + adresse;
+        dynamic? gemerkt = OutlookOrdnerMerker.Gemerkt(ns, schluessel);
+        if (gemerkt != null) return gemerkt;
+        if (!OutlookOrdnerMerker.AdressenAufloesenOk) return null;
         dynamic empfaenger = ns.CreateRecipient(adresse);
         empfaenger.Resolve();
         if (!(bool)empfaenger.Resolved) throw new InvalidOperationException($"Outlook kennt die Adresse „{adresse}“ nicht.");
-        return ns.GetSharedDefaultFolder(empfaenger, 9);
+        dynamic ordner = ns.GetSharedDefaultFolder(empfaenger, 9);
+        OutlookOrdnerMerker.Merken(schluessel, ordner);
+        return ordner;
     }
 
     /// <summary>Planer-Termine (Kategorie Wochenplaner) ab heute aus einem Kalender lesen.</summary>
@@ -206,7 +226,7 @@ public partial class HauptFenster
         return (neu, geaendert, weg);
     }
 
-    /// <summary>Felder setzen und speichern. Abwesend = "Abwesend" (olOutOfOffice), sonst "Gebucht"; keine Erinnerung.</summary>
+    /// <summary>Felder setzen und speichern. Abwesend = "Abwesend" (olOutOfOffice), sonst "Gebucht".</summary>
     private static void TerminFuellen(dynamic t, KalenderSoll s)
     {
         t.Subject = s.Betreff;
@@ -225,7 +245,10 @@ public partial class HauptFenster
             t.End = s.Ende;
         }
         t.BusyStatus = s.Abwesend ? 3 : 2;   // 3 = abwesend, 2 = gebucht
-        t.ReminderSet = false;
+        // 1.608/1.609: Erinnerung nur, wenn die Person "mit Erinnerung" gewählt hat (Standard ohne),
+        // dann so viele Minuten vorher, wie sie gewählt hat (Standard 18 Stunden), für alle Termine gleich.
+        t.ReminderSet = s.Erinnerung != null;
+        if (s.Erinnerung is int min) t.ReminderMinutesBeforeStart = min;
         t.Categories = OutlookKalender.Kategorie;
         EigenschaftSetzen(t, "WochenplanerId", s.EinsatzId.ToString());
         EigenschaftSetzen(t, "WochenplanerStand", s.Stand);
@@ -247,22 +270,30 @@ public partial class HauptFenster
     {
         if (_db == null || _benutzer is not { } ich) return;
         bool an = MenueOutlookKalender.IsChecked;
-        if (an && Meldung.Show(this,
+        int? erinnerung = null;
+        if (an)
+        {
+            // 1.610 (Wunsch 18.12.2026): Erinnerung gleich im Einschalt-Fenster wählen, danach ist das Menü zu
+            var wahl = ErinnerungFenster(
                 "Der Planer schreibt deine Termine ab heute (die nächsten Wochen) in deinen Outlook-Kalender, " +
                 "mit der Kategorie „Wochenplaner“. Urlaub und Krank stehen dort nur als „Abwesend“.\n\n" +
                 "Der Plan gewinnt: Wird so ein Termin in Outlook verschoben oder geändert, stellt der Planer ihn " +
                 "beim nächsten Abgleich (alle paar Minuten) wieder her.\n\n" +
                 "Dein eigener Planer trägt ein, solange er läuft. Damit es auch klappt, wenn dein Rechner aus ist, " +
-                "gib den Steuerern in Outlook das Recht „Bearbeiten“ auf deinen Kalender.\n\nEinschalten?",
-                "Outlook-Kalender", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
-        {
-            MenueOutlookKalender.IsChecked = false;
-            return;
+                "gib den Steuerern in Outlook das Recht „Bearbeiten“ auf deinen Kalender.",
+                _meineErinnerung, mitVorgewaehlt: _meineErinnerung != null, knopf: "Einschalten");
+            if (!wahl.Ok)
+            {
+                MenueOutlookKalender.IsChecked = false;
+                return;
+            }
+            erinnerung = wahl.Minuten;
         }
         try
         {
-            _db.OutlookKalenderSetzen(ich.Id, an);
+            _db.OutlookKalenderSetzen(ich.Id, an, erinnerung);
             _meinKalenderAn = _meinKalenderAnStatisch = an;
+            _meineErinnerung = _meineErinnerungStatisch = erinnerung;
         }
         catch (Exception f)
         {
@@ -302,15 +333,152 @@ public partial class HauptFenster
         }
     }
 
+    /// <summary>
+    /// 1.608/1.609: Rechtsklick › Outlook-Einstellungen › "ohne Erinnerung" / "mit Erinnerung …".
+    /// "mit" öffnet ein kleines Fenster: Bestätigung + Auswahlliste wie in Outlook (Standard 18 Stunden).
+    /// </summary>
+    private void Menue_OutlookErinnerung(object sender, RoutedEventArgs e)
+    {
+        bool mit = sender == MenueOutlookMitErinnerung;
+        int? neu = null;
+        if (mit)
+        {
+            var wahl = ErinnerungFenster(null, _meineErinnerung, mitVorgewaehlt: true, knopf: "OK");
+            if (!wahl.Ok) { ErinnerungHakenSetzen(); return; }   // abgebrochen: alles bleibt
+            neu = wahl.Minuten;
+        }
+        ErinnerungHakenSetzen(neu);
+        if (_db == null || _benutzer is not { } ich || _meinKalenderAn != true || neu == _meineErinnerung) return;
+        try
+        {
+            _db.OutlookKalenderSetzen(ich.Id, true, neu);
+            _meineErinnerung = _meineErinnerungStatisch = neu;
+        }
+        catch (Exception f)
+        {
+            ErinnerungHakenSetzen();
+            Meldung.Show(this, "Das hat nicht geklappt:\n\n" + Fehlerprotokoll.Verstaendlich(f), "Outlook-Kalender", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        Statuszeile.Text = neu is int min
+            ? $"Outlook-Kalender: deine Planer-Termine bekommen eine Erinnerung {OutlookKalender.ErinnerungText(min)} vorher (beim nächsten Abgleich)."
+            : "Outlook-Kalender: deine Planer-Termine ohne Erinnerung (beim nächsten Abgleich).";
+        OutlookKalenderAbgleichen();
+    }
+
+    /// <summary>Haken bei "ohne"/"mit" wie Optionsfelder setzen; Text von "mit" nennt die Zeit.</summary>
+    private void ErinnerungHakenSetzen(int? erinnerung = -1)
+    {
+        int? wert = erinnerung == -1 ? _meineErinnerung : erinnerung;
+        MenueOutlookOhneErinnerung.IsChecked = wert == null;
+        MenueOutlookMitErinnerung.IsChecked = wert != null;
+        MenueOutlookMitErinnerung.Header = wert is int min
+            ? $"      mit Erinnerung ({OutlookKalender.ErinnerungText(min)} vorher) …"
+            : "      mit Erinnerung …";
+    }
+
+    /// <summary>
+    /// 1.609/1.610: Fenster für die Outlook-Erinnerung. Oben (beim Einschalten) die Erklärung,
+    /// darunter "ohne Erinnerung" / "mit Erinnerung" und die Auswahlliste wie in Outlook (Standard 18 Stunden).
+    /// Wählt man "mit", erscheint "Deine Termine werden mit Erinnerung eingetragen."
+    /// Ergebnis: Ok = false bei Abbrechen, Minuten = null bei "ohne".
+    /// VBA-Vergleich: kleine UserForm mit zwei OptionButtons, ComboBox und OK/Abbrechen.
+    /// </summary>
+    private (bool Ok, int? Minuten) ErinnerungFenster(string? einleitung, int? vorher, bool mitVorgewaehlt, string knopf)
+    {
+        (bool, int?) ergebnis = (false, null);
+        var fenster = new Window
+        {
+            Title = "Outlook-Kalender", Owner = this, SizeToContent = SizeToContent.WidthAndHeight,
+            ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Background = (Brush)Application.Current.FindResource("LeisteHintergrund")
+        };
+        fenster.SourceInitialized += (_, _) => DunkleTitelleiste.Anwenden(fenster);
+        var schrift = (Brush)Application.Current.FindResource("LeisteSchrift");
+
+        var ohne = new RadioButton { Content = "ohne Erinnerung", GroupName = "erinnerung", FontSize = 13, Foreground = schrift,
+                                     Margin = new Thickness(0, 0, 0, 6), IsChecked = !mitVorgewaehlt };
+        var mit = new RadioButton { Content = "mit Erinnerung", GroupName = "erinnerung", FontSize = 13, Foreground = schrift,
+                                    VerticalAlignment = VerticalAlignment.Center, IsChecked = mitVorgewaehlt };
+        var liste = new ComboBox { Width = 140, FontSize = 13, Margin = new Thickness(10, 0, 0, 0) };
+        foreach (var (_, text) in OutlookKalender.ErinnerungsListe) liste.Items.Add(text);
+        var alle = OutlookKalender.ErinnerungsListe.ToList();
+        int index = alle.FindIndex(x => x.Minuten == (vorher ?? OutlookKalender.ErinnerungStandard));
+        liste.SelectedIndex = index >= 0 ? index : alle.FindIndex(x => x.Minuten == OutlookKalender.ErinnerungStandard);
+        var vorJedem = new TextBlock { Text = "vor jedem Termin", FontSize = 13, Foreground = schrift,
+                                       Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        var hinweis = new TextBlock { Text = "Deine Termine werden mit Erinnerung eingetragen.", FontSize = 13,
+                                      FontWeight = FontWeights.SemiBold, Foreground = schrift, Margin = new Thickness(0, 10, 0, 0) };
+        void Anpassen()
+        {
+            bool m = mit.IsChecked == true;
+            // 1.611: Liste bleibt anklickbar (nur blasser), ein Klick darauf wählt "mit Erinnerung"
+            liste.Opacity = vorJedem.Opacity = m ? 1 : 0.5;
+            hinweis.Visibility = m ? Visibility.Visible : Visibility.Hidden;   // Hidden: Fenster springt nicht
+        }
+        ohne.Checked += (_, _) => Anpassen();
+        mit.Checked += (_, _) => Anpassen();
+        liste.DropDownOpened += (_, _) => mit.IsChecked = true;
+        liste.SelectionChanged += (_, _) => { if (liste.IsLoaded) mit.IsChecked = true; };   // auch per Tastatur/Mausrad
+        Anpassen();
+
+        var mitZeile = new StackPanel { Orientation = Orientation.Horizontal };
+        mitZeile.Children.Add(mit);
+        mitZeile.Children.Add(liste);
+        mitZeile.Children.Add(vorJedem);
+
+        var ok = new Button { Content = knopf, IsDefault = true, MinWidth = 90, Padding = new Thickness(14, 5, 14, 5),
+                              Style = (Style)Application.Current.FindResource("DunklerKnopf") };
+        var abbrechen = new Button { Content = "Abbrechen", IsCancel = true, MinWidth = 90, Padding = new Thickness(14, 5, 14, 5),
+                                     Margin = new Thickness(8, 0, 0, 0), Style = (Style)Application.Current.FindResource("DunklerKnopf") };
+        ok.Click += (_, _) =>
+        {
+            int? minuten = mit.IsChecked == true && liste.SelectedIndex >= 0 ? alle[liste.SelectedIndex].Minuten : null;
+            ergebnis = (true, minuten);
+            fenster.Close();
+        };
+        var knoepfe = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
+                                       Margin = new Thickness(0, 18, 0, 0) };
+        knoepfe.Children.Add(ok);
+        knoepfe.Children.Add(abbrechen);
+
+        var inhalt = new StackPanel { Margin = new Thickness(18), MaxWidth = 560 };
+        if (einleitung != null)
+            inhalt.Children.Add(new TextBlock { Text = einleitung, FontSize = 13, Foreground = schrift, TextWrapping = TextWrapping.Wrap,
+                                                Margin = new Thickness(0, 0, 0, 14) });
+        inhalt.Children.Add(new TextBlock { Text = "Erinnerung in Outlook:", FontSize = 13, FontWeight = FontWeights.SemiBold,
+                                            Foreground = schrift, Margin = new Thickness(0, 0, 0, 8) });
+        inhalt.Children.Add(ohne);
+        inhalt.Children.Add(mitZeile);
+        inhalt.Children.Add(hinweis);
+        inhalt.Children.Add(knoepfe);
+        fenster.Content = inhalt;
+        fenster.Loaded += (_, _) => ok.Focus();
+        fenster.ShowDialog();
+        return ergebnis;
+    }
+
     /// <summary>Für das Rechtsklickmenü: Haken richtig setzen, Stand des letzten Abgleichs als Tipp.</summary>
     private void OutlookKalenderMenueVorbereiten()
     {
         MenueOutlookKalender.IsEnabled = _db != null && _benutzer != null && !_db.NurLesen;
         if (_meinKalenderAn == null && _db != null && _benutzer is { } ich)
         {
-            try { _meinKalenderAn = _db.OutlookKalenderAn(ich.Id); } catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
+            try
+            {
+                int stufe = _db.OutlookKalenderStufe(ich.Id);
+                _meinKalenderAn = stufe >= 1;
+                _meineErinnerung = OutlookKalender.ErinnerungAusStufe(stufe);
+            }
+            catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
         }
         MenueOutlookKalender.IsChecked = _meinKalenderAn == true;
+        // 1.608: "ohne/mit Erinnerung" nur zeigen, wenn der Abgleich an ist
+        var sicht = _meinKalenderAn == true ? Visibility.Visible : Visibility.Collapsed;
+        MenueOutlookOhneErinnerung.Visibility = MenueOutlookMitErinnerung.Visibility = sicht;
+        ErinnerungHakenSetzen();
+        MenueOutlookOhneErinnerung.IsEnabled = MenueOutlookMitErinnerung.IsEnabled = MenueOutlookKalender.IsEnabled;
         MenueOutlookKalender.ToolTip = "Deine Planer-Termine erscheinen in deinem Outlook-Kalender (das entscheidest du selbst)."
                                        + (_kalenderStand == "" ? "" : "\n\nLetzter Abgleich auf diesem Rechner:\n" + _kalenderStand);
     }

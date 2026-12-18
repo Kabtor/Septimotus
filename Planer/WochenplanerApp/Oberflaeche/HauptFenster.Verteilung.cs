@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  HauptFenster.Verteilung.cs – faire Verteilung im Hauptfenster
 // =====================================================================
 //  * Das Fenster selbst (Oberflaeche/VerteilungFenster.cs) öffnet man in
@@ -36,12 +36,20 @@ public partial class HauptFenster
             var (eintraege, warnungen) = await Task.Run(() => db.VerteilungAutomatik(heute));
             if (_db != db) return;   // inzwischen andere Abteilung/Datenbank
             if (eintraege > 0) NeuLaden();
-            if (warnungen.Count > 0)
-                Meldung.Show(this,
-                    "Faire Verteilung: Bitte prüfen.\n\n" + string.Join("\n", warnungen.Take(15)) +
-                    (warnungen.Count > 15 ? $"\n… und {warnungen.Count - 15} weitere" : "") +
-                    "\n\nDetails: Zahnrad › Faire Verteilung …",
-                    "Faire Verteilung", MessageBoxButton.OK, MessageBoxImage.Warning);
+            // 1.598 (Anwender 17.12.2026): schon bestätigte Hinweise nicht jedes Mal wieder zeigen
+            // gilt für alle Steuerer der Abteilung (steht in der Datenbank)
+            var gesehen = await Task.Run(db.VerteilungGesehen);
+            var neu = warnungen.Where(w => !gesehen.Contains(PlanerDatenbank.VerteilungHinweisKurz(w))).ToList();
+            if (neu.Count > 0)
+            {
+                var antwort = Meldung.Show(this,
+                    "Faire Verteilung: Bitte prüfen.\n\n" + string.Join("\n", neu.Take(15)) +
+                    (neu.Count > 15 ? $"\n… und {neu.Count - 15} weitere" : "") +
+                    "\n\nDetails: Grunddaten › Einstellungen › Faire Verteilung …",
+                    "Faire Verteilung", MessageBoxButton.YesNo, MessageBoxImage.Warning,
+                    new[] { "OK", "Ist so gewollt, nicht mehr zeigen" });
+                if (antwort == MessageBoxResult.No) await Task.Run(() => db.VerteilungGesehenMerken(neu));
+            }
         }
         catch (Exception fehler) { Fehlerprotokoll.Schreiben("Faire Verteilung beim Start", fehler); }
     }

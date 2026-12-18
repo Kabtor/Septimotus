@@ -992,9 +992,9 @@ public partial class PlanerDatenbank
         // weiterarbeiten; den Aufbau ergänzt der nächste Start mit dem Administrator-Zugang.
         if (!DarfAufbauAendern())
         {
-            Fehlerprotokoll.Schreiben("Tabellen prüfen", new UnauthorizedAccessException(
-                "Hinweis, kein Fehler: Dieser SQL-Benutzer darf den Tabellenaufbau nicht ändern. " +
-                "Nach einem Update bitte zuerst einmal mit dem Administrator-Zugang starten."));
+            Fehlerprotokoll.Hinweis("Tabellen prüfen",   // 1.607: hinweise.log statt fehler.log
+                "Dieser SQL-Benutzer darf den Tabellenaufbau nicht ändern. " +
+                "Nach einem Update bitte zuerst einmal mit dem Administrator-Zugang starten.");
             lock (SchemaGeprueft) SchemaGeprueft.Add(schluessel);
             return;
         }
@@ -1250,6 +1250,15 @@ public partial class PlanerDatenbank
         {
             neu.Add("INSERT INTO recht (code, beschreibung) VALUES ('stresstest', 'Stresstest und Messprotokoll (Strg + X)')");
             neu.Add("INSERT INTO rolle_recht (rolle_id, recht_code) SELECT id, 'stresstest' FROM rolle WHERE name IN ('Steuerer', 'Hilfssteuerer', 'Administrator')");
+        }
+        // 1.608: Recht 'outlook_eintragen' (Wunsch 18.12.2026): auch wer nicht planen darf, kann eigene
+        // Outlook-Termine in die EIGENE Zeile übernehmen. Ab Werk für alle Rollen; abwählen in den Grunddaten.
+        bool outlookRechtDa = false;
+        Abfrage("SELECT COUNT(*) FROM recht WHERE code = 'outlook_eintragen'", r => outlookRechtDa = Convert.ToInt32(r.GetValue(0)) > 0);
+        if (!outlookRechtDa)
+        {
+            neu.Add("INSERT INTO recht (code, beschreibung) VALUES ('outlook_eintragen', 'Eigene Outlook-Termine in die eigene Zeile eintragen')");
+            neu.Add("INSERT INTO rolle_recht (rolle_id, recht_code) SELECT id, 'outlook_eintragen' FROM rolle");
         }
         // 04.12.2026: Administrator-Rechte bei JEDEM Start sicherstellen (wenige kurze Befehle).
         // Grund: Beim Übertragen einer älteren .db-Datei auf den SQL Server kamen die Tabellen "recht" und

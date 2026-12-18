@@ -1,4 +1,4 @@
-// 1.303: Planer-Termine in den Outlook-Kalender (Plan/OutlookKalender.cs, PlanerDatenbank.OutlookKalender.cs).
+﻿// 1.303: Planer-Termine in den Outlook-Kalender (Plan/OutlookKalender.cs, PlanerDatenbank.OutlookKalender.cs).
 using Wochenplaner.Daten;
 using Wochenplaner.Plan;
 
@@ -100,5 +100,62 @@ public class OutlookKalenderTests
 
         db.OutlookKalenderSetzen(5, false);
         Assert.IsFalse(db.OutlookKalenderPersonen().Any(p => p.Id == 5));
+    }
+
+    [TestMethod]
+    public void Erinnerung_aendert_Stand_nur_wenn_gewuenscht()
+    {
+        // 1.608: ohne Erinnerung bleibt der Stand wie bisher (alte Termine werden nicht neu geschrieben)
+        var ohne = new KalenderSoll(1, Tag, "AV – X", "Ort", "Text", null, null, false);
+        Assert.AreEqual(ohne.Stand, (ohne with { Erinnerung = null }).Stand);
+        Assert.AreNotEqual(ohne.Stand, (ohne with { Erinnerung = 1080 }).Stand);
+        Assert.AreNotEqual((ohne with { Erinnerung = 15 }).Stand, (ohne with { Erinnerung = 1080 }).Stand);
+    }
+
+    [TestMethod]
+    public void Einschalten_mit_Erinnerung()
+    {
+        using var t = new Testdatenbank();
+        var db = t.Oeffnen();
+        db.OutlookKalenderSetzen(5, true);
+        Assert.AreEqual(1, db.OutlookKalenderStufe(5));
+        Assert.IsNull(db.OutlookKalenderPersonen().Single(p => p.Id == 5).Erinnerung);
+        db.OutlookKalenderSetzen(5, true, erinnerung: 1080);
+        Assert.AreEqual(1180, db.OutlookKalenderStufe(5));
+        Assert.IsTrue(db.OutlookKalenderAn(5));
+        Assert.AreEqual(1080, db.OutlookKalenderPersonen().Single(p => p.Id == 5).Erinnerung);
+        db.OutlookKalenderSetzen(5, true, erinnerung: 0);
+        Assert.AreEqual(0, db.OutlookKalenderPersonen().Single(p => p.Id == 5).Erinnerung);
+        db.OutlookKalenderSetzen(5, false, erinnerung: 15);
+        Assert.AreEqual(0, db.OutlookKalenderStufe(5));
+        Assert.IsFalse(db.OutlookKalenderPersonen().Any(p => p.Id == 5));
+    }
+
+    [TestMethod]
+    public void Eigener_Outlook_Termin_zeigt_Name_mit_OUTL_und_Recht_fuer_alle()
+    {
+        // 1.608: aus der eigenen Outlook-Zeile übernommen -> "Eingetragen von" = "Name (OUTL)"
+        using var t = new Testdatenbank();
+        var db = t.Oeffnen();
+        int m = Testdatenbank.Monteur;
+        db.Handeln(m, h => h.Neu(Tag, m, null, ("taetigkeit", "Arzt"), ("eingetragen_von_id", m),
+                                 ("outlook_id", PlanerDatenbank.EigenerOutlookSchluessel)));
+        var e = db.LadeEinsaetze(Tag, Tag).Single(x => x.Taetigkeit == "Arzt");
+        StringAssert.EndsWith(e.EingetragenVon, " (OUTL)");
+        Assert.IsTrue(e.EingetragenVon!.Length > " (OUTL)".Length);
+        // Das neue Recht hat ab Werk jede Rolle, auch der Monteur ohne Planrecht
+        Assert.IsTrue(db.HatRechtHier(m, "outlook_eintragen"));
+    }
+
+    [TestMethod]
+    public void Erinnerung_Stufe_hin_und_zurueck()
+    {
+        Assert.AreEqual(1, OutlookKalender.StufeAusErinnerung(null));
+        Assert.IsNull(OutlookKalender.ErinnerungAusStufe(1));
+        Assert.IsNull(OutlookKalender.ErinnerungAusStufe(0));
+        Assert.AreEqual(1080, OutlookKalender.ErinnerungAusStufe(2));   // so hat 1.608 gespeichert
+        foreach (var (min, _) in OutlookKalender.ErinnerungsListe)
+            Assert.AreEqual(min, OutlookKalender.ErinnerungAusStufe(OutlookKalender.StufeAusErinnerung(min)));
+        Assert.AreEqual("18 Stunden", OutlookKalender.ErinnerungText(OutlookKalender.ErinnerungStandard));
     }
 }

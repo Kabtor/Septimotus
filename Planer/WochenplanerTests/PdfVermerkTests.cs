@@ -1,4 +1,4 @@
-// Vermerke (Kommentare) in ein PDF schreiben (Daten/PdfVermerk.cs, 1.551)
+﻿// Vermerke (Kommentare) in ein PDF schreiben (Daten/PdfVermerk.cs, 1.551)
 // und Aufmaß-PDFs lesen (Firma-Plugin Daten/Aufmass.cs, nur intern)
 using System.Text;
 using Wochenplaner.Daten;

@@ -1,12 +1,14 @@
-// =====================================================================
+﻿// =====================================================================
 //  Fehlerprotokoll.cs – schreibt Fehler in eine Textdatei, statt sie
 //  stillschweigend zu verschlucken.
 // =====================================================================
 //  Datei: %LOCALAPPDATA%\Wochenplaner\fehler.log
-//  (also nur auf diesem Rechner, nicht im SharePoint-Ordner).
+//  (auf diesem Rechner; seit 1.594 zusätzlich als Kopie fehler_KENNUNG.log
+//  im "FehlerSammelordner" aus planer.vorgaben.json, wenn dort einer steht).
 //  Pro Fehler: Uhrzeit, Programmversion, Stelle, Fehlermeldung, Stapel
 //  (Stack Trace = welche Methode hat welche aufgerufen).
 //  Wird die Datei größer als 1 MB, wird sie zu fehler.alt.log und neu begonnen.
+//  1.607: Netz-/VPN-Aussetzer -> netz.log, Hinweise -> hinweise.log (beide nur lokal, nicht im Sammelordner).
 //
 //  VBA-Vergleich: wie ein "On Error GoTo Fehler" mit
 //      Print #1, Now & " " & Err.Description
@@ -159,16 +161,114 @@ public static class Fehlerprotokoll
             lock (_sperre)
             {
                 if (!_schonGeschrieben.Add(stelle + "|" + fehler.GetType().Name + "|" + fehler.Message)) return;
-                Directory.CreateDirectory(Ordner);
-                var info = new FileInfo(Datei);
-                if (info.Exists && info.Length > 1_000_000)
-                    File.Move(Datei, Path.Combine(Ordner, "fehler.alt.log"), overwrite: true);
-                File.AppendAllText(Datei,
+                // 1.607: Netz-/VPN-Aussetzer sind keine Programmfehler. Sie landen in netz.log
+                // (nur auf diesem Rechner), damit im Sammelordner "Fehler" nur echte Probleme stehen.
+                bool netz = IstVerbindungsfehler(fehler);
+                InDateiAnhaengen(netz ? NetzDatei : Datei,
                     $"===== {DateTime.Now:dd.MM.yyyy HH:mm:ss}  Version {Programmversion.Nummer}  {stelle}{Environment.NewLine}" +
                     $"{fehler}{Environment.NewLine}{Environment.NewLine}");
+                if (netz) return;
             }
+            SammelnAnstossen();
         }
         catch { /* Protokoll nicht schreibbar: nichts zu machen */ }
+    }
+
+    /// <summary>1.607: Datei für Netz-/VPN-Aussetzer (bleibt auf dem Rechner, wird nicht gesammelt).</summary>
+    public static string NetzDatei => Path.Combine(Ordner, "netz.log");
+
+    /// <summary>1.607: Datei für Hinweise, die kein Fehler sind (bleibt auf dem Rechner, wird nicht gesammelt).</summary>
+    public static string HinweisDatei => Path.Combine(Ordner, "hinweise.log");
+
+    /// <summary>
+    /// 1.607: Hinweis, kein Fehler (z. B. "Datenbank-Vorgabe übernommen"). Geht nach hinweise.log
+    /// statt fehler.log, damit der Sammelordner "Fehler" nur echte Probleme zeigt.
+    /// VBA-Vergleich: Debug.Print statt MsgBox vbCritical.
+    /// </summary>
+    public static void Hinweis(string stelle, string text)
+    {
+        try
+        {
+            lock (_sperre)
+            {
+                if (!_schonGeschrieben.Add("Hinweis|" + stelle + "|" + text)) return;
+                InDateiAnhaengen(HinweisDatei,
+                    $"===== {DateTime.Now:dd.MM.yyyy HH:mm:ss}  Version {Programmversion.Nummer}  {stelle}{Environment.NewLine}" +
+                    $"{text}{Environment.NewLine}{Environment.NewLine}");
+            }
+        }
+        catch { /* nicht schreibbar: egal */ }
+    }
+
+    /// <summary>Hängt Text an; über 1 MB wird die Datei vorher zu *.alt.log (nur eine Generation).</summary>
+    private static void InDateiAnhaengen(string datei, string text)
+    {
+        Directory.CreateDirectory(Ordner);
+        var info = new FileInfo(datei);
+        if (info.Exists && info.Length > 1_000_000)
+            File.Move(datei, Path.ChangeExtension(datei, ".alt.log"), overwrite: true);
+        File.AppendAllText(datei, text);
+    }
+
+    // ---- 1.594: Kopie in einen gemeinsamen Sammelordner ----------------------------------
+
+    private static string? _sammelordner;
+    private static System.Threading.Timer? _sammelTakt;
+
+    /// <summary>
+    /// Sammelordner setzen (aus planer.vorgaben.json, "%USERPROFILE%" usw. wird aufgelöst).
+    /// Leer = aus. Beim ersten Setzen wird ein schon vorhandenes Protokoll gleich einmal kopiert.
+    /// </summary>
+    public static void SammelordnerSetzen(string? ordner)
+    {
+        string? neu = string.IsNullOrWhiteSpace(ordner) ? null : Environment.ExpandEnvironmentVariables(ordner.Trim());
+        bool erstesMal = neu != null && _sammelordner == null;
+        _sammelordner = neu;
+        if (erstesMal) SammelnAnstossen();
+    }
+
+    /// <summary>Name der Kopie: fehler_KENNUNG.log (Test-Installation: fehler_KENNUNG_TEST.log).</summary>
+    public static string SammelDateiname =>
+        "fehler_" + Environment.UserName.ToLowerInvariant() + (IstTestInstallation ? "_TEST" : "") + ".log";
+
+    /// <summary>
+    /// Kopiert nicht sofort, sondern 20 Sekunden nach dem letzten Fehler (kommen fünf Fehler
+    /// hintereinander, wird nur einmal kopiert; der Sammelordner liegt oft in OneDrive/SharePoint).
+    /// VBA-Vergleich: Application.OnTime Now + TimeValue("00:00:20"), vorher altes OnTime löschen.
+    /// </summary>
+    private static void SammelnAnstossen()
+    {
+        if (_sammelordner == null) return;
+        try
+        {
+            _sammelTakt ??= new System.Threading.Timer(_ => SammelKopieSchreiben());
+            _sammelTakt.Change(TimeSpan.FromSeconds(20), System.Threading.Timeout.InfiniteTimeSpan);
+        }
+        catch { /* ohne Sammelkopie geht es auch */ }
+    }
+
+    /// <summary>
+    /// Die eigentliche Kopie. Fehler hier werden NICHT protokolliert (sonst stößt das Protokoll
+    /// sich selbst immer wieder an). Der Ordner "Fehler" wird nur angelegt, wenn der Ordner
+    /// darüber schon da ist, also z. B. der SharePoint-Ordner auf diesem Rechner synchronisiert ist.
+    /// </summary>
+    private static void SammelKopieSchreiben()
+    {
+        try
+        {
+            string? ziel = _sammelordner;
+            if (ziel == null || !File.Exists(Datei)) return;
+            string? oben = Path.GetDirectoryName(ziel.TrimEnd('\\', '/'));
+            if (!Directory.Exists(ziel))
+            {
+                if (oben == null || !Directory.Exists(oben)) return;
+                Directory.CreateDirectory(ziel);
+            }
+            string zielDatei = Path.Combine(ziel, SammelDateiname);
+            if (File.Exists(zielDatei) && File.GetLastWriteTimeUtc(zielDatei) >= File.GetLastWriteTimeUtc(Datei)) return;
+            lock (_sperre) File.Copy(Datei, zielDatei, overwrite: true);
+        }
+        catch { /* Sammelordner nicht erreichbar oder schreibgeschützt: lokal bleibt alles */ }
     }
 
     /// <summary>

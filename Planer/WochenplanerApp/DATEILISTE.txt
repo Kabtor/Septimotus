@@ -187,7 +187,7 @@ HauptFenster.Report.cs                           Report (Zahnrad › Report …)
 HauptFenster.Schmal.cs                           sehr schmales Fenster: Spalte B weg, Rand dünn
 HauptFenster.Serien.cs                           Serientermine eintragen und entfernen
 HauptFenster.Sichten.cs                          andere Darstellungen der Woche (1.146, beta)
-HauptFenster.SichtTabelle.cs                     1.519 (Alexander 10.12.2026): Sicht "Horizontal" als Excel-Tabelle wie die Arbeitsplanung einer
+HauptFenster.SichtTabelle.cs                     1.519 (Anwender 10.12.2026): Sicht "Horizontal" als Excel-Tabelle wie die Arbeitsplanung einer
 HauptFenster.Statusliste.cs                      alle Meldungen und alle Anwesenden (1.247)
 HauptFenster.Suchen.cs                           Suchen und Ersetzen im Plan (Strg + F, F3)
 HauptFenster.TagRand.cs                          Wochentag und Datum senkrecht am Rand (1.89)

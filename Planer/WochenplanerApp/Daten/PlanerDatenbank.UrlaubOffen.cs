@@ -23,18 +23,30 @@ public partial class PlanerDatenbank
     /// <summary>
     /// Wie viele Anträge dieser Abteilung warten noch auf eine Entscheidung?
     /// Gezählt werden nur Anträge, die noch mindestens einen Tag haben.
+    /// hoechstensAlt: 1.605 (zweite Tempo-Prüfung N3) – ein Ergebnis, das ein anderes Fenster vor
+    /// höchstens so langer Zeit gezählt hat, gilt auch hier. Vorher zählte jedes Fenster jede Minute
+    /// selbst. null = immer frisch zählen (das Ergebnis gilt dann auch für die anderen Fenster).
+    /// VBA-Vergleich: eine öffentliche Variable im Modul mit Wert und Uhrzeit, die alle Formulare lesen.
     /// </summary>
-    public int OffeneUrlaubsantraege()
+    public int OffeneUrlaubsantraege(TimeSpan? hoechstensAlt = null)
     {
         if (!HatUrlaub) return 0;
+        string schluessel = $"{DatenbankZiel}|{_einstellungen.AbteilungId}";
+        if (hoechstensAlt is { } alt)
+            lock (OffeneGemerkt)
+                if (OffeneGemerkt.TryGetValue(schluessel, out var g) && DateTime.UtcNow - g.Um < alt) return g.Anzahl;
         int anzahl = 0;
         Abfrage("""
             SELECT COUNT(*) AS anzahl FROM urlaubsantrag a
             WHERE a.status = 'beantragt' AND a.abteilung_id = @abteilung
               AND EXISTS (SELECT 1 FROM einsatz e WHERE e.urlaubsantrag_id = a.id)
             """, r => anzahl = Zahl(r, "anzahl") ?? 0, ("@abteilung", _einstellungen.AbteilungId));
+        lock (OffeneGemerkt) OffeneGemerkt[schluessel] = (DateTime.UtcNow, anzahl);
         return anzahl;
     }
+
+    /// <summary>1.605: zuletzt gezählte offene Anträge je Datenbank und Abteilung (für alle Fenster).</summary>
+    private static readonly Dictionary<string, (DateTime Um, int Anzahl)> OffeneGemerkt = new();
 
     /// <summary>Der früheste Tag eines offenen Antrags (zum Hinspringen im Abwesenheitsplaner). null = keiner.</summary>
     public DateOnly? ErsterOffenerUrlaubstag()

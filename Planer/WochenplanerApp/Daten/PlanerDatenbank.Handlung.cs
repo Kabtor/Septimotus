@@ -271,12 +271,6 @@ public partial class PlanerDatenbank
         /// </summary>
         internal object? SqlWert(string sql, params (string, object?)[] parameter) { Sperre(); _nachher.Clear(); return _s.Wert(sql, parameter); }
         internal int SqlAusfuehren(string sql, params (string, object?)[] parameter) { Sperre(); _nachher.Clear(); return _s.Ausfuehren(sql, parameter); }
-        internal List<Dictionary<string, object?>> SqlZeilen(string sql, params (string, object?)[] parameter)
-        {
-            Sperre();
-            var r = _s.ZeilenMehrfach(sql, parameter);
-            return r.Count > 0 ? r[0] : new();
-        }
 
         /// <summary>Prüft die Version (beim ersten Anfassen) und merkt den Stand vorher.</summary>
         private void Anfassen(int id, long? version)

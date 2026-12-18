@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  PlanerDatenbank.Verteilung.cs – faire Verteilung: lesen und schreiben
 // =====================================================================
 //  Regeln: Regeln/ROTATION_REGELN.md. Gerechnet wird in Verteilung.cs,
@@ -120,6 +120,29 @@ public partial class PlanerDatenbank
     // =================================================================
     //  Einstellungen
     // =================================================================
+
+    /// <summary>
+    /// 1.598 (Anwender 17.12.2026): Start-Hinweise der Verteilung, die ein Steuerer mit "Ist so gewollt,
+    /// nicht mehr zeigen" bestätigt hat. Gilt für ALLE Steuerer der Abteilung (Einstellung
+    /// verteilung_<abteilung>_gesehen, ein Hinweis je Zeile). Neue Hinweistexte kommen wieder.
+    /// VBA-Vergleich: eine Liste "schon gesehen" in einem gemeinsamen Blatt.
+    /// </summary>
+    public HashSet<string> VerteilungGesehen()
+    {
+        string? text = LadeEinstellungswerte().GetValueOrDefault($"verteilung_{_einstellungen.AbteilungId}_gesehen");
+        return new HashSet<string>((text ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+    }
+
+    /// <summary>1.598: Hinweise als bestätigt dazuschreiben (höchstens die letzten 300).</summary>
+    public void VerteilungGesehenMerken(IEnumerable<string> neu)
+    {
+        var alle = VerteilungGesehen().ToList();
+        foreach (var w in neu.Select(VerteilungHinweisKurz)) if (!alle.Contains(w)) alle.Add(w);
+        EinstellungenSpeichern(new[] { ($"verteilung_{_einstellungen.AbteilungId}_gesehen", (string?)string.Join("\n", alle.TakeLast(300))) });
+    }
+
+    /// <summary>Hinweis als eine Zeile (für den Vergleich mit den bestätigten).</summary>
+    public static string VerteilungHinweisKurz(string w) => w.Replace("\r", " ").Replace("\n", " ").Trim();
 
     /// <summary>Einstellungen einer Art, fehlende Werte ab Werk (alles aus).</summary>
     public VerteilungsEinstellung LadeVerteilungsEinstellung(VerteilungsArt art)

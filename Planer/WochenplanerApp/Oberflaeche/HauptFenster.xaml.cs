@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  HauptFenster.xaml.cs – was im Hauptfenster passiert
 // =====================================================================
 //  VBA-Vergleich: Das ist der Code hinter einem UserForm. Jede Funktion
@@ -249,6 +249,7 @@ public partial class HauptFenster : Window
             // Erst wenn die Tabelle die neuen Zeilen aufgebaut hat (Priorität "Loaded"),
             // sonst gibt es noch nichts zum Hinscrollen (z. B. beim Programmstart).
             DateOnly ziel = zumTag ? tag : ergebnis.Montag;
+            _ankerTag = null;   // 1.601: neuer Sprung, auch zum selben Tag: Anker frisch für 2 Minuten
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => ScrolleZuTag(ziel));
             if (gemerkt != null)
             {
@@ -340,6 +341,22 @@ public partial class HauptFenster : Window
         int runden = 0;
         nachher.Tick += (_, _) => { AnkerNachholen(immer: true); if (++runden >= 3) nachher.Stop(); };
         nachher.Start();
+        // 1.600 (Anwender 17.12.2026: "öffnet am richtigen Tag und verrutscht dann noch mal"):
+        // Zeilen ändern auch OHNE Austausch noch ihre Höhe (Outlook-Termine, Nachladen; Laden dauerte
+        // über Azure 20 s). Darum jede Sekunde nachmessen und, wenn der Tag nicht mehr oben steht,
+        // still nachschieben, solange niemand selbst scrollt, klickt oder tippt (höchstens 2 Minuten).
+        var waechter = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        waechter.Tick += (_, _) =>
+        {
+            if (_ankerTag is not DateOnly tag || DateTime.Now > _ankerBis) return;
+            if (Plan.CurrentCell.Item != null) return;
+            var kopf = _zeilen.FirstOrDefault(z => z.Art == Zeilenart.Tageskopf && z.Datum == tag);
+            if (kopf == null || PlanScroller() is not { } roller) return;
+            if (kopf == _zeilen[0]) { if (roller.VerticalOffset > 0.5) roller.ScrollToVerticalOffset(0); return; }
+            if (Plan.ItemContainerGenerator.ContainerFromItem(kopf) is not DataGridRow zeile) { ScrolleZuTag(tag); return; }
+            if (Math.Abs(AbstandUnterKoepfen(zeile)) >= 1) ScrolleZuTag(tag);
+        };
+        waechter.Start();
     }
 
     /// <summary>Nach einem Austausch der Zeilen: steht noch ein gemerkter Tag an, wieder dorthin.</summary>
@@ -352,15 +369,15 @@ public partial class HauptFenster : Window
     private void ScrolleZuTag(DateOnly tag)
     {
         AnkerEinrichten();
-        if (_ankerTag != tag) _ankerBis = DateTime.Now.AddSeconds(30);
+        if (_ankerTag != tag) _ankerBis = DateTime.Now.AddSeconds(120);   // 1.600: 30 s reichten bei langsamem Laden nicht
         _ankerTag = tag;
         if (_zeilen.Count == 0) return;
         var kopf = _zeilen.FirstOrDefault(z => z.Art == Zeilenart.Tageskopf && z.Datum == tag) ?? _zeilen[0];
 
-        _planScroller ??= SucheKind<ScrollViewer>(Plan);
+        PlanScroller();
         if (kopf == _zeilen[0] || _planScroller == null)
         {
-            _planScroller?.ScrollToVerticalOffset(0);
+            if (_planScroller != null) { _planScroller.ScrollToVerticalOffset(0); return; }   // 1.602: ganz oben = fertig
             Plan.ScrollIntoView(kopf);
             return;
         }
@@ -380,9 +397,8 @@ public partial class HauptFenster : Window
                 Plan.UpdateLayout();
                 continue;
             }
-            // Wo steht die Überschrift gerade, gemessen vom oberen Rand der Tabelle?
-            double y = zeile.TranslatePoint(new Point(0, 0), _planScroller).Y;
-            double abweichung = y - Spaltenkopfhoehe();
+            // Wo steht die Überschrift gerade, gemessen an der Unterkante der Spaltenköpfe?
+            double abweichung = AbstandUnterKoepfen(zeile);
             if (Math.Abs(abweichung) < 1) break;      // steht oben: fertig
             _planScroller.ScrollToVerticalOffset(_planScroller.VerticalOffset + abweichung);
             Plan.UpdateLayout();
@@ -392,8 +408,33 @@ public partial class HauptFenster : Window
     /// <summary>Höhe der Spaltenköpfe ("Name", "Org" ...); darunter beginnen die Zeilen.</summary>
     private double Spaltenkopfhoehe()
     {
+        // 1.602: nach einem Designwechsel baut WPF die Tabelle neu auf, die gemerkten Teile hängen dann
+        // nicht mehr drin (falsche Höhe) -> neu suchen
+        if (_spaltenkoepfe != null && !_spaltenkoepfe.IsDescendantOf(Plan)) _spaltenkoepfe = null;
         _spaltenkoepfe ??= SucheKind<DataGridColumnHeadersPresenter>(Plan);   // "??=" = nur suchen, wenn noch leer
         return _spaltenkoepfe?.ActualHeight ?? 24;
+    }
+
+    /// <summary>1.602: Bildlauf der Tabelle, frisch gesucht, falls nach einem Designwechsel nicht mehr drin.</summary>
+    private ScrollViewer? PlanScroller()
+    {
+        if (_planScroller != null && !_planScroller.IsDescendantOf(Plan)) _planScroller = null;
+        return _planScroller ??= SucheKind<ScrollViewer>(Plan);
+    }
+
+    /// <summary>
+    /// 1.602: Wie weit steht die Zeile unter (+) bzw. über (−) der Unterkante der Spaltenköpfe?
+    /// Beides in Koordinaten der Tabelle gemessen (vorher: Zeile im Bildlauf minus Kopfhöhe; stimmte nicht,
+    /// wenn ein Design oben Rand/Abstand hat).
+    /// </summary>
+    private double AbstandUnterKoepfen(DataGridRow zeile)
+    {
+        double zeileOben = zeile.TranslatePoint(new Point(0, 0), Plan).Y;
+        Spaltenkopfhoehe();
+        double koepfeUnten = _spaltenkoepfe is { } k && k.ActualHeight > 0
+            ? k.TranslatePoint(new Point(0, k.ActualHeight), Plan).Y
+            : (PlanScroller()?.TranslatePoint(new Point(0, 0), Plan).Y ?? 0) + 24;
+        return zeileOben - koepfeUnten;
     }
 
     // -----------------------------------------------------------------
@@ -1082,6 +1123,9 @@ public partial class HauptFenster : Window
 
     // Klick auf die Zoomanzeige: Menü mit Stufen (HauptFenster.Touch.cs)
 
+    private int _kippSumme;
+    private DateTime _kippZuletzt;
+
     private void SeitlichScrollen(int weite)
     {
         // 1.546 (Wunsch 14.12.2026): in Horizontal, Personen- und Fahrzeug-Woche rollt Kippen die Sicht,
@@ -1090,6 +1134,22 @@ public partial class HauptFenster : Window
         {
             if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) SichtStrecken(weite);
             else _sichtRoller.ScrollToHorizontalOffset(_sichtRoller.HorizontalOffset + weite * 100.0 / 120.0);
+            return;
+        }
+        // 1.606 (Anwender 18.12.2026): im Listenplan Strg + Kippen = KW zurück/vor (wie Alt/Strg + Pfeil).
+        // Ein Kippen schickt mehrere Rasten hintereinander: erst ab einer ganzen Raste blättern und danach
+        // 0,4 Sekunden Pause, sonst springt es gleich mehrere Wochen.
+        // VBA-Vergleich: wie ein "Static letzterKlick" gegen Doppelauslösen.
+        if (_sicht == null && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+        {
+            _kippSumme += weite;
+            if (Math.Abs(_kippSumme) >= 120 && DateTime.Now - _kippZuletzt > TimeSpan.FromMilliseconds(400))
+            {
+                ZeigeWoche(_angezeigterMontag.AddDays(_kippSumme < 0 ? -7 : 7), imHintergrund: true);
+                _kippZuletzt = DateTime.Now;
+                _kippSumme = 0;
+            }
+            else if (DateTime.Now - _kippZuletzt <= TimeSpan.FromMilliseconds(400)) _kippSumme = 0;
             return;
         }
         _planScroller ??= SucheKind<ScrollViewer>(Plan);
@@ -1118,6 +1178,16 @@ public partial class HauptFenster : Window
         {
             Plan_PreviewKeyDown(Plan, e);   // HauptFenster.Bearbeiten.cs: leert die markierten Zellen
             Plan.Focus();
+            return;
+        }
+
+        // 1.606 (Anwender 18.12.2026): im Listenplan auch Strg + Pfeil links/rechts = eine KW zurück/vor.
+        // Nicht beim Tippen in einer Zelle oder einem Eingabefeld (dort springt Strg + Pfeil wortweise).
+        if (e.Key is Key.Left or Key.Right && Keyboard.Modifiers == ModifierKeys.Control && _sicht == null
+            && Keyboard.FocusedElement is not (System.Windows.Controls.Primitives.TextBoxBase or ComboBox or PasswordBox))
+        {
+            ZeigeWoche(_angezeigterMontag.AddDays(e.Key == Key.Left ? -7 : 7), imHintergrund: true);
+            e.Handled = true;
             return;
         }
 

@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  Verteilung.cs – faire Verteilung (Team, Sonderdienst, Dienst): der Rechenkern
 // =====================================================================
 //  Regeln: Regeln/ROTATION_REGELN.md (Stand 14.12.2026). Bei uns heißt
@@ -354,7 +354,7 @@ public static class VerteilungsRechner
         : Math.Max(Math.Max(1, d.Einstellung.FesteWochen), d.Einstellung.Planungsfenster);
 
     // -----------------------------------------------------------------
-    //  Team: ganzes Fenster auf einmal (wie Alexanders Excel-Tabelle)
+    //  Team: ganzes Fenster auf einmal (wie des Anwenders Excel-Tabelle)
     // -----------------------------------------------------------------
     //  Für jede freie Woche wird ein Team gewählt. Bewertet wird der ganze
     //  Plan: Rückstände je Person (jede Woche), Paare am Ende, Abwechslung.
@@ -625,7 +625,7 @@ public static class VerteilungsRechner
     /// <summary>
     /// Wer springt an einem Tag für "fuer" ein? Zuerst ein freies Mitglied mit dem größten
     /// Rückstand (beim Sonderdienst zuerst aus derselben Region), ohne verbotene Kombination;
-    /// danach ein Springer. null = niemand (dann gibt es eine Warnung).
+    /// nie ein Springer (1.598). null = niemand (dann gibt es eine Warnung).
     /// </summary>
     public static int? Alternative(VerteilungsDaten d, Dictionary<int, Kontostand> konten, DateOnly tag,
                                    int fuer, IReadOnlyCollection<int> bleiben)
@@ -639,7 +639,8 @@ public static class VerteilungsRechner
             .OrderBy(m => d.Einstellung.Art == VerteilungsArt.Sonderdienst && m.Region != region ? 1 : 0)
             .ThenByDescending(m => konten.TryGetValue(m.Id, out var k) ? k.Rueckstand : 0)
             .ThenBy(m => m.Name);
-        return mitglieder.FirstOrDefault()?.Id
-               ?? d.Mitglieder.Where(m => m.Springer && Frei(m)).OrderBy(m => m.Name).FirstOrDefault()?.Id;
+        // 1.598 (Anwender 17.12.2026): wer nicht in der Rotation ist (Springer), wird NIE automatisch
+        // eingeteilt, auch nicht als letzte Alternative. Dann lieber Lücke + Warnung, der Steuerer entscheidet.
+        return mitglieder.FirstOrDefault()?.Id;
     }
 }

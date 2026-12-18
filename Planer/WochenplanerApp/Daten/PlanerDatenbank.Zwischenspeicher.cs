@@ -72,6 +72,13 @@ public partial class PlanerDatenbank
         "einsatz_verlauf",
         // 1.478: Gedächtnis des laufenden Abgleichs (Übernahme aus einem anderen Plan), ändert sich mit den Einträgen
         "uebernahme_zuordnung",
+        // 1.605 (zweite Tempo-Prüfung N1): Diese Tabellen liest die Woche nicht (nur eigene Fenster, die
+        // jedes Mal frisch laden). Mit Trigger ließ jede Serie, jeder Urlaubsantrag und jede automatische
+        // Verteilung alle Fenster aller Kollegen sämtliche Grunddaten neu laden.
+        // Ausnahme urlaubsantrag: Die Woche zeigt den Status ("beantragt"). Den meldet ein eigener
+        // Trigger über tag_stand, nur für die Tage dieses Antrags (siehe UrlaubTrigger).
+        "serientermin", "urlaubsantrag", "wochen_automatik",
+        "verteilung_konto", "verteilung_mitglied", "verteilung_regel",
     };
 
     /// <summary>
@@ -79,7 +86,19 @@ public partial class PlanerDatenbank
     /// OhneGrunddatenZaehler stehen. Deren alte Trigger werden beim Start gelöscht.
     /// VBA-Vergleich: ein altes Worksheet_Change-Makro wieder ausbauen.
     /// </summary>
-    private static readonly string[] GrunddatenTriggerEntfernen = { "einsatz_verlauf" };
+    private static readonly string[] GrunddatenTriggerEntfernen =
+    {
+        "einsatz_verlauf",
+        "serientermin", "urlaubsantrag", "wochen_automatik", "verteilung_konto", "verteilung_mitglied", "verteilung_regel",   // 1.605
+    };
+
+    /// <summary>
+    /// 1.605 (zweite Tempo-Prüfung N2): Einstellungen, die NICHT als Grunddaten zählen. Der Staffelstab
+    /// der Excel-Lese-Kopie wird bei jeder neu geschriebenen Datei gesetzt (bis alle 5 Minuten) und
+    /// immer frisch gelesen (LadeEinstellungen, nicht aus dem Gemerkten). Muster wie bei LIKE.
+    /// VBA-Vergleich: im Worksheet_Change bestimmte Zellen überspringen (If Target.Address = ... Then Exit Sub).
+    /// </summary>
+    private static readonly string[] EinstellungOhneZaehler = { "excel_uebergang_%_lesekopie_sperre_%" };
 
     /// <summary>
     /// Spalten von einsatz, die nur angezeigt werden und in keine Warnung eingehen. Ändert sich nur so eine
@@ -162,13 +181,6 @@ public partial class PlanerDatenbank
     private GemerkteGrunddaten? _grunddaten { get => Speicher.Grunddaten; set => Speicher.Grunddaten = value; }
     private Dictionary<DateOnly, GemerkteWoche> _wochen => Speicher.Wochen;
     private const int HoechstensWochen = 24;   // 1.423: für alle Fenster zusammen (vorher 16 je Fenster)
-
-    /// <summary>Vergisst alles Gemerkte dieser Datenbank und Abteilung, in allen Fenstern (z. B. in Tests).</summary>
-    public void ZwischenspeicherLeeren()
-    {
-        lock (_merkSperre) { _grunddaten = null; Speicher.StandOhneDaten = null; _wochen.Clear(); }
-        lock (_gdMerk) _gdMerk.Clear();
-    }
 
     /// <summary>1.423: Nach einem Wechsel der Abteilung das Gemerkte der neuen Abteilung nehmen
     /// (das der alten bleibt für andere Fenster, die sie noch zeigen).</summary>
@@ -689,7 +701,8 @@ public partial class PlanerDatenbank
                 r => trigger.Add(Convert.ToString(r.GetValue(0)) ?? ""));
 
         foreach (var t in tabellen.Where(t => t.Length > 0 && !OhneGrunddatenZaehler.Contains(t)))
-            befehle.AddRange(GrunddatenTrigger(t, trigger));
+            befehle.AddRange(t.Equals("einstellung", StringComparison.OrdinalIgnoreCase)
+                ? EinstellungTrigger(trigger) : GrunddatenTrigger(t, trigger));
         // 1.423: alte Trigger auf Tabellen, die nicht mehr zählen sollen, wieder entfernen
         // (SQLite: trg_gd_<tabelle>_ins/_upd/_del, SQL Server: trg_gd_<tabelle>)
         foreach (var t in GrunddatenTriggerEntfernen)
@@ -697,6 +710,8 @@ public partial class PlanerDatenbank
                 if (trigger.Contains(name)) befehle.Add($"DROP TRIGGER {name}");
         if (tabellen.Contains("einsatz", StringComparer.OrdinalIgnoreCase))
             befehle.AddRange(TagTrigger(trigger));
+        if (tabellen.Contains("urlaubsantrag", StringComparer.OrdinalIgnoreCase) && SpaltenVon("einsatz").Contains("urlaubsantrag_id"))
+            befehle.AddRange(UrlaubTrigger(trigger));
 
         if (befehle.Count == 0) return;
         Schreiben(s => { foreach (var sql in befehle) s.Ausfuehren(sql); return 0; });
@@ -816,6 +831,85 @@ public partial class PlanerDatenbank
                         END
                         """;
             }
+        }
+    }
+
+    /// <summary>
+    /// 1.605: Grunddaten-Trigger für einstellung, der die Schlüssel aus EinstellungOhneZaehler überspringt.
+    /// Das Kürzel der Muster hängt am Namen: Ändert sich die Liste, wird der Trigger beim Start neu gebaut
+    /// und der alte (auch der allgemeine trg_gd_einstellung aus GrunddatenTrigger) gelöscht.
+    /// </summary>
+    private IEnumerable<string> EinstellungTrigger(HashSet<string> vorhanden)
+    {
+        string kennung = Kuerzel(string.Join("|", EinstellungOhneZaehler));
+        string Zaehlt(string zeile) => string.Join(" AND ", EinstellungOhneZaehler.Select(m => $"{zeile}.schluessel NOT LIKE '{m.Replace("'", "''")}'"));
+        const string hoch = "UPDATE grunddaten_stand SET zaehler = zaehler + 1 WHERE id = 1";
+
+        foreach (var alt in vorhanden.Where(n => n.StartsWith("trg_gd_einstellung", StringComparison.OrdinalIgnoreCase)
+                                                 && !n.EndsWith("_" + kennung, StringComparison.OrdinalIgnoreCase)).ToList())
+            yield return $"DROP TRIGGER {alt}";
+
+        if (IstSqlite)
+        {
+            foreach (var (art, kurz, wann) in new[]
+                     {
+                         ("INSERT", "ins", Zaehlt("NEW")),
+                         ("UPDATE", "upd", $"({Zaehlt("NEW")}) OR ({Zaehlt("OLD")})"),
+                         ("DELETE", "del", Zaehlt("OLD")),
+                     })
+            {
+                string name = $"trg_gd_einstellung_{kurz}_{kennung}";
+                if (!vorhanden.Contains(name))
+                    yield return $"CREATE TRIGGER {name} AFTER {art} ON einstellung WHEN {wann} BEGIN {hoch}; END";
+            }
+        }
+        else if (!vorhanden.Contains($"trg_gd_einstellung_{kennung}"))
+        {
+            yield return $"""
+                CREATE TRIGGER trg_gd_einstellung_{kennung} ON einstellung AFTER INSERT, UPDATE, DELETE AS
+                BEGIN
+                    SET NOCOUNT ON;
+                    IF NOT EXISTS (SELECT 1 FROM inserted i WHERE {Zaehlt("i")})
+                       AND NOT EXISTS (SELECT 1 FROM deleted d WHERE {Zaehlt("d")}) RETURN;
+                    {hoch};
+                END
+                """;
+        }
+    }
+
+    /// <summary>
+    /// 1.605 (zweite Tempo-Prüfung N1): Ändert sich ein Urlaubsantrag (Status genehmigt/abgelehnt, Datum
+    /// beantragt) oder wird er gelöscht, zählen die Tage seiner Einträge "zaehler" hoch. Dann laden alle
+    /// Fenster genau diese Tage neu und zeigen den neuen Status. Ein Trigger in der Datenbank greift bei
+    /// jedem Weg, der die Tabelle schreibt, auch bei künftigen.
+    /// VBA-Vergleich: Worksheet_Change auf dem Blatt "Urlaub" statt in jedem Makro an das Plan-Blatt denken.
+    /// </summary>
+    private IEnumerable<string> UrlaubTrigger(HashSet<string> vorhanden)
+    {
+        if (IstSqlite)
+        {
+            static string Hoch(string zeile) =>
+                $"INSERT OR IGNORE INTO tag_stand (datum) SELECT DISTINCT datum FROM einsatz WHERE urlaubsantrag_id = {zeile}.id AND datum IS NOT NULL; " +
+                $"UPDATE tag_stand SET zaehler = zaehler + 1 WHERE datum IN (SELECT datum FROM einsatz WHERE urlaubsantrag_id = {zeile}.id);";
+            if (!vorhanden.Contains("trg_tag_urlaubsantrag_upd"))
+                yield return $"CREATE TRIGGER trg_tag_urlaubsantrag_upd AFTER UPDATE ON urlaubsantrag BEGIN {Hoch("NEW")} END";
+            if (!vorhanden.Contains("trg_tag_urlaubsantrag_del"))
+                yield return $"CREATE TRIGGER trg_tag_urlaubsantrag_del AFTER DELETE ON urlaubsantrag BEGIN {Hoch("OLD")} END";
+        }
+        else if (!vorhanden.Contains("trg_tag_urlaubsantrag"))
+        {
+            yield return """
+                CREATE TRIGGER trg_tag_urlaubsantrag ON urlaubsantrag AFTER UPDATE, DELETE AS
+                BEGIN
+                    SET NOCOUNT ON;
+                    MERGE tag_stand AS z
+                    USING (SELECT DISTINCT e.datum FROM einsatz e
+                           WHERE e.datum IS NOT NULL
+                             AND e.urlaubsantrag_id IN (SELECT id FROM inserted UNION SELECT id FROM deleted)) AS q ON z.datum = q.datum
+                    WHEN MATCHED THEN UPDATE SET zaehler = z.zaehler + 1
+                    WHEN NOT MATCHED THEN INSERT (datum, zaehler) VALUES (q.datum, 1);
+                END
+                """;
         }
     }
 

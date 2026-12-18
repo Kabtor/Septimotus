@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  HauptFenster.Outlook.cs – meine Outlook-Termine im Plan (1.161, beta)
 // =====================================================================
 //  Wunsch 30.11.2026: "aus meinem Outlookkalender meine Termine in der
@@ -131,13 +131,27 @@ public partial class HauptFenster
         return neu;
     }
 
+    /// <summary>
+    /// 1.608: Darf ich diesen Outlook-Termin in den Plan übernehmen? Wer planen darf: immer.
+    /// Sonst mit Recht "outlook_eintragen", aber nur in die EIGENE Zeile.
+    /// VBA-Vergleich: If DarfPlanen Or (HatRecht("outlook_eintragen") And Zeile = MeineZeile) Then ...
+    /// </summary>
+    private bool DarfOutlookEintragen(PlanZeile zeile)
+    {
+        if (_db == null || _db.NurLesen || OfflineKopie.Modus) return false;
+        if (!Plan.IsReadOnly) return true;
+        if (_benutzer is not { } ich || zeile.MitarbeiterId != ich.Id) return false;
+        try { return _db.HatRechtHier(ich.Id, "outlook_eintragen"); }
+        catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); return false; }
+    }
+
     /// <summary>1.164: Doppelklick auf die Outlook-Zeile: Termin für alle sichtbar in den Plan eintragen
     /// (bei mehreren Terminen am Tag auswählen, welcher). Tätigkeit = Betreff, Ort, Zeit.</summary>
     private void OutlookUebernehmen(PlanZeile zeile)
     {
-        if (Plan.IsReadOnly || _db == null)
+        if (!DarfOutlookEintragen(zeile))
         {
-            Statuszeile.Text = "Zum Eintragen fehlt das Recht zu planen.";
+            Statuszeile.Text = "Zum Eintragen fehlt das Recht (planen oder „eigene Outlook-Termine eintragen“).";
             return;
         }
         if (!_outlookAmTag.TryGetValue(zeile.Datum, out var termine) || termine.Count == 0) return;
@@ -160,6 +174,8 @@ public partial class HauptFenster
             werte.Add(("eingetragen_am", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")));
         }
         if (termin.Ort != "") werte.Add(("ort", termin.Ort));
+        // 1.608: Merker "aus eigenem Outlook" -> "Eingetragen von" zeigt "Name (OUTL)"
+        if (_db!.HatOutlookId) werte.Add(("outlook_id", PlanerDatenbank.EigenerOutlookSchluessel));
         Speichern(ziel, werte.ToArray(), $"Outlook-Termin „{termin.Betreff}“ ({Datumshilfe.Anzeige(zeile.Datum)})");
     }
 
@@ -268,6 +284,8 @@ public partial class HauptFenster
     {
         using var messung = Leistungsprotokoll.Messen("Outlook lesen" + (freigegeben == null ? "" : " (Gerät)"));   // 1.210
         var typ = Type.GetTypeFromProgID("Outlook.Application") ?? throw new InvalidOperationException("Outlook ist nicht installiert.");
+        // 1.596/1.604: Outlook erst 3 Minuten nach dem Windows-Start selbst starten
+        if (!OutlookOrdnerMerker.OutlookDarfStarten()) throw new InvalidOperationException("Outlook ist noch nicht bereit (kurz nach dem Windows-Start).");
         dynamic app = Activator.CreateInstance(typ)!;
         dynamic ns = app.GetNamespace("MAPI");
         if (freigegeben == null) return TermineAus(ns.GetDefaultFolder(9), von, bis);
@@ -310,9 +328,24 @@ public partial class HauptFenster
             {
                 try
                 {
+                    // 1.595: gemerkte Kennung zuerst (keine Outlook-Sicherheitsfrage), Adresse auflösen
+                    // erst 10 Minuten nach dem Windows-Start
+                    dynamic? gemerkt = OutlookOrdnerMerker.Gemerkt(ns, "kalender:" + adr);
+                    if (gemerkt != null) { ordner.Add(("freigegebener Standardkalender von " + adr, gemerkt)); break; }
+                    if (!OutlookOrdnerMerker.AdressenAufloesenOk)
+                    {
+                        protokoll.Add($"Adresse „{adr}“ wird erst 10 Minuten nach dem Windows-Start gesucht.");
+                        continue;
+                    }
                     dynamic empfaenger = ns.CreateRecipient(adr);
                     empfaenger.Resolve();
-                    if ((bool)empfaenger.Resolved) { ordner.Add(("freigegebener Standardkalender von " + adr, ns.GetSharedDefaultFolder(empfaenger, 9))); break; }
+                    if ((bool)empfaenger.Resolved)
+                    {
+                        dynamic k = ns.GetSharedDefaultFolder(empfaenger, 9);
+                        OutlookOrdnerMerker.Merken("kalender:" + adr, k);
+                        ordner.Add(("freigegebener Standardkalender von " + adr, k));
+                        break;
+                    }
                     protokoll.Add($"Outlook kennt die Adresse „{adr}“ nicht.");
                 }
                 catch (Exception f) { protokoll.Add($"Freigegebener Kalender über {adr} ging nicht: " + f.Message); }

@@ -5,7 +5,9 @@
 //  Knopf "Urlaub" bei den Steuerern (Recht 'urlaub') die Signalfarbe des
 //  Designs und ein Ausrufezeichen ("Urlaub !"). Gezählt wird beim Laden
 //  der Woche (höchstens alle 10 Sekunden) und jede Minute im Hintergrund,
-//  damit auch Anträge von Kollegen bald auffallen.
+//  damit auch Anträge von Kollegen bald auffallen. Seit 1.605 teilen sich
+//  alle Fenster das Gezählte (höchstens 50 s alt), statt dass jedes
+//  Fenster selbst fragt.
 //  VBA-Vergleich: Application.OnTime, das jede Minute zählt und die Farbe
 //  eines Buttons setzt.
 // =====================================================================
@@ -41,7 +43,7 @@ public partial class HauptFenster
         _urlaubSignalLaeuft = true;
         try
         {
-            int anzahl = await Task.Run(db.OffeneUrlaubsantraege);
+            int anzahl = await Task.Run(() => db.OffeneUrlaubsantraege(TimeSpan.FromSeconds(sofort ? 50 : 10)));
             if (_db == db) UrlaubKnopfSetzen(_darfUrlaub ? anzahl : 0);
         }
         catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }

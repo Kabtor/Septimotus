@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  PlanerDatenbank.OutlookKalender.cs – wer will seine Planer-Termine im
 //  eigenen Outlook-Kalender haben, und wer gleicht gerade ab (1.303)
 // =====================================================================
@@ -37,38 +37,50 @@ public partial class PlanerDatenbank
     }
 
     /// <summary>Will diese Person ihre Termine im Outlook-Kalender haben?</summary>
-    public bool OutlookKalenderAn(int mitarbeiterId)
+    public bool OutlookKalenderAn(int mitarbeiterId) => OutlookKalenderStufe(mitarbeiterId) >= 1;
+
+    /// <summary>
+    /// 1.608/1.609: Spalte "an": 0 = aus, 1 = an ohne Erinnerung, 2 = an mit Erinnerung 18 Stunden vorher
+    /// (so hat 1.608 gespeichert), ab 100 = an mit Erinnerung (an - 100) Minuten vorher.
+    /// Rechnen: OutlookKalender.StufeAusErinnerung / ErinnerungAusStufe.
+    /// (Kein neues Feld nötig: das dürfte der Kollegen-Zugang auf dem SQL Server gar nicht anlegen.)
+    /// </summary>
+    public int OutlookKalenderStufe(int mitarbeiterId)
     {
-        if (!TabelleDa(OutlookKalenderTabelle)) return false;
-        bool an = false;
+        if (!TabelleDa(OutlookKalenderTabelle)) return 0;
+        int an = 0;
         Abfrage("SELECT an FROM outlook_kalender WHERE mitarbeiter_id = @id",
-                r => an = Convert.ToInt32(r.GetValue(0)) == 1, ("@id", mitarbeiterId));
+                r => an = Convert.ToInt32(r.GetValue(0)), ("@id", mitarbeiterId));
         return an;
     }
 
-    /// <summary>Selbst ein- oder ausschalten (macht jeder Mitarbeiter für sich, Wunsch 04.12.2026).</summary>
-    public void OutlookKalenderSetzen(int mitarbeiterId, bool an)
+    /// <summary>Selbst ein- oder ausschalten (macht jeder Mitarbeiter für sich, Wunsch 04.12.2026).
+    /// 1.609: erinnerung = Minuten vorher, null = ohne Erinnerung (Standard).</summary>
+    public void OutlookKalenderSetzen(int mitarbeiterId, bool an, int? erinnerung = null)
     {
         OutlookKalenderTabelleSicherstellen();
+        int wert = !an ? 0 : Wochenplaner.Plan.OutlookKalender.StufeAusErinnerung(erinnerung);
         Schreiben(s =>
         {
-            int n = s.Ausfuehren("UPDATE outlook_kalender SET an = @an WHERE mitarbeiter_id = @id", ("@an", an ? 1 : 0), ("@id", mitarbeiterId));
-            if (n == 0) s.Ausfuehren("INSERT INTO outlook_kalender (mitarbeiter_id, an) VALUES (@id, @an)", ("@id", mitarbeiterId), ("@an", an ? 1 : 0));
+            int n = s.Ausfuehren("UPDATE outlook_kalender SET an = @an WHERE mitarbeiter_id = @id", ("@an", wert), ("@id", mitarbeiterId));
+            if (n == 0) s.Ausfuehren("INSERT INTO outlook_kalender (mitarbeiter_id, an) VALUES (@id, @an)", ("@id", mitarbeiterId), ("@an", wert));
             return 0;
         }, ohneVersion: true);
     }
 
-    /// <summary>Alle, die es eingeschaltet haben, mit ihrer Mailadresse (für fremde Kalender nötig, sonst null).</summary>
-    public List<(int Id, string? Mail)> OutlookKalenderPersonen()
+    /// <summary>Alle, die es eingeschaltet haben, mit ihrer Mailadresse (für fremde Kalender nötig, sonst null)
+    /// und ihre Erinnerung in Minuten vorher (null = ohne, 1.609).</summary>
+    public List<(int Id, string? Mail, int? Erinnerung)> OutlookKalenderPersonen()
     {
-        var liste = new List<(int, string?)>();
+        var liste = new List<(int, string?, int?)>();
         if (!TabelleDa(OutlookKalenderTabelle)) return liste;
         bool mailDa = SpaltenVon("mitarbeiter").Contains("email");
         Abfrage($"""
-            SELECT o.mitarbeiter_id, {(mailDa ? "m.email" : "NULL AS email")}
+            SELECT o.mitarbeiter_id, {(mailDa ? "m.email" : "NULL AS email")}, o.an
             FROM outlook_kalender o LEFT JOIN mitarbeiter m ON m.id = o.mitarbeiter_id
-            WHERE o.an = 1
-            """, r => liste.Add((Convert.ToInt32(r.GetValue(0)), r.IsDBNull(1) ? null : Convert.ToString(r.GetValue(1)))));
+            WHERE o.an >= 1
+            """, r => liste.Add((Convert.ToInt32(r.GetValue(0)), r.IsDBNull(1) ? null : Convert.ToString(r.GetValue(1)),
+                                 Wochenplaner.Plan.OutlookKalender.ErinnerungAusStufe(Convert.ToInt32(r.GetValue(2))))));
         return liste;
     }
 

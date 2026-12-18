@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  PlanerDatenbank.cs – der EINZIGE Ort, an dem SQL steht
 // =====================================================================
 //  Alle anderen Teile des Programms fragen nur diese Klasse, z. B.
@@ -579,6 +579,9 @@ public partial class PlanerDatenbank
     // =================================================================
     public List<Einsatz> LadeEinsaetze(DateOnly von, DateOnly bis) => LadeEinsaetze(EinsaetzeSql(), von, bis);
 
+    /// <summary>1.608: einsatz.outlook_id für Termine, die jemand aus seiner eigenen Outlook-Zeile übernommen hat.</summary>
+    public const string EigenerOutlookSchluessel = "eigen";
+
     /// <summary>Die Abfrage aller Einträge, angepasst an die Spalten, die diese Datenbank schon hat.</summary>
     private string EinsaetzeSql()
     {
@@ -589,8 +592,11 @@ public partial class PlanerDatenbank
         // 1.128: Grund bei "neu planen"
         sql = sql.Replace("{GRUND}", spalten.Contains("neu_planen_grund") ? "e.neu_planen_grund" : "NULL AS neu_planen_grund");
         // 1.170 (Wunsch): aus einem Gerätekalender übernommen -> "Eingetragen von" zeigt "Outlook"
+        // 1.608 (Wunsch): aus der eigenen Outlook-Zeile übernommen (outlook_id = 'eigen') -> "Name (OUTL)"
+        string mitOutl = IstSqlite ? "ev.anzeigename || ' (OUTL)'" : "ev.anzeigename + ' (OUTL)'";
         sql = sql.Replace("{EINGETRAGEN}", spalten.Contains("outlook_id")
-            ? "CASE WHEN e.outlook_id IS NOT NULL THEN 'Outlook' ELSE ev.anzeigename END" : "ev.anzeigename");
+            ? $"CASE WHEN e.outlook_id = '{EigenerOutlookSchluessel}' THEN {mitOutl} WHEN e.outlook_id IS NOT NULL THEN 'Outlook' ELSE ev.anzeigename END"
+            : "ev.anzeigename");
         // Urlaubsantrag gibt es erst seit Version 6
         bool urlaub = spalten.Contains("urlaubsantrag_id");
         sql = sql.Replace("{URLAUB}", urlaub ? "e.urlaubsantrag_id, ua.status AS urlaub_status, ua.beantragt_am"

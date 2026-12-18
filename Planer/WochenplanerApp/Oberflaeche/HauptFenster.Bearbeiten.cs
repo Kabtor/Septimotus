@@ -1446,9 +1446,8 @@ public partial class HauptFenster
             MenueSkillTree.IsEnabled = zeile.MitarbeiterId != null;   // ansehen geht auch ohne Schreibrecht
             MenueMeMarkierung.IsEnabled = _benutzer != null;          // nur wenn das Programm weiß, wer ich bin
             MenueOutlook.IsEnabled = _benutzer != null;
-            MenueOutlookNeu.Visibility = _outlookTermine ? Visibility.Visible : Visibility.Collapsed;   // 1.163
             MenueOutlookEintragen.Visibility = zeile.IstOutlook ? Visibility.Visible : Visibility.Collapsed;   // 1.164
-            MenueOutlookEintragen.IsEnabled = !Plan.IsReadOnly;
+            MenueOutlookEintragen.IsEnabled = DarfOutlookEintragen(zeile);   // 1.608: auch mit Recht outlook_eintragen (eigene Zeile)
             OutlookKalenderMenueVorbereiten();   // 1.303
             // 1.582: Kopieren geht immer (auch nur lesen), Ausschneiden/Einfügen nur wer bearbeiten darf
             MenueKopieren.IsEnabled = Plan.SelectedCells.Count > 0;

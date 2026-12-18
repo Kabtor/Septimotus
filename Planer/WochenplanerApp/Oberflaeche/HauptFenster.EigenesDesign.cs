@@ -404,21 +404,6 @@ public partial class HauptFenster
 
     // ---- Rahmen und Menüs (seit 1.106 je Fenster) -----------------------------
 
-    /// <summary>Untermenü "Rahmen und Menüs" im Zahnrad › Designs.</summary>
-    private MenuItem RahmenMenue()
-    {
-        var oben = new MenuItem { Header = "Rahmen und Menüs", ToolTip = "Farbe von Leisten, Knöpfen und Menüs (dieses Fenster)" };
-        var schemata = new MenuItem { Header = "Farbschemata" };   // 1.119: die 25 Schemas in einem Untermenü
-        foreach (var stil in Rahmenfarben.Alle)
-        {
-            var punkt = new MenuItem { Header = stil.Name, IsCheckable = true, IsChecked = stil == MeinStil };
-            punkt.Click += (_, _) => RahmenSetzen(stil.Name, speichern: true);
-            (stil.Gruppe == Farbschemata.Gruppe ? schemata : oben).Items.Add(punkt);
-        }
-        if (schemata.Items.Count > 0) oben.Items.Add(schemata);
-        return oben;
-    }
-
     // ---- 1.106: Rahmen je Fenster (Wunsch: "alles je Fenster, mit Knopf für alle") ----
 
     /// <summary>Name des Rahmenstils dieses Fensters.</summary>

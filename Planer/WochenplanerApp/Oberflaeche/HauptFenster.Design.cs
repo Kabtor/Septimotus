@@ -85,32 +85,4 @@ public partial class HauptFenster
             return Designs.FirstOrDefault(x => x.Name == _design) ?? Designs[0];
         }
     }
-
-    /// <summary>
-    /// 1.84: Untermenü "Komplett-Designs": Rahmen, Plan, Wochentage und Markierungen auf einmal.
-    /// Der Rahmen gilt (wie immer) für alle Fenster, der Rest für dieses Fenster.
-    /// Die eigenen Einstellungen bleiben dabei erhalten (wieder wählbar über "Eigene Einstellungen …").
-    /// </summary>
-    private MenuItem KomplettMenue()
-    {
-        var oben = new MenuItem { Header = "Komplett-Designs", ToolTip = "Rahmen, Menüs, Wochenanzeige und Markierungen auf einmal" };
-        var schemata = new MenuItem { Header = "Farbschemata" };   // 1.122: die 25 Schemas im Untermenü
-        foreach (var k in KomplettDesigns.Alle)
-        {
-            var punkt = new MenuItem { Header = k.Name, IsCheckable = true, IsChecked = _design == k.Name, ToolTip = k.Beschreibung };
-            punkt.Click += (_, _) =>
-            {
-                RahmenSetzen(k.Werte.Rahmen, speichern: true);
-                DesignAnwenden(k.Name);
-                KontrastSetzen(_kontrast);
-                NeuLaden(weitersagen: false);
-                AnsichtSpeichern();
-                Statuszeile.Text = $"Komplett-Design „{k.Name}“. Feinschliff: Zahnrad › Designs › Eigene Einstellungen.";
-                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, FuellerAnpassen);
-            };
-            (k.Gruppe == Farbschemata.Gruppe ? schemata : oben).Items.Add(punkt);
-        }
-        if (schemata.Items.Count > 0) oben.Items.Add(schemata);
-        return oben;
-    }
 }

@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  KennwortFenster.cs – Kennwort für die SQL-Server-Anmeldung (1.287)
 // =====================================================================
 //  Arbeitet der Planer mit einem SQL Server über Benutzer und Kennwort
@@ -106,6 +106,29 @@ public class KennwortFenster : Window
     }
 
     /// <summary>Verbindung mit diesem Kennwort öffnen. Rückgabe: Fehlertext oder null (= klappt).</summary>
+    /// <summary>1.598: War der letzte Fehlschlag von Probieren nur "kein Netz"?</summary>
+    private static bool _letzterWarNetz;
+
+    /// <summary>
+    /// 1.598 (Anwender 17.12.2026: direkt nach dem Windows-Neustart kam das Kennwort-Fenster, weil
+    /// Netz/VPN noch nicht da waren): gemerktes Kennwort bei "kein Netz" bis zu 90 Sekunden still
+    /// immer wieder probieren, mit Hinweis im Startbild. Rückgabe wie Probieren.
+    /// VBA-Vergleich: Do ... Application.Wait Now + TimeValue("0:00:03") ... Loop Until ok Or Zeit um.
+    /// </summary>
+    private static string? ProbierenMitGeduld(string verbindung, string kennwort)
+    {
+        var uhr = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
+        {
+            _letzterWarNetz = false;
+            string? hinweis = Probieren(verbindung, kennwort);
+            if (hinweis == null || !_letzterWarNetz || uhr.Elapsed > TimeSpan.FromSeconds(90)) return hinweis;
+            Startbild.Zeigen();
+            Startbild.Melden("Warte auf Netz bzw. VPN …");
+            System.Threading.Thread.Sleep(3000);
+        }
+    }
+
     private static string? Probieren(string verbindung, string kennwort)
     {
         try
@@ -122,6 +145,7 @@ public class KennwortFenster : Window
         catch (Exception f) when (Fehlerprotokoll.IstVerbindungsfehler(f))
         {
             // 1.592: Netz weg sah aus wie ein falsches Kennwort (Kollege 17.12.2026)
+            _letzterWarNetz = true;
             Fehlerprotokoll.Schreiben("SQL-Anmeldung", f);
             return "Keine Verbindung zum Datenbank-Server (Netz, VPN oder Mobilfunk weg?).\n" +
                    "Das Kennwort wurde gar nicht geprüft. Bitte Netz prüfen und noch einmal „OK“ drücken.";
@@ -176,16 +200,31 @@ public class KennwortFenster : Window
         // 06.12.2026: Kennwort des Kollegen-Zugangs aus planer.datenbank.json (nur wenn die Vorgabe zu dieser Anmeldung passt)
         if (e.VorgabeKennwort() is { Length: > 0 } vorgabe)
         {
-            hinweis = Probieren(e.SqlServerVerbindung, vorgabe);
+            hinweis = ProbierenMitGeduld(e.SqlServerVerbindung, vorgabe);
             if (hinweis == null) { SqlServer.Kennwort = vorgabe; return true; }
+            if (_letzterWarNetz && OfflineKopie.Vorhanden && OfflineKopie.Stand() is not null)
+            {
+                SqlServer.Kennwort = vorgabe;   // 1.598: kein Netz, siehe unten
+                OfflineKopie.Modus = true;
+                return true;
+            }
             hinweis = "Das Kennwort aus der Vorgabe hat nicht geklappt. " + hinweis;
         }
         if (Gemerktes(e) is { Length: > 0 } gemerkt)
         {
-            hinweis = Probieren(e.SqlServerVerbindung, gemerkt);
+            hinweis = ProbierenMitGeduld(e.SqlServerVerbindung, gemerkt);
             if (hinweis == null) { SqlServer.Kennwort = gemerkt; return true; }
+            // 1.598: nach 90 s immer noch kein Netz: nicht nach dem Kennwort fragen (es ist ja nicht falsch),
+            // sondern die Offline-Kopie nur lesen, wenn es eine gibt (roter Hinweis im Planer)
+            if (_letzterWarNetz && OfflineKopie.Vorhanden && OfflineKopie.Stand() is not null)
+            {
+                SqlServer.Kennwort = gemerkt;
+                OfflineKopie.Modus = true;
+                return true;
+            }
             hinweis = "Das gemerkte Kennwort hat nicht geklappt. " + hinweis;
         }
+        Startbild.Schliessen();   // 1.598: falls beim Warten gezeigt, sonst läge es über dem Fenster
         return new KennwortFenster(e.SqlServerVerbindung, hinweis).ShowDialog() == true;
     }
 }

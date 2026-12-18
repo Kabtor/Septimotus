@@ -888,11 +888,6 @@
                         </MenuItem.Header>
                     </MenuItem>
                     <Separator/>
-                    <!-- 1.582: Zwischenablage auch im Rechtsklick (markierte Zellen, wie Strg + C/X/V) -->
-                    <MenuItem x:Name="MenueAusschneiden" Header="Ausschneiden" InputGestureText="Strg+X" Click="Menue_Ausschneiden"/>
-                    <MenuItem x:Name="MenueKopieren" Header="Kopieren" InputGestureText="Strg+C" Click="Menue_Kopieren"/>
-                    <MenuItem x:Name="MenueEinfuegen" Header="Einfügen" InputGestureText="Strg+V" Click="Menue_Einfuegen"/>
-                    <Separator/>
                     <MenuItem x:Name="MenueLink" Header="Link bearbeiten …"
                               InputGestureText="Strg+K" Click="Menue_Link"/>
                     <!-- nur bei Infozeilen: Name umschalten (Einträge kommen aus der Tabelle einstellung) -->
@@ -921,15 +916,23 @@
                     <!-- Roter Strich unter meinen Zeilen und denen meines AV ein/aus (HauptFenster.Modus.cs) -->
                     <MenuItem x:Name="MenueMeMarkierung" Header="Me-Markierung" ToolTip="Roter Strich unter mir und meinem AV"
                               IsCheckable="True" IsChecked="True" Click="Menue_MeMarkierung"/>
-                    <!-- 1.161: meine Outlook-Termine als eigene Zeile (nur ich sehe sie, HauptFenster.Outlook.cs) -->
-                    <MenuItem x:Name="MenueOutlook" Header="Outlook-Termine (beta)" ToolTip="Unter deiner letzten Zeile je Tag deine Termine aus Outlook (nur du siehst sie)"
-                              IsCheckable="True" IsChecked="False" Click="Menue_OutlookTermine"/>
-                    <MenuItem x:Name="MenueOutlookNeu" Header="Outlook-Termine neu lesen" Click="Menue_OutlookNeu"/>
+                    <!-- 1.164: Outlook-Termin aus der eigenen Outlook-Zeile in den Plan (nur auf Outlook-Zeilen sichtbar) -->
                     <MenuItem x:Name="MenueOutlookEintragen" Header="Outlook-Termin für alle sichtbar eintragen …" InputGestureText="Doppelklick"
                               Click="Menue_OutlookEintragen"/>
-                    <!-- 1.303: meine Planer-Termine in meinen Outlook-Kalender (entscheidet jeder selbst, HauptFenster.OutlookKalender.cs) -->
-                    <MenuItem x:Name="MenueOutlookKalender" Header="Meine Termine in meinen Outlook-Kalender"
-                              IsCheckable="True" IsChecked="False" Click="Menue_OutlookKalender"/>
+                    <!-- 1.608: alles zu Outlook in einem Untermenü (HauptFenster.Outlook.cs, HauptFenster.OutlookKalender.cs) -->
+                    <MenuItem x:Name="MenueOutlookEinstellungen" Header="Outlook-Einstellungen">
+                        <MenuItem x:Name="MenueOutlook" Header="Meine Outlook-Termine anzeigen (nur für mich sichtbar)"
+                                  ToolTip="Unter deiner letzten Zeile je Tag deine Termine aus Outlook (nur du siehst sie)"
+                                  IsCheckable="True" IsChecked="False" Click="Menue_OutlookTermine"/>
+                        <MenuItem x:Name="MenueOutlookKalender" Header="Meinen Wochenplaner in Outlook synchronisieren"
+                                  IsCheckable="True" IsChecked="False" Click="Menue_OutlookKalender"/>
+                        <MenuItem x:Name="MenueOutlookOhneErinnerung" Header="      ohne Erinnerung"
+                                  IsCheckable="True" IsChecked="True" Click="Menue_OutlookErinnerung"/>
+                        <MenuItem x:Name="MenueOutlookMitErinnerung" Header="      mit Erinnerung …"
+                                  IsCheckable="True" IsChecked="False" Click="Menue_OutlookErinnerung"/>
+                        <Separator/>
+                        <MenuItem x:Name="MenueOutlookNeu" Header="Outlook-Termine neu lesen" Click="Menue_OutlookNeu"/>
+                    </MenuItem>
                     <!-- Links "Größe": vier verschieden große A = Blindfischstufe aus, 1, 2, 3 (wie die
                          Schriftgrößen-Knöpfe auf manchen Webseiten). Rechts "Kontrast": vier Stufen
                          (HauptFenster.Kontrast.cs). Das Menü bleibt offen, man sieht gleich die Wirkung. -->
@@ -990,6 +993,11 @@
                             </Grid>
                         </MenuItem.Header>
                     </MenuItem>
+                    <Separator/>
+                    <!-- Zwischenablage (markierte Zellen, wie Strg + C/X/V), seit 1.593 unten -->
+                    <MenuItem x:Name="MenueAusschneiden" Header="Ausschneiden" InputGestureText="Strg+X" Click="Menue_Ausschneiden"/>
+                    <MenuItem x:Name="MenueKopieren" Header="Kopieren" InputGestureText="Strg+C" Click="Menue_Kopieren"/>
+                    <MenuItem x:Name="MenueEinfuegen" Header="Einfügen" InputGestureText="Strg+V" Click="Menue_Einfuegen"/>
                     <Separator/>
                     <MenuItem x:Name="MenueRueckgaengig" Header="Rückgängig"
                               InputGestureText="Strg+Z" Click="Menue_Rueckgaengig"/>

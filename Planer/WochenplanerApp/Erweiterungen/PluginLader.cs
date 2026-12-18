@@ -177,19 +177,32 @@ public static class PluginLader
     {
         Alle.Clear();
         if (ausDatenbank != null) Alle.AddRange(ausDatenbank);
-        var schonDa = new HashSet<string>(Alle.Select(e => e.Dateiname), StringComparer.OrdinalIgnoreCase);
+        // 1.593: Nur ein Plugin aus der Datenbank, das hier auch LÄUFT, hat Vorrang. Braucht es z. B. einen neueren
+        // Planer (ein Kollege mit neuerem Stand hat es eingespielt), gilt das mitgelieferte aus dem Programmordner
+        // (Anwender 17.12.2026: sonst fehlte das Firmen-Plugin ganz – anderes Design, neutrales Startbild).
+        var schonDa = new HashSet<string>(Alle.Where(e => e.Plugin != null && e.Fehler == null).Select(e => e.Dateiname),
+                                          StringComparer.OrdinalIgnoreCase);
         foreach (var datei in ordner.SelectMany(DateienIn).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             if (schonDa.Contains(Path.GetFileName(datei))) continue;   // die aus der Datenbank gilt
             var eintrag = new PluginEintrag { Datei = datei, Aus = aus.Contains(Path.GetFileName(datei)) };
-            Alle.Add(eintrag);
-            if (eintrag.Aus) continue;
+            if (eintrag.Aus) { if (!Alle.Any(e => e.Dateiname.Equals(eintrag.Dateiname, StringComparison.OrdinalIgnoreCase))) Alle.Add(eintrag); continue; }
             try { eintrag.Plugin = Erzeugen(datei); }
             catch (Exception f)
             {
                 eintrag.Fehler = (f as TargetInvocationException)?.InnerException?.Message ?? f.Message;
                 Fehlerprotokoll.Schreiben("Plugin laden: " + datei, f);
             }
+            var kaputtAusDb = Alle.FirstOrDefault(e => e.AusDatenbank && e.Dateiname.Equals(eintrag.Dateiname, StringComparison.OrdinalIgnoreCase));
+            if (kaputtAusDb != null)
+            {
+                if (eintrag.Plugin == null || eintrag.Fehler != null) continue;   // beide gehen nicht: die Meldung der Datenbank-Fassung bleibt
+                Fehlerprotokoll.Schreiben("Plugin " + eintrag.Dateiname + ": Fassung aus der Datenbank geht hier nicht (" + kaputtAusDb.Fehler +
+                                          "), nehme die aus dem Programmordner", new InvalidOperationException(kaputtAusDb.Fehler));
+                Alle.Remove(kaputtAusDb);
+            }
+            Alle.Add(eintrag);
+            schonDa.Add(eintrag.Dateiname);
         }
     }
 
