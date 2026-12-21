@@ -141,9 +141,13 @@ dem Tag.
 ## Datenschutz
 
 Septimotus sendet keine Planungsdaten an Dritte. Einzige Verbindung ins Internet
-ist die Suche nach neuen Versionen bei GitHub (api.github.com) beim Start; GitHub
-sieht dabei die IP-Adresse. Beim ersten Start fragt das Programm, ob es das darf,
-abschalten geht jederzeit über Zahnrad › „Beim Start nach neuen Versionen suchen“.
+ist die Suche nach neuen Versionen bei GitHub (api.github.com) beim Start und,
+falls es eine gibt, der Download der Release-Zip von github.com; GitHub sieht dabei
+die IP-Adresse. Eine neue Version wird automatisch im Hintergrund geladen und beim
+Schließen eingespielt. Beim ersten Start fragt das Programm, ob es nachsehen darf.
+Abschalten geht jederzeit: Zahnrad › „Neue Versionen automatisch installieren“
+(dann wird vorher gefragt) bzw. „Beim Start nach neuen Versionen suchen“ (dann
+keine Verbindung).
 Ausführlich: [Datenschutz](https://kabtor.github.io/Septimotus/datenschutz.html).
 
 ## Code signing policy

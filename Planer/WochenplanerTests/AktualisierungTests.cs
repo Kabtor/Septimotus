@@ -58,4 +58,22 @@ public class AktualisierungTests
         Assert.IsNull(Aktualisierung.SuchenAsync("").GetAwaiter().GetResult());
         Assert.AreEqual(Aktualisierung.Vorgabe, new Einstellungen().UpdateQuelle, "ohne Eintrag gilt die Vorgabe");
     }
+
+    // 1.620: automatisches Update wird beim Schließen eingespielt, ohne den Planer wieder zu starten
+    [TestMethod]
+    public void Automatisch_ohne_Neustart_und_standardmaessig_an()
+    {
+        string s = Aktualisierung.SkriptText(7, "n", "p", @"C:\p\Wochenplaner.exe", null, neuStarten: false);
+        StringAssert.Contains(s, "robocopy");
+        Assert.IsFalse(s.Contains("start \"\""), "nach dem Schließen nicht wieder starten");
+        Assert.IsTrue(new Einstellungen().UpdateAutomatisch, "Standard: automatisch");
+    }
+
+    [TestMethod]
+    public void Ohne_bereites_Update_passiert_beim_Beenden_nichts()
+    {
+        Aktualisierung.Bereit = null;
+        Aktualisierung.BeimBeendenEinspielen();   // darf nichts tun und nichts werfen
+        Assert.IsNull(Aktualisierung.Bereit);
+    }
 }

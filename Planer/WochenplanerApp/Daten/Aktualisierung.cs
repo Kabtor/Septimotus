@@ -11,13 +11,18 @@
 //  Die Zips heißen  Septimotus-<Version>-win-x64.zip        (mit .NET)
 //              und  Septimotus-<Version>-win-x64-klein.zip  (braucht .NET)
 //
-//  Ablauf beim Aktualisieren (immer erst nach Nachfrage, HauptFenster.Aktualisierung.cs):
+//  Ablauf beim Aktualisieren (HauptFenster.Aktualisierung.cs):
 //    1. Zip in %LOCALAPPDATA%\Wochenplaner\Update laden, Prüfsumme prüfen
 //    2. auspacken
 //    3. kleines Hilfsskript starten, Planer beenden
 //    4. das Skript wartet, bis der Planer zu ist, kopiert die neuen Dateien
 //       über die alten (Einstellungen und Datenbanken bleiben) und startet
 //       den Planer neu
+//  1.620: Automatisch (Standard, Einstellung UpdateAutomatisch): Schritt 1-2
+//  laufen still im Hintergrund, Schritt 3-4 erst, wenn der Nutzer den
+//  Planer ohnehin schließt (dann ohne Neustart). Fährt Windows gerade
+//  herunter, wird nicht kopiert (das Skript könnte mittendrin abbrechen);
+//  dann beim nächsten Mal. Ohne Automatik: Rückfrage wie bisher.
 //  Ein laufendes Programm kann seine eigenen Dateien nicht überschreiben,
 //  deshalb der Umweg über das Skript.
 //
@@ -207,7 +212,8 @@ public static class Aktualisierung
     /// Inhalt des Hilfsskripts: warten, bis der Planer zu ist, Dateien kopieren, neu starten.
     /// Einstellungen, Ansicht und Datenbanken im Programmordner bleiben, wie sie sind.
     /// </summary>
-    public static string SkriptText(int prozessId, string neu, string programmordner, string startDatei, string? startArgument)
+    public static string SkriptText(int prozessId, string neu, string programmordner, string startDatei, string? startArgument,
+                                    bool neuStarten = true)
     {
         string start = startArgument == null ? $"\"{startDatei}\"" : $"\"{startDatei}\" \"{startArgument}\"";
         return string.Join("\r\n",
@@ -219,11 +225,56 @@ public static class Aktualisierung
             $"robocopy \"{neu.TrimEnd('\\')}\" \"{programmordner.TrimEnd('\\')}\" /E /R:5 /W:1 /XF planer.einstellungen.json planer.ansicht.json *.db *.db-wal *.db-shm /NFL /NDL /NJH /NJS /NP >nul",
             // Fehler: Merker schreiben, der Planer meldet es beim nächsten Start (FehlgeschlagenMelden)
             $"if errorlevel 8 echo fehlgeschlagen> \"{Path.Combine(Arbeitsordner, Fehlermerker)}\"",
-            $"start \"\" {start}",
+            // 1.620: beim automatischen Update (Planer wurde vom Nutzer geschlossen) nicht wieder starten
+            neuStarten ? $"start \"\" {start}" : "rem ohne Neustart",
             "") ;
     }
 
     private const string Fehlermerker = "fehlgeschlagen.txt";
+
+    /// <summary>1.620: Merker mit der Version, die beim Beenden eingespielt wurde (für die Meldung beim nächsten Start).</summary>
+    private const string Erwartetmerker = "erwartet.txt";
+
+    /// <summary>
+    /// 1.620: Fertig geladenes und ausgepacktes Update, das beim Beenden eingespielt wird (null = keins).
+    /// VBA-Vergleich: eine Modul-Variable, die bis zum Workbook_BeforeClose gemerkt wird.
+    /// </summary>
+    public static (Version Version, string Ordner)? Bereit { get; set; }
+
+    /// <summary>1.620: Fährt Windows gerade herunter oder meldet sich der Nutzer ab? (App.xaml.cs, SessionEnding)</summary>
+    public static bool WindowsEndet { get; set; }
+
+    /// <summary>
+    /// 1.620: Beim Beenden des Planers aufrufen (App.xaml.cs, Exit). Liegt ein fertiges Update bereit,
+    /// wird es jetzt eingespielt, ohne den Planer neu zu starten. Fehler nur ins Protokoll.
+    /// </summary>
+    public static void BeimBeendenEinspielen()
+    {
+        if (Bereit is not { } b || WindowsEndet) return;
+        try
+        {
+            File.WriteAllText(Path.Combine(Arbeitsordner, Erwartetmerker), b.Version.ToString());
+            Starten(b.Ordner, neuStarten: false);
+        }
+        catch (Exception f) { Fehlerprotokoll.Schreiben("Update beim Beenden", f); }
+    }
+
+    /// <summary>
+    /// 1.620: Wurde beim letzten Beenden ein Update eingespielt und läuft jetzt diese Version?
+    /// Gibt dann die Version zurück (einmal melden reicht, Merker wird gelöscht), sonst null.
+    /// </summary>
+    public static Version? GeradeAktualisiert()
+    {
+        try
+        {
+            string merker = Path.Combine(Arbeitsordner, Erwartetmerker);
+            if (!File.Exists(merker)) return null;
+            var soll = VersionAus(File.ReadAllText(merker));
+            File.Delete(merker);
+            return soll != null && EigeneVersion >= soll ? EigeneVersion : null;
+        }
+        catch { return null; }
+    }
 
     /// <summary>
     /// Ist das letzte Update beim Kopieren gescheitert? Gibt dann true zurück und löscht den Merker
@@ -242,14 +293,14 @@ public static class Aktualisierung
     }
 
     /// <summary>Hilfsskript schreiben und starten. Danach muss sich der Planer selbst beenden.</summary>
-    public static void Starten(string neu)
+    public static void Starten(string neu, bool neuStarten = true)
     {
         string startDatei = Environment.ProcessPath ?? throw new InvalidOperationException("Programmpfad unbekannt.");
         // Mit "dotnet Wochenplaner.dll" gestartet: so auch wieder starten
         string? argument = Path.GetFileNameWithoutExtension(startDatei).Equals("dotnet", StringComparison.OrdinalIgnoreCase)
             ? Path.Combine(Programmordner, "Wochenplaner.dll") : null;
         string skript = Path.Combine(Arbeitsordner, "aktualisieren.cmd");
-        File.WriteAllText(skript, SkriptText(Environment.ProcessId, neu, Programmordner, startDatei, argument));
+        File.WriteAllText(skript, SkriptText(Environment.ProcessId, neu, Programmordner, startDatei, argument, neuStarten));
         Process.Start(new ProcessStartInfo("cmd.exe", $"/c \"{skript}\"")
         {
             UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Arbeitsordner

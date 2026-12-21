@@ -3,8 +3,12 @@
 // =====================================================================
 //  Die eigentliche Arbeit (suchen, laden, prüfen, auspacken, Dateien
 //  tauschen) steht in Daten/Aktualisierung.cs. Hier nur die Fragen an
-//  den Nutzer. Es wird NIE ohne Rückfrage aktualisiert.
-//  Aus, solange in planer.einstellungen.json keine "UpdateQuelle" steht.
+//  den Nutzer.
+//  1.620: Standard ist „automatisch“: neue Version still im Hintergrund
+//  laden, beim Schließen des Planers einspielen. Ohne Haken im Zahnrad
+//  („Neue Versionen automatisch installieren“) wird wie bisher gefragt.
+//  Aus, solange in planer.einstellungen.json keine "UpdateQuelle" steht
+//  (der interne Planer: dort holt Wochenplaner_starten.vbs die Updates).
 // =====================================================================
 
 using System.Windows;
@@ -24,10 +28,11 @@ public partial class HauptFenster
         if (!einst.UpdateSuchen) return false;
         if (einst.UpdateHinweis || !einst.UpdateQuelle.StartsWith("github:", StringComparison.OrdinalIgnoreCase)) return true;
         bool ja = Meldung.Show(this,
-            "Soll der Planer beim Start auf GitHub nachsehen, ob es eine neue Version gibt?\n\n" +
+            "Soll der Planer beim Start auf GitHub nachsehen, ob es eine neue Version gibt, und sie automatisch installieren?\n\n" +
             "Dabei erfährt GitHub (Microsoft) die IP-Adresse dieses Rechners, wie bei jedem Aufruf einer Webseite. " +
-            "Sonst wird nichts gesendet, keine Daten aus dem Plan. Installiert wird nie ohne Rückfrage.\n\n" +
-            "Ändern geht jederzeit: Zahnrad › „Beim Start nach neuen Versionen suchen“.",
+            "Sonst wird nichts gesendet, keine Daten aus dem Plan. Eine neue Version wird im Hintergrund geladen " +
+            "und eingespielt, wenn du den Planer das nächste Mal schließt.\n\n" +
+            "Ändern geht jederzeit: Zahnrad › „Beim Start nach neuen Versionen suchen“ bzw. „Neue Versionen automatisch installieren“.",
             "Nach Updates suchen?", MessageBoxButton.YesNo, MessageBoxImage.Question, new[] { "Ja, nachsehen", "Nein, nie" }) == MessageBoxResult.Yes;
         try
         {
@@ -61,6 +66,46 @@ public partial class HauptFenster
             catch (Exception f) { Fehlerprotokoll.Schreiben("Update-Haken", f); Statuszeile.Text = "Konnte nicht gespeichert werden: " + f.Message; }
         };
         menue.Items.Add(punkt);
+
+        // 1.620: automatisch installieren (Standard an); ohne Haken wird beim Start gefragt
+        var auto = new System.Windows.Controls.MenuItem
+        {
+            Header = "Neue Versionen automatisch installieren", IsCheckable = true, IsChecked = einst.UpdateAutomatisch,
+            IsEnabled = einst.UpdateSuchen,
+            ToolTip = "Lädt eine neue Version im Hintergrund und spielt sie ein, wenn du den Planer schließt. Ohne Haken wird beim Start gefragt.",
+        };
+        auto.Click += (_, _) =>
+        {
+            try
+            {
+                einst.WertSpeichern("UpdateAutomatisch", auto.IsChecked ? "true" : "false");
+                Statuszeile.Text = auto.IsChecked ? "Neue Versionen werden automatisch installiert (beim Schließen des Planers)."
+                                                  : "Vor jeder neuen Version wird wieder gefragt.";
+            }
+            catch (Exception f) { Fehlerprotokoll.Schreiben("Update-Automatik", f); Statuszeile.Text = "Konnte nicht gespeichert werden: " + f.Message; }
+        };
+        menue.Items.Add(auto);
+
+        // 1.620: Update liegt schon bereit: auf Wunsch gleich einspielen statt erst beim Schließen
+        if (Aktualisierung.Bereit is { } bereit)
+        {
+            var jetzt = new System.Windows.Controls.MenuItem { Header = $"Version {bereit.Version} jetzt installieren (Planer startet neu)" };
+            jetzt.Click += (_, _) =>
+            {
+                try
+                {
+                    Aktualisierung.Bereit = null;   // nicht beim Beenden ein zweites Mal
+                    Aktualisierung.Starten(bereit.Ordner);
+                    Application.Current.Shutdown();
+                }
+                catch (Exception f)
+                {
+                    Fehlerprotokoll.Schreiben("Update jetzt", f, vonHand: true);
+                    Statuszeile.Text = "Das Update hat nicht geklappt: " + Fehlerprotokoll.Verstaendlich(f);
+                }
+            };
+            menue.Items.Add(jetzt);
+        }
     }
 
     /// <summary>Nach dem Start im Hintergrund nachsehen (App.xaml.cs). Der Planer ist währenddessen ganz normal bedienbar.</summary>
@@ -70,6 +115,8 @@ public partial class HauptFenster
         {
             if (Aktualisierung.LetztesFehlgeschlagen())
                 Statuszeile.Text = "Das letzte Update konnte nicht kopiert werden (Datei gesperrt?). Es läuft die bisherige Version.";
+            else if (Aktualisierung.GeradeAktualisiert() is { } neueVersion)
+                Statuszeile.Text = $"Der Planer wurde auf Version {neueVersion} aktualisiert.";
 
             var einst = Einstellungen.Laden();
             string quelle = einst.UpdateQuelle;
@@ -81,6 +128,24 @@ public partial class HauptFenster
             if (!Aktualisierung.ProgrammordnerBeschreibbar())
             {
                 Statuszeile.Text = $"Neue Version {angebot.Version} verfügbar. Bitte über die IT bzw. das Softwareportal aktualisieren.";
+                return;
+            }
+
+            // 1.620: automatisch = still laden, beim Schließen einspielen (Aktualisierung.BeimBeendenEinspielen)
+            if (einst.UpdateAutomatisch)
+            {
+                try
+                {
+                    string ordner = await Aktualisierung.VorbereitenAsync(angebot);
+                    Aktualisierung.Bereit = (angebot.Version, ordner);
+                    Statuszeile.Text = $"Neue Version {angebot.Version} ist geladen und wird beim Schließen des Planers installiert.";
+                }
+                catch (Exception f)
+                {
+                    // still: nur Protokoll und Statuszeile, beim nächsten Start wird es wieder versucht
+                    Fehlerprotokoll.Schreiben("Update automatisch laden", f);
+                    Statuszeile.Text = $"Neue Version {angebot.Version} konnte nicht geladen werden, nächster Versuch beim nächsten Start.";
+                }
                 return;
             }
 

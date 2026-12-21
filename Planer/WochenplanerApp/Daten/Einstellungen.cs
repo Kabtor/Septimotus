@@ -211,6 +211,13 @@ public class Einstellungen
     public bool UpdateSuchen { get; set; } = true;
     public bool UpdateHinweis { get; set; } = false;
 
+    /// <summary>
+    /// 1.620: Neue Versionen automatisch laden und beim Schließen des Planers einspielen (Standard an,
+    /// Haken im Zahnrad-Menü). false = wie bisher: beim Start fragen „Jetzt aktualisieren?“.
+    /// Wirkt nur, wenn UpdateSuchen an ist und der Programmordner beschreibbar ist.
+    /// </summary>
+    public bool UpdateAutomatisch { get; set; } = true;
+
     /// <summary>1.175: true = mit TestSqliteDatei arbeiten statt mit SqliteDatei.</summary>
     public bool Testdatenbank { get; set; } = false;
 

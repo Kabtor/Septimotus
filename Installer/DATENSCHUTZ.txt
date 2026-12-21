@@ -6,9 +6,13 @@ Alle Daten liegen in der Datenbank, die Sie beim ersten Start selbst wählen.
 Einzige Verbindung ins Internet: Beim Start fragt Septimotus bei GitHub
 (api.github.com) nach, ob es eine neuere Version gibt. Dabei verarbeitet
 GitHub die IP-Adresse dieses Rechners sowie Datum und Uhrzeit, wie bei
-jedem Aufruf einer Webseite. Installiert wird nur nach Rückfrage.
+jedem Aufruf einer Webseite. Gibt es eine neue Version, wird sie
+automatisch im Hintergrund von github.com geladen und beim Schließen
+eingespielt. Gesendet wird dabei nichts Zusätzliches.
 
 Beim ersten Start fragt das Programm, ob es nachsehen darf. Abschalten
-geht jederzeit: Zahnrad > "Beim Start nach neuen Versionen suchen".
+geht jederzeit: Zahnrad > "Neue Versionen automatisch installieren"
+(dann wird vorher gefragt) bzw. "Beim Start nach neuen Versionen suchen"
+(dann keine Verbindung).
 
 Ausführlich: https://kabtor.github.io/Septimotus/datenschutz.html

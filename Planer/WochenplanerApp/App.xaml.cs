@@ -118,7 +118,10 @@ public partial class App : Application
         haupt.PluginsStarten();   // Plugins laden und starten (Oberflaeche/HauptFenster.Erweiterungen.cs)
         Startbild.MarkeMerken(DesignPakete.LogoVonPlugin);   // Logo fürs nächste Startbild (ohne Plugin: Septimotus)
         haupt.GemerkteFensterOeffnen();   // Oberflaeche/HauptFenster.Fenster.cs
-        haupt.UpdatePruefen();   // neue Version? nur mit Rückfrage (Oberflaeche/HauptFenster.Aktualisierung.cs)
+        haupt.UpdatePruefen();   // neue Version? automatisch oder mit Rückfrage (Oberflaeche/HauptFenster.Aktualisierung.cs)
+        // 1.620: fertig geladenes Update beim Beenden einspielen, aber nicht, wenn Windows gerade herunterfährt
+        SessionEnding += (_, _) => Wochenplaner.Daten.Aktualisierung.WindowsEndet = true;
+        Exit += (_, _) => Wochenplaner.Daten.Aktualisierung.BeimBeendenEinspielen();
         EinmalStarten.AufKlingelHoeren(this);   // ab jetzt: zweiter Start holt dieses Fenster nach vorne
     }
 
