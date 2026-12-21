@@ -20,7 +20,7 @@ namespace Wochenplaner.Erweiterungen;
 /// <summary>Versionsnummer des Vertrags. Steigt, wenn IPlanerKontext neue Möglichkeiten bekommt.</summary>
 public static class PlanerSchnittstelle
 {
-    public const int Version = 14;   // 2 (1.260): Datenbank, Frage, Tagesmarkierung "Dienst"; 3 (1.262): Auswahl, ZumTag, Nachschlagen, Report-Abschnitt; 4 (1.263): Aufträge und Pool; 5 (1.439): WortWahl; 6 (1.475): Tastenkürzel; 7 (1.488): externe Pool-Quelle, Pool neu zeigen; 8 (1.489): Einplanen, Auftrag bearbeiten, Doppelklick, Eintrag ändern; 9 (1.495): F5; 10 (1.551): Rechtsklick am Eintrag, Pool-Knopf neben „Ordner öffnen“, Einstellung, Pool-Bereiche; 11 (1.564): Liste bedienen wie im Pool, zum Eintrag im Plan springen; 12 (1.567): Zahnrad-Punkt beim Auftragspool; 13 (1.589): eigene Spalte im Pool; 14 (1.628): Pool-Spalte mit Tooltip
+    public const int Version = 15;   // 2 (1.260): Datenbank, Frage, Tagesmarkierung "Dienst"; 3 (1.262): Auswahl, ZumTag, Nachschlagen, Report-Abschnitt; 4 (1.263): Aufträge und Pool; 5 (1.439): WortWahl; 6 (1.475): Tastenkürzel; 7 (1.488): externe Pool-Quelle, Pool neu zeigen; 8 (1.489): Einplanen, Auftrag bearbeiten, Doppelklick, Eintrag ändern; 9 (1.495): F5; 10 (1.551): Rechtsklick am Eintrag, Pool-Knopf neben „Ordner öffnen“, Einstellung, Pool-Bereiche; 11 (1.564): Liste bedienen wie im Pool, zum Eintrag im Plan springen; 12 (1.567): Zahnrad-Punkt beim Auftragspool; 13 (1.589): eigene Spalte im Pool; 14 (1.628): Pool-Spalte mit Tooltip; 15 (1.633): eigener Punkt im Pool-Rechtsklick
 }
 
 /// <summary>
@@ -270,4 +270,13 @@ public interface IPlanerKontext
     /// beim Anzeigen gefragt und müssen schnell sein. Tooltip null oder leer = keiner.
     /// </summary>
     void PoolSpalteMitTipp(string kopf, Func<Daten.PoolAuftrag, string?> wert, double breite, Func<Daten.PoolAuftrag, string?> tipp);
+
+    // ---- ab Version 15 -------------------------------------------------
+
+    /// <summary>
+    /// 1.633: eigener Punkt im Rechtsklick-Menü des Auftragspools (unter „Ordner öffnen“). sichtbar wird beim Öffnen
+    /// des Menüs je Auftrag gefragt (schnell halten), aktion beim Klick.
+    /// VBA-Vergleich: ein zusätzlicher Eintrag im Kontextmenü (CommandBars("Cell").Controls.Add).
+    /// </summary>
+    void PoolMenuePunkt(string text, Func<Daten.PoolAuftrag, bool> sichtbar, Action<Daten.PoolAuftrag> aktion);
 }

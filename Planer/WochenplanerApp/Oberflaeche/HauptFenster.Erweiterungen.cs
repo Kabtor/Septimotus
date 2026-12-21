@@ -222,6 +222,9 @@ public partial class HauptFenster
             Erweiterungen.Auftraege.PoolSpaltenTippSetzen(wert, tipp);
         }
 
+        public void PoolMenuePunkt(string text, Func<Daten.PoolAuftrag, bool> sichtbar, Action<Daten.PoolAuftrag> aktion) =>
+            Erweiterungen.Auftraege.PoolMenuePunktHinzufuegen(text, sichtbar, aktion);
+
         public PlanerDatenbank? Datenbank => _fenster._db;
 
         public bool Frage(string text, string titel) => _fenster.Dispatcher.Invoke(() =>

@@ -54,6 +54,15 @@ public static class Auftraege
     public static void PoolSpaltenTippSetzen(Func<PoolAuftrag, string?> wert, Func<PoolAuftrag, string?> tipp) => _tipps[wert] = tipp;
     public static Func<PoolAuftrag, string?>? PoolSpaltenTipp(Func<PoolAuftrag, string?> wert) => _tipps.GetValueOrDefault(wert);
 
+    /// <summary>1.633: Punkte von Plugins im Pool-Rechtsklick (Text, sichtbar?, Aktion).</summary>
+    private static readonly List<(string Text, Func<PoolAuftrag, bool> Sichtbar, Action<PoolAuftrag> Aktion)> _menuePunkte = new();
+    public static void PoolMenuePunktHinzufuegen(string text, Func<PoolAuftrag, bool> sichtbar, Action<PoolAuftrag> aktion)
+    {
+        _menuePunkte.RemoveAll(p => p.Text == text);   // Plugin neu gestartet: nicht doppelt
+        _menuePunkte.Add((text, sichtbar, aktion));
+    }
+    public static IReadOnlyList<(string Text, Func<PoolAuftrag, bool> Sichtbar, Action<PoolAuftrag> Aktion)> PoolMenuePunkte => _menuePunkte;
+
     // ---- vom Plugin (über den Kontext) ---------------------------------
 
     public static void OrdnermusterSetzen(Func<string, PoolAuftrag?> zerlegen) => _ordnermuster = zerlegen;

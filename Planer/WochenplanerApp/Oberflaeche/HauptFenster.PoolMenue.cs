@@ -72,6 +72,22 @@ public partial class HauptFenster
                 m.Items.Add(ordner);
             }
 
+            // ---- Punkte von Plugins (1.633, z. B. „Bestellportal“) ----
+            foreach (var (text, sichtbar, aktion) in Erweiterungen.Auftraege.PoolMenuePunkte)
+            {
+                bool zeigen;
+                try { zeigen = sichtbar(a); }
+                catch (Exception f) { Fehlerprotokoll.Schreiben("Pool-Rechtsklick: " + text, f); zeigen = false; }
+                if (!zeigen) continue;
+                var punkt = new MenuItem { Header = text };
+                punkt.Click += (_, _) =>
+                {
+                    try { aktion(a); }
+                    catch (Exception f) { Fehlerprotokoll.Schreiben("Pool-Rechtsklick: " + text, f); status.Text = text + ": " + Fehlerprotokoll.VerstaendlichKurz(f); }
+                };
+                m.Items.Add(punkt);
+            }
+
             // ---- Eingeplant am ▸ ----
             List<PlanerDatenbank.PoolPlanTag> tage;
             try { tage = a.PlanNummer == null ? new() : db.PoolHistorie(a).Tage; }
