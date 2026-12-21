@@ -23,6 +23,9 @@
 //  Planer ohnehin schließt (dann ohne Neustart). Fährt Windows gerade
 //  herunter, wird nicht kopiert (das Skript könnte mittendrin abbrechen);
 //  dann beim nächsten Mal. Ohne Automatik: Rückfrage wie bisher.
+//  1.621: Kopiert wird in einen Nebenordner, dann werden die Ordner per
+//  Umbenennen getauscht (OrdnerTauschBefehle). So liegt nach einem Absturz
+//  nie ein Gemisch aus alter und neuer Version im Programmordner.
 //  Ein laufendes Programm kann seine eigenen Dateien nicht überschreiben,
 //  deshalb der Umweg über das Skript.
 //
@@ -212,22 +215,95 @@ public static class Aktualisierung
     /// Inhalt des Hilfsskripts: warten, bis der Planer zu ist, Dateien kopieren, neu starten.
     /// Einstellungen, Ansicht und Datenbanken im Programmordner bleiben, wie sie sind.
     /// </summary>
+    /// <param name="ordnerTauschen">
+    /// 1.621: true = sicherer Weg über einen Nebenordner (siehe OrdnerTauschBefehle). false = wie bis 1.620
+    /// die neuen Dateien direkt über die alten kopieren (nur, wenn man neben dem Programmordner nichts
+    /// anlegen darf).
+    /// </param>
     public static string SkriptText(int prozessId, string neu, string programmordner, string startDatei, string? startArgument,
-                                    bool neuStarten = true)
+                                    bool neuStarten = true, bool ordnerTauschen = false)
     {
         string start = startArgument == null ? $"\"{startDatei}\"" : $"\"{startDatei}\" \"{startArgument}\"";
-        return string.Join("\r\n",
+        string merker = Path.Combine(Arbeitsordner, Fehlermerker);
+        var zeilen = new List<string>
+        {
             "@echo off",
             "chcp 65001 >nul",
             "echo Septimotus wird aktualisiert ...",
             ":warten",
             $"tasklist /FI \"PID eq {prozessId}\" | find \"{prozessId}\" >nul && (timeout /t 1 /nobreak >nul & goto warten)",
-            $"robocopy \"{neu.TrimEnd('\\')}\" \"{programmordner.TrimEnd('\\')}\" /E /R:5 /W:1 /XF planer.einstellungen.json planer.ansicht.json *.db *.db-wal *.db-shm /NFL /NDL /NJH /NJS /NP >nul",
+        };
+        if (ordnerTauschen)
+            zeilen.AddRange(OrdnerTauschBefehle(neu, programmordner, merker));
+        else
+        {
+            zeilen.Add($"robocopy \"{neu.TrimEnd('\\')}\" \"{programmordner.TrimEnd('\\')}\" /E /R:5 /W:1 {Behalten} /NFL /NDL /NJH /NJS /NP >nul");
             // Fehler: Merker schreiben, der Planer meldet es beim nächsten Start (FehlgeschlagenMelden)
-            $"if errorlevel 8 echo fehlgeschlagen> \"{Path.Combine(Arbeitsordner, Fehlermerker)}\"",
-            // 1.620: beim automatischen Update (Planer wurde vom Nutzer geschlossen) nicht wieder starten
-            neuStarten ? $"start \"\" {start}" : "rem ohne Neustart",
-            "") ;
+            zeilen.Add($"if errorlevel 8 echo fehlgeschlagen> \"{merker}\"");
+        }
+        // 1.620: beim automatischen Update (Planer wurde vom Nutzer geschlossen) nicht wieder starten
+        zeilen.Add(neuStarten ? $"start \"\" {start}" : "rem ohne Neustart");
+        zeilen.Add("");
+        return string.Join("\r\n", zeilen);
+    }
+
+    /// <summary>Dateien, die ein Update nie überschreibt (robocopy /XF).</summary>
+    private const string Behalten = "/XF planer.einstellungen.json planer.ansicht.json *.db *.db-wal *.db-shm";
+
+    /// <summary>
+    /// 1.621 (Anwender 21.12.2026: „was, wenn der Rechner beim Kopieren abstürzt?“): Update über einen Nebenordner.
+    ///   1. Programmordner komplett nach „Programm.neu“ kopieren (mit Einstellungen, Datenbanken, eigenen Plugins)
+    ///   2. neue Version über „Programm.neu“ kopieren (Einstellungen und Datenbanken bleiben)
+    ///   3. „Programm“ in „Programm.alt“ umbenennen, „Programm.neu“ in „Programm“, „Programm.alt“ löschen
+    /// Bricht etwas in 1. oder 2. ab (Absturz, Strom weg), ist „Programm“ unberührt; der Rest von „Programm.neu“
+    /// wird beim nächsten Mal weggeräumt. Umbenennen dauert nur Millisekunden. Klappt ein Umbenennen nicht
+    /// (z. B. Explorer zeigt gerade den Ordner), bleibt die alte Version und der Planer meldet es beim nächsten Start.
+    /// Einzige Lücke: Absturz genau zwischen den zwei Umbenennungen. Dann „Programm.alt“ von Hand in „Programm“ umbenennen.
+    /// VBA-Vergleich: erst unter neuem Namen speichern (SaveCopyAs), dann die Dateien tauschen, statt die
+    /// offene Mappe Stück für Stück zu überschreiben.
+    /// </summary>
+    public static IEnumerable<string> OrdnerTauschBefehle(string neu, string programmordner, string merker)
+    {
+        string alt = programmordner.TrimEnd('\\', '/');
+        string name = alt.Split('\\', '/').Last();   // letzter Ordnername, z. B. "Programm"
+        string vorbereitet = alt + ".neu";
+        string weg = alt + ".alt";
+        const string still = "/NFL /NDL /NJH /NJS /NP >nul";
+        return new[]
+        {
+            $"if exist \"{vorbereitet}\" rd /s /q \"{vorbereitet}\"",
+            $"if exist \"{weg}\" rd /s /q \"{weg}\"",
+            $"robocopy \"{alt}\" \"{vorbereitet}\" /E /R:5 /W:1 {still}",
+            "if errorlevel 8 goto fehler",
+            $"robocopy \"{neu.TrimEnd('\\')}\" \"{vorbereitet}\" /E /R:5 /W:1 {Behalten} {still}",
+            "if errorlevel 8 goto fehler",
+            $"ren \"{alt}\" \"{name}.alt\" || goto fehler",
+            $"ren \"{vorbereitet}\" \"{name}\" || (ren \"{weg}\" \"{name}\" & goto fehler)",
+            $"rd /s /q \"{weg}\"",
+            "goto fertig",
+            ":fehler",
+            $"if exist \"{vorbereitet}\" rd /s /q \"{vorbereitet}\"",
+            $"echo fehlgeschlagen> \"{merker}\"",
+            ":fertig",
+        };
+    }
+
+    /// <summary>
+    /// 1.621: Geht der sichere Weg? Dafür muss man neben dem Programmordner Ordner anlegen dürfen
+    /// (bei einer Installation pro Nutzer unter %LOCALAPPDATA% ist das so).
+    /// </summary>
+    public static bool OrdnerTauschMoeglich()
+    {
+        try
+        {
+            string? oben = Path.GetDirectoryName(Programmordner.TrimEnd('\\', '/'));
+            if (oben == null) return false;
+            string probe = Path.Combine(oben, $".schreibprobe_{Guid.NewGuid():N}");
+            Directory.CreateDirectory(probe);
+            Directory.Delete(probe);
+            return true;
+        }
+        catch { return false; }
     }
 
     private const string Fehlermerker = "fehlgeschlagen.txt";
@@ -300,7 +376,8 @@ public static class Aktualisierung
         string? argument = Path.GetFileNameWithoutExtension(startDatei).Equals("dotnet", StringComparison.OrdinalIgnoreCase)
             ? Path.Combine(Programmordner, "Wochenplaner.dll") : null;
         string skript = Path.Combine(Arbeitsordner, "aktualisieren.cmd");
-        File.WriteAllText(skript, SkriptText(Environment.ProcessId, neu, Programmordner, startDatei, argument, neuStarten));
+        File.WriteAllText(skript, SkriptText(Environment.ProcessId, neu, Programmordner, startDatei, argument, neuStarten,
+                                                    ordnerTauschen: OrdnerTauschMoeglich()));
         Process.Start(new ProcessStartInfo("cmd.exe", $"/c \"{skript}\"")
         {
             UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Arbeitsordner

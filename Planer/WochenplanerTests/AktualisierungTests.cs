@@ -76,4 +76,20 @@ public class AktualisierungTests
         Aktualisierung.BeimBeendenEinspielen();   // darf nichts tun und nichts werfen
         Assert.IsNull(Aktualisierung.Bereit);
     }
+
+    // 1.621: sicherer Weg über einen Nebenordner, erst kopieren, dann umbenennen
+    [TestMethod]
+    public void Ordnertausch_kopiert_erst_in_Nebenordner_und_benennt_dann_um()
+    {
+        string s = Aktualisierung.SkriptText(7, @"C:\U\neu", @"C:\Sept\Programm\", @"C:\Sept\Programm\Wochenplaner.exe", null,
+                                             neuStarten: false, ordnerTauschen: true);
+        int kopieAlt = s.IndexOf("robocopy \"C:\\Sept\\Programm\" \"C:\\Sept\\Programm.neu\"");
+        int kopieNeu = s.IndexOf("robocopy \"C:\\U\\neu\" \"C:\\Sept\\Programm.neu\"");
+        int weg = s.IndexOf("ren \"C:\\Sept\\Programm\" \"Programm.alt\"");
+        int rein = s.IndexOf("ren \"C:\\Sept\\Programm.neu\" \"Programm\"");
+        Assert.IsTrue(kopieAlt >= 0 && kopieAlt < kopieNeu && kopieNeu < weg && weg < rein, s);
+        StringAssert.Contains(s, "/XF planer.einstellungen.json");
+        StringAssert.Contains(s, "(ren \"C:\\Sept\\Programm.alt\" \"Programm\" & goto fehler)");   // zurück, wenn das zweite Umbenennen scheitert
+        Assert.IsFalse(s.Contains("robocopy \"C:\\U\\neu\" \"C:\\Sept\\Programm\" "), "nie direkt über den laufenden Ordner kopieren");
+    }
 }
