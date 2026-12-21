@@ -41,7 +41,7 @@ public static class Fehlerprotokoll
         // 1.592: Netz weg sah bisher aus wie "Die Datenbank hat den Schritt abgelehnt"
         if (IstVerbindungsfehler(fehler))
             return "Keine Verbindung zur Datenbank (Netz oder VPN kurz weg?). Es wurde nichts gespeichert.\n\n" +
-                   "Einzelheiten stehen im Fehlerprotokoll (fehler.log).";
+                   "Einzelheiten stehen im Protokoll netz.log bzw. fehler.log.";
         string satz = fehler switch
         {
             Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 5 or 6 } =>
@@ -55,6 +55,8 @@ public static class Fehlerprotokoll
                 "Die Datenbank hat den Schritt abgelehnt. Es wurde nichts gespeichert.",
             Microsoft.Data.SqlClient.SqlException { Number: -2 } or TimeoutException =>
                 "Die Datenbank hat nicht rechtzeitig geantwortet. Bitte gleich noch einmal versuchen.",
+            Microsoft.Data.SqlClient.SqlException { Number: 40607 } =>
+                "Azure SQL kennt keine Windows-Anmeldung: bitte SQL-Benutzer und Kennwort eintragen.",   // 1.618
             Microsoft.Data.SqlClient.SqlException { Number: 18456 or 4060 } =>
                 "Die Anmeldung an der Datenbank hat nicht geklappt (Benutzer, Kennwort oder Rechte).",
             Microsoft.Data.SqlClient.SqlException { Number: 1205 } =>
@@ -154,16 +156,20 @@ public static class Fehlerprotokoll
     /// (sonst würde das Protokollieren das Programm stören).
     /// </summary>
     /// <param name="stelle">Wo es passiert ist, z. B. "PlanRechteLaden".</param>
-    public static void Schreiben(string stelle, Exception fehler)
+    /// <param name="vonHand">1.618: Der Benutzer hat den Schritt selbst per Knopf ausgelöst (z. B. Übertragen
+    /// auf SQL Server). Dann JEDES Mal ins fehler.log, auch bei gleicher Meldung und auch bei Netzfehlern,
+    /// denn die Meldung auf dem Bildschirm verweist auf genau diese Datei. Die "nur einmal je Start"-Sperre
+    /// ist für Hintergrund-Takte gedacht, die alle paar Sekunden denselben Fehler bringen.</param>
+    public static void Schreiben(string stelle, Exception fehler, bool vonHand = false)
     {
         try
         {
             lock (_sperre)
             {
-                if (!_schonGeschrieben.Add(stelle + "|" + fehler.GetType().Name + "|" + fehler.Message)) return;
+                if (!_schonGeschrieben.Add(stelle + "|" + fehler.GetType().Name + "|" + fehler.Message) && !vonHand) return;
                 // 1.607: Netz-/VPN-Aussetzer sind keine Programmfehler. Sie landen in netz.log
                 // (nur auf diesem Rechner), damit im Sammelordner "Fehler" nur echte Probleme stehen.
-                bool netz = IstVerbindungsfehler(fehler);
+                bool netz = !vonHand && IstVerbindungsfehler(fehler);
                 InDateiAnhaengen(netz ? NetzDatei : Datei,
                     $"===== {DateTime.Now:dd.MM.yyyy HH:mm:ss}  Version {Programmversion.Nummer}  {stelle}{Environment.NewLine}" +
                     $"{fehler}{Environment.NewLine}{Environment.NewLine}");

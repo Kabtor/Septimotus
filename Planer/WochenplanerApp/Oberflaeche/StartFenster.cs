@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  StartFenster.cs – erster Start ohne Datenbank (1.265)
 // =====================================================================
 //  Erscheint, wenn es noch keine planer.einstellungen.json gibt oder die
@@ -297,7 +297,7 @@ public class StartFenster : Window
         }
         catch (Exception f)
         {
-            Fehlerprotokoll.Schreiben("Neue Datenbank", f);
+            Fehlerprotokoll.Schreiben("Neue Datenbank", f, vonHand: true);
             Hinweis("Das hat nicht geklappt:\n\n" + Fehlerprotokoll.Verstaendlich(f), MessageBoxImage.Warning);
         }
     }
@@ -329,7 +329,7 @@ public class StartFenster : Window
         }
         catch (Exception f)
         {
-            Fehlerprotokoll.Schreiben("Datenbank öffnen", f);
+            Fehlerprotokoll.Schreiben("Datenbank öffnen", f, vonHand: true);
             Hinweis("Diese Datei lässt sich nicht als Planer-Datenbank öffnen:\n\n" + Fehlerprotokoll.Verstaendlich(f), MessageBoxImage.Warning);
         }
     }
@@ -413,9 +413,16 @@ public class StartFenster : Window
         KennwortFenster.Merken(_sqlMerken.IsChecked == true ? SqlServer.Kennwort : null);
     }
 
-    /// <summary>Benutzer angegeben, aber kein Kennwort? Dann Hinweis statt Verbindungsfehler.</summary>
+    /// <summary>Benutzer angegeben, aber kein Kennwort? Dann Hinweis statt Verbindungsfehler.
+    /// 1.618: Azure SQL ohne Benutzer: gar nicht erst mit Windows-Anmeldung versuchen (geht dort nie, Fehler 40607).</summary>
     private bool KennwortFehlt()
     {
+        if (SqlServer.IstAzure(_server.Text) && string.IsNullOrWhiteSpace(_sqlBenutzer.Text))
+        {
+            Hinweis("Azure SQL kennt keine Windows-Anmeldung: bitte SQL-Benutzer und Kennwort eintragen.");
+            _sqlBenutzer.Focus();
+            return true;
+        }
         if (string.IsNullOrWhiteSpace(_sqlBenutzer.Text) || _sqlKennwort.Password.Length > 0) return false;
         Hinweis("Bitte das Kennwort für den SQL-Benutzer eintragen.");
         _sqlKennwort.Focus();
@@ -435,7 +442,7 @@ public class StartFenster : Window
         {
             if (!still)
             {
-                Fehlerprotokoll.Schreiben("SQL Server verbinden", f);
+                Fehlerprotokoll.Schreiben("SQL Server verbinden", f, vonHand: true);
                 Hinweis("Die Verbindung hat nicht geklappt:\n\n" + Fehlerprotokoll.Verstaendlich(f) +
                         "\n\nStimmen Server und Name? Ist die Datenbank leer, erst „Neu anlegen“ oder „Daten übertragen“.",
                         MessageBoxImage.Warning);
@@ -486,7 +493,7 @@ public class StartFenster : Window
         }
         catch (Exception f)
         {
-            Fehlerprotokoll.Schreiben("Neue Datenbank SQL Server", f);
+            Fehlerprotokoll.Schreiben("Neue Datenbank SQL Server", f, vonHand: true);
             Hinweis("Das hat nicht geklappt:\n\n" + Fehlerprotokoll.Verstaendlich(f), MessageBoxImage.Warning);
         }
     }
@@ -517,6 +524,7 @@ public class StartFenster : Window
                 }
             }
         }
+        catch (FileNotFoundException) { /* 1.618: noch keine planer.einstellungen.json, beim ersten Start normal */ }
         catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
@@ -559,8 +567,17 @@ public class StartFenster : Window
         }
         catch (Exception f)
         {
-            Fehlerprotokoll.Schreiben("Daten übertragen", f);
-            Hinweis("Das Übertragen hat nicht geklappt:\n\n" + Fehlerprotokoll.Verstaendlich(f), MessageBoxImage.Warning);
+            Fehlerprotokoll.Schreiben("Daten übertragen", f, vonHand: true);
+            // 1.618: "Es wurde nichts gespeichert" stimmt hier nicht ganz: die (leeren) Tabellen legt das
+            // Übertragen schon vorher an. Dann zum Wiederholen erst leeren.
+            string text = Fehlerprotokoll.Verstaendlich(f).Replace(" Es wurde nichts gespeichert.", "");
+            bool schonTabellen = f is InvalidOperationException && f.Message.Contains("stehen schon Tabellen");
+            if (!schonTabellen)
+                text += "\n\nAuf dem SQL Server können dabei schon leere Tabellen angelegt worden sein. " +
+                        "Zum Wiederholen bitte erst „Datenbank leeren …“ und dann noch einmal übertragen.";
+            else
+                text += "\n\nWar das ein früherer, abgebrochener Versuch: erst „Datenbank leeren …“, dann noch einmal übertragen.";
+            Hinweis("Das Übertragen hat nicht geklappt:\n\n" + text + "\n\nEinzelheiten: " + Fehlerprotokoll.Datei, MessageBoxImage.Warning);
         }
         finally
         {
@@ -600,7 +617,7 @@ public class StartFenster : Window
         }
         catch (Exception f)
         {
-            Fehlerprotokoll.Schreiben("Datenbank leeren", f);
+            Fehlerprotokoll.Schreiben("Datenbank leeren", f, vonHand: true);
             Hinweis("Das Leeren hat nicht geklappt:\n\n" + Fehlerprotokoll.Verstaendlich(f), MessageBoxImage.Warning);
         }
         finally
@@ -644,7 +661,7 @@ public class StartFenster : Window
         }
         catch (Exception f)
         {
-            Fehlerprotokoll.Schreiben("Beispieldatenbank", f);
+            Fehlerprotokoll.Schreiben("Beispieldatenbank", f, vonHand: true);
             Hinweis("Das hat nicht geklappt:\n\n" + Fehlerprotokoll.Verstaendlich(f), MessageBoxImage.Warning);
         }
     }
