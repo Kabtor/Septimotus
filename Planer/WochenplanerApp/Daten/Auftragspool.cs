@@ -89,6 +89,8 @@ public sealed class PoolAuftrag
     public string? Stationen { get; set; }
     /// <summary>1.201: Notiz zur Planung/Steuerung (von Hand, wird beim Einlesen nie überschrieben).</summary>
     public string? Planungsnotiz { get; set; }
+    /// <summary>1.623: Formatierung der Planungsnotiz (fett, Farbe … wie im Plan) als HTML; passt sie nicht zum Text, gilt der reine Text.</summary>
+    public string? PlanungsnotizHtml { get; set; }
     /// <summary>Masten|Stationen, wie sie in der Datenbank stehen (zum Erkennen, ob neu gespeichert werden muss).</summary>
     public string? AnlagenGespeichert { get; set; }
     public string AnlagenSchluessel => Masten + "|" + Stationen;

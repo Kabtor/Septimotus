@@ -99,7 +99,8 @@ public partial class PlanerDatenbank
         if (da.Count == 0)
         {
             var spalten = PoolSpalten.Select(s => $"    {s.Spalte} {Typ(s.Typ)} NULL")
-                                     .Append("    planungsnotiz NVARCHAR(4000) NULL");
+                                     .Append("    planungsnotiz NVARCHAR(4000) NULL")
+                                     .Append($"    planungsnotiz_html {Typ("TEXT")} NULL");   // 1.623
             neu.Add($"CREATE TABLE auftrag (\n    {id},\n    abteilung_id INT NOT NULL DEFAULT 1,\n{string.Join(",\n", spalten)})");
             neu.Add("CREATE INDEX ix_auftrag_auftrag_nr ON auftrag (auftrag_nr)");
             neu.Add("CREATE INDEX ix_auftrag_bestell_nr ON auftrag (bestell_nr)");
@@ -112,6 +113,9 @@ public partial class PlanerDatenbank
                 neu.Add($"ALTER TABLE auftrag ADD {sp.Spalte} {Typ(sp.Typ)} NULL");
             if (!da.Contains("planungsnotiz"))
                 neu.Add("ALTER TABLE auftrag ADD planungsnotiz NVARCHAR(4000) NULL");
+            // 1.623: Formatierung der Planungsnotiz (HTML wie bei den Einträgen im Plan)
+            if (!da.Contains("planungsnotiz_html"))
+                neu.Add($"ALTER TABLE auftrag ADD planungsnotiz_html {Typ("TEXT")} NULL");
         }
         // 1.201: Verschiebungen von Aufträgen im Plan (Historie im Pool-Fenster)
         bool verlauf;
@@ -162,7 +166,7 @@ public partial class PlanerDatenbank
     public List<PoolAuftrag> PoolLaden(bool mitPlan)
     {
         var liste = new List<PoolAuftrag>();
-        Abfrage($"SELECT id, planungsnotiz, {string.Join(", ", PoolSpalten.Select(s => s.Spalte))} FROM auftrag WHERE abteilung_id = @a",
+        Abfrage($"SELECT id, planungsnotiz{NotizHtmlSpalte}, {string.Join(", ", PoolSpalten.Select(s => s.Spalte))} FROM auftrag WHERE abteilung_id = @a",
             r => liste.Add(PoolZeile(r)), ("@a", _einstellungen.AbteilungId));
         PoolAuftrag.ExternBenutzt = liste.Any(a => IstExtern(a) || a.ExternPhase != null);   // 1.488
         ListeErledigtMarkieren(liste);   // 1.496
@@ -216,6 +220,7 @@ public partial class PlanerDatenbank
         var a = new PoolAuftrag { Id = Convert.ToInt32(r["id"]) };
         foreach (var s in PoolSpalten) s.Setzen(a, r[s.Spalte]);
         a.Planungsnotiz = T(r["planungsnotiz"]);
+        if (HatSpalte(r, "planungsnotiz_html")) a.PlanungsnotizHtml = T(r["planungsnotiz_html"]);   // 1.623
         // 1.201: Masten/Stationen immer frisch erkennen; weicht es vom Gespeicherten ab, speichert der nächste Abgleich es
         a.AnlagenGespeichert = a.AnlagenSchluessel;
         Auftragspool.AnlagenErkennen(a);
@@ -483,7 +488,7 @@ public partial class PlanerDatenbank
         if (nr.Count == 0 || !HatAuftragspool) return liste;
         var par = nr.Select((n, i) => ($"@n{i}", (object?)n)).ToArray();
         string inListe = string.Join(", ", par.Select(p => p.Item1));
-        Abfrage($"SELECT id, planungsnotiz, {string.Join(", ", PoolSpalten.Select(s => s.Spalte))} FROM auftrag " +
+        Abfrage($"SELECT id, planungsnotiz{NotizHtmlSpalte}, {string.Join(", ", PoolSpalten.Select(s => s.Spalte))} FROM auftrag " +
                 $"WHERE abteilung_id = @a AND (status IS NULL OR status <> 'weg') AND (auftrag_nr IN ({inListe}) OR bestell_nr IN ({inListe}))",
             r => liste.Add(PoolZeile(r)), par.Append(("@a", (object?)_einstellungen.AbteilungId)).ToArray());
         return liste;
@@ -492,6 +497,42 @@ public partial class PlanerDatenbank
     // =================================================================
     //  1.201: Planungsnotiz, Historie, Verschiebungen
     // =================================================================
+
+    // ---- 1.623: Formatierung der Planungsnotiz -------------------------
+    // Die Spalte planungsnotiz_html legt die Schema-Prüfung an (wer ALTER darf). Solange sie fehlt
+    // (z. B. Kollegen-Zugang ohne ALTER-Recht und noch kein Admin-Start), wird sie weder gelesen noch
+    // geschrieben, die Notiz bleibt dann einfacher Text. VBA-Vergleich: If SpalteVorhanden(...) Then ...
+    private bool? _hatNotizHtml;
+    private bool HatNotizHtml
+    {
+        get
+        {
+            if (_hatNotizHtml is { } schon) return schon;
+            try { _hatNotizHtml = SpaltenVon("auftrag").Contains("planungsnotiz_html"); }
+            catch (Exception) { return false; }   // Tabelle fehlt noch: beim nächsten Mal wieder fragen
+            return _hatNotizHtml.Value;
+        }
+    }
+    private string NotizHtmlSpalte => HatNotizHtml ? ", planungsnotiz_html" : "";
+
+    private static bool HatSpalte(DbDataReader r, string name)
+    {
+        for (int i = 0; i < r.FieldCount; i++)
+            if (string.Equals(r.GetName(i), name, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// 1.623: Notiz mit Formatierung speichern (html = null: keine Formatierung). Ohne Spalte planungsnotiz_html
+    /// nur den Text. Die alte Fassung PoolNotizSpeichern(id, notiz) bleibt für Plugins (siehe PluginSchnittstelleTests).
+    /// </summary>
+    public void PoolNotizMitFormatSpeichern(int id, string? notiz, string? html)
+    {
+        string? text = string.IsNullOrWhiteSpace(notiz) ? null : notiz.Trim();
+        if (!HatNotizHtml) { PoolNotizSpeichern(id, text); return; }
+        Schreiben(s => s.Ausfuehren("UPDATE auftrag SET planungsnotiz = @n, planungsnotiz_html = @h WHERE id = @id",
+                                    ("@n", text), ("@h", text == null ? null : html), ("@id", id)));
+    }
 
     /// <summary>Notiz zur Planung/Steuerung speichern (leer = löschen).</summary>
     public void PoolNotizSpeichern(int id, string? notiz) =>
@@ -681,7 +722,7 @@ public partial class PlanerDatenbank
         foreach (var paket in ids.Chunk(500))
         {
             var par = paket.Select((id, i) => ($"@i{i}", (object?)id)).ToArray();
-            Abfrage($"SELECT id, planungsnotiz, {string.Join(", ", PoolSpalten.Select(s => s.Spalte))} FROM auftrag " +
+            Abfrage($"SELECT id, planungsnotiz{NotizHtmlSpalte}, {string.Join(", ", PoolSpalten.Select(s => s.Spalte))} FROM auftrag " +
                     $"WHERE abteilung_id = @a AND id IN ({string.Join(", ", par.Select(p => p.Item1))})",
                 r => liste.Add(PoolZeile(r)), par.Append(("@a", (object?)_einstellungen.AbteilungId)).ToArray());
         }

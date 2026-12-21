@@ -23,5 +23,6 @@ public class PoolSpalteSortierungTests
         Assert.IsTrue(PoolSpaltenSortierung.Vergleichen("", "01.01.2026", false) > 0, "leer unten (aufsteigend)");
         Assert.IsTrue(PoolSpaltenSortierung.Vergleichen("", "01.01.2026", true) > 0, "leer unten (absteigend)");
         Assert.IsTrue(PoolSpaltenSortierung.Vergleichen("9", "10", false) < 0, "Zahl als Zahl");
+        Assert.IsTrue(PoolSpaltenSortierung.Vergleichen("D2", "D12", false) < 0, "1.623: D2 vor D12");
     }
 }

@@ -269,6 +269,13 @@ public partial class HauptFenster
             };
             pluginSpalten[liste.Columns[^1]] = wert;
         }
+        // 1.623: Filter je Plugin-Spalte (Wert-Funktion -> erlaubte Werte); Überschriften mit ▾ siehe FilterKopf weiter unten
+        var spaltenFilter = new Dictionary<Func<PoolAuftrag, string?>, HashSet<string>>();
+        static string FilterWert(Func<PoolAuftrag, string?> wert, PoolAuftrag a)
+        {
+            try { return (wert(a) ?? "").Trim(); } catch { return ""; }
+        }
+
         // 1.622 (Anwender 21.12.2026): auch Plugin-Spalten per Klick auf die Überschrift sortieren.
         // Die DataGrid kann das nicht selbst (der Wert kommt aus dem Plugin, nicht aus einem Feld), darum
         // eine eigene Sortierung: Datum als Datum, Zahl als Zahl, leere Zellen immer unten.
@@ -301,11 +308,13 @@ public partial class HauptFenster
         details.SetResourceReference(BackgroundProperty, "FeldHintergrund");
         details.SetResourceReference(ForegroundProperty, "LeisteSchrift");
         // 1.201: Notiz zur Planung/Steuerung (alles andere steht im Auftrag selbst)
-        var notiz = new TextBox
+        // 1.623 (Anwender 21.12.2026): formatierbar wie ein Eintrag im Plan (Wort markieren, Rechtsklick = fett, Farbe …)
+        var notiz = new RichEditor
         {
-            TextWrapping = TextWrapping.Wrap, AcceptsReturn = true, Height = 64, FontSize = 12.5, Padding = new Thickness(4),
+            AcceptsReturn = true, Height = 64, FontSize = 12.5, Padding = new Thickness(4),
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto, IsEnabled = false, IsReadOnly = !darfAendern,
-            ToolTip = "Nur für Planung und Steuerung (z. B. „erst nach Freischaltung“, „mit Kran“). Alles andere steht im Auftrag."
+            ToolTip = "Nur für Planung und Steuerung (z. B. „erst nach Freischaltung“, „mit Kran“). Alles andere steht im Auftrag.\n" +
+                      "Formatieren wie im Plan: Wort markieren, Rechtsklick (fett, kursiv, Farbe, Größe) oder Strg + Umschalt + F = fett."
         };
         notiz.SetResourceReference(BackgroundProperty, "FeldHintergrund");
         notiz.SetResourceReference(ForegroundProperty, "LeisteSchrift");
@@ -399,6 +408,7 @@ public partial class HauptFenster
                     && (st == "alle" || (st == "ausgeblendet" ? a.Ausgeblendet
                         : !a.Ausgeblendet && (st == "neu" ? a.StatusText == "neu" : a.AnzeigeStatus == st)))
                     && (nurFrei.IsChecked != true || a.Eingeplant == 0)
+                    && spaltenFilter.All(f => f.Value.Contains(FilterWert(f.Key, a)))   // 1.623: Filter in Plugin-Spalten
                     && woerter.All(w => Suchtext(a).Contains(w, StringComparison.OrdinalIgnoreCase)))
                 .OrderByDescending(a => a.OrdnerDatum ?? a.AusfuehrungVon ?? DateOnly.MinValue)
                 .ThenByDescending(a => a.Id).ToList();
@@ -487,6 +497,80 @@ public partial class HauptFenster
             }
         }
 
+        // 1.623 (Anwender 21.12.2026): Plugin-Spalten filtern wie in Excel (z. B. Betriebsstelle nur „D12“).
+        // In der Überschrift steht neben dem Namen ein kleines ▾. Ein Klick darauf zeigt alle Werte der Spalte
+        // zum An- und Abhaken; „(leer)“ steht für Zeilen ohne Wert. Gefiltert = ▼ und fett. Gilt, bis das Fenster zu ist.
+        // VBA-Vergleich: Range.AutoFilter Field:=…, Criteria1:=Array("D12"), Operator:=xlFilterValues
+        void FilterKopf(DataGridColumn spalte, string kopf, Func<PoolAuftrag, string?> wert)
+        {
+            var name = new TextBlock { Text = kopf, VerticalAlignment = VerticalAlignment.Center };
+            var pfeil = new Button
+            {
+                Content = "▾", Padding = new Thickness(3, 0, 3, 0), Margin = new Thickness(4, 0, 0, 0),
+                Background = Brushes.Transparent, BorderThickness = new Thickness(0), Cursor = System.Windows.Input.Cursors.Hand,
+                ToolTip = "Filtern: nur bestimmte Werte zeigen (wie der Filter in Excel)",
+            };
+            pfeil.SetResourceReference(ForegroundProperty, "LeisteSchrift");
+            spalte.Header = new StackPanel { Orientation = Orientation.Horizontal, Children = { name, pfeil } };
+            void Kennzeichnen()
+            {
+                bool aktiv = spaltenFilter.ContainsKey(wert);
+                pfeil.Content = aktiv ? "▼" : "▾";
+                name.FontWeight = aktiv ? FontWeights.Bold : FontWeights.Normal;
+            }
+            pfeil.Click += (_, e) =>
+            {
+                e.Handled = true;   // sonst sortiert die Überschrift
+                var werte = pool.Where(a => a.Status != "weg").Select(a => FilterWert(wert, a)).Distinct()
+                                .OrderBy(v => v.Length == 0 ? 1 : 0)
+                                .ThenBy(v => v, Comparer<string>.Create((x, y) => PoolSpaltenSortierung.Vergleichen(x, y, false))).ToList();
+                var gewaehlt = spaltenFilter.TryGetValue(wert, out var g) ? new HashSet<string>(g) : new HashSet<string>(werte);
+                var menue = new ContextMenu { PlacementTarget = pfeil, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+                var haken = new List<(MenuItem Punkt, string Wert)>();
+                var alle = new MenuItem { Header = "(Alle)", IsCheckable = true, StaysOpenOnClick = true };
+                void Anwenden()
+                {
+                    if (gewaehlt.Count == werte.Count) spaltenFilter.Remove(wert);
+                    else spaltenFilter[wert] = new HashSet<string>(gewaehlt);
+                    alle.IsChecked = gewaehlt.Count == werte.Count;
+                    Kennzeichnen();
+                    Filtern();
+                }
+                alle.IsChecked = gewaehlt.Count == werte.Count;
+                alle.Click += (_, _) =>
+                {
+                    gewaehlt.Clear();
+                    if (alle.IsChecked) gewaehlt.UnionWith(werte);
+                    foreach (var (punkt, w) in haken) punkt.IsChecked = gewaehlt.Contains(w);
+                    Anwenden();
+                };
+                menue.Items.Add(alle);
+                menue.Items.Add(new Separator());
+                foreach (var w in werte)
+                {
+                    var punkt = new MenuItem { Header = w.Length == 0 ? "(leer)" : w, IsCheckable = true, IsChecked = gewaehlt.Contains(w), StaysOpenOnClick = true };
+                    // Rechtsklick auf einen Wert = nur diesen zeigen (schneller als alle abhaken)
+                    punkt.PreviewMouseRightButtonUp += (_, ev) =>
+                    {
+                        ev.Handled = true;
+                        gewaehlt.Clear(); gewaehlt.Add(w);
+                        foreach (var (p2, w2) in haken) p2.IsChecked = w2 == w;
+                        Anwenden();
+                    };
+                    punkt.Click += (_, _) =>
+                    {
+                        if (punkt.IsChecked) gewaehlt.Add(w); else gewaehlt.Remove(w);
+                        Anwenden();
+                    };
+                    haken.Add((Punkt: punkt, Wert: w));
+                    menue.Items.Add(punkt);
+                }
+                menue.IsOpen = true;
+            };
+        }
+
+        foreach (var sp in liste.Columns)
+            if (pluginSpalten.TryGetValue(sp, out var spWert) && sp.Header is string spKopf) FilterKopf(sp, spKopf, spWert);
         suche.TextChanged += (_, _) => Filtern();
         status.SelectionChanged += (_, _) => Filtern();
         nurFrei.Click += (_, _) => Filtern();
@@ -497,9 +581,17 @@ public partial class HauptFenster
         void NotizSpeichern()
         {
             if (gezeigt is not { } a || !darfAendern) return;
-            string? neu = string.IsNullOrWhiteSpace(notiz.Text) ? null : notiz.Text.Trim();
-            if (neu == a.Planungsnotiz) return;
-            try { db.PoolNotizSpeichern(a.Id, neu); a.Planungsnotiz = neu; zeile.Text = "Notiz gespeichert."; }
+            var abschnitte = RichText.Lesen(notiz);
+            string text = string.Concat(abschnitte.Select(x => x.Text)).Trim();
+            string? neu = text.Length == 0 ? null : text;
+            string? html = neu == null ? null : Textformat.Schreiben(abschnitte);
+            if (neu == a.Planungsnotiz && (neu == null || html == a.PlanungsnotizHtml)) return;
+            try
+            {
+                db.PoolNotizMitFormatSpeichern(a.Id, neu, html);
+                a.Planungsnotiz = neu; a.PlanungsnotizHtml = html;
+                zeile.Text = "Notiz gespeichert.";
+            }
             catch (Exception fehler) { Fehlerprotokoll.Schreiben(fehler); zeile.Text = "Die Notiz konnte nicht gespeichert werden: " + fehler.Message; }
         }
         async void Zeigen()
@@ -508,7 +600,7 @@ public partial class HauptFenster
             gezeigt = liste.SelectedItem as PoolAuftrag;
             details.Text = gezeigt is { } a ? PoolDetails(a) : "";
             notiz.IsEnabled = gezeigt != null;
-            notiz.Text = gezeigt?.Planungsnotiz ?? "";
+            RichText.Fuellen(notiz, gezeigt?.Planungsnotiz, gezeigt?.PlanungsnotizHtml);
             historie.Text = "";
             if (gezeigt is not { } g) return;
             int nr = ++historieNr;
@@ -545,7 +637,7 @@ public partial class HauptFenster
                         zeile.Text = $"Mit {PoolAuftrag.ExternName}-Bestellung {a.BestellNr} verknüpft.";
                         PoolGeaendert?.Invoke();
                     }
-                    if (a == gezeigt) { details.Text = PoolDetails(a); notiz.Text = a.Planungsnotiz ?? ""; }
+                    if (a == gezeigt) { details.Text = PoolDetails(a); RichText.Fuellen(notiz, a.Planungsnotiz, a.PlanungsnotizHtml); }
                 }
                 catch (Exception fehler) { Fehlerprotokoll.Schreiben(fehler); Hinweis("Die Änderung konnte nicht gespeichert werden:\n\n" + fehler.Message); }
             }, System.Windows.Threading.DispatcherPriority.Background);
@@ -662,6 +754,9 @@ public partial class HauptFenster
             else if (a.SapLink is { } l && Auftragssuche.IstLink(l)) Process.Start(new ProcessStartInfo(l) { UseShellExecute = true });
             else zeile.Text = "Zu diesem Auftrag gibt es keinen Ordner (mehr).";
         };
+
+        // 1.624 (Anwender 21.12.2026): Rechtsklick auf einen Auftrag (HauptFenster.PoolMenue.cs)
+        PoolMenueEinrichten(liste, db, zeile);
 
         // ---- Ordner und Plugin-Quellen automatisch einlesen (1.202, Wunsch: keine Knöpfe mehr) ----
         // Nur Ordnernamen (es werden keine Dateien geöffnet) und was Plugins liefern. Fehler stehen nur in der Statuszeile.

@@ -38,6 +38,11 @@ public sealed class PoolSpaltenSortierung : System.Collections.IComparer
         else if (decimal.TryParse(a, System.Globalization.NumberStyles.Number, de, out var za)
                  && decimal.TryParse(b, System.Globalization.NumberStyles.Number, de, out var zb))
             ergebnis = za.CompareTo(zb);
+        // 1.623: „D2“ vor „D12“ (Buchstaben gleich, dann die Zahl wie eine Zahl)
+        else if (System.Text.RegularExpressions.Regex.Match(a, @"^(\D*)(\d{1,9})$") is { Success: true } ma
+                 && System.Text.RegularExpressions.Regex.Match(b, @"^(\D*)(\d{1,9})$") is { Success: true } mb
+                 && string.Equals(ma.Groups[1].Value, mb.Groups[1].Value, StringComparison.OrdinalIgnoreCase))
+            ergebnis = int.Parse(ma.Groups[2].Value).CompareTo(int.Parse(mb.Groups[2].Value));
         else ergebnis = string.Compare(a, b, de, System.Globalization.CompareOptions.IgnoreCase);
         return absteigend ? -ergebnis : ergebnis;
     }
