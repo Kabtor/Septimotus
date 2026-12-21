@@ -199,6 +199,12 @@ public partial class HauptFenster
                 stress.Show();
             }
         }
+        // 1.614: Web-Mitschnitt in eigenem, nicht modalem Fenster (nur Administratoren)
+        if (fenster.MitschnittGewuenscht && _istAdmin)
+        {
+            // ohne FensterGroesse.Anpassen: der eingebaute Browser verträgt keinen Bildlauf um sich herum
+            new WebMitschnitt().Show();
+        }
         // 1.175: Datenbank umgestellt -> Planer beenden, beim nächsten Start gilt die neue
         if (fenster.DatenbankGewechselt)
         {

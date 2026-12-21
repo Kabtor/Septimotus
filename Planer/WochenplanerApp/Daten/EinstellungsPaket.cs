@@ -85,8 +85,14 @@ public sealed class EinstellungsPaket
                 ? new DatenbankOrt { Typ = "SQLite", Datei = ort.SqliteDateiVollstaendig() }
                 : new DatenbankOrt { Typ = ort.Datenbanktyp, SqlServer = Daten.SqlServer.OhneKennwort(ort.SqlServerVerbindung) };
         if (mitEinstellungen)
-            foreach (var z in db.LadeEinstellungen().Where(z => !NichtMitnehmen(z.Schluessel)))
+        {
+            // 1.617: Merkwerte von Plugins (z. B. ein Wert je Auftrag) gehören zu dieser Datenbank, nicht zu den
+            // Einstellungen. Die Liste der Anfänge selbst (plugin_merkwerte) geht mit, damit auch die andere
+            // Datenbank weiß, was Merkwerte sind (Daten/PlanerDatenbank.Merkwerte.cs).
+            var merkwerte = db.MerkwertAnfaenge();
+            foreach (var z in db.LadeEinstellungen().Where(z => !NichtMitnehmen(z.Schluessel) && !PlanerDatenbank.IstMerkwert(z.Schluessel, merkwerte)))
                 p.Einstellungen[z.Schluessel] = z.Wert;
+        }
         if (mitErweiterungen && db.HatErweiterungen)
             foreach (var art in new[] { "plugin", "design" })
                 foreach (var e in db.LadeErweiterungen(art))
@@ -142,7 +148,13 @@ public sealed class EinstellungsPaket
     /// </summary>
     public (int Einstellungen, int Erweiterungen) In(PlanerDatenbank db, int? vonId, bool mitErweiterungen = true)
     {
-        var werte = Einstellungen.Where(w => !NichtMitnehmen(w.Key)).Select(w => (w.Key, w.Value)).ToList();
+        // 1.617: Merkwerte von Plugins nicht annehmen. Eine Datei aus einem älteren Planer kann noch welche
+        // enthalten. Es gelten die Anfänge aus der Datei und die der Datenbank, in die eingespielt wird.
+        var merkwerte = PlanerDatenbank.MerkwertAnfaenge(Einstellungen.FirstOrDefault(w =>
+                            w.Key.Equals(PlanerDatenbank.MerkwerteSchluessel, StringComparison.OrdinalIgnoreCase)).Value)
+                        .Concat(db.MerkwertAnfaenge()).ToList();
+        var werte = Einstellungen.Where(w => !NichtMitnehmen(w.Key) && !PlanerDatenbank.IstMerkwert(w.Key, merkwerte))
+                                 .Select(w => (w.Key, w.Value)).ToList();
         if (werte.Count > 0) db.EinstellungenSpeichern(werte);
         int n = 0;
         foreach (var e in mitErweiterungen && db.HatErweiterungen ? Erweiterungen : new())

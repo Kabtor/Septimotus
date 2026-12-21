@@ -332,9 +332,9 @@ public partial class HauptFenster
 
     // =================================================================
     //  Tagesmarkierung "Dienst" an/aus (Umbau-Konzept Etappe 3)
-    //    Der Planer schaltet nur um. Ob vorher gewarnt wird oder weitere
-    //    Tage mitkommen (z. B. Wochenende), entscheiden Plugins über
-    //    Dienst.RegelHinzufuegen (Erweiterungen/Dienst.cs).
+    //    Seit 1.615 warnt der Planer selbst (fehlende Fähigkeit) und bietet
+    //    Wochenende/Feiertage mit an (Dienst.StandardRegel). Plugins können
+    //    über Dienst.RegelHinzufuegen weitere Regeln einhängen.
     // =================================================================
 
     private void DienstUmschalten(PlanZeile zeile)
@@ -346,8 +346,10 @@ public partial class HauptFenster
         try
         {
             bool an = !_db.HatBereitschaft(tag, person);
-            // Plugins fragen: null = abbrechen, sonst alle Tage, die mit geändert werden
-            if (Erweiterungen.Dienst.Tage(new Erweiterungen.DienstAenderung(tag, person, zeile.Name, an)) is not { } tage) return;
+            // Eingebaute Regel (1.615) und Plugins fragen: null = abbrechen, sonst alle Tage, die mit geändert werden
+            if (Erweiterungen.Dienst.Tage(new Erweiterungen.DienstAenderung(tag, person, zeile.Name, an), _db,
+                    (text, titel) => Meldung.Show(text, titel, MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                is not { } tage) return;
 
             var geaendert = tage.Where(t => _db.SetzeBereitschaft(t, person, an, ich)).ToList();
             if (geaendert.Count > 0)

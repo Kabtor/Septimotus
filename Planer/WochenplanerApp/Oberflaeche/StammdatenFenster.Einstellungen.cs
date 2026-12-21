@@ -133,6 +133,8 @@ public partial class StammdatenFenster
         || schluessel.StartsWith("excel_uebergang_", StringComparison.OrdinalIgnoreCase)
         || schluessel.Equals("report_sta_zuordnung", StringComparison.OrdinalIgnoreCase)
         || schluessel.Equals("schema_geprueft", StringComparison.OrdinalIgnoreCase)
+        // 1.617: Liste der Merkwert-Anfänge pflegen die Plugins selbst (Daten/PlanerDatenbank.Merkwerte.cs)
+        || schluessel.Equals(PlanerDatenbank.MerkwerteSchluessel, StringComparison.OrdinalIgnoreCase)
         // 1.531: alter Wert aus dem ersten Datenbankentwurf, wird nirgends gelesen; die Wochen voraus
         // stehen je Art (AuS, SET, Bereitschaft) unter Planen und Anzeigen › Automatik
         || schluessel.Equals("automatik_wochen_voraus", StringComparison.OrdinalIgnoreCase)
@@ -164,7 +166,10 @@ public partial class StammdatenFenster
         inhalt.Children.Add(Hinweis("Diese Einstellungen stehen in der Datenbank und gelten für alle. " +
                                     "Geändert wird erst mit „Speichern“; manche wirken erst nach dem nächsten Start des Planers.", 13));
 
-        var zeilen = _db.LadeEinstellungen().Where(z => !Versteckt(z.Schluessel)).ToList();
+        // 1.617: Merkwerte von Plugins (z. B. ein Wert je Auftrag) sind keine Einstellfelder.
+        // Vorher stand jeder davon als eigenes Feld unter „Sonstiges“ (Daten/PlanerDatenbank.Merkwerte.cs).
+        var merkwerte = Sicher(() => _db.MerkwertAnfaenge()) ?? new List<string>();
+        var zeilen = _db.LadeEinstellungen().Where(z => !Versteckt(z.Schluessel) && !PlanerDatenbank.IstMerkwert(z.Schluessel, merkwerte)).ToList();
         // 1.288 (Wunsch 04.12.2026): Bei mehreren Abteilungen zeigt die Leiste den Namen der gezeigten
         // Abteilung. Dann steht genau der hier und wird beim Speichern umbenannt (Tabelle abteilung).
         bool abteilungsName = false;

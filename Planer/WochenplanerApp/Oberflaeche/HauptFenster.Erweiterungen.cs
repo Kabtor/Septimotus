@@ -37,7 +37,7 @@ public partial class HauptFenster
     public void PluginsStarten()
     {
         // 1.257: erst jetzt laden, weil die freigegebenen Plugins in der Datenbank stehen
-        PluginLader.Laden(_db);
+        PluginLader.Laden(_db, benutzerId: _benutzer?.Id);   // 1.616: mit Benutzer (abgelöste Plugins aufräumen)
         if (PluginLader.Alle.Count == 0) return;
         string vorher = Erweiterungen.Dienst.Name + Erweiterungen.Dienst.Kurz;
         string? logoVorher = DesignPakete.LogoVonPlugin;

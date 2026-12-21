@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  Erweiterungen/PluginLader.cs – Plugins beim Start finden und laden
 // =====================================================================
 //  1.257 (Etappe 2): Zuerst kommen die für alle freigegebenen Plugins aus
@@ -51,7 +51,7 @@ public sealed class PluginEintrag
     public string Zustand => Aus ? "ausgeschaltet" : Fehler != null ? "Fehler: " + Fehler : Plugin != null ? "läuft" : "kein Plugin gefunden";
 }
 
-public static class PluginLader
+public static partial class PluginLader
 {
     /// <summary>Alle beim Start gefundenen Plugins (auch ausgeschaltete und fehlerhafte).</summary>
     public static List<PluginEintrag> Alle { get; } = new();
@@ -69,7 +69,8 @@ public static class PluginLader
     /// erst die freigegebenen aus der Datenbank, dann die aus dem Ordner (gleicher Dateiname: die aus der Datenbank gilt).
     /// </summary>
     /// <param name="vertraut">Nur für Tests: vertraute Schlüssel vorgeben statt aus planer.pluginschluessel.json lesen.</param>
-    public static void Laden(PlanerDatenbank? db, List<string>? vertraut = null)
+    /// <param name="benutzerId">1.616: wer angemeldet ist (nur wer das Recht 'erweiterungen' hat, räumt abgelöste Plugins aus der Datenbank).</param>
+    public static void Laden(PlanerDatenbank? db, List<string>? vertraut = null, int? benutzerId = null)
     {
         Alle.Clear();
         var ausDb = new List<PluginEintrag>();
@@ -81,6 +82,12 @@ public static class PluginLader
             {
                 foreach (var (e, inhalt) in db.LadeFreigegebenePlugins())
                 {
+                    // 1.616: Ein abgelöstes Plugin (seine Aufgabe steckt inzwischen im Planer) kann der Planer
+                    // selbst aus der Datenbank nehmen. Welche das sind, steht in einer eigenen Datei
+                    // (AbgeloestAusDatenbank weiter unten); gibt es sie nicht, passiert hier nichts.
+                    bool entfernt = false;
+                    AbgeloestAusDatenbank(db, benutzerId, e, ref entfernt);
+                    if (entfernt) continue;
                     PluginEintrag eintrag;
                     // Sicherheit P2: erst die Unterschrift prüfen, dann erst die Datei überhaupt ablegen
                     if (SignaturPflicht && !PluginSignatur.Pruefen(inhalt, e.Signatur, vertraut))
@@ -139,8 +146,18 @@ public static class PluginLader
         string nebenProgramm = Path.Combine(AppContext.BaseDirectory, "Plugins");
         if (!string.Equals(Path.GetFullPath(nebenProgramm), Path.GetFullPath(HauptOrdner), StringComparison.OrdinalIgnoreCase))
             ordner.Add(nebenProgramm);
+        AbgeloestesAusOrdnern(ordner, ausDb);   // 1.616: vor dem Laden, eine geladene Datei ließe sich nicht mehr löschen
         LadenAus(ordner, aus, ausDb);
     }
+
+    // ---- 1.616: abgelöste Plugins ----------------------------------------
+    //  Drei Stellen fragen nach, ob ein Plugin abgelöst ist. Die Antworten stehen in einer eigenen
+    //  Datei dieser Klasse. Fehlt sie, bleiben diese Methoden leer und die Aufrufe fallen beim
+    //  Übersetzen weg (so arbeitet "partial" in C#).
+    //  VBA-Vergleich: wie "If ModulVorhanden Then Application.Run ..." – ohne das Modul passiert nichts.
+    static partial void AbgeloestAusDatenbank(PlanerDatenbank db, int? benutzerId, Erweiterung eintrag, ref bool entfernt);
+    static partial void AbgeloestesAusOrdnern(List<string> ordner, List<PluginEintrag> ausDatenbank);
+    static partial void AbgeloestPruefen(PluginEintrag eintrag, ref bool abgeloest);
 
     /// <summary>1.268: Ordner für eigene Plugins (nur für mich, auf diesem Rechner).</summary>
     public static string EigenerOrdner =>
@@ -270,6 +287,11 @@ public static class PluginLader
     {
         foreach (var e in Alle.Where(e => e.Plugin != null && e.Fehler == null))
         {
+            // 1.615: Ein abgelöstes Plugin (seine Aufgabe steckt inzwischen im Planer) nicht starten,
+            // sonst kämen alle Fragen doppelt.
+            bool abgeloest = false;
+            AbgeloestPruefen(e, ref abgeloest);
+            if (abgeloest) { e.Aus = true; continue; }
             StartetGerade = e.Name;
             try { e.Plugin!.Starten(kontext); }
             catch (Exception f)

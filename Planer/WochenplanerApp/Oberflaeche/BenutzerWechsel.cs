@@ -48,6 +48,9 @@ public class BenutzerWechsel : Window
     /// <summary>1.240: Knopf "Stresstest …" gedrückt; das Hauptfenster öffnet ihn nach dem Schließen.</summary>
     public bool StresstestGewuenscht { get; private set; }
 
+    /// <summary>1.614: Knopf "Web-Mitschnitt …" gedrückt; das Hauptfenster öffnet ihn nach dem Schließen.</summary>
+    public bool MitschnittGewuenscht { get; private set; }
+
     /// <summary>1.175: true = Datenbank wurde umgestellt, der Planer muss neu starten.</summary>
     public bool DatenbankGewechselt { get; private set; }
 
@@ -128,6 +131,8 @@ public class BenutzerWechsel : Window
 
         // ---- 1.175: Datenbank Lokal / Testdatenbank ----------------------
         DatenbankBereich(inhalt, schrift, leise, knopfStil);
+        // ---- 1.614: Web-Mitschnitt (nur Administratoren, liegt deshalb im Admin-Teil) ----
+        MitschnittBereich(inhalt, schrift, leise, knopfStil);
         inhalt = ganz;
         // ---- 1.210: Messprotokoll (warum hängt der Rechner?) ---------------
         MessprotokollBereich(inhalt, schrift, knopfStil);
@@ -210,6 +215,29 @@ public class BenutzerWechsel : Window
         stress.Click += (_, _) => { StresstestGewuenscht = true; Close(); };
         zeile.Children.Add(stress);
         inhalt.Children.Add(zeile);
+    }
+
+    /// <summary>
+    /// 1.614 (Anwender 18.12.2026): Webseite öffnen und mitschreiben, was sie mit dem Server austauscht
+    /// (Oberflaeche/WebMitschnitt.cs). Grundlage, um später ein Plugin für eine Webanwendung zu bauen.
+    /// </summary>
+    private void MitschnittBereich(StackPanel inhalt, Brush schrift, Brush leise, Style knopfStil)
+    {
+        inhalt.Children.Add(new TextBlock
+        {
+            Text = "Web-Mitschnitt", Foreground = schrift, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 4)
+        });
+        inhalt.Children.Add(new TextBlock
+        {
+            Text = "Eine Webseite öffnen und mitschreiben, welche Daten sie mit dem Server austauscht " +
+                   "(ohne Kennwörter und Cookies). Grundlage für neue Plugins.",
+            Foreground = leise, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4)
+        });
+        var knopf = new Button { Content = "Web-Mitschnitt …", Style = knopfStil, MinWidth = 90, HorizontalAlignment = HorizontalAlignment.Left,
+                                 ToolTip = "Öffnet ein eigenes Fenster mit Browser. Liest nur mit, klickt und schickt nichts selbst." };
+        Knoepfe.Normal(knopf);
+        knopf.Click += (_, _) => { MitschnittGewuenscht = true; Close(); };
+        inhalt.Children.Add(knopf);
     }
 
     /// <summary>Datei oder Ordner mit Windows öffnen (wie ein Doppelklick im Explorer).</summary>

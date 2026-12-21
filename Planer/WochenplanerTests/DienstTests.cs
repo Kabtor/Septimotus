@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  DienstTests.cs – neutrale Tagesmarkierung "Dienst" (Etappe 3)
 // =====================================================================
 //  Der Planer fragt beim Umschalten die Regeln der Plugins. Geprüft wird:
@@ -56,5 +56,44 @@ public class DienstTests
         Assert.AreEqual("Bereitschaften", Dienst.Mehrzahl);
         Dienst.Benennen("", "X");   // leer zählt nicht
         Assert.AreEqual("Bereitschaft", Dienst.Name);
+    }
+
+    [TestMethod]
+    public void Eingebaute_Regel_bietet_Wochenende_an_und_entfernt_es_wieder()
+    {
+        // 1.615: früher Plugin "Bereitschaft", jetzt im Kern (Dienst.StandardRegel)
+        using var t = new Testdatenbank();
+        var db = t.Oeffnen();
+        int m = Testdatenbank.Monteur;
+        var fragen = new List<string>();
+        bool Ja(string text, string titel) { fragen.Add(text); return true; }
+
+        // Freitag ohne Feiertag am Montag: Samstag und Sonntag dazu
+        var tage = Dienst.Tage(new DienstAenderung(Freitag, m, "Test", true), db, Ja);
+        CollectionAssert.AreEqual(new[] { Freitag, Freitag.AddDays(1), Freitag.AddDays(2) }, tage);
+        StringAssert.Contains(fragen[^1], "Samstag und Sonntag Dienst");
+
+        // Mittwoch: keine Frage, nur der Tag
+        int vorher = fragen.Count;
+        CollectionAssert.AreEqual(new[] { Freitag.AddDays(-2) }, Dienst.Tage(new DienstAenderung(Freitag.AddDays(-2), m, "Test", true), db, Ja));
+        Assert.AreEqual(vorher, fragen.Count);
+
+        // Austragen: nur Tage anbieten, an denen wirklich Dienst ist
+        // (die interne Testdatenbank hat dort evtl. schon Einträge: erst sauber machen)
+        db.SetzeBereitschaft(Freitag.AddDays(2), m, false, null);
+        db.SetzeBereitschaft(Freitag.AddDays(1), m, true, null);
+        CollectionAssert.AreEqual(new[] { Freitag, Freitag.AddDays(1) }, Dienst.Tage(new DienstAenderung(Freitag, m, "Test", false), db, Ja));
+
+        // Umbenannt (Firma-Plugin): Texte mit "Bereitschaft"
+        Dienst.Benennen("Bereitschaft", "B", "Bereitschaften");
+        Dienst.Tage(new DienstAenderung(Freitag, m, "Test", true), db, Ja);
+        StringAssert.Contains(fragen[^1], "Samstag und Sonntag Bereitschaft");
+
+        // Nein auf die Wochenend-Frage: nur der Freitag (eine Warnung "Fähigkeit fehlt" mit Ja übergehen)
+        CollectionAssert.AreEqual(new[] { Freitag }, Dienst.Tage(new DienstAenderung(Freitag, m, "Test", true), db,
+                                                                 (text, _) => text.Contains("Fähigkeit")));
+        // Fehlt die Fähigkeit und man sagt Nein: abbrechen (nur wenn es die Fähigkeit in den Grunddaten gibt)
+        if (db.HatFaehigkeit(m, "Bereitschaft") == false)
+            Assert.IsNull(Dienst.Tage(new DienstAenderung(Freitag, m, "Test", true), db, (_, _) => false));
     }
 }
