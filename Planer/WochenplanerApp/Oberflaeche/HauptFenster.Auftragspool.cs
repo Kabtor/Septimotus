@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  HauptFenster.Auftragspool.cs – Fenster "Auftragspool" (1.199)
 // =====================================================================
 //  Zahnrad › Auftragspool …
@@ -46,6 +46,8 @@ public partial class HauptFenster
     private static bool _poolHell;
     /// <summary>1.488: Zoom der Liste in Prozent (Strg + Mausrad, zwei Finger).</summary>
     private static int _poolZoom = 100;
+    /// <summary>1.625: gemerkte Spaltenreihenfolge (null = eingebaute).</summary>
+    private static List<string>? _poolSpalten;
     private static bool _poolEinstellungGelesen;
 
     /// <summary>
@@ -84,6 +86,7 @@ public partial class HauptFenster
     {
         _poolHell = pool.Hell;
         _poolZoom = pool.Zoom is >= 50 and <= 300 ? pool.Zoom : 100;
+        _poolSpalten = pool.Spalten;
         _poolVerborgen.Clear();
         if (pool.Verborgen != null) { _poolVerborgen.UnionWith(pool.Verborgen); return; }
     }
@@ -91,7 +94,7 @@ public partial class HauptFenster
     private static void PoolAnsichtSchreiben()
     {
         if (_ansicht == null) return;
-        _ansicht.Pool = new PoolAnsichtDaten { Verborgen = _poolVerborgen.Order().ToList(), Hell = _poolHell, Zoom = _poolZoom };
+        _ansicht.Pool = new PoolAnsichtDaten { Verborgen = _poolVerborgen.Order().ToList(), Hell = _poolHell, Zoom = _poolZoom, Spalten = _poolSpalten };
         AnsichtDateiSchreiben(null);
     }
 
@@ -209,6 +212,7 @@ public partial class HauptFenster
         // 1.201: in Pixeln rollen (sonst springt das Rad-Klick-Rollen zeilenweise), Virtualisierung bleibt
         VirtualizingPanel.SetScrollUnit(liste, ScrollUnit.Pixel);
         PoolZoomEinrichten(liste);
+        var spaltenName = new Dictionary<DataGridColumn, string>();   // 1.625: Name je Spalte für die gemerkte Reihenfolge
         void Spalte(string kopf, string feld, double breite, bool umbruch = false, bool aenderbar = false, string? sortieren = null)
         {
             var sp = new DataGridTextColumn
@@ -233,6 +237,7 @@ public partial class HauptFenster
                 sp.EditingElementStyle = feldStil;
             }
             liste.Columns.Add(sp);
+            spaltenName[sp] = kopf;
         }
         Spalte("Ablage", nameof(PoolAuftrag.Bereich), 58);
         Spalte("Status", nameof(PoolAuftrag.StatusText), 50);
@@ -571,6 +576,7 @@ public partial class HauptFenster
 
         foreach (var sp in liste.Columns)
             if (pluginSpalten.TryGetValue(sp, out var spWert) && sp.Header is string spKopf) FilterKopf(sp, spKopf, spWert);
+        PoolSpaltenOrdnen(liste, spaltenName, pluginSpalten.Keys);
         suche.TextChanged += (_, _) => Filtern();
         status.SelectionChanged += (_, _) => Filtern();
         nurFrei.Click += (_, _) => Filtern();

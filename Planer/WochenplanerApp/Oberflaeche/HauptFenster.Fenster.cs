@@ -85,6 +85,8 @@ public partial class HauptFenster
         public List<string>? Verborgen { get; set; }
         /// <summary>1.488: Zoom der Liste in Prozent (0 = noch nie gesetzt = 100).</summary>
         public int Zoom { get; set; }
+        /// <summary>1.625: Reihenfolge der Spalten (Überschriften), wenn man sie mit der Maus verschoben hat.</summary>
+        public List<string>? Spalten { get; set; }
     }
 
     /// <summary>Was sich EIN Fenster merkt.</summary>

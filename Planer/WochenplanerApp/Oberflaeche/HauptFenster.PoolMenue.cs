@@ -11,6 +11,11 @@
 //      Alles in EINER Handlung: Strg + Z nimmt alles zusammen zurück.
 //  Der Plan springt beim Wählen eines Tages in dessen Woche, damit die
 //  Listen AV/Mitarbeiter die Leute dieses Tages zeigen.
+//  1.625 (Anwender 21.12.2026): Im Untermenü steht nur noch der Kalender
+//  des Planers (mit KW und Feiertagen). Ein Klick auf den Tag öffnet ein
+//  kleines Fenster im Planer-Stil, das mit dem Blindfischmodus wächst:
+//  Zeit über den Zeit-Balken wie im Plan, AV aus einer Liste, Mitarbeiter
+//  aus einer Liste hinzufügen und mit 🗑 wieder entfernen.
 //  VBA-Vergleich: ein Kontextmenü (CommandBars("Cell")) mit Untermenüs,
 //  das letzte enthält eine kleine UserForm.
 // =====================================================================
@@ -28,10 +33,6 @@ namespace Wochenplaner.Oberflaeche;
 
 public partial class HauptFenster
 {
-    /// <summary>Zeiten in der Auswahl neben dem Kalender (eintippen geht auch).</summary>
-    private static readonly string[] PoolZeiten =
-        Enumerable.Range(12, 25).Select(h => $"{h / 2:00}:{(h % 2) * 30:00}").ToArray();   // 06:00 … 18:00
-
     /// <summary>Rechtsklick-Menü der Pool-Liste einrichten (aus PoolFensterZeigen).</summary>
     private void PoolMenueEinrichten(DataGrid liste, PlanerDatenbank db, TextBlock status)
     {
@@ -45,6 +46,7 @@ public partial class HauptFenster
         menue.Opened += (_, _) =>
         {
             menue.Items.Clear();
+            MenueGroesse(menue);   // Blindfischmodus wie die anderen Rechtsklick-Menüs
             if (liste.SelectedItem is not PoolAuftrag a) { menue.IsOpen = false; return; }
             try { MenueFuellen(menue, a); }
             catch (Exception f)
@@ -97,93 +99,157 @@ public partial class HauptFenster
                 einplanen.IsEnabled = false;
                 einplanen.ToolTip = "Nur mit Recht zum Planen";
             }
-            else einplanen.Items.Add(new MenuItem { Header = EinplanenFeld(a, m, status), StaysOpenOnClick = true, Focusable = false });
+            else einplanen.Items.Add(new MenuItem { Header = EinplanenKalender(a, m, status), StaysOpenOnClick = true, Focusable = false });
             m.Items.Add(einplanen);
         }
     }
 
-    /// <summary>Kalender, Zeit, AV, Mitarbeiter und Knopf „Einplanen“ (Inhalt des Untermenüs).</summary>
-    private FrameworkElement EinplanenFeld(PoolAuftrag a, ContextMenu menue, TextBlock status)
+    /// <summary>Kalender des Planers im Untermenü; ein Klick auf einen Tag öffnet das Einplanen-Fenster.</summary>
+    private FrameworkElement EinplanenKalender(PoolAuftrag a, ContextMenu menue, TextBlock status)
     {
-        var raster = new Grid { Margin = new Thickness(2), Width = 430 };
-        raster.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        raster.ColumnDefinitions.Add(new ColumnDefinition());
-        for (int i = 0; i < 4; i++) raster.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-
-        // Kalender wie oben im Planer (Montag zuerst)
+        var kalender = new Monatskalender();
+        if (_db is { } db) kalender.FeiertageLaden = (von, bis) => db.LadeFeiertage(von, bis);
         var heute = DateOnly.FromDateTime(DateTime.Today);
-        var kalender = new Calendar
+        kalender.Zeigen(heute, Datumshilfe.Montag(heute));
+        kalender.TagGewaehlt += tag =>
         {
-            FirstDayOfWeek = DayOfWeek.Monday, IsTodayHighlighted = true, SelectionMode = CalendarSelectionMode.SingleDate,
-            DisplayDate = DateTime.Today,
+            menue.IsOpen = false;
+            Mouse.Capture(null);
+            // Plan in diese Woche, damit die Leute des Tages bekannt sind (und man gleich sieht, was dort los ist)
+            ZeigeWoche(tag, zumTag: true);
+            Dispatcher.BeginInvoke(() => EinplanenFensterZeigen(a, tag, status), System.Windows.Threading.DispatcherPriority.Input);
         };
-        raster.Children.Add(kalender);
+        return kalender;
+    }
 
-        var rechts = new StackPanel { Margin = new Thickness(10, 4, 0, 0) };
-        Grid.SetColumn(rechts, 1);
-        rechts.Children.Add(new TextBlock { Text = "Zeit (leer = ohne)" });
-        var zeit = new ComboBox { IsEditable = true, ItemsSource = PoolZeiten, Margin = new Thickness(0, 2, 0, 10), Text = "" };
-        rechts.Children.Add(zeit);
-        var tagText = new TextBlock { Text = "Erst einen Tag wählen.", TextWrapping = TextWrapping.Wrap, Foreground = Brushes.Gray };
-        rechts.Children.Add(tagText);
-        raster.Children.Add(rechts);
+    /// <summary>
+    /// Kleines Fenster: Zeit (Zeit-Balken), AV, Mitarbeiter (Liste + 🗑), „Einplanen“.
+    /// VBA-Vergleich: eine kleine UserForm mit zwei ComboBoxen und einer Liste, die sich beim Hinzufügen füllt.
+    /// </summary>
+    private void EinplanenFensterZeigen(PoolAuftrag a, DateOnly tag, TextBlock status)
+    {
+        var schrift = (Brush)Application.Current.FindResource("LeisteSchrift");
+        var leise = (Brush)Application.Current.FindResource("LeisteSchriftLeise");
+        var knopfStil = (Style)Application.Current.FindResource("DunklerKnopf");
+        var personen = PersonenAmTag(tag);
 
-        var av = new ComboBox { Margin = new Thickness(0, 2, 0, 8), IsEnabled = false, DisplayMemberPath = nameof(Auswahlwert.Erklaerung) };
-        var avKopf = new TextBlock { Text = "AV", Margin = new Thickness(0, 6, 0, 0) };
-        var avTeil = new StackPanel { Children = { avKopf, av } };
-        Grid.SetRow(avTeil, 1); Grid.SetColumnSpan(avTeil, 2);
-        raster.Children.Add(avTeil);
-
-        var leute = new StackPanel();
-        var leuteRollen = new ScrollViewer { Content = leute, MaxHeight = 170, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        var maTeil = new StackPanel { Children = { new TextBlock { Text = "Mitarbeiter hinzufügen" }, leuteRollen } };
-        Grid.SetRow(maTeil, 2); Grid.SetColumnSpan(maTeil, 2);
-        raster.Children.Add(maTeil);
-
-        var los = new Button { Content = "Einplanen", Padding = new Thickness(14, 4, 14, 4), Margin = new Thickness(0, 10, 0, 2),
-                               HorizontalAlignment = HorizontalAlignment.Right, IsEnabled = false };
-        Grid.SetRow(los, 3); Grid.SetColumnSpan(los, 2);
-        raster.Children.Add(los);
-
-        List<Auswahlwert> personen = new();
-        DateOnly? tag = null;
-        void LeuteZeigen()
+        var fenster = new Window
         {
-            leute.Children.Clear();
+            Title = "Einplanen am " + Datumshilfe.AnzeigeMitWochentag(tag), SizeToContent = SizeToContent.WidthAndHeight,
+            ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, Owner = Window.GetWindow(status) ?? this,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Background = (Brush)Application.Current.FindResource("LeisteHintergrund"),
+        };
+        fenster.SourceInitialized += (_, _) => DunkleTitelleiste.Anwenden(fenster);
+
+        TextBlock Kopf(string text) => new() { Text = text, Foreground = schrift, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 10, 0, 3) };
+        ComboBox Liste() => new() { Foreground = Brushes.Black, MinWidth = 260, DisplayMemberPath = nameof(Auswahlwert.Erklaerung), FontSize = 13 };
+
+        var alles = new StackPanel { Margin = new Thickness(14), Width = 300 };
+        alles.Children.Add(new TextBlock
+        {
+            Text = (a.PlanNummer ?? "") + (string.IsNullOrWhiteSpace(a.OrtText) ? "" : "  " + a.OrtText),
+            Foreground = leise, TextWrapping = TextWrapping.Wrap,
+        });
+
+        // ---- Zeit: Zeit-Balken wie im Plan (Doppelklick auf die Zeit-Spalte) ----
+        string zeit = "";
+        alles.Children.Add(Kopf("Zeit"));
+        var zeitKnopf = Knoepfe.Normal(new Button { Style = knopfStil, HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 120,
+                                                    ToolTip = "Zeit-Balken öffnen (wie Doppelklick auf die Zeit im Plan)" });
+        void ZeitZeigen() => zeitKnopf.Content = zeit.Length == 0 ? "🕒  ohne Zeit" : "🕒  " + zeit;
+        ZeitZeigen();
+        alles.Children.Add(zeitKnopf);
+
+        // ---- AV ----
+        alles.Children.Add(Kopf("AV"));
+        var av = Liste();
+        av.ItemsSource = personen;
+        alles.Children.Add(av);
+
+        // ---- Mitarbeiter: aus der Liste wählen, landen darunter, 🗑 nimmt sie wieder raus ----
+        var gewaehlt = new List<Auswahlwert>();
+        alles.Children.Add(Kopf("Mitarbeiter"));
+        var maListe = Liste();
+        alles.Children.Add(maListe);
+        var maZeilen = new StackPanel { Margin = new Thickness(0, 4, 0, 0) };
+        alles.Children.Add(maZeilen);
+
+        var hinweis = new TextBlock { Foreground = Brushes.Orange, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0),
+                                      Visibility = personen.Count == 0 ? Visibility.Visible : Visibility.Collapsed,
+                                      Text = "An diesem Tag steht niemand im Plan." };
+        alles.Children.Add(hinweis);
+
+        var los = Knoepfe.Haupt(new Button { Content = "Einplanen", Style = knopfStil, IsDefault = true, IsEnabled = false });
+        var abbrechen = Knoepfe.Normal(new Button { Content = "Abbrechen", Style = knopfStil, IsCancel = true, Margin = new Thickness(8, 0, 0, 0) });
+        var knoepfe = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
+        knoepfe.Children.Add(los);
+        knoepfe.Children.Add(abbrechen);
+        alles.Children.Add(knoepfe);
+        fenster.Content = alles;
+
+        bool fuellt = false;
+        void MitarbeiterZeigen()
+        {
             int? avId = (av.SelectedItem as Auswahlwert)?.Id;
-            foreach (var p in personen.Where(p => p.Id != avId))
-                leute.Children.Add(new CheckBox { Content = p.Erklaerung, Tag = p, Margin = new Thickness(0, 1, 0, 1) });
+            gewaehlt.RemoveAll(p => p.Id == avId);   // wer AV ist, ist nicht zusätzlich Mitarbeiter
+            fuellt = true;
+            maListe.ItemsSource = personen.Where(p => p.Id != avId && gewaehlt.All(g => g.Id != p.Id)).ToList();
+            maListe.SelectedIndex = -1;
+            maListe.Text = "";
+            fuellt = false;
+            maListe.IsEnabled = maListe.Items.Count > 0;
+            maZeilen.Children.Clear();
+            foreach (var p in gewaehlt)
+            {
+                var zeile = new DockPanel { Margin = new Thickness(0, 1, 0, 1) };
+                var weg = Knoepfe.Klein(new Button { Content = "🗑", Style = knopfStil, ToolTip = p.Text + " wieder entfernen", Focusable = false });
+                var person = p;
+                weg.Click += (_, _) => { gewaehlt.Remove(person); MitarbeiterZeigen(); };
+                DockPanel.SetDock(weg, Dock.Right);
+                zeile.Children.Add(weg);
+                zeile.Children.Add(new TextBlock { Text = p.Text, Foreground = schrift, VerticalAlignment = VerticalAlignment.Center });
+                maZeilen.Children.Add(zeile);
+            }
             los.IsEnabled = avId != null;
         }
-        kalender.SelectedDatesChanged += (_, _) =>
+        av.SelectionChanged += (_, _) => MitarbeiterZeigen();
+        maListe.SelectionChanged += (_, _) =>
         {
-            if (kalender.SelectedDate is not { } d) return;
-            tag = DateOnly.FromDateTime(d);
-            // Plan in diese Woche, damit die Leute des Tages bekannt sind (und man gleich sieht, was dort los ist)
-            ZeigeWoche(tag.Value, zumTag: true);
-            personen = PersonenAmTag(tag.Value);
-            av.ItemsSource = personen;
-            av.IsEnabled = personen.Count > 0;
-            tagText.Text = personen.Count == 0 ? $"{Datumshilfe.AnzeigeMitWochentag(tag.Value)}: niemand im Plan."
-                                               : Datumshilfe.AnzeigeMitWochentag(tag.Value);
-            tagText.Foreground = personen.Count == 0 ? Brushes.Firebrick : Brushes.Gray;
-            LeuteZeigen();
-            Mouse.Capture(null);   // der Kalender hält sonst die Maus fest, der nächste Klick ginge verloren
+            if (fuellt || maListe.SelectedItem is not Auswahlwert p) return;
+            gewaehlt.Add(p);
+            Dispatcher.BeginInvoke(MitarbeiterZeigen);   // nicht mitten im SelectionChanged die Liste tauschen
         };
-        av.SelectionChanged += (_, _) => LeuteZeigen();
+        MitarbeiterZeigen();
+
+        zeitKnopf.Click += (_, _) =>
+        {
+            // schon verplante Zeiten des gewählten AV an dem Tag orange zeigen (wie im Plan)
+            List<(TimeSpan Von, TimeSpan Bis, string Text)>? belegt = null;
+            if (av.SelectedItem is Auswahlwert w
+                && _alleZeilen.FirstOrDefault(z => z.Datum == tag && z.MitarbeiterId == w.Id && z.Art == Zeilenart.Person) is { } avZeile)
+                belegt = BelegteZeiten(_alleZeilen, avZeile);
+            var balken = new ZeitBalken(zeit, "Zeit – Einplanen", belegt) { Owner = fenster };
+            FensterGroesse.Anpassen(balken, BlindFaktor);
+            balken.NebenSetzen(zeitKnopf);
+            balken.Closed += (_, _) => { if (balken.Ergebnis is { } neu) { zeit = neu.Trim(); ZeitZeigen(); } };
+            balken.Show();
+        };
+
         los.Click += (_, _) =>
         {
-            if (tag is not { } t || av.SelectedItem is not Auswahlwert avWahl) return;
-            var mitarbeiter = leute.Children.OfType<CheckBox>().Where(c => c.IsChecked == true).Select(c => (Auswahlwert)c.Tag).ToList();
-            string? z = string.IsNullOrWhiteSpace(zeit.Text) ? null : zeit.Text.Trim();
-            menue.IsOpen = false;
-            if (PoolEinplanen(a, t, z, avWahl, mitarbeiter) is { } meldung)
+            if (av.SelectedItem is not Auswahlwert avWahl) return;
+            fenster.Close();
+            if (PoolEinplanen(a, tag, zeit.Length == 0 ? null : zeit, avWahl, gewaehlt.ToList()) is { } meldung)
             {
                 status.Text = meldung;
                 PoolGeaendert?.Invoke();
             }
         };
-        return raster;
+
+        FensterGroesse.Anpassen(fenster, BlindFaktor);
+        fenster.Loaded += (_, _) => av.Focus();
+        fenster.Show();
     }
 
     /// <summary>Eigene Leute am Tag (aus der gezeigten Woche): AVs zuerst, dann der Rest, je nach ABC; ohne Abwesende.</summary>

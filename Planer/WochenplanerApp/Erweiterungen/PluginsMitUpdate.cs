@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  PluginsMitUpdate.cs – Plugins, die mit dem Update kommen, selbst einspielen
 // =====================================================================
 //  Wunsch Anwender 08.12.2026: Das Plugin soll mit dem Update kommen, ohne
@@ -38,24 +38,34 @@ public static class PluginsMitUpdate
     public static (List<string> Eingespielt, string? Hinweis) Einspielen(PlanerDatenbank db, int benutzerId)
     {
         var eingespielt = new List<string>();
+        string? fehlerHinweis = null;
         if (_geprueft) return (eingespielt, null);
         _geprueft = true;
         try
         {
             var ordnerListe = OrdnerSuchen();
-            if (ordnerListe.Count == 0 || !db.HatErweiterungen || !db.DarfErweiterungenSchreiben()) return (eingespielt, null);
+            // 1.626 (Anwender 21.12.2026: Firma-Plugin blieb bei 1.19.4 stehen, ohne Meldung): jeden Grund,
+            // warum nichts eingespielt wird, in hinweise.log schreiben, damit man die Ursache findet.
+            if (ordnerListe.Count == 0) { Grund("kein Ordner Plugins mit Unterordnern gefunden (gesucht ab " + AppContext.BaseDirectory + ")"); return (eingespielt, null); }
+            if (!db.HatErweiterungen) { Grund("Datenbank hat keine Tabelle erweiterung"); return (eingespielt, null); }
+            if (!db.DarfErweiterungenSchreiben()) { Grund("keine Schreibrechte auf die Tabelle erweiterung"); return (eingespielt, null); }
 
             // Dateiname -> Eintrag in der Datenbank
             var vorhanden = db.LadeErweiterungen("plugin")
                 .GroupBy(e => e.DateiName, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
-            if (vorhanden.Count == 0) return (eingespielt, null);
+            if (vorhanden.Count == 0) { Grund("noch kein Plugin in der Datenbank (neue kommen nie von allein dazu)"); return (eingespielt, null); }
 
             var kandidaten = new List<(string Datei, byte[] Inhalt, Erweiterung Alt)>();
             foreach (var unterordner in ordnerListe.SelectMany(Directory.GetDirectories))
             {
                 string datei = Path.Combine(unterordner, Path.GetFileName(unterordner) + ".dll");
-                if (!File.Exists(datei) || !vorhanden.TryGetValue(Path.GetFileName(datei), out var alt)) continue;
+                if (!File.Exists(datei)) continue;
+                if (!vorhanden.TryGetValue(Path.GetFileName(datei), out var alt))
+                {
+                    Grund($"{Path.GetFileName(datei)}: in der Datenbank steht keine Datei mit diesem Namen (dort: {string.Join(", ", vorhanden.Keys)})");
+                    continue;
+                }
                 var inhalt = File.ReadAllBytes(datei);
                 if (string.Equals(alt.Pruefsumme, PlanerDatenbank.Pruefsumme(inhalt), StringComparison.OrdinalIgnoreCase)) continue;
                 kandidaten.Add((Path.GetFileName(datei), inhalt, alt));
@@ -65,7 +75,10 @@ public static class PluginsMitUpdate
             // Sicherheit P2: ohne eigenen Schlüssel würde das Plugin unsigniert und liefe bei den anderen nicht mehr
             bool pflicht = (PluginSignatur.VertrauteSchluessel()?.Count ?? 0) > 0;
             if (pflicht && !PluginSignatur.HatEigenenSchluessel)
+            {
+                Grund("auf diesem Rechner liegt kein Signierschlüssel");
                 return (eingespielt, "Neueres Plugin im Update nicht eingespielt: auf diesem Rechner liegt kein Signierschlüssel.");
+            }
 
             // Stand je Datei: erst der aus der Datenbank, nach dem Einspielen der neue (liegt dasselbe
             // Plugin in mehreren Ordnern, gewinnt so die höchste Version; nie zurück auf eine ältere)
@@ -76,7 +89,8 @@ public static class PluginsMitUpdate
             {
                 try
                 {
-                    if (PluginLader.Pruefen(inhalt) is not { } a || !Neuer(a.Version, stand[datei])) continue;
+                    if (PluginLader.Pruefen(inhalt) is not { } a) { Grund($"{datei}: Datei ist kein Plugin"); continue; }
+                    if (!Neuer(a.Version, stand[datei])) { Grund($"{datei}: {a.Version} im Update ist nicht neuer als {stand[datei]} in der Datenbank"); continue; }
                     db.ErweiterungEinspielen("plugin", a.Name, a.Version, a.Herausgeber, a.Beschreibung,
                                              datei, inhalt, alt.Aktiv, benutzerId);
                     stand[datei] = a.Version;
@@ -85,13 +99,21 @@ public static class PluginsMitUpdate
                 catch (Exception f)
                 {
                     Fehlerprotokoll.Schreiben(new InvalidDataException($"Plugin aus dem Update „{datei}“: {f.Message}", f));
+                    fehlerHinweis = $"Plugin {datei} aus dem Update nicht eingespielt: {f.Message}";   // 1.626: in die Statuszeile
                 }
             }
             eingespielt.AddRange(neu.Values);
         }
-        catch (Exception f) { Fehlerprotokoll.Schreiben("Plugins aus dem Update einspielen", f); }
-        return (eingespielt, null);
+        catch (Exception f)
+        {
+            Fehlerprotokoll.Schreiben("Plugins aus dem Update einspielen", f);
+            fehlerHinweis = "Plugins aus dem Update nicht eingespielt: " + f.Message;
+        }
+        return (eingespielt, eingespielt.Count == 0 ? fehlerHinweis : null);
     }
+
+    /// <summary>1.626: Grund, warum nichts eingespielt wurde, nach hinweise.log (VBA: Debug.Print in eine Datei).</summary>
+    private static void Grund(string text) => Fehlerprotokoll.Hinweis("Plugins aus dem Update", "nicht eingespielt: " + text);
 
     /// <summary>Ist Version neu höher als alt? ("1.8.2" > "1.8.1"; unlesbar = nein, alt leer = ja)</summary>
     public static bool Neuer(string? neu, string? alt)
