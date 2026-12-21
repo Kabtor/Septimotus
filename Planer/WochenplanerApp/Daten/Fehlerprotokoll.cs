@@ -152,6 +152,18 @@ public static class Fehlerprotokoll
     public static string Datei => Path.Combine(Ordner, "fehler.log");
 
     /// <summary>
+    /// Schreibt einen Fehler ins Protokoll (Hintergrund, nicht vom Benutzer ausgelöst).
+    /// 1.619: Diese Fassung mit genau zwei Werten MUSS bleiben. Plugins (z. B. das Firma-Plugin aus der
+    /// Datenbank) sind gegen sie gebaut. In 1.618 gab es nur noch die Fassung mit drittem Wert
+    /// "vonHand = false"; ein fertig gebautes Plugin findet die alte dann nicht mehr
+    /// (MissingMethodException beim Plugin-Start). Ein Wert mit Vorgabe hilft nur beim Übersetzen,
+    /// nicht einer schon gebauten dll.
+    /// VBA-Vergleich: ein Add-In ruft eine Sub mit zwei Argumenten auf. Bekommt die Sub ein drittes
+    /// Argument, findet ein schon ausgeliefertes Add-In sie nicht mehr.
+    /// </summary>
+    public static void Schreiben(string stelle, Exception fehler) => Schreiben(stelle, fehler, false);
+
+    /// <summary>
     /// Schreibt einen Fehler ins Protokoll. Darf selbst nie einen Fehler werfen
     /// (sonst würde das Protokollieren das Programm stören).
     /// </summary>
@@ -160,7 +172,7 @@ public static class Fehlerprotokoll
     /// auf SQL Server). Dann JEDES Mal ins fehler.log, auch bei gleicher Meldung und auch bei Netzfehlern,
     /// denn die Meldung auf dem Bildschirm verweist auf genau diese Datei. Die "nur einmal je Start"-Sperre
     /// ist für Hintergrund-Takte gedacht, die alle paar Sekunden denselben Fehler bringen.</param>
-    public static void Schreiben(string stelle, Exception fehler, bool vonHand = false)
+    public static void Schreiben(string stelle, Exception fehler, bool vonHand)
     {
         try
         {

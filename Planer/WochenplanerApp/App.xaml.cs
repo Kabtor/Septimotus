@@ -33,6 +33,13 @@ public partial class App : Application
     public App()
     {
         VerbindungenNachAufwachenVerwerfen();   // 1.471
+        // 1.619: Fehler in einem Hintergrund-Faden (Timer, Thread) beendet .NET ohne jede Meldung,
+        // DispatcherUnhandledException sieht ihn nicht. Aufhalten kann man das nicht mehr, aber
+        // wenigstens steht dann in fehler.log, woran es lag (statt „beendet sich einfach“).
+        // VBA-Vergleich: ein Fehler in einer Application.OnTime-Prozedur ohne eigenes On Error.
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            Wochenplaner.Daten.Fehlerprotokoll.Schreiben("Absturz im Hintergrund (Programm wurde beendet)",
+                e.ExceptionObject as Exception ?? new Exception(e.ExceptionObject?.ToString()), vonHand: true);
         // Muss vor dem ersten Fenster passieren, sonst merkt sich die Taskleiste die alte Gruppe.
         // VBA-Vergleich: wie ein "Declare Function ... Lib "shell32"" – wir rufen Windows direkt auf.
         try { SetCurrentProcessExplicitAppUserModelID(TaskleistenKennung); }
