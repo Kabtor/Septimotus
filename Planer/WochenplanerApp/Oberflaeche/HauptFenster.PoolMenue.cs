@@ -182,9 +182,9 @@ public partial class HauptFenster
         av.SelectionChanged += (_, _) =>
         {
             // schon verplante Zeiten des AV an dem Tag orange im Regler (wie im Plan)
-            if (tag is { } t && av.SelectedItem is Auswahlwert w
-                && _alleZeilen.FirstOrDefault(z => z.Datum == t && z.MitarbeiterId == w.Id && z.Art == Zeilenart.Person) is { } avZeile)
-                regler.Belegt(BelegteZeiten(_alleZeilen, avZeile));
+            // (alle Zeilen des AV an dem Tag; ganztägige gestreift)
+            if (tag is { } t && av.SelectedItem is Auswahlwert w)
+                regler.Belegt(BelegteZeiten(_alleZeilen, w.Id, t, null));
             else regler.Belegt(null);
             MitarbeiterZeigen();
         };

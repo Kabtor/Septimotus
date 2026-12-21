@@ -95,8 +95,11 @@ public class ZeitBalken : Window
         {
             double oben = Math.Max(0, Y(bv)), unten = Math.Min(hoehe, Y(bb));
             if (unten <= oben) continue;
-            var block = new Border { Width = Breite - 38, Height = unten - oben, Background = belegtPinsel, Opacity = 0.45,
-                                     CornerRadius = new CornerRadius(3), ToolTip = $"{Zeittext.Format(bv)} – {Zeittext.Format(bb)}  {text}".Trim() };
+            bool ganz = text.StartsWith(HauptFenster.GanztaegigVorsatz, StringComparison.Ordinal);
+            var block = new Border { Width = Breite - 38, Height = unten - oben, Background = ganz ? Gestreift() : belegtPinsel, Opacity = ganz ? 0.6 : 0.45,
+                                     CornerRadius = new CornerRadius(3),
+                                     ToolTip = ganz ? "Ganztägig (ohne Uhrzeit): " + text[HauptFenster.GanztaegigVorsatz.Length..]
+                                                    : $"{Zeittext.Format(bv)} – {Zeittext.Format(bb)}  {text}".Trim() };
             Canvas.SetLeft(block, 38); Canvas.SetTop(block, oben);
             _flaeche.Children.Add(block);
         }
@@ -203,8 +206,21 @@ public class ZeitBalken : Window
     /// Größte freie Lücke zwischen den belegten Zeiten, zuerst in der Arbeitszeit 7–16 Uhr, sonst 6–17 Uhr.
     /// null = keine Lücke von mindestens 30 Minuten (dann Standard 7–16 Uhr).
     /// </summary>
+    /// <summary>Orange Streifen für ganztägige Einträge (ohne Uhrzeit).</summary>
+    internal static Brush Gestreift()
+    {
+        var orange = Color.FromRgb(0xE8, 0x8A, 0x1A);
+        return new LinearGradientBrush
+        {
+            MappingMode = BrushMappingMode.Absolute, StartPoint = new Point(0, 0), EndPoint = new Point(8, 8), SpreadMethod = GradientSpreadMethod.Repeat,
+            GradientStops = { new GradientStop(orange, 0), new GradientStop(orange, 0.5), new GradientStop(Colors.Transparent, 0.5), new GradientStop(Colors.Transparent, 1) },
+        };
+    }
+
     private static (TimeSpan Von, TimeSpan Bis)? GroessteLuecke(IReadOnlyList<(TimeSpan Von, TimeSpan Bis, string Text)> belegt)
     {
+        // Ganztägige (ohne Uhrzeit) zählen hier nicht, sonst gäbe es nie eine Lücke
+        belegt = belegt.Where(b => !b.Text.StartsWith(HauptFenster.GanztaegigVorsatz, StringComparison.Ordinal)).ToList();
         if (belegt.Count == 0) return null;
         foreach (var (anfang, ende) in new[] { (7, 16), (ErsteStunde, LetzteStunde) })
         {

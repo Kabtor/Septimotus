@@ -36,6 +36,7 @@ public class ZeitRegler : StackPanel
     private readonly Canvas _belegtEbene = new();
     private readonly Border _balken;
     private readonly TextBlock _anzeige;
+    private readonly TextBlock _ganztaegig;
     private enum Zug { Keiner, Oben, Unten, Ganz }
     private Zug _zug;
     private double _zugStartY;
@@ -51,6 +52,10 @@ public class ZeitRegler : StackPanel
         _anzeige = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = schrift,
                                    TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
         Children.Add(new Viewbox { Child = _anzeige, StretchDirection = StretchDirection.DownOnly, MaxWidth = Breite + 4, Height = 32 });
+        // ganztägige Einträge (ohne Uhrzeit) zusätzlich als Text, weil der Balken die Streifen teilweise verdeckt
+        _ganztaegig = new TextBlock { FontSize = 11, Foreground = new SolidColorBrush(Color.FromRgb(0xE8, 0x8A, 0x1A)), TextWrapping = TextWrapping.Wrap,
+                                      TextAlignment = TextAlignment.Center, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 2, 0, 0) };
+        Children.Add(_ganztaegig);
 
         _flaeche = new Canvas { Width = Breite, Height = hoehe, Background = Brushes.Transparent, Margin = new Thickness(0, 6, 0, 6), Cursor = Cursors.Hand };
         var linien = Rahmenfarben.Pinsel("LeisteSchrift") ?? Brushes.Gray;
@@ -86,13 +91,22 @@ public class ZeitRegler : StackPanel
     public void Belegt(IReadOnlyList<(TimeSpan Von, TimeSpan Bis, string Text)>? belegt)
     {
         _belegtEbene.Children.Clear();
+        var ganzListe = (belegt ?? Array.Empty<(TimeSpan, TimeSpan, string)>())
+                   .Where(b => b.Text.StartsWith(HauptFenster.GanztaegigVorsatz, StringComparison.Ordinal))
+                   .Select(b => b.Text[HauptFenster.GanztaegigVorsatz.Length..]).ToList();
+        _ganztaegig.Text = ganzListe.Count == 0 ? "" : "Ganztägig: " + string.Join(", ", ganzListe.Select(t => t.Length > 0 ? t : "Eintrag"));
+        _ganztaegig.ToolTip = _ganztaegig.Text;
+        _ganztaegig.Visibility = ganzListe.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         var orange = new SolidColorBrush(Color.FromRgb(0xE8, 0x8A, 0x1A));
         foreach (var (bv, bb, text) in belegt ?? Array.Empty<(TimeSpan, TimeSpan, string)>())
         {
             double oben = Math.Max(0, Y(bv)), unten = Math.Min(_flaeche.Height, Y(bb));
             if (unten <= oben) continue;
-            var block = new Border { Width = Breite - 36, Height = unten - oben, Background = orange, Opacity = 0.45, CornerRadius = new CornerRadius(3),
-                                     ToolTip = $"{Zeittext.Format(bv)} – {Zeittext.Format(bb)}  {text}".Trim() };
+            bool ganz = text.StartsWith(HauptFenster.GanztaegigVorsatz, StringComparison.Ordinal);
+            var block = new Border { Width = Breite - 36, Height = unten - oben, Background = ganz ? ZeitBalken.Gestreift() : orange,
+                                     Opacity = ganz ? 0.6 : 0.45, CornerRadius = new CornerRadius(3),
+                                     ToolTip = ganz ? "Ganztägig (ohne Uhrzeit): " + text[HauptFenster.GanztaegigVorsatz.Length..]
+                                                    : $"{Zeittext.Format(bv)} – {Zeittext.Format(bb)}  {text}".Trim() };
             Canvas.SetLeft(block, 36); Canvas.SetTop(block, oben);
             _belegtEbene.Children.Add(block);
         }

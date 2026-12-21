@@ -826,13 +826,33 @@ public partial class HauptFenster : Window
     /// für den Zeit-Balken. Der Eintrag selbst zählt nicht mit.
     /// </summary>
     internal static List<(TimeSpan Von, TimeSpan Bis, string Text)> BelegteZeiten(IEnumerable<PlanZeile> zeilen, PlanZeile zeile) =>
-        zeile.MitarbeiterId is not int person ? new()
-        : zeilen.Where(z => z.Datum == zeile.Datum && z.MitarbeiterId == person && !ReferenceEquals(z, zeile)
-                            && (z.EinsatzId == null || z.EinsatzId != zeile.EinsatzId))
-                .Select(z => (Zeit: Zeittext.Erkennen(z.Zeit), z.Taetigkeit))
-                .Where(x => x.Zeit != null)
-                .Select(x => (x.Zeit!.Value.Von, x.Zeit!.Value.Bis, Texte.ErsteZeile(x.Taetigkeit) ?? ""))
-                .ToList();
+        zeile.MitarbeiterId is not int person ? new() : BelegteZeiten(zeilen, person, zeile.Datum, zeile);
+
+    /// <summary>Beginnt der Text so, ist der Eintrag ohne Uhrzeit (ganzer Tag); die Balken zeichnen ihn gestreift.</summary>
+    internal const string GanztaegigVorsatz = "ganztägig: ";
+
+    /// <summary>
+    /// 1.629 (Anwender 21.12.2026: „ganztägige Termine sehe ich im Zeitbalken nicht“): Einträge ohne Uhrzeit, aber
+    /// mit Tätigkeit, Ort oder Auftrag (oder abwesend) zählen als ganzer Tag 6–17 Uhr, Text mit GanztaegigVorsatz.
+    /// "ausser" = der Eintrag, dessen Zeit gerade eingestellt wird (zählt nicht mit), null = keiner.
+    /// VBA-Vergleich: ZÄHLENWENNS über die Zeilen desselben Tages und derselben Person.
+    /// </summary>
+    internal static List<(TimeSpan Von, TimeSpan Bis, string Text)> BelegteZeiten(IEnumerable<PlanZeile> zeilen, int person, DateOnly tag, PlanZeile? ausser)
+    {
+        var liste = new List<(TimeSpan Von, TimeSpan Bis, string Text)>();
+        foreach (var z in zeilen)
+        {
+            if (z.Datum != tag || z.MitarbeiterId != person || ReferenceEquals(z, ausser)) continue;
+            if (ausser?.EinsatzId is int eigene && z.EinsatzId == eigene) continue;
+            string text = Texte.ErsteZeile(z.Taetigkeit) ?? "";
+            if (Zeittext.Erkennen(z.Zeit) is { } zeit) { liste.Add((zeit.Von, zeit.Bis, text)); continue; }
+            bool hatWas = z.Abwesend || new[] { z.Taetigkeit, z.Ort, z.Auftrag }.Any(t => !string.IsNullOrWhiteSpace(t));
+            if (!hatWas) continue;
+            if (text.Length == 0) text = z.Abwesend ? "abwesend" : Texte.ErsteZeile(z.Ort) ?? Texte.ErsteZeile(z.Auftrag) ?? "";
+            liste.Add((TimeSpan.FromHours(6), TimeSpan.FromHours(17), GanztaegigVorsatz + text));
+        }
+        return liste;
+    }
 
     /// <summary>
     /// 1.448: Balken 6 bis 17 Uhr neben der Zelle öffnen; "Übernehmen" schreibt die Uhrzeit in "Zeit"
