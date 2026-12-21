@@ -56,6 +56,10 @@ if errorlevel 8 (
 copy /y "%~dp0Septimotus_entfernen.bat" "%ZIEL%\" >nul 2>nul
 if exist "%~dp0LICENSE" copy /y "%~dp0LICENSE" "%ZIEL%\" >nul 2>nul
 if exist "%~dp0Lizenzen" robocopy "%~dp0Lizenzen" "%ZIEL%\Lizenzen" /E /NFL /NDL /NJH /NJS /NP >nul
+rem  Herkunftsmarke "aus dem Internet" (Zone.Identifier) entfernen: Wurde die Zip vor dem
+rem  Entpacken nicht freigegeben, tragen alle Dateien die Marke, und SmartScreen haelt den
+rem  Start ueber die Verknuepfung an. Nur fuer den eigenen Programmordner.
+powershell -NoProfile -Command "Get-ChildItem -LiteralPath $env:ZIEL -Recurse -File | Unblock-File" >nul 2>nul
 
 echo [2/2] Verknuepfungen auf dem Desktop und im Startmenue ...
 rem  Eine .bat kann keine Verknuepfung (.lnk) anlegen, darum eine Zeile PowerShell.
