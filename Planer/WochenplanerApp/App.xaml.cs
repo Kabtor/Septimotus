@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  App.xaml.cs – Code zur App.xaml
 // =====================================================================
 //  Fängt Fehler ab, die sonst niemand abfängt, und zeigt sie an, statt
@@ -113,6 +113,7 @@ public partial class App : Application
         var haupt = new HauptFenster();
         haupt.ContentRendered += (_, _) => Startbild.Schliessen();
         MainWindow = haupt;
+        FensterGemeinsam.Anmelden(haupt);   // 1.634: Hauptfenster ablegen nimmt alle Planer-Fenster mit
         ShutdownMode = ShutdownMode.OnMainWindowClose;
         haupt.Show();
         haupt.PluginsStarten();   // Plugins laden und starten (Oberflaeche/HauptFenster.Erweiterungen.cs)

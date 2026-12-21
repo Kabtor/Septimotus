@@ -255,9 +255,13 @@ public partial class HauptFenster
 
     /// <summary>Titelleiste (und damit Taskleiste, Alt + Tab).</summary>
     private void TitelSetzen() =>
-        // 1.550: Test-Installation deutlich kennzeichnen (Titel muss mit "Wochenplaner" beginnen, darauf wartet das Startbild)
-        Title = (Fehlerprotokoll.IstTestInstallation ? "Wochenplaner TEST" : "Wochenplaner")
-                + (IstHauptfenster ? "" : $" – {Anzeigename}")
+        // 1.550: Test-Installation deutlich kennzeichnen (Titel des Hauptfensters muss mit "Wochenplaner" beginnen,
+        // darauf wartet das Startbild).
+        // 1.635 (Anwender 21.12.2026): Nebenfenster zeigen ihren eigenen Namen vorne, ohne Namen die Nummer
+        // ("AuS MS – Wochenplaner – KW 51 / 2026", "2 – Wochenplaner – …"), damit man sie in der Taskleiste
+        // auseinanderhält (dort wird der Titel hinten abgeschnitten).
+        Title = (IstHauptfenster ? "" : (string.IsNullOrWhiteSpace(_meineDaten?.Name) ? Nummer.ToString() : _meineDaten!.Name!.Trim()) + " – ")
+                + (Fehlerprotokoll.IstTestInstallation ? "Wochenplaner TEST" : "Wochenplaner")
                 + (_kwTitel.Length > 0 ? " – " + _kwTitel : "");
 
     private void FensterName_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
