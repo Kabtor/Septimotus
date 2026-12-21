@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  HauptFenster.Erweiterungen.cs – was Plugins im Hauptfenster dürfen
 // =====================================================================
 //  Der Planer gibt jedem Plugin beim Start einen "Kontext" (IPlanerKontext,
@@ -216,6 +216,11 @@ public partial class HauptFenster
         public void ZahnradPunktBeimPool(string text, Action aktion) => _fenster._pluginPoolPunkte.Add((text, aktion));
         public void PoolSpalte(string kopf, Func<Daten.PoolAuftrag, string?> wert, double breite = 70) =>
             Erweiterungen.Auftraege.PoolSpalteHinzufuegen(kopf, wert, breite);
+        public void PoolSpalteMitTipp(string kopf, Func<Daten.PoolAuftrag, string?> wert, double breite, Func<Daten.PoolAuftrag, string?> tipp)
+        {
+            Erweiterungen.Auftraege.PoolSpalteHinzufuegen(kopf, wert, breite);
+            Erweiterungen.Auftraege.PoolSpaltenTippSetzen(wert, tipp);
+        }
 
         public PlanerDatenbank? Datenbank => _fenster._db;
 

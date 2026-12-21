@@ -273,6 +273,14 @@ public partial class HauptFenster
                 Mode = System.Windows.Data.BindingMode.OneWay, Converter = new PoolSpaltenWert(wert)
             };
             pluginSpalten[liste.Columns[^1]] = wert;
+            // 1.628 (Schnittstelle 14): Tooltip je Zelle, z. B. „Buchloe, Lechrain“ über „D12“
+            if (Erweiterungen.Auftraege.PoolSpaltenTipp(wert) is { } tipp && liste.Columns[^1] is DataGridTextColumn tippSpalte)
+            {
+                var tippStil = new Style(typeof(TextBlock), tippSpalte.ElementStyle);
+                tippStil.Setters.Add(new Setter(FrameworkElement.ToolTipProperty,
+                    new System.Windows.Data.Binding { Mode = System.Windows.Data.BindingMode.OneWay, Converter = new PoolSpaltenWert(tipp, leerAlsNull: true) }));
+                tippSpalte.ElementStyle = tippStil;
+            }
         }
         // 1.623: Filter je Plugin-Spalte (Wert-Funktion -> erlaubte Werte); Überschriften mit ▾ siehe FilterKopf weiter unten
         var spaltenFilter = new Dictionary<Func<PoolAuftrag, string?>, HashSet<string>>();

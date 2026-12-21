@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  Erweiterungen/PluginSchnittstelle.cs – was ein Plugin kann und darf
 // =====================================================================
 //  Ein Plugin ist eine eigene DLL im Ordner "Plugins". Der Planer lädt sie
@@ -20,7 +20,7 @@ namespace Wochenplaner.Erweiterungen;
 /// <summary>Versionsnummer des Vertrags. Steigt, wenn IPlanerKontext neue Möglichkeiten bekommt.</summary>
 public static class PlanerSchnittstelle
 {
-    public const int Version = 13;   // 2 (1.260): Datenbank, Frage, Tagesmarkierung "Dienst"; 3 (1.262): Auswahl, ZumTag, Nachschlagen, Report-Abschnitt; 4 (1.263): Aufträge und Pool; 5 (1.439): WortWahl; 6 (1.475): Tastenkürzel; 7 (1.488): externe Pool-Quelle, Pool neu zeigen; 8 (1.489): Einplanen, Auftrag bearbeiten, Doppelklick, Eintrag ändern; 9 (1.495): F5; 10 (1.551): Rechtsklick am Eintrag, Pool-Knopf neben „Ordner öffnen“, Einstellung, Pool-Bereiche; 11 (1.564): Liste bedienen wie im Pool, zum Eintrag im Plan springen; 12 (1.567): Zahnrad-Punkt beim Auftragspool; 13 (1.589): eigene Spalte im Pool
+    public const int Version = 14;   // 2 (1.260): Datenbank, Frage, Tagesmarkierung "Dienst"; 3 (1.262): Auswahl, ZumTag, Nachschlagen, Report-Abschnitt; 4 (1.263): Aufträge und Pool; 5 (1.439): WortWahl; 6 (1.475): Tastenkürzel; 7 (1.488): externe Pool-Quelle, Pool neu zeigen; 8 (1.489): Einplanen, Auftrag bearbeiten, Doppelklick, Eintrag ändern; 9 (1.495): F5; 10 (1.551): Rechtsklick am Eintrag, Pool-Knopf neben „Ordner öffnen“, Einstellung, Pool-Bereiche; 11 (1.564): Liste bedienen wie im Pool, zum Eintrag im Plan springen; 12 (1.567): Zahnrad-Punkt beim Auftragspool; 13 (1.589): eigene Spalte im Pool; 14 (1.628): Pool-Spalte mit Tooltip
 }
 
 /// <summary>
@@ -262,4 +262,12 @@ public interface IPlanerKontext
     /// (nichts aus der Datenbank je Zeile, keine Fenster). null = leer.
     /// </summary>
     void PoolSpalte(string kopf, Func<Daten.PoolAuftrag, string?> wert, double breite = 70);
+
+    // ---- ab Version 14 -------------------------------------------------
+
+    /// <summary>
+    /// 1.628: wie PoolSpalte, dazu ein Tooltip je Zelle (z. B. Name zu einer Abkürzung). Beide Funktionen werden
+    /// beim Anzeigen gefragt und müssen schnell sein. Tooltip null oder leer = keiner.
+    /// </summary>
+    void PoolSpalteMitTipp(string kopf, Func<Daten.PoolAuftrag, string?> wert, double breite, Func<Daten.PoolAuftrag, string?> tipp);
 }

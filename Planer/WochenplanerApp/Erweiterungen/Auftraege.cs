@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  Erweiterungen/Auftraege.cs – Auftragsordner und Pool-Quellen (1.263)
 // =====================================================================
 //  Der Planer (Kern) kann ohne Plugin:
@@ -48,6 +48,11 @@ public static class Auftraege
     /// <summary>1.589 (Schnittstelle 13): zusätzliche Spalten im Pool (Kopf, Wert je Auftrag, Breite).</summary>
     public static IReadOnlyList<(string Kopf, Func<PoolAuftrag, string?> Wert, double Breite)> PoolSpalten => _spalten;
     public static void PoolSpalteHinzufuegen(string kopf, Func<PoolAuftrag, string?> wert, double breite) => _spalten.Add((kopf, wert, breite));
+
+    /// <summary>1.628 (Schnittstelle 14): Tooltip je Plugin-Spalte (Schlüssel = Wert-Funktion der Spalte).</summary>
+    private static readonly Dictionary<Func<PoolAuftrag, string?>, Func<PoolAuftrag, string?>> _tipps = new();
+    public static void PoolSpaltenTippSetzen(Func<PoolAuftrag, string?> wert, Func<PoolAuftrag, string?> tipp) => _tipps[wert] = tipp;
+    public static Func<PoolAuftrag, string?>? PoolSpaltenTipp(Func<PoolAuftrag, string?> wert) => _tipps.GetValueOrDefault(wert);
 
     // ---- vom Plugin (über den Kontext) ---------------------------------
 
