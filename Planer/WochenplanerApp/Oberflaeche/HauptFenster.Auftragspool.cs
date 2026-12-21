@@ -182,7 +182,8 @@ public partial class HauptFenster
         var ordnerAuf = Knopf("Ordner öffnen", "Den Auftragsordner im Explorer öffnen");
         var knoepfe = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
         foreach (var k in pluginKnoepfe) knoepfe.Children.Add(k.Knopf);
-        if (pluginKnoepfe.Count > 0) knoepfe.Children.Add(new Border { Width = 18 });
+        var pluginAbstand = new Border { Width = 18 };
+        if (pluginKnoepfe.Count > 0) knoepfe.Children.Add(pluginAbstand);
         knoepfe.Children.Add(uebernehmen);
         knoepfe.Children.Add(ordnerAuf);
         // 1.551 (Schnittstelle 10): Knöpfe der Plugins rechts neben „Ordner öffnen“ (Pool lädt danach nicht neu)
@@ -208,7 +209,7 @@ public partial class HauptFenster
         // 1.201: in Pixeln rollen (sonst springt das Rad-Klick-Rollen zeilenweise), Virtualisierung bleibt
         VirtualizingPanel.SetScrollUnit(liste, ScrollUnit.Pixel);
         PoolZoomEinrichten(liste);
-        void Spalte(string kopf, string feld, double breite, bool umbruch = false, bool aenderbar = false)
+        void Spalte(string kopf, string feld, double breite, bool umbruch = false, bool aenderbar = false, string? sortieren = null)
         {
             var sp = new DataGridTextColumn
             {
@@ -217,6 +218,7 @@ public partial class HauptFenster
                                       ToolTip = "Änderbar: Zelle anklicken und tippen (oder F2). Enter speichert, Esc verwirft." }
                     : kopf,
                 Width = breite, IsReadOnly = !aenderbar,
+                SortMemberPath = sortieren ?? feld,   // 1.622: Datumsspalten nach dem Datum, nicht nach dem Text sortieren
                 Binding = new System.Windows.Data.Binding(feld) { Mode = aenderbar ? System.Windows.Data.BindingMode.TwoWay : System.Windows.Data.BindingMode.OneWay }
             };
             var stil = new Style(typeof(TextBlock));
@@ -244,7 +246,7 @@ public partial class HauptFenster
         Spalte("Im Plan", nameof(PoolAuftrag.ImPlanText), 120);
         Spalte("Notiz", nameof(PoolAuftrag.Planungsnotiz), 160, umbruch: true, aenderbar: true);
         Spalte("Von", nameof(PoolAuftrag.SteuererKuerzel), 45, aenderbar: true);
-        Spalte("Datum", nameof(PoolAuftrag.DatumText), 62);
+        Spalte("Datum", nameof(PoolAuftrag.DatumText), 62, sortieren: nameof(PoolAuftrag.OrdnerDatum));
         // 1.263: nur sichtbar, wenn ein Auftrag so markiert ist; 1.589: gar nicht, wenn sie wie die Listen-Spalte heißt
         DataGridColumn? ausSpalte = null;
         if (!PoolAuftrag.MarkierungInListenSpalte)
@@ -252,11 +254,12 @@ public partial class HauptFenster
             Spalte(PoolAuftrag.MarkierungName, nameof(PoolAuftrag.MarkierungText), 52);
             ausSpalte = liste.Columns[^1];
         }
-        Spalte("Ausführung", nameof(PoolAuftrag.AusfuehrungText), 115);   // 1.488 (Anwender): vor Bestellung
+        Spalte("Ausführung", nameof(PoolAuftrag.AusfuehrungText), 115, sortieren: nameof(PoolAuftrag.AusfuehrungBis));   // 1.488 (Anwender): vor Bestellung
         Spalte("Bestellung", nameof(PoolAuftrag.BestellNr), 85, aenderbar: true);   // 1.208: ganz hinten; 1.488: änderbar = mit externer Liste verknüpfen
         // 1.488: Spalte der externen Liste (Plugin, z. B. Web-Portal): Phase, ● = dort ungelesen
         if (PoolAuftrag.ExternQuelle != null) Spalte(PoolAuftrag.ExternName, nameof(PoolAuftrag.ExternText), 110);
         // 1.589: Spalten von Plugins (Schnittstelle 13, z. B. Produkt); Wert wird beim Anzeigen gefragt
+        var pluginSpalten = new Dictionary<DataGridColumn, Func<PoolAuftrag, string?>>();
         foreach (var (kopf, wert, breite) in Erweiterungen.Auftraege.PoolSpalten)
         {
             Spalte(kopf, ".", breite);
@@ -264,7 +267,30 @@ public partial class HauptFenster
             {
                 Mode = System.Windows.Data.BindingMode.OneWay, Converter = new PoolSpaltenWert(wert)
             };
+            pluginSpalten[liste.Columns[^1]] = wert;
         }
+        // 1.622 (Anwender 21.12.2026): auch Plugin-Spalten per Klick auf die Überschrift sortieren.
+        // Die DataGrid kann das nicht selbst (der Wert kommt aus dem Plugin, nicht aus einem Feld), darum
+        // eine eigene Sortierung: Datum als Datum, Zahl als Zahl, leere Zellen immer unten.
+        // Sie bleibt beim Neu-Filtern erhalten (PluginSortierungAnwenden in Filtern).
+        // VBA-Vergleich: Range.Sort mit eigener Hilfsspalte, weil die Zelle nur Text enthält.
+        (DataGridColumn Spalte, Func<PoolAuftrag, string?> Wert, System.ComponentModel.ListSortDirection Richtung)? pluginSortierung = null;
+        void PluginSortierungAnwenden()
+        {
+            if (pluginSortierung is not { } p) return;
+            if (System.Windows.Data.CollectionViewSource.GetDefaultView(liste.ItemsSource) is System.Windows.Data.ListCollectionView sicht)
+                sicht.CustomSort = new PoolSpaltenSortierung(p.Wert, p.Richtung);
+            foreach (var sp in liste.Columns) sp.SortDirection = sp == p.Spalte ? p.Richtung : null;
+        }
+        liste.Sorting += (_, e) =>
+        {
+            if (!pluginSpalten.TryGetValue(e.Column, out var wert)) { pluginSortierung = null; return; }   // normale Spalte: DataGrid sortiert selbst
+            e.Handled = true;
+            var richtung = e.Column.SortDirection == System.ComponentModel.ListSortDirection.Ascending
+                ? System.ComponentModel.ListSortDirection.Descending : System.ComponentModel.ListSortDirection.Ascending;
+            pluginSortierung = (e.Column, wert, richtung);
+            PluginSortierungAnwenden();
+        };
 
         // ---- rechts: alles zum Auftrag --------------------------------------
         var details = new TextBox
@@ -378,6 +404,7 @@ public partial class HauptFenster
                 .ThenByDescending(a => a.Id).ToList();
             var vorher = liste.SelectedItem as PoolAuftrag;
             liste.ItemsSource = treffer;
+            PluginSortierungAnwenden();   // 1.622
             if (vorher != null) liste.SelectedItem = treffer.FirstOrDefault(t => t.Id == vorher.Id);
             // 1.488 (Anwender): "weg" (gelöschte Ordner, aufgelöste Doppel) nicht mitzählen
             int gesamt = st is "weg" or "alle" or "ausgeblendet" ? pool.Count : pool.Count(a => a.Status != "weg" && !a.Ausgeblendet);   // 1.489: ausgeblendete auch nicht
@@ -428,9 +455,16 @@ public partial class HauptFenster
         {
             foreach (var (knopf, beschriftung, _) in pluginKnoepfe)
             {
-                try { knopf.Content = beschriftung(); }
+                try
+                {
+                    // 1.622: leere Beschriftung = Knopf ausblenden (z. B. Bestell-Zips nur mit Recht „planen“)
+                    string text = beschriftung();
+                    knopf.Content = text;
+                    knopf.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
+                }
                 catch (Exception fehler) { Fehlerprotokoll.Schreiben("Pool-Knopf (Plugin)", fehler); }
             }
+            pluginAbstand.Visibility = pluginKnoepfe.Any(k => k.Knopf.Visibility == Visibility.Visible) ? Visibility.Visible : Visibility.Collapsed;
         }
 
         // Ein Schalter je Ablage, die im Pool vorkommt (gemerkt wird, was ausgeblendet ist)
