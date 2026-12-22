@@ -28,7 +28,16 @@ public static class LinkTipp
         // Lange Links (z. B. SharePoint mit %20 …) machten den Tooltip bildschirmbreit: höchstens 460 breit,
         // mehrzeilig umbrechen und %20 & Co. lesbar zeigen. Geöffnet wird weiter der echte Link.
         if (inhalt is string text) inhalt = new TextBlock { Text = Lesbar(text), TextWrapping = TextWrapping.Wrap, MaxWidth = 460 };
-        else if (inhalt is TextBlock tb) { tb.TextWrapping = TextWrapping.Wrap; tb.MaxWidth = 460; foreach (var r in tb.Inlines.OfType<System.Windows.Documents.Run>()) r.Text = Lesbar(r.Text); }
+        else if (inhalt is TextBlock tb) {
+            tb.TextWrapping = TextWrapping.Wrap; tb.MaxWidth = 460;
+            // Erst eine Kopie der Liste ziehen: Text ändern während des Durchlaufens brach ab
+            // („Sammlung wurde geändert“, 1.656). VBA-Vergleich: beim Löschen in einer Schleife rückwärts laufen.
+            foreach (var r in tb.Inlines.OfType<System.Windows.Documents.Run>().ToList())
+            {
+                string neu = Lesbar(r.Text);
+                if (neu != r.Text) r.Text = neu;
+            }
+        }
         if (!QrCode.FuersHandy(link)) return inhalt;
         var tipp = new ToolTip { Content = inhalt, MaxWidth = 480 };
         tipp.Opened += (_, _) =>
