@@ -425,6 +425,7 @@ public partial class HauptFenster
                                         (text, leise) => TerminNachschlagen(text, tag, muster.Name, muster.Art, leise),
                                         BelegteZeiten(woche, muster)) { Owner = this };
         fenster.TeamOrgVon = org => MyTeamOrgAm(woche, tag, org, termin);   // 1.487: AuS-Team oben
+        fenster.OrdnerWebLink = link => AuftragsordnerWebLink(muster with { AuftragLink = link });   // 1.660: QR-Code neben dem Hinweis
         if (p == null && (vorgabeOrg != null || vorgabeAv != null)) fenster.Vorgeben(vorgabeOrg, vorgabeAv);   // 1.518: Sichten
         FensterGroesse.Anpassen(fenster, BlindFaktor);
         fenster.Fertig += f =>

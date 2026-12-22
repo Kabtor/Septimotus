@@ -29,9 +29,12 @@ namespace Wochenplaner.Oberflaeche;
 public partial class HauptFenster
 {
     /// <summary>Zahnrad-Punkte, die Plugins hinzugefügt haben (Text, Aktion).</summary>
-    private readonly List<(string Text, Action Aktion)> _pluginPunkte = new();
+    /// 1.660 (Anwender 22.12.2026): für ALLE Planer-Fenster gemeinsam (static). Die Plugins starten nur einmal
+    /// mit dem ersten Fenster; vorher fehlten „Aufmaße …“ und „Material …“ im Zahnrad weiterer Fenster.
+    /// VBA-Vergleich: Public-Variable in einem Modul statt einer Variablen je UserForm.
+    private static readonly List<(string Text, Action Aktion)> _pluginPunkte = new();
     // Punkte, die direkt unter „Auftragspool …“ stehen sollen (Schnittstelle 12)
-    private readonly List<(string Text, Action Aktion)> _pluginPoolPunkte = new();
+    private static readonly List<(string Text, Action Aktion)> _pluginPoolPunkte = new();
 
     /// <summary>Einmal nach dem Öffnen des Fensters: alle geladenen Plugins starten.</summary>
     public void PluginsStarten()
@@ -212,8 +215,8 @@ public partial class HauptFenster
         public void Meldung(string text) => _fenster.Dispatcher.Invoke(() =>
             Oberflaeche.Meldung.Show(text, "Wochenplaner", MessageBoxButton.OK, MessageBoxImage.Information));
 
-        public void ZahnradPunkt(string text, Action aktion) => _fenster._pluginPunkte.Add((text, aktion));
-        public void ZahnradPunktBeimPool(string text, Action aktion) => _fenster._pluginPoolPunkte.Add((text, aktion));
+        public void ZahnradPunkt(string text, Action aktion) { _pluginPunkte.RemoveAll(p => p.Text == text); _pluginPunkte.Add((text, aktion)); }
+        public void ZahnradPunktBeimPool(string text, Action aktion) { _pluginPoolPunkte.RemoveAll(p => p.Text == text); _pluginPoolPunkte.Add((text, aktion)); }
         public void PoolSpalte(string kopf, Func<Daten.PoolAuftrag, string?> wert, double breite = 70) =>
             Erweiterungen.Auftraege.PoolSpalteHinzufuegen(kopf, wert, breite);
         public void PoolSpalteMitTipp(string kopf, Func<Daten.PoolAuftrag, string?> wert, double breite, Func<Daten.PoolAuftrag, string?> tipp)

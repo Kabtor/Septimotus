@@ -59,6 +59,40 @@ public class TerminFenster : Window
     /// </summary>
     private Func<string, IList<TeamMitglied>?>? _teamOrgVon;
     internal Func<string, IList<TeamMitglied>?>? TeamOrgVon { set { _teamOrgVon = value; KopfTeamZeigen(); } }
+
+    // ---- 1.660 (Anwender 22.12.2026): QR-Code des Auftragsordners links neben dem Hinweis ----
+    // Das Hauptfenster liefert die Web-Adresse zum Link aus „Auftrag“ (wie der QR-Tooltip an „Produkt“ im Plan).
+    // VBA-Vergleich: ein Bild-Steuerelement im UserForm, das beim Verlassen des Feldes neu geladen wird.
+    private readonly Border _qrPlatz = new() { VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Left,
+                                              Margin = new Thickness(0, 12, 12, 0) };
+    private Func<string?, string?>? _ordnerWebLink;
+    internal Func<string?, string?>? OrdnerWebLink { set { _ordnerWebLink = value; QrZeigen(); } }
+
+    /// <summary>Link des Auftragsordners: steht im Feld „Auftrag“ selbst ein Link, der, sonst der Link am Feld.</summary>
+    private string? AuftragLinkJetzt()
+    {
+        string a = _auftrag?.Text.Trim() ?? "";
+        return Auftragssuche.IstLink(a) ? a : _links.GetValueOrDefault("Auftrag");
+    }
+
+    private void QrZeigen()
+    {
+        _qrPlatz.Child = null;
+        string? web = null;
+        try { web = _ordnerWebLink?.Invoke(AuftragLinkJetzt()); }
+        catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
+        if (web == null || LinkTipp.QrBild(web, 104) is not { } bild) return;
+        var stapel = new StackPanel { Background = Brushes.White, Cursor = Cursors.Hand, ToolTip = "Auftragsordner fürs Handy\n" + web + "\nKlick öffnet ihn im Browser" };
+        stapel.Children.Add(bild);
+        stapel.Children.Add(new TextBlock { Text = "Ordner fürs Handy", FontSize = 10, Foreground = Brushes.DimGray,
+                                            HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 3) });
+        stapel.MouseLeftButtonUp += (_, _) =>
+        {
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(web) { UseShellExecute = true }); }
+            catch (Exception f) { Meldung.Show(Fehlerprotokoll.Verstaendlich(f), "Auftragsordner"); }
+        };
+        _qrPlatz.Child = stapel;
+    }
     private readonly List<TextBlock> _kopfTexte = new();
     private readonly TextBlock _teamZeile, _fahrzeugZeile;
     private readonly StackPanel _teamFeld;
@@ -162,6 +196,13 @@ public class TerminFenster : Window
         var speichern = Knopf("Speichern", Dock.Right, betont: true);
         speichern.Click += (_, _) => Uebernehmen();
         speichern.IsEnabled = !nurLesen;
+        // 1.660 (Anwender 22.12.2026): „Dokumente“ öffnet den Auftragsordner im Explorer (wie 📂 neben „Produkt“)
+        if (auftragsordner != null)
+        {
+            var dokumente = Knopf("Dokumente", Dock.Right);
+            dokumente.ToolTip = "Auftragsordner im OneDrive öffnen (Link aus „Auftrag“)";
+            dokumente.Click += (_, _) => auftragsordner(AuftragLinkJetzt());
+        }
         if (zeile != null && !nurLesen)
         {
             var loeschen = Knopf("Löschen", Dock.Left);
@@ -320,13 +361,19 @@ public class TerminFenster : Window
         _zeit.ToolTip = "So steht es im Plan in der Spalte „Zeit“. „von“ und „bis“ schreiben die Uhrzeit hier hinein.";
         inhalt.Children.Add(gitter);
 
-        // Hinweis: großes Feld unten, wie der Notizbereich in Outlook
+        // Hinweis: großes Feld unten, wie der Notizbereich in Outlook.
+        // 1.660 (Anwender 22.12.2026): so breit wie die Felder darüber; links davon der QR-Code des Auftragsordners.
         _hinweis = Textfeld(zeile?.Hinweis, 13, mehrzeilig: true);
         _hinweis.MinHeight = 110;
         _hinweis.MaxHeight = 400;
         var hinweisRahmen = MitPlatzhalter(_hinweis, "Hinweis");
         hinweisRahmen.Margin = new Thickness(0, 12, 0, 0);
-        inhalt.Children.Add(hinweisRahmen);
+        gitter.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Grid.SetRow(hinweisRahmen, reihe); Grid.SetColumn(hinweisRahmen, 2);
+        Grid.SetRow(_qrPlatz, reihe); Grid.SetColumn(_qrPlatz, 0); Grid.SetColumnSpan(_qrPlatz, 2);
+        gitter.Children.Add(_qrPlatz); gitter.Children.Add(hinweisRahmen);
+        reihe++;
+        _auftrag.LostKeyboardFocus += (_, _) => QrZeigen();
 
         aussen.Children.Add(inhalt);
         Content = aussen;
