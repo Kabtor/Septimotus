@@ -159,6 +159,7 @@ public partial class HauptFenster
     /// <summary>Hat der echte Windows-Benutzer (nicht der Eintrag "Benutzer" in der json) das Recht 'benutzer_wechseln'?</summary>
     private void AdminPruefen()
     {
+        ProtokolleAufraeumen();
         try
         {
             var echt = _db?.SucheBenutzer(_windowsBenutzer, null);
@@ -171,6 +172,24 @@ public partial class HauptFenster
     // "TestMailAdresse" in planer.einstellungen.json bzw. im Strg + X-Fenster (planer.ansicht.json).
     // Vor dem Verteilen: Modus im Strg + X-Fenster auf "echt" bzw. BenutzerWechselEingebaut = false (dann Standard "echt").
 
+    // 1.658 (Anwender 22.12.2026): Fehlerprotokolle kurz halten. Einmal je Programmlauf im Hintergrund:
+    // Einträge älter als 30 Tage bzw. vor dem Rücksetzdatum (Strg + X, Einstellung fehlerprotokoll_ab) fallen weg.
+    // VBA-Vergleich: beim Öffnen der Mappe alte Zeilen im Protokollblatt löschen.
+    private static bool _protokolleAufgeraeumt;
+    private void ProtokolleAufraeumen()
+    {
+        if (_protokolleAufgeraeumt || _db == null) return;
+        _protokolleAufgeraeumt = true;
+        var db = _db;
+        System.Threading.Tasks.Task.Run(() =>
+        {
+            DateTime? ab = null;
+            try { ab = Fehlerprotokoll.RuecksetzDatumLesen(db.LadeEinstellungswerte().GetValueOrDefault(Fehlerprotokoll.RuecksetzSchluessel)); }
+            catch (Exception) { /* ohne Datenbank: nur die 30 Tage */ }
+            Fehlerprotokoll.Aufraeumen(ab);
+        });
+    }
+
     private void BenutzerWechseln()
     {
         if (_db == null) return;
@@ -182,12 +201,29 @@ public partial class HauptFenster
                          MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
-        var fenster = new BenutzerWechsel(alle, _benutzer?.Id, UrlaubMail.Modus, UrlaubMail.TestAdresse, nurMessen: !_istAdmin) { Owner = this };
+        DateTime? fehlerAb = null;
+        try { fehlerAb = Fehlerprotokoll.RuecksetzDatumLesen(_db.LadeEinstellungswerte().GetValueOrDefault(Fehlerprotokoll.RuecksetzSchluessel)); }
+        catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
+        var fenster = new BenutzerWechsel(alle, _benutzer?.Id, UrlaubMail.Modus, UrlaubMail.TestAdresse, nurMessen: !_istAdmin, fehlerAb: fehlerAb) { Owner = this };
         FensterGroesse.Anpassen(fenster, BlindFaktor);
         bool angemeldet = fenster.ShowDialog() == true;
         // Die Mail-Einstellung gilt auch ohne Anmelden (Knopf "Schließen")
         if (fenster.MailModus != UrlaubMail.Modus || fenster.TestAdresse != UrlaubMail.TestAdresse)
             MailEinstellungSpeichern(fenster.MailModus, fenster.TestAdresse);
+        // 1.658: Rücksetzdatum der Fehlerprotokolle geändert -> in der Datenbank merken (gilt für alle PCs
+        // beim nächsten Start) und hier gleich aufräumen
+        if (fenster.FehlerAbGeaendert && _istAdmin && !_db.NurLesen)
+        {
+            try
+            {
+                _db.EinstellungenSpeichern(new[] { (Fehlerprotokoll.RuecksetzSchluessel, (string?)fenster.FehlerAb?.ToString("yyyy-MM-dd")) });
+                Fehlerprotokoll.Aufraeumen(fenster.FehlerAb);
+            }
+            catch (Exception fehler)
+            {
+                Meldung.Show(Fehlerprotokoll.Verstaendlich(fehler), "Fehlerprotokolle", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
         // 1.240: Stresstest in eigenem, nicht modalem Fenster (normales Planen geht weiter)
         if (fenster.StresstestGewuenscht && _db != null)
         {

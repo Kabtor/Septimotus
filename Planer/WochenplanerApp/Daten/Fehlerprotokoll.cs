@@ -8,6 +8,7 @@
 //  Pro Fehler: Uhrzeit, Programmversion, Stelle, Fehlermeldung, Stapel
 //  (Stack Trace = welche Methode hat welche aufgerufen).
 //  Wird die Datei größer als 1 MB, wird sie zu fehler.alt.log und neu begonnen.
+//  1.658: Beim Start fallen Einträge älter als 30 Tage (bzw. vor dem Rücksetzdatum) weg.
 //  1.607: Netz-/VPN-Aussetzer -> netz.log, Hinweise -> hinweise.log (beide nur lokal, nicht im Sammelordner).
 //
 //  VBA-Vergleich: wie ein "On Error GoTo Fehler" mit
@@ -226,6 +227,84 @@ public static class Fehlerprotokoll
         if (info.Exists && info.Length > 1_000_000)
             File.Move(datei, Path.ChangeExtension(datei, ".alt.log"), overwrite: true);
         File.AppendAllText(datei, text);
+    }
+
+    // ---- 1.658: Alte Einträge entfernen (Anwender 22.12.2026) ------------------------------
+    // Beim Start bleiben nur Einträge der letzten 30 Tage (Anwender: Kollegen leiden manchmal lange still). Zusätzlich kann ein Administrator im
+    // Strg + X-Fenster ein Rücksetzdatum setzen (Einstellung "fehlerprotokoll_ab", gilt für alle PCs):
+    // Einträge davor fallen weg. Betrifft fehler.log, fehler.alt.log, netz.log, hinweise.log;
+    // die Kopie im Sammelordner wird danach mit der gekürzten Datei überschrieben.
+    // VBA-Vergleich: Zeilen einer Liste rückwärts durchgehen und alles vor einem Datum löschen.
+
+    /// <summary>So viele Tage bleiben im Protokoll stehen.</summary>
+    public const int BehaltenTage = 30;
+
+    /// <summary>Name der Einstellung (Tabelle einstellung) für das Rücksetzdatum, Wert JJJJ-MM-TT.</summary>
+    public const string RuecksetzSchluessel = "fehlerprotokoll_ab";
+
+    /// <summary>Ab wann Einträge bleiben: das spätere von "heute minus 30 Tage" und dem Rücksetzdatum.</summary>
+    public static DateTime Grenze(DateTime heute, DateTime? ruecksetzDatum)
+    {
+        var g = heute.Date.AddDays(-BehaltenTage);
+        return ruecksetzDatum is { } r && r.Date > g ? r.Date : g;
+    }
+
+    /// <summary>Rücksetzdatum aus dem Einstellungswert lesen (JJJJ-MM-TT oder TT.MM.JJJJ); sonst null.</summary>
+    public static DateTime? RuecksetzDatumLesen(string? wert)
+    {
+        if (string.IsNullOrWhiteSpace(wert)) return null;
+        foreach (var format in new[] { "yyyy-MM-dd", "dd.MM.yyyy" })
+            if (DateTime.TryParseExact(wert.Trim(), format, System.Globalization.CultureInfo.InvariantCulture,
+                                       System.Globalization.DateTimeStyles.None, out var d)) return d;
+        return null;
+    }
+
+    /// <summary>
+    /// Entfernt aus dem Protokolltext alle Einträge vor der Grenze. Ein Eintrag beginnt mit
+    /// "===== TT.MM.JJJJ HH:mm:ss". Text ohne lesbares Datum (z. B. vor dem ersten Eintrag) bleibt.
+    /// </summary>
+    public static string AlteEintraegeEntfernen(string text, DateTime grenze)
+    {
+        var eintraege = System.Text.RegularExpressions.Regex.Split(text, @"(?m)^(?====== )");
+        var sb = new System.Text.StringBuilder();
+        foreach (var e in eintraege)
+        {
+            if (e.Length == 0) continue;
+            var m = System.Text.RegularExpressions.Regex.Match(e, @"^===== (\d{2}\.\d{2}\.\d{4})");
+            if (m.Success && DateTime.TryParseExact(m.Groups[1].Value, "dd.MM.yyyy", System.Globalization.CultureInfo.InvariantCulture,
+                                                    System.Globalization.DateTimeStyles.None, out var datum) && datum < grenze)
+                continue;
+            sb.Append(e);
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Alle Protokolldateien dieses Rechners kürzen. Darf nie einen Fehler werfen.
+    /// Wurde fehler.log gekürzt, wird die Sammelkopie gleich neu geschrieben.
+    /// </summary>
+    public static void Aufraeumen(DateTime? ruecksetzDatum)
+    {
+        var grenze = Grenze(DateTime.Today, ruecksetzDatum);
+        bool fehlerGekuerzt = false;
+        foreach (var datei in new[] { Datei, Path.ChangeExtension(Datei, ".alt.log"), NetzDatei, HinweisDatei })
+        {
+            try
+            {
+                lock (_sperre)
+                {
+                    if (!File.Exists(datei)) continue;
+                    string alt = File.ReadAllText(datei);
+                    string neu = AlteEintraegeEntfernen(alt, grenze);
+                    if (neu.Length == alt.Length) continue;
+                    if (neu.Length == 0 && datei != Datei) File.Delete(datei);
+                    else File.WriteAllText(datei, neu);
+                    if (datei == Datei) fehlerGekuerzt = true;
+                }
+            }
+            catch { /* Datei gerade belegt: nächstes Mal */ }
+        }
+        if (fehlerGekuerzt) SammelnAnstossen();
     }
 
     // ---- 1.594: Kopie in einen gemeinsamen Sammelordner ----------------------------------

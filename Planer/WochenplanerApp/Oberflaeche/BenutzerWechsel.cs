@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  BenutzerWechsel.cs – NUR ZUM TESTEN: mit Strg + X als jemand anderes
 //  angemeldet sein (Wunsch 28.11.2026: "diese Funktion machen wir am
 //  Ende wieder tot").
@@ -58,8 +58,15 @@ public class BenutzerWechsel : Window
     /// 1.274: true = nur Stresstest und Messprotokoll zeigen (Recht 'stresstest' ohne 'benutzer_wechseln',
     /// z. B. Steuerer und Hilfssteuerer). Benutzerliste, Mail und Datenbank-Umschalter bleiben dann weg.
     /// </param>
-    public BenutzerWechsel(List<MitarbeiterDaten> mitarbeiter, int? jetzt, string mailModus, string testAdresse, bool nurMessen = false)
+    /// <summary>1.658: Rücksetzdatum der Fehlerprotokolle (null = keins, dann nur die letzten 30 Tage).</summary>
+    public DateTime? FehlerAb { get; private set; }
+    /// <summary>1.658: Rücksetzdatum wurde geändert; das Hauptfenster speichert es in der Datenbank.</summary>
+    public bool FehlerAbGeaendert { get; private set; }
+
+    public BenutzerWechsel(List<MitarbeiterDaten> mitarbeiter, int? jetzt, string mailModus, string testAdresse, bool nurMessen = false,
+                           DateTime? fehlerAb = null)
     {
+        FehlerAb = fehlerAb;
         MailModus = mailModus;
         Title = nurMessen ? "Stresstest und Messprotokoll" : "Benutzer wechseln (nur zum Testen)";
         Width = 420;
@@ -133,6 +140,8 @@ public class BenutzerWechsel : Window
         DatenbankBereich(inhalt, schrift, leise, knopfStil);
         // ---- 1.614: Web-Mitschnitt (nur Administratoren, liegt deshalb im Admin-Teil) ----
         MitschnittBereich(inhalt, schrift, leise, knopfStil);
+        // ---- 1.658: Fehlerprotokolle zurücksetzen (nur Administratoren, gilt für alle PCs) ----
+        FehlerprotokollBereich(inhalt, schrift, leise, knopfStil);
         inhalt = ganz;
         // ---- 1.210: Messprotokoll (warum hängt der Rechner?) ---------------
         MessprotokollBereich(inhalt, schrift, knopfStil);
@@ -238,6 +247,41 @@ public class BenutzerWechsel : Window
         Knoepfe.Normal(knopf);
         knopf.Click += (_, _) => { MitschnittGewuenscht = true; Close(); };
         inhalt.Children.Add(knopf);
+    }
+
+    /// <summary>
+    /// 1.658 (Anwender 22.12.2026): Rücksetzdatum für die Fehlerprotokolle. Jeder Planer löscht beim
+    /// nächsten Start in seinen Protokollen (und damit in der Kopie im Sammelordner) alle Einträge vor
+    /// diesem Datum. Ohne Datum bleiben die letzten 30 Tage.
+    /// </summary>
+    private void FehlerprotokollBereich(StackPanel inhalt, Brush schrift, Brush leise, Style knopfStil)
+    {
+        inhalt.Children.Add(new TextBlock
+        {
+            Text = "Fehlerprotokolle", Foreground = schrift, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 4)
+        });
+        inhalt.Children.Add(new TextBlock
+        {
+            Text = $"Beim Start bleiben nur die letzten {Fehlerprotokoll.BehaltenTage} Tage. Mit einem Rücksetzdatum fallen bei allen PCs " +
+                   "beim nächsten Start auch die Einträge davor weg (hier sofort).",
+            Foreground = leise, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4)
+        });
+        var zeile = new StackPanel { Orientation = Orientation.Horizontal };
+        zeile.Children.Add(new TextBlock { Text = "Einträge vor dem", Foreground = schrift, VerticalAlignment = VerticalAlignment.Center,
+                                           Margin = new Thickness(0, 0, 6, 0) });
+        var datum = new DatePicker { SelectedDate = FehlerAb, Width = 130, ToolTip = "Leer = nur die 30-Tage-Regel" };
+        zeile.Children.Add(datum);
+        var setzen = new Button { Content = "löschen", Style = knopfStil, MinWidth = 70, Margin = new Thickness(6, 0, 0, 0),
+                                  ToolTip = "Datum für alle PCs merken und die Protokolle hier gleich kürzen" };
+        Knoepfe.Normal(setzen);
+        setzen.Click += (_, _) =>
+        {
+            FehlerAb = datum.SelectedDate?.Date;
+            FehlerAbGeaendert = true;
+            setzen.Content = "✓ gemerkt";
+        };
+        zeile.Children.Add(setzen);
+        inhalt.Children.Add(zeile);
     }
 
     /// <summary>Datei oder Ordner mit Windows öffnen (wie ein Doppelklick im Explorer).</summary>
