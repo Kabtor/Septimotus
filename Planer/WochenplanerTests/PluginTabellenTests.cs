@@ -1,0 +1,36 @@
+// =====================================================================
+//  PluginTabellenTests.cs – eigene Tabellen für Plugins (Kern 1.637)
+// =====================================================================
+
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Wochenplaner.Daten;
+
+namespace Wochenplaner.Tests;
+
+[TestClass]
+public class PluginTabellenTests
+{
+    [TestMethod]
+    public void Plugin_legt_Tabelle_an_schreibt_und_liest()
+    {
+        using var t = new Testdatenbank();
+        var db = t.Db;
+        Assert.IsFalse(db.PluginTabelleDa("plugin_test_liste"));
+        string anlegen = db.IstSqlServer
+            ? "IF OBJECT_ID('dbo.plugin_test_liste', 'U') IS NULL CREATE TABLE dbo.plugin_test_liste (name NVARCHAR(50) NOT NULL PRIMARY KEY, menge FLOAT NULL)"
+            : "CREATE TABLE IF NOT EXISTS plugin_test_liste (name TEXT NOT NULL PRIMARY KEY, menge REAL NULL)";
+        Assert.IsNull(db.PluginSchemaAnlegen(new[] { anlegen }));
+        Assert.IsNull(db.PluginSchemaAnlegen(new[] { anlegen }), "zweimal schadet nicht");
+        Assert.IsTrue(db.PluginTabelleDa("plugin_test_liste"));
+
+        int n = db.PluginSchreiben(s =>
+            s.Ausfuehren("INSERT INTO plugin_test_liste (name, menge) VALUES (@n, @m)", ("@n", "Schraube"), ("@m", 2.5))
+            + s.Ausfuehren("INSERT INTO plugin_test_liste (name, menge) VALUES (@n, @m)", ("@n", "Mutter"), ("@m", null)));
+        Assert.AreEqual(2, n);
+        var zeilen = db.PluginLesen("SELECT name, menge FROM plugin_test_liste WHERE name = @n", ("@n", "Schraube"));
+        Assert.AreEqual(2.5, Convert.ToDouble(zeilen.Single()["menge"]));
+        Assert.IsNull(db.PluginLesen("SELECT menge FROM plugin_test_liste WHERE name = 'Mutter'").Single()["menge"]);
+
+        Assert.IsNotNull(db.PluginSchemaAnlegen(new[] { "CREATE TABL kaputt" }), "Fehler als Text, kein Absturz");
+    }
+}
