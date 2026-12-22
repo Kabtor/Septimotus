@@ -50,7 +50,11 @@ public partial class PlanerDatenbank
             try { Schreiben(s => s.Ausfuehren(sql), ohneVersion: true); }
             catch (Exception f) { return Fehlerprotokoll.Verstaendlich(f); }
         }
-        lock (_spaltenCache) _spaltenCache.Clear();   // neue Tabellen beim nächsten Nachsehen kennen
+        // Neue Tabellen beim nächsten Nachsehen kennen: Merkliste UND Zeitpunkt des Katalogs zurücksetzen.
+        // 1.639: Vorher wurde nur die Liste geleert; der Katalog galt dann noch 5 Minuten als frisch, und
+        // jede Tabelle (auch „einsatz“) hieß „gibt es nicht“ (Fehler beim KW-Wechsel nach dem Material-Start).
+        lock (_spaltenCache) { _spaltenCache.Clear(); _katalogUm = null; }
+        lock (KatalogeGeteilt) KatalogeGeteilt.Remove(DatenbankZiel);   // auch den mit anderen Fenstern geteilten Katalog neu lesen
         return null;
     }
 

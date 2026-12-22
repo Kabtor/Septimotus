@@ -33,4 +33,20 @@ public class PluginTabellenTests
 
         Assert.IsNotNull(db.PluginSchemaAnlegen(new[] { "CREATE TABL kaputt" }), "Fehler als Text, kein Absturz");
     }
+    
+    [TestMethod]
+    public void Nach_Tabelle_anlegen_laedt_die_Woche_weiter()
+    {
+        // 1.639: Fehler aus 1.637/1.638 „Die Tabelle einsatz gibt es (noch) nicht“ beim KW-Wechsel
+        using var t = new Testdatenbank();
+        var db = t.Db;
+        var montag = new DateOnly(2026, 12, 21);
+        db.WochendatenLaden(montag);
+        string anlegen = db.IstSqlServer
+            ? "IF OBJECT_ID('dbo.plugin_test_kat', 'U') IS NULL CREATE TABLE dbo.plugin_test_kat (a INT NULL)"
+            : "CREATE TABLE IF NOT EXISTS plugin_test_kat (a INTEGER NULL)";
+        Assert.IsNull(db.PluginSchemaAnlegen(new[] { anlegen }));
+        db.WochendatenLaden(montag.AddDays(7));
+        db.WochendatenLaden(montag);
+    }
 }
