@@ -1,0 +1,48 @@
+// =====================================================================
+//  AdresseTests.cs – 1.641: Adresse im Ort-Feld wird Karten-Link
+// =====================================================================
+
+using Wochenplaner.Daten;
+
+namespace Wochenplaner.Tests;
+
+[TestClass]
+public class AdresseTests
+{
+    [TestMethod]
+    public void Typische_Adressen_werden_erkannt()
+    {
+        foreach (var (text, ort, strasse, nr) in new[]
+        {
+            ("Musterdorf, Musterweg STr. 14", "Musterdorf", "Musterweg STr.", "14"),
+            ("Beispielbruck, Beispielstr. 2", "Beispielbruck", "Beispielstr.", "2"),
+            ("Neustadt, Poststr. 2A", "Neustadt", "Poststr.", "2A"),
+            ("Oberdorf, Am Feldrain 1", "Oberdorf", "Am Feldrain", "1"),
+            ("Unterau, Lindenallee 26", "Unterau", "Lindenallee", "26"),
+            ("Bad Musterhausen, Hauptstraße 3-5", "Bad Musterhausen", "Hauptstraße", "3-5"),
+        })
+        {
+            var a = Adresse.Erkennen(text);
+            Assert.IsNotNull(a, text);
+            Assert.AreEqual((ort, strasse, nr), a.Value, text);
+        }
+    }
+
+    [TestMethod]
+    public void Keine_Adresse_bleibt_ohne_Link()
+    {
+        Assert.IsNull(Adresse.Erkennen("Umspannwerk Nord"));
+        Assert.IsNull(Adresse.Erkennen("Trafo 12"));
+        Assert.IsNull(Adresse.Erkennen("48.10000, 11.50000"));
+        Assert.IsNull(Adresse.Erkennen(null));
+    }
+
+    [TestMethod]
+    public void Link_sucht_Strasse_Ort_und_Zusatz()
+    {
+        Assert.AreEqual("https://www.google.com/maps/search/?api=1&query=Poststr.%202A%2C%20Neustadt%2C%20Bayern",
+                        Adresse.KartenLink("Neustadt, Poststr. 2A\nzweite Zeile", "Bayern"));
+        Assert.AreEqual("https://www.google.com/maps/search/?api=1&query=Poststr.%202A%2C%20Neustadt",
+                        Adresse.KartenLink("Neustadt, Poststr. 2A"));
+    }
+}

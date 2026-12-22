@@ -760,7 +760,7 @@ public partial class HauptFenster
             {
                 case "taetigkeit":   gesehen = zeile.Taetigkeit; break;
                 case "ort":          gesehen = zeile.Ort; break;
-                case "ort_link":     gesehen = zeile.OrtLink; break;
+                case "ort_link":     gesehen = zeile.OrtLinkAutomatisch ? null : zeile.OrtLink; break;   // 1.641: Karten-Link steht nicht in der DB
                 case "hinweis":      gesehen = zeile.Hinweis; break;
                 case "zeit":         gesehen = zeile.Zeit; break;
                 case "auftrag_nr":   gesehen = zeile.Auftrag; break;

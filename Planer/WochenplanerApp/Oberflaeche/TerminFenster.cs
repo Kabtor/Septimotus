@@ -268,7 +268,7 @@ public class TerminFenster : Window
         ortUndProdukt.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.5, GridUnitType.Star) });
         ortUndProdukt.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         ortUndProdukt.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var ortFeld = MitLink(_ort, "Ort", zeile?.OrtLink, knopfStil);
+        var ortFeld = MitLink(_ort, "Ort", zeile?.OrtLinkAutomatisch == true ? null : zeile?.OrtLink, knopfStil);   // 1.641: Karten-Link aus der Adresse nicht mitspeichern
         var produktText = new TextBlock { Text = "Produkt", Margin = new Thickness(12, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
         produktText.SetResourceReference(TextBlock.ForegroundProperty, "LeisteSchriftLeise");
         Grid.SetColumn(produktText, 1); Grid.SetColumn(produktFeld, 2);

@@ -217,6 +217,13 @@ public static class Wochenplan
         if (zeilen.Count > 0 && zeilen[^1].Art != Zeilenart.Tageskopf)
             zeilen[^1] = zeilen[^1] with { TagLetzte = true };
 
+        // 1.641 (Anwender 22.12.2026): Adresse im Ort („Ort, Straße Nr“) ohne eigenen Link wird zum
+        // Karten-Link (nur beim Anzeigen, gespeichert wird nichts). Damit gibt es auch QR-Code und Outlook-Link.
+        werte.TryGetValue("adresse_link_zusatz", out var adressZusatz);
+        for (int i = 0; i < zeilen.Count; i++)
+            if (zeilen[i].OrtLink == null && zeilen[i].Ort != null && Daten.Adresse.KartenLink(zeilen[i].Ort, adressZusatz) is { } karte)
+                zeilen[i] = zeilen[i] with { OrtLink = karte, OrtLinkAutomatisch = true };
+
         uhr.Stop();
         return new WochenplanErgebnis(montag, zeilen, einsaetze.Count, uhr.Elapsed, daten.Art);
     }

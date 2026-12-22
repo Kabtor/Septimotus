@@ -179,6 +179,8 @@ public record PlanZeile
     public string? Taetigkeit { get; init; }
     public string? Ort { get; init; }
     public string? OrtLink { get; init; }
+    /// <summary>1.641: OrtLink kommt nicht aus der Datenbank, sondern aus der Adresse im Ort (Daten/Adresse.cs). Wird nie gespeichert.</summary>
+    public bool OrtLinkAutomatisch { get; init; }
     public string? Hinweis { get; init; }
     public string? Zeit { get; init; }
     public string? Auftrag { get; init; }
