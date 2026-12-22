@@ -6,7 +6,7 @@
 //
 //  Felder (wie in Excel "Link einfügen"):
 //    * Angezeigter Text  – was in der Zelle steht
-//    * Koordinaten       – nur bei Ort: z. B. "47.72614, 10.31412" einfügen,
+//    * Koordinaten       – nur bei Ort: z. B. "48.10000, 11.50000" einfügen,
 //                          daraus wird sofort ein Google-Maps-Link. Falsch
 //                          herum (10.3, 47.7)? Wird automatisch umgedreht
 //                          (siehe Daten/Koordinaten.cs).
@@ -67,7 +67,7 @@ public class LinkFenster : Window
         // Koordinaten (nur Ort)
         if (mitKoordinaten)
         {
-            alles.Children.Add(Beschriftung("Koordinaten (wird zum Google-Maps-Link), z. B. 47.72614, 10.31412:"));
+            alles.Children.Add(Beschriftung("Koordinaten (wird zum Google-Maps-Link), z. B. 48.10000, 11.50000:"));
             _koordinaten = Feld("");
             _koordinatenInfo = new TextBlock { Foreground = leise, Margin = new Thickness(0, 3, 0, 0), TextWrapping = TextWrapping.Wrap };
             _koordinaten.TextChanged += (_, _) => KoordinatenGeaendert();
@@ -131,7 +131,7 @@ public class LinkFenster : Window
 
         if (Koordinaten.Lesen(eingabe) is not { } k)
         {
-            _koordinatenInfo.Text = "Keine Koordinaten erkannt (zwei Zahlen, z. B. 47.72614, 10.31412).";
+            _koordinatenInfo.Text = "Keine Koordinaten erkannt (zwei Zahlen, z. B. 48.10000, 11.50000).";
             return;
         }
         _adresse.Text = k.GoogleLink;

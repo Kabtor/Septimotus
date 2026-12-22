@@ -3,11 +3,11 @@
 // =====================================================================
 //  Im Fenster "Link bearbeiten" (Spalte Ort) kann man Koordinaten
 //  einfügen, z. B. aus einem anderen Programm:
-//      47.72614, 10.31412        (Punkt als Komma, Komma zwischen den Zahlen)
-//      47,72614 10,31412         (deutsches Komma, Leerzeichen dazwischen)
-//      47,72614; 10,31412        (deutsches Komma, Strichpunkt dazwischen)
-//      47°43'34.1"N 10°18'50.8"E (Grad, Minuten, Sekunden)
-//  Daraus wird https://www.google.com/maps/search/?api=1&query=47.72614,10.31412
+//      48.10000, 11.50000        (Punkt als Komma, Komma zwischen den Zahlen)
+//      48,10000 11,50000         (deutsches Komma, Leerzeichen dazwischen)
+//      48,10000; 11,50000        (deutsches Komma, Strichpunkt dazwischen)
+//      48°06'00.0"N 11°30'00.0"E (Grad, Minuten, Sekunden)
+//  Daraus wird https://www.google.com/maps/search/?api=1&query=48.1,11.5
 //
 //  Manche Programme geben die Zahlen falsch herum aus (erst Länge, dann
 //  Breite). Bei uns liegt die Breite (Nord) immer um die 47/48, die Länge
@@ -31,7 +31,7 @@ namespace Wochenplaner.Daten;
 /// <summary>Ergebnis: Breite (Nord), Länge (Ost) und ob umgedreht wurde.</summary>
 public record Koordinate(double Breite, double Laenge, bool Getauscht)
 {
-    /// <summary>So wie man sie liest: "47.72614, 10.31412".</summary>
+    /// <summary>So wie man sie liest: "48.10000, 11.50000".</summary>
     public string Text => $"{Zahl(Breite)}, {Zahl(Laenge)}";
 
     /// <summary>Google-Maps-Link, der genau diesen Punkt zeigt (mit Stecknadel).</summary>
@@ -135,7 +135,7 @@ public static class Koordinaten
             teile = Regex.Split(t.Replace(", ", " "), @"\s+").Where(x => x.Length > 0).ToArray();
         else
         {
-            // Nur Kommas: "47,72614,10,31412" -> bei der Mitte teilen (2. Komma)
+            // Nur Kommas: "48,10000,11,50000" -> bei der Mitte teilen (2. Komma)
             var k = t.Split(',');
             teile = k.Length == 4 ? new[] { k[0] + "." + k[1], k[2] + "." + k[3] }
                   : k.Length == 2 ? k : Array.Empty<string>();
@@ -148,7 +148,7 @@ public static class Koordinaten
         double.TryParse(s.Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double d)
             ? d : null;
 
-    /// <summary>Grad/Minuten/Sekunden: 47°43'34.1"N 10°18'50.8"E (auch ohne Sekunden).</summary>
+    /// <summary>Grad/Minuten/Sekunden: 48°06'00.0"N 11°30'00.0"E (auch ohne Sekunden).</summary>
     private static (double, double)? GradUndMinuten(string t)
     {
         if (!t.Contains('°')) return null;
