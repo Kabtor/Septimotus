@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  LinkTipp.cs – Tooltip für Links: Text + QR-Code fürs Handy (1.636)
 // =====================================================================
 //  Web-, Telefon- und Mail-Links bekommen unter dem Text einen QR-Code,
@@ -25,8 +25,12 @@ public static class LinkTipp
     /// </summary>
     public static object Bauen(object inhalt, string? link)
     {
+        // Lange Links (z. B. SharePoint mit %20 …) machten den Tooltip bildschirmbreit: höchstens 460 breit,
+        // mehrzeilig umbrechen und %20 & Co. lesbar zeigen. Geöffnet wird weiter der echte Link.
+        if (inhalt is string text) inhalt = new TextBlock { Text = Lesbar(text), TextWrapping = TextWrapping.Wrap, MaxWidth = 460 };
+        else if (inhalt is TextBlock tb) { tb.TextWrapping = TextWrapping.Wrap; tb.MaxWidth = 460; foreach (var r in tb.Inlines.OfType<System.Windows.Documents.Run>()) r.Text = Lesbar(r.Text); }
         if (!QrCode.FuersHandy(link)) return inhalt;
-        var tipp = new ToolTip { Content = inhalt };
+        var tipp = new ToolTip { Content = inhalt, MaxWidth = 480 };
         tipp.Opened += (_, _) =>
         {
             if (tipp.Tag != null) return;                 // schon gebaut
@@ -42,6 +46,12 @@ public static class LinkTipp
             tipp.Content = stapel;
         };
         return tipp;
+    }
+
+    /// <summary>Prozent-Zeichen im Link für die Anzeige auflösen („%20“ -> Leerzeichen). Bei Fehlern unverändert.</summary>
+    private static string Lesbar(string text)
+    {
+        try { return Uri.UnescapeDataString(text); } catch (Exception) { return text; }
     }
 
     /// <summary>Der QR-Code als Bild, schwarz auf weiß mit Ruhezone (4 Module Rand). null = zu lang.</summary>
