@@ -1013,6 +1013,36 @@ public partial class HauptFenster : Window
     /// nicht da (auch nicht bei den fertigen Aufträgen), wird angeboten, den Link
     /// im Browser zu öffnen.
     /// </summary>
+    /// <summary>
+    /// Die möglichen Auftragsordner zum Link, der erste, den es wirklich gibt (wie FSO.FolderExists),
+    /// und die Zuordnungen SharePoint/lokal (1.636 auch für den Rückweg zum QR-Code gebraucht).
+    /// </summary>
+    private (List<string> Ordner, string? Gefunden, List<(string SharePoint, string Lokal)> Zuordnungen) AuftragsordnerSuchen(string auftragLink)
+    {
+        string benutzerordner = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var zuordnungen = OneDriveSuche.VorOrt(OneDrivePfad.Zuordnungen(_db!.LadeEinstellungswerte(), benutzerordner), benutzerordner);   // 1.182
+        var ordner = OneDrivePfad.MoeglicheOrdner(auftragLink, zuordnungen);
+        return (ordner, ordner.FirstOrDefault(Directory.Exists), zuordnungen);
+    }
+
+    /// <summary>
+    /// 1.636 (Anwender 22.12.2026): Web-Adresse des Auftragsordners für den QR-Code fürs Handy
+    /// (Tooltip und Rechtsklick auf „Produkt“). Liegt der Ordner noch am Ursprungsort, ist das der
+    /// Auftragslink selbst. Ist er umgezogen (z. B. zu den fertigen Aufträgen), wird der lokale
+    /// OneDrive-Ordner über die Zuordnungen in seine SharePoint-Adresse zurückübersetzt.
+    /// null = kein Link oder kein Web-Weg bekannt.
+    /// </summary>
+    private string? AuftragsordnerWebLink(PlanZeile zeile)
+    {
+        if (_db == null || string.IsNullOrWhiteSpace(zeile.AuftragLink)) return null;
+        string link = zeile.AuftragLink.Trim();
+        bool istWeb = QrCode.FuersHandy(link) && link.StartsWith("http", StringComparison.OrdinalIgnoreCase);
+        var (ordner, gefunden, zuordnungen) = AuftragsordnerSuchen(link);
+        if (gefunden != null && ordner.Count > 0 && !gefunden.Equals(ordner[0], StringComparison.OrdinalIgnoreCase))
+            return OneDrivePfad.WebAdresse(gefunden, zuordnungen) ?? (istWeb ? link : null);
+        return istWeb ? link : null;
+    }
+
     private void AuftragsordnerOeffnen(PlanZeile zeile)
     {
         if (_db == null) return;
@@ -1023,12 +1053,7 @@ public partial class HauptFenster : Window
             return;
         }
 
-        string benutzerordner = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var zuordnungen = OneDriveSuche.VorOrt(OneDrivePfad.Zuordnungen(_db.LadeEinstellungswerte(), benutzerordner), benutzerordner);   // 1.182
-        var ordner = OneDrivePfad.MoeglicheOrdner(zeile.AuftragLink, zuordnungen);
-
-        // Den ersten Ordner nehmen, den es wirklich gibt (wie FSO.FolderExists)
-        string? gefunden = ordner.FirstOrDefault(Directory.Exists);
+        var (ordner, gefunden, _) = AuftragsordnerSuchen(zeile.AuftragLink);
         if (gefunden != null)
         {
             try

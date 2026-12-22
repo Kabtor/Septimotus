@@ -119,6 +119,7 @@ public static class OutlookKalender
             Zeile("Org", z.Org); Zeile("Tätigkeit", z.Taetigkeit); Zeile("Ort", z.Ort); Zeile("Hinweis", z.Hinweis);
             Zeile("Zeit", z.Zeit); Zeile("Fahrzeug", z.Fahrzeug?.Replace("\n", ", ")); Zeile("Auftrag", z.Auftrag);
             if (av != null || leute.Count > 0) Zeile("Team", (av != null ? av + " (AV)" + (leute.Count > 0 ? ", " : "") : "") + string.Join(", ", leute));
+            LinksAnhaengen(text, z);
             text.AppendLine().Append(Fusszeile);
             liste.Add(new KalenderSoll(z.EinsatzId!.Value, z.Datum, betreff, ErsteZeile(z.Ort), text.ToString(), zeit?.Von, zeit?.Bis, z.Abwesend, erinnerung));
         }
@@ -167,6 +168,37 @@ public static class OutlookKalender
         foreach (var i in ist)
             if (i.EinsatzId == null || !sollIds.Contains(i.EinsatzId.Value)) schritte.Add(new(KalenderArt.Loeschen, null, i.EntryId));
         return schritte;
+    }
+
+    /// <summary>
+    /// 1.636 (Anwender 22.12.2026): Die Links des Eintrags kommen mit in den Termin, damit man sie
+    /// in Outlook (PC und Handy) anklicken kann. Outlook macht Web-, Mail- und tel:-Adressen im
+    /// Text von selbst zu Links. Nur Web, Telefon und Mail: Ordner auf dem PC nützen dort nichts.
+    /// Reihenfolge: Ort-Link, Auftrag-Link, dann Links mitten im Text (Tätigkeit, Ort, Hinweis …).
+    /// VBA-Vergleich: wie .Body = .Body &amp; vbCrLf &amp; "Ort-Link: " &amp; link.
+    /// </summary>
+    internal static void LinksAnhaengen(StringBuilder text, PlanZeile z)
+    {
+        var schonDa = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var zeilen = new List<string>();
+        void Link(string name, string? adresse)
+        {
+            adresse = adresse?.Trim();
+            if (!Wochenplaner.Daten.QrCode.FuersHandy(adresse) || !schonDa.Add(adresse!)) return;
+            zeilen.Add(name + ": " + adresse);
+        }
+        Link("Ort-Link", z.OrtLink);
+        Link("Auftrag-Link", z.AuftragLink);
+        foreach (var (spalte, format) in new[] { ("Tätigkeit", z.TaetigkeitFormat), ("Ort", z.OrtFormat), ("Hinweis", z.HinweisFormat),
+                                                 ("Auftrag", z.AuftragFormat), ("Produkt", z.ProduktFormat) })
+        {
+            if (format.Html == null) continue;
+            foreach (var a in Wochenplaner.Daten.Textformat.Lesen(format.Html))
+                if (a.Link != null) Link($"Link ({spalte} „{a.Text.Trim()}“)", a.Link);
+        }
+        if (zeilen.Count == 0) return;
+        text.AppendLine();
+        foreach (var zeile in zeilen) text.AppendLine(zeile);
     }
 
     private static string ErsteZeile(string? text) => Wochenplaner.Daten.Texte.ErsteZeile(text) ?? "";

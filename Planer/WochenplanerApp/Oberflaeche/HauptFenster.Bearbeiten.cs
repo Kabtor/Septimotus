@@ -74,6 +74,7 @@ public partial class HauptFenster
         Plan.IsReadOnly = _db.NurLesen;
         SerienSichtbarkeit();   // erst aus; PlanRechteLaden zeigt "Serie" wieder, wenn man darf
         VerlaufEinrichten();    // 1.289: Tooltip "Änderungen" an "Eingetragen von" (HauptFenster.Verlauf.cs)
+        QrEinrichten();         // 1.636: QR-Code fürs Handy an „Produkt“ (HauptFenster.QrCode.cs)
         if (_db.NurLesen)
         {
             // Auch beim reinen Lesen wissen, wer ich bin (Me-Modus, roter Strich)
@@ -1467,6 +1468,7 @@ public partial class HauptFenster
             AusruestungMenue(zeile, bearbeitbar);   // HauptFenster.Ausruestung.cs
             MenueSerieEntfernen.IsEnabled = bearbeitbar && _darfSerien && zeile.SerienterminId != null;
             MenueSerieAendern.IsEnabled = bearbeitbar && _darfSerien && zeile.SerienterminId != null;
+            QrMenueVorbereiten(element, zelle, zeile);   // 1.636: „QR-Code zeigen“ (HauptFenster.QrCode.cs)
             PluginMenueVorbereiten(zeile);   // 1.551: Punkte der Plugins (HauptFenster.Erweiterungen.cs)
             MenueRueckgaengig.IsEnabled = _rueckgaengig.Count > 0;
             MenueWiederholen.IsEnabled = _wiederholen.Count > 0;

@@ -113,4 +113,39 @@ public static class OneDrivePfad
         }
         return ergebnis;
     }
+    /// <summary>
+    /// 1.636: Rückweg für den QR-Code fürs Handy: lokaler Ordner -> Web-Adresse in SharePoint.
+    /// Die Zuordnung mit dem längsten passenden lokalen Anfang gewinnt; der Rest wird mit /
+    /// angehängt, Leerzeichen und Umlaute als %20, %C3%A4 usw. null = kein passender Anfang.
+    /// Beispiel: C:\Users\name\Firma\Team - Dokumente\Ablage\123
+    ///        -> https://firma.sharepoint.com/:f:/r/sites/team/Shared%20Documents/Ablage/123
+    /// VBA-Vergleich: Replace(pfad, lokal, sharepoint) und danach "\" durch "/" ersetzen.
+    /// </summary>
+    public static string? WebAdresse(string lokalerOrdner, List<(string SharePoint, string Lokal)> zuordnungen)
+    {
+        string ordner = lokalerOrdner.TrimEnd('\\');
+        (string SharePoint, string Lokal)? beste = null;
+        foreach (var z in zuordnungen)
+        {
+            string lokal = z.Lokal.TrimEnd('\\');
+            bool passt = ordner.Equals(lokal, StringComparison.OrdinalIgnoreCase)
+                         || ordner.StartsWith(lokal + "\\", StringComparison.OrdinalIgnoreCase);
+            if (passt && (beste == null || lokal.Length > beste.Value.Lokal.TrimEnd('\\').Length)) beste = z;
+        }
+        if (beste is not { } b) return null;
+        string rest = ordner[b.Lokal.TrimEnd('\\').Length..].Replace('\\', '/');
+        return AdresseKodieren(b.SharePoint.TrimEnd('/') + rest);
+    }
+
+    /// <summary>Zeichen, die in einer Web-Adresse nicht stehen dürfen (Leerzeichen, Umlaute, #, %), als %xx schreiben.</summary>
+    private static string AdresseKodieren(string adresse)
+    {
+        var sb = new System.Text.StringBuilder();
+        foreach (char c in adresse)
+        {
+            if (c < 128 && (char.IsLetterOrDigit(c) || "-._~/:!$&'()*+,;=@".Contains(c))) { sb.Append(c); continue; }
+            foreach (byte b in System.Text.Encoding.UTF8.GetBytes(c.ToString())) sb.Append('%').Append(b.ToString("X2"));
+        }
+        return sb.ToString();
+    }
 }

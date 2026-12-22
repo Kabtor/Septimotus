@@ -258,7 +258,7 @@ public partial class HauptFenster
         // 1.550: Test-Installation deutlich kennzeichnen (Titel des Hauptfensters muss mit "Wochenplaner" beginnen,
         // darauf wartet das Startbild).
         // 1.635 (Anwender 21.12.2026): Nebenfenster zeigen ihren eigenen Namen vorne, ohne Namen die Nummer
-        // ("AuS MS – Wochenplaner – KW 51 / 2026", "2 – Wochenplaner – …"), damit man sie in der Taskleiste
+        // ("Team A – Wochenplaner – KW 51 / 2026", "2 – Wochenplaner – …"), damit man sie in der Taskleiste
         // auseinanderhält (dort wird der Titel hinten abgeschnitten).
         Title = (IstHauptfenster ? "" : (string.IsNullOrWhiteSpace(_meineDaten?.Name) ? Nummer.ToString() : _meineDaten!.Name!.Trim()) + " – ")
                 + (Fehlerprotokoll.IstTestInstallation ? "Wochenplaner TEST" : "Wochenplaner")

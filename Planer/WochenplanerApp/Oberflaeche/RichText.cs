@@ -90,7 +90,7 @@ public static class RichText
             NavigateUri = Uri.TryCreate(a.Link, UriKind.Absolute, out var uri) ? uri : null,
             Tag = a.Link,                       // die Adresse genau so, wie sie gespeichert ist
             Foreground = a.Farbe == null ? LinkFarbe : run.Foreground,
-            ToolTip = "Klicken öffnet:\n" + a.Link,
+            ToolTip = LinkTipp.Bauen("Klicken öffnet:\n" + a.Link, a.Link),
             Cursor = Cursors.Hand
         };
     }
@@ -316,7 +316,7 @@ public class RichEditor : RichTextBox
         {
             vorhanden.Tag = fenster.Adresse;
             vorhanden.NavigateUri = new Uri(fenster.Adresse);
-            vorhanden.ToolTip = "Klicken öffnet:\n" + fenster.Adresse;
+            vorhanden.ToolTip = LinkTipp.Bauen("Klicken öffnet:\n" + fenster.Adresse, fenster.Adresse);
             TextErsetzen(vorhanden, fenster.NeuerText);
             return;
         }
@@ -326,7 +326,7 @@ public class RichEditor : RichTextBox
             var neu = new Hyperlink(Selection.Start, Selection.End)
             {
                 NavigateUri = new Uri(fenster.Adresse), Tag = fenster.Adresse, Foreground = RichText.LinkFarbe,
-                ToolTip = "Klicken öffnet:\n" + fenster.Adresse
+                ToolTip = LinkTipp.Bauen("Klicken öffnet:\n" + fenster.Adresse, fenster.Adresse)
             };
             TextErsetzen(neu, fenster.NeuerText);
             Selection.Select(neu.ContentEnd, neu.ContentEnd);

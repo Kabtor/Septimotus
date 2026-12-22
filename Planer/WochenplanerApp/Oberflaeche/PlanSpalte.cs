@@ -136,6 +136,12 @@ public class PlanSpalte : DataGridTextColumn
     public Func<PlanZeile, string?>? TippLiefern { get; set; }
 
     /// <summary>
+    /// 1.636: Spalte ohne eigenen Link, aber mit Web-Adresse fürs Handy (z. B. „Produkt“ =
+    /// Auftragsordner). Wird erst beim Öffnen des Tooltips gefragt; der Tooltip zeigt dann den QR-Code.
+    /// </summary>
+    public Func<PlanZeile, (string Titel, string? Link)>? QrLiefern { get; set; }
+
+    /// <summary>
     /// Rechtsklick auf einen Eintrag der aufgeklappten Fahrzeugliste (1.76): Grunddaten mit diesem
     /// Fahrzeug öffnen. null = geht nicht (kein Recht 'stammdaten').
     /// </summary>
@@ -332,6 +338,22 @@ public class PlanSpalte : DataGridTextColumn
         // 1.289: Tooltip erst beim Öffnen aus der Datenbank holen (Fuellen setzt nur einen Platzhalter)
         text.ToolTipOpening += (_, e) =>
         {
+            if (QrLiefern != null && text.DataContext is PlanZeile qz)
+            {
+                (string titel, string? qrLink) = ("", null);
+                try { (titel, qrLink) = QrLiefern(qz); } catch (Exception f) { Wochenplaner.Daten.Fehlerprotokoll.Schreiben(f); }
+                if (qrLink != null && LinkTipp.QrBild(qrLink) is { } bild)
+                {
+                    var stapel = new StackPanel();
+                    stapel.Children.Add(new TextBlock { Text = titel });
+                    stapel.Children.Add(bild);
+                    stapel.Children.Add(new TextBlock { Text = "Mit der Handykamera scannen", FontSize = 10, Opacity = 0.7,
+                                                        HorizontalAlignment = HorizontalAlignment.Center });
+                    text.ToolTip = stapel;
+                }
+                else e.Handled = true;   // kein Web-Weg: kein Tooltip
+                return;
+            }
             if (TippLiefern == null || text.DataContext is not PlanZeile z) return;
             string? tipp = null;
             try { tipp = TippLiefern(z); } catch (Exception f) { Wochenplaner.Daten.Fehlerprotokoll.Schreiben(f); }
@@ -488,7 +510,8 @@ public class PlanSpalte : DataGridTextColumn
         // Tooltip: Erklärtext oder der Link selbst
         if (_pTipp != null) text.ToolTip = Tipp(_pTipp.GetValue(z) as string);
         else if (TippLiefern != null) text.ToolTip = z.EinsatzId != null ? "…" : null;   // Inhalt kommt beim Öffnen
-        else if (LinkFeld != null) text.ToolTip = hatLink ? Tipp("Klicken öffnet:\n" + link) : null;
+        else if (QrLiefern != null) text.ToolTip = !string.IsNullOrWhiteSpace(z.AuftragLink) ? "…" : null;
+        else if (LinkFeld != null) text.ToolTip = hatLink ? LinkTipp.Bauen(Tipp("Klicken öffnet:\n" + link)!, link) : null;
     }
 
     // -----------------------------------------------------------------
