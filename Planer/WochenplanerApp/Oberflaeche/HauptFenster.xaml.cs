@@ -569,6 +569,18 @@ public partial class HauptFenster : Window
         if (zeile?.Item is not PlanZeile planZeile)
             return;
 
+        // 1.661 (Anwender 23.12.2026): Beginnt der nächste Tag schon unter dem Balken, würde der Balken
+        // (noch mit dem Vortag) dessen echte Überschrift verdecken. Dann Balken weg; sobald die Überschrift
+        // oben angekommen ist, zeigt er den neuen Tag. Prüfpunkt = Unterkante des Balkens.
+        // VBA-Vergleich: fixierte Zeile ausblenden, wenn die nächste Überschrift schon darunter steht.
+        double balken = TagOben.ActualHeight > 0 ? TagOben.ActualHeight : 28;
+        var darunter = SucheEltern<DataGridRow>(Plan.InputHitTest(new Point(5, kopfHoehe + balken - 1)) as DependencyObject);
+        if (darunter?.Item is PlanZeile naechste && naechste.Datum != planZeile.Datum)
+        {
+            TagOben.Visibility = Visibility.Collapsed;
+            return;
+        }
+
         TagOben.Content = planZeile;
         // Rechts genau so viel frei lassen, wie die Bildlaufleiste wirklich breit ist
         // (unsere ist schmaler als die von Windows, sonst entsteht ein Spalt)
