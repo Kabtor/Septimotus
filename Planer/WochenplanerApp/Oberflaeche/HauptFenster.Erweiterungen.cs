@@ -343,6 +343,9 @@ public partial class HauptFenster
 
         public bool EintragStatus(PlanZeile zeile, string symbol) => _fenster.Dispatcher.Invoke(() => Aktiv(_fenster).StatusAusPlugin(zeile, symbol));
 
+        // ---- Version 18 (1.672) ----------
+        public bool DarfPlanen => _fenster.Dispatcher.Invoke(() => !Aktiv(_fenster).Plan.IsReadOnly);
+
         public void PlanNeuLaden() => _fenster.Dispatcher.BeginInvoke(() =>
         {
             foreach (var f in AlleFenster.ToList()) f.NeuLaden(weitersagen: false);

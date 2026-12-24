@@ -104,17 +104,30 @@ public partial class HauptFenster
         if (darf)
         {
             string? jetzt = zeile.Erledigt?.Split('\n')[0].Trim();
-            foreach (var w in _erledigt)
+            // 1.672: feste Reihenfolge mit Gruppen (Daten/Rueckmeldung.MenueOrdnung), Unterpunkte eingerückt
+            var stufen = _erledigt.Where(w => w.Id != 0).ToList();
+            int? letzteGruppe = null;
+            foreach (var platz in Rueckmeldung.MenueOrdnung(stufen.Select(w => (w.Text, w.Erklaerung))))
             {
-                if (w.Id == 0) continue;
+                var w = stufen.First(s => s.Text == platz.Text);
                 string symbol = w.Text;
-                // Wer nur die eigene Zeile darf: Tag erledigt oder nicht möglich (nach „Fertige“ nur über die Frage bei ✕)
-                if (nurEigene && symbol is not ("✔" or "✕")) continue;
+                // Wer nur die eigene Zeile darf: ✔/o, ✕/neu planen und ➽ Fertige
+                if (nurEigene && !Rueckmeldung.EigeneDarf(symbol)) continue;
+                if (letzteGruppe != null && platz.Gruppe != letzteGruppe) Dazu(new Separator());
+                letzteGruppe = platz.Gruppe;
                 string? grund = PlanerDatenbank.NeuPlanenGrundAus(w.Text);
+                // Zeichen (✔ und ✕ fett) + Erklärung; Unterpunkte eingerückt
+                var kopf = new TextBlock { Margin = new Thickness(platz.Darunter ? 22 : 0, 0, 0, 0) };
+                kopf.Inlines.Add(new System.Windows.Documents.Run(platz.Zeichen)
+                {
+                    FontWeight = platz.Zeichen is "✔" or "✕" ? FontWeights.Bold : FontWeights.Normal
+                });
+                if (!string.IsNullOrWhiteSpace(platz.Erklaerung) && !string.Equals(platz.Erklaerung, platz.Zeichen, StringComparison.OrdinalIgnoreCase))
+                    kopf.Inlines.Add(new System.Windows.Documents.Run("   " + platz.Erklaerung));
                 var punkt = new MenuItem
                 {
-                    Header = string.IsNullOrWhiteSpace(w.Erklaerung) ? w.Text : $"{w.Text}   ({w.Erklaerung})",
-                    IsCheckable = true, MinHeight = 30,
+                    Header = kopf,
+                    IsCheckable = true, MinHeight = platz.Darunter ? 26 : 30,
                     IsChecked = grund == null ? string.Equals(w.Text, jetzt, StringComparison.OrdinalIgnoreCase) : zeile.ErledigtTipp?.EndsWith(grund) == true
                 };
                 if (w.Farbe != null) punkt.Background = Farbumwandler.Pinsel(w.Farbe);
@@ -133,7 +146,7 @@ public partial class HauptFenster
                 Dazu(keiner);
             }
             Dazu(new Separator());
-            var grundPunkt = new MenuItem { Header = "Grund eingeben …", MinHeight = 30, ToolTip = "Kurzer Freitext in der Spalte Gründe" };
+            var grundPunkt = new MenuItem { Header = "Grund (Spalte Gründe) …", MinHeight = 30, ToolTip = "Kurzer Freitext in der Spalte Gründe rechts neben Erledigt" };
             var zg = zeile;
             grundPunkt.Click += (_, _) => GrundEingeben(zg);
             Dazu(grundPunkt);
@@ -170,8 +183,25 @@ public partial class HauptFenster
     private void StatusSetzen(PlanZeile z, (string, object?)[] werte, string symbol)
     {
         if (Speichern(z, werte, $"Status bei {z.Name}") == null && z.EinsatzId == null) return;
+        GanzenAuftragMitziehen(z, werte, symbol);
         if (symbol.Length > 0) Erweiterungen.Rueckmeldungen.StatusGesetzt(z, symbol);
         OffeneAuftraegeZaehlen(sofort: true);
+    }
+
+    /// <summary>
+    /// 1.672 (Anwender 24.12.2026: „fertig und Aufmaß gilt für das ganze“): „fertig“, „abgerechnet“ und
+    /// „➽ Fertige“ gelten für den ganzen Auftrag. Die anderen Einträge mit derselben Auftragsnummer am selben
+    /// Tag (z. B. ein zweiter AV), deren Erledigt noch leer ist, bekommen denselben Status. Was dort schon
+    /// steht (✔, ✕ …), bleibt.
+    /// VBA-Vergleich: For Each über die Zeilen des Tages, If Auftrag = gleicher And Erledigt = "" Then setzen.
+    /// </summary>
+    private void GanzenAuftragMitziehen(PlanZeile z, (string, object?)[] werte, string symbol)
+    {
+        if (!Rueckmeldung.GiltFuerGanzenAuftrag(symbol) || string.IsNullOrWhiteSpace(z.Auftrag)) return;
+        var andere = _zeilen.Where(x => x.EinsatzId != null && x.EinsatzId != z.EinsatzId && x.Datum == z.Datum && !x.IstOutlook
+                                         && string.IsNullOrWhiteSpace(x.Erledigt) && Rueckmeldung.GleicherAuftrag(x.Auftrag, z.Auftrag)).ToList();
+        foreach (var x in andere)
+            Speichern(x, werte, $"Status bei {x.Name} (gleicher Auftrag)");
     }
 
     /// <summary>Schnittstelle 17: Status nach Zeichen setzen (z. B. „✔“ aus dem Aufmaß-Fenster), gleiche Rechte wie im Menü.</summary>
@@ -180,11 +210,16 @@ public partial class HauptFenster
         // aktuelle Zeile (Version) aus dem Plan nehmen, falls die des Plugins veraltet ist
         var z = _zeilen.FirstOrDefault(x => x.EinsatzId == zeile.EinsatzId && zeile.EinsatzId != null) ?? zeile;
         if (!DarfStatusSetzen(z, out bool nurEigene)) return false;
-        // eigene Zeile: ✔, ✕ und „fertig“ (das nur über die Frage des Plugins nach ✕, Anwender 24.12.2026)
-        if (nurEigene && symbol is not ("✔" or "✕" or "fertig")) return false;
+        // eigene Zeile: nur was auch im Menü steht (✔/o, ✕/neu planen, ➽ Fertige)
+        if (nurEigene && !Rueckmeldung.EigeneDarf(symbol)) return false;
         var w = _erledigt.FirstOrDefault(e => e.Id != 0 && string.Equals(e.Text, symbol, StringComparison.OrdinalIgnoreCase));
         if (w == null) return false;
-        if (Speichern(z, new (string, object?)[] { ("status_id", w.Id) }, $"Status bei {z.Name}") == null) return false;
+        // 1.672: „neu planen (nicht fertig)“ speichert den Grund mit (wie im Menü)
+        string? grund = PlanerDatenbank.NeuPlanenGrundAus(w.Text);
+        var werte = grund == null ? new (string, object?)[] { ("status_id", w.Id) }
+                                  : new (string, object?)[] { ("status_id", w.Id), ("neu_planen_grund", grund) };
+        if (Speichern(z, werte, $"Status bei {z.Name}") == null) return false;
+        GanzenAuftragMitziehen(z, werte, w.Text);
         OffeneAuftraegeZaehlen(sofort: true);
         return true;
     }

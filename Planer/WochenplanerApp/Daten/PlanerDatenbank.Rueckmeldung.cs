@@ -4,10 +4,12 @@
 //  * Neue Stufen in erledigt_status (nur wenn das Zeichen noch fehlt):
 //      ✔  Tag erledigt              blau
 //      ✕  nicht möglich             rot
-//      neu eingeplant               dunkelrot
 //      fertig                       dunkelgrün (ganzer Auftrag fertig)
 //      abgerechnet                  hellgrün
 //    Vorhandene Zeilen (✓, o, x, neu planen, Termin✓ …) bleiben unverändert.
+//  * 1.672: „neu eingeplant“ (1.671) entfällt, dafür bleibt Termin✓
+//    (Anwender). Wurde die Zeile schon eingetragen und nie benutzt, wird
+//    sie abgeschaltet (aktiv = 0), sonst bleibt sie für alte Einträge.
 //  * Recht „eigenen_status“ für alle Rollen: Status und Grund in der
 //    EIGENEN Zeile setzen, auch wer sonst nicht planen darf.
 //  * Einstellung rueckmeldung_ab (Stichtag, leer = aus) steht in NeueEinstellungen.
@@ -26,7 +28,6 @@ public partial class PlanerDatenbank
         ("✕", "nicht möglich", "#FF0000", "#FFFFFF", true, 2),
         ("fertig", "Auftrag ganz fertig, kann abgerechnet werden", "#00602B", "#FFFFFF", true, 3),
         ("abgerechnet", "Auftrag abgerechnet", "#A9D08E", "#000000", false, 4),
-        ("neu eingeplant", "wurde neu eingeplant", "#800000", "#FFFFFF", false, 45),
     };
 
     /// <summary>Für SchemaErgaenzenAlles: fehlende Stufen und das Recht nachtragen.</summary>
@@ -41,6 +42,15 @@ public partial class PlanerDatenbank
             if (!da.Contains(s.Symbol))
                 neu.Add("INSERT INTO erledigt_status (symbol, beschreibung, farbe_hintergrund, farbe_schrift, fett, ist_neu_planen, sortierung, aktiv) " +
                         $"VALUES ({T(s.Symbol)}, {T(s.Beschreibung)}, '{s.Farbe}', '{s.Schrift}', {(s.Fett ? 1 : 0)}, 0, {s.Sortierung}, 1)");
+        // 1.672: „neu eingeplant“ aus 1.671 abschalten, solange kein Eintrag es benutzt
+        bool altAktiv = false;
+        if (da.Contains("neu eingeplant"))
+            Abfrage("SELECT COUNT(*) FROM erledigt_status WHERE symbol = " + T("neu eingeplant") + " AND aktiv = 1 " +
+                    "AND NOT EXISTS (SELECT 1 FROM einsatz WHERE einsatz.status_id = erledigt_status.id)",
+                    r => altAktiv = Convert.ToInt32(r.GetValue(0)) > 0);
+        if (altAktiv)
+            neu.Add($"UPDATE erledigt_status SET aktiv = 0 WHERE symbol = {T("neu eingeplant")} AND aktiv = 1 " +
+                    "AND NOT EXISTS (SELECT 1 FROM einsatz WHERE einsatz.status_id = erledigt_status.id)");
         bool rechtDa = false;
         Abfrage($"SELECT COUNT(*) FROM recht WHERE code = '{Rueckmeldung.RechtEigenerStatus}'", r => rechtDa = Convert.ToInt32(r.GetValue(0)) > 0);
         if (!rechtDa)

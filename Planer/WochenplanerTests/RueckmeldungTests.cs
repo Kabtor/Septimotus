@@ -120,4 +120,32 @@ public class RueckmeldungTests
             foreach (var f in new[] { ziel, ziel + "-wal", ziel + "-shm" }) if (File.Exists(f)) File.Delete(f);
         }
     }
+
+    [TestMethod]
+    public void Menue_Reihenfolge_und_Gruppen()
+    {
+        var texte = new (string, string?)[]
+        {
+            ("✓", "erledigt"), ("o", null), ("x", null), ("neu planen (ausgefallen)", null), ("neu planen (nicht fertig)", null),
+            ("Termin✓", "Termin vereinbart"), ("➽ Fertige", null), ("in Fertige", null), ("i", null),
+            ("✔", "Tag erledigt"), ("✕", "nicht möglich"), ("fertig", null), ("abgerechnet", null), ("neu eingeplant", null),
+        };
+        var m = Rueckmeldung.MenueOrdnung(texte);
+        CollectionAssert.AreEqual(new[] { "✔", "o", "✕", "neu planen (ausgefallen)", "neu planen (nicht fertig)", "Termin✓", "➽ Fertige",
+                                          "fertig", "abgerechnet", "✓", "x", "i" }, m.Select(p => p.Text).ToArray());
+        Assert.IsTrue(m.Single(p => p.Text == "o").Darunter);
+        Assert.AreEqual("✕", m.Single(p => p.Text == "neu planen (nicht fertig)").Zeichen);
+        Assert.AreEqual("wurde neu eingeplant", m.Single(p => p.Text == "Termin✓").Erklaerung);
+    }
+
+    [TestMethod]
+    public void Eigene_Zeile_und_ganzer_Auftrag()
+    {
+        foreach (var t in new[] { "✔", "o", "✕", "neu planen (ausgefallen)", "➽ Fertige" }) Assert.IsTrue(Rueckmeldung.EigeneDarf(t), t);
+        foreach (var t in new[] { "fertig", "abgerechnet", "Termin✓", "x" }) Assert.IsFalse(Rueckmeldung.EigeneDarf(t), t);
+        Assert.IsTrue(Rueckmeldung.GiltFuerGanzenAuftrag("➽ Fertige"));
+        Assert.IsFalse(Rueckmeldung.GiltFuerGanzenAuftrag("✔"));
+        Assert.IsTrue(Rueckmeldung.GleicherAuftrag(" 123 ", "123"));
+        Assert.IsFalse(Rueckmeldung.GleicherAuftrag("", ""));
+    }
 }

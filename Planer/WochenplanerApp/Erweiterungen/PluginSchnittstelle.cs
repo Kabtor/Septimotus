@@ -20,7 +20,7 @@ namespace Wochenplaner.Erweiterungen;
 /// <summary>Versionsnummer des Vertrags. Steigt, wenn IPlanerKontext neue Möglichkeiten bekommt.</summary>
 public static class PlanerSchnittstelle
 {
-    public const int Version = 17;   // 2 (1.260): Datenbank, Frage, Tagesmarkierung "Dienst"; 3 (1.262): Auswahl, ZumTag, Nachschlagen, Report-Abschnitt; 4 (1.263): Aufträge und Pool; 5 (1.439): WortWahl; 6 (1.475): Tastenkürzel; 7 (1.488): externe Pool-Quelle, Pool neu zeigen; 8 (1.489): Einplanen, Auftrag bearbeiten, Doppelklick, Eintrag ändern; 9 (1.495): F5; 10 (1.551): Rechtsklick am Eintrag, Pool-Knopf neben „Ordner öffnen“, Einstellung, Pool-Bereiche; 11 (1.564): Liste bedienen wie im Pool, zum Eintrag im Plan springen; 12 (1.567): Zahnrad-Punkt beim Auftragspool; 13 (1.589): eigene Spalte im Pool; 14 (1.628): Pool-Spalte mit Tooltip; 15 (1.633): eigener Punkt im Pool-Rechtsklick; 16 (1.637): eigene Tabellen für Plugins (PlanerDatenbank.Plugins.cs); 17 (1.671): Spalten-Menü, Status gesetzt, Rückmeldung, offene Aufträge
+    public const int Version = 18;   // 2 (1.260): Datenbank, Frage, Tagesmarkierung "Dienst"; 3 (1.262): Auswahl, ZumTag, Nachschlagen, Report-Abschnitt; 4 (1.263): Aufträge und Pool; 5 (1.439): WortWahl; 6 (1.475): Tastenkürzel; 7 (1.488): externe Pool-Quelle, Pool neu zeigen; 8 (1.489): Einplanen, Auftrag bearbeiten, Doppelklick, Eintrag ändern; 9 (1.495): F5; 10 (1.551): Rechtsklick am Eintrag, Pool-Knopf neben „Ordner öffnen“, Einstellung, Pool-Bereiche; 11 (1.564): Liste bedienen wie im Pool, zum Eintrag im Plan springen; 12 (1.567): Zahnrad-Punkt beim Auftragspool; 13 (1.589): eigene Spalte im Pool; 14 (1.628): Pool-Spalte mit Tooltip; 15 (1.633): eigener Punkt im Pool-Rechtsklick; 16 (1.637): eigene Tabellen für Plugins (PlanerDatenbank.Plugins.cs); 17 (1.671): Spalten-Menü, Status gesetzt, Rückmeldung, offene Aufträge; 18 (1.672): DarfPlanen
 }
 
 /// <summary>
@@ -305,4 +305,9 @@ public interface IPlanerKontext
     /// Menü (planen, oder eigene Zeile mit Recht eigenen_status). Ruft BeiStatusGesetzt NICHT auf. false = nicht erlaubt/nicht gefunden.
     /// </summary>
     bool EintragStatus(Plan.PlanZeile zeile, string symbol);
+
+    // ---- ab Version 18 -------------------------------------------------
+
+    /// <summary>1.672: Darf der angemeldete Benutzer im aktiven Planer-Fenster planen (Plan nicht nur lesen)?</summary>
+    bool DarfPlanen { get; }
 }

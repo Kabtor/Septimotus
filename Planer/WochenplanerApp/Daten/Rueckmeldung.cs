@@ -95,6 +95,69 @@ public static class Rueckmeldung
         _ => TimeSpan.FromSeconds(0.2),
     };
 
+    // -----------------------------------------------------------------
+    //  1.672 (Anwender 24.12.2026): Reihenfolge im kurzen Menü der Spalte Erledigt
+    //    ✔ Tag erledigt
+    //        o  Tag erledigt, mit Problemen        (darunter, eingerückt)
+    //    ✕ nicht möglich                            (✕ fett)
+    //        ✕  neu planen (ausgefallen)           (darunter, mit Kreuz)
+    //        ✕  neu planen (nicht fertig)
+    //    Termin✓  (wurde neu eingeplant)
+    //    ➽ Fertige (Auftrag nach Fertige)
+    //    fertig, abgerechnet
+    //    alles andere wie in den Grunddaten sortiert
+    //  „neu eingeplant“ (aus 1.671) und „in Fertige“ erscheinen nicht mehr.
+    //  VBA-Vergleich: ein Select Case, das jedem Zeichen eine Gruppe gibt.
+    // -----------------------------------------------------------------
+
+    /// <summary>Ein Platz im Menü: Text wie in der Auswahlliste, Gruppe (0 = oben), darunter = eingerückt, Zeichen + Text zur Anzeige.</summary>
+    public record MenuePlatz(string Text, int Gruppe, bool Darunter, string Zeichen, string? Erklaerung);
+
+    /// <summary>Zeichen, die im Menü nicht mehr angeboten werden (in alten Einträgen bleiben sie stehen).</summary>
+    public static readonly string[] NichtImMenue = { "neu eingeplant", "in Fertige" };
+
+    /// <summary>Die Stufen in der Menü-Reihenfolge (texte = Listentexte wie „neu planen (ausgefallen)“, mit Beschreibung).</summary>
+    public static List<MenuePlatz> MenueOrdnung(IEnumerable<(string Text, string? Erklaerung)> texte)
+    {
+        var liste = new List<MenuePlatz>();
+        foreach (var (text, erklaerung) in texte)
+        {
+            if (NichtImMenue.Contains(text, StringComparer.OrdinalIgnoreCase)) continue;
+            string? grund = PlanerDatenbank.NeuPlanenGrundAus(text);
+            liste.Add(text switch
+            {
+                "✔" => new MenuePlatz(text, 0, false, "✔", erklaerung ?? "Tag erledigt"),
+                "o" => new MenuePlatz(text, 0, true, "o", "Tag erledigt, mit Problemen"),
+                "✕" => new MenuePlatz(text, 1, false, "✕", erklaerung ?? "nicht möglich"),
+                _ when grund != null => new MenuePlatz(text, 1, true, "✕", text),
+                "Termin✓" => new MenuePlatz(text, 2, false, text, "wurde neu eingeplant"),
+                "➽ Fertige" => new MenuePlatz(text, 3, false, text, "Auftrag nach Fertige"),
+                "fertig" or "abgerechnet" => new MenuePlatz(text, 4, false, text, erklaerung),
+                _ => new MenuePlatz(text, 5, false, text, erklaerung),
+            });
+        }
+        // stabil sortieren: innerhalb einer Gruppe bleibt die Reihenfolge der Grunddaten (o nach ✔, neu planen nach ✕)
+        return liste.Select((p, i) => (p, i)).OrderBy(x => x.p.Gruppe).ThenBy(x => x.p.Darunter).ThenBy(x => x.i).Select(x => x.p).ToList();
+    }
+
+    /// <summary>
+    /// Was darf setzen, wer nur die EIGENE Zeile darf (Recht eigenen_status)? Die Gruppen ✔ und ✕ und „➽ Fertige“
+    /// (der Monteur schiebt den Auftrag selbst nach Fertige, Anwender 24.12.2026).
+    /// </summary>
+    public static bool EigeneDarf(string text) =>
+        text is "✔" or "o" or "✕" or "➽ Fertige" || PlanerDatenbank.NeuPlanenGrundAus(text) != null;
+
+    /// <summary>
+    /// Stufen, die für den ganzen Auftrag gelten (Anwender 24.12.2026: „fertig und Aufmaß gilt für das ganze“).
+    /// Wird eine davon gesetzt, bekommen die anderen Einträge desselben Auftrags am selben Tag, die noch leer
+    /// sind (z. B. ein zweiter AV), sie auch.
+    /// </summary>
+    public static bool GiltFuerGanzenAuftrag(string text) => text is "fertig" or "abgerechnet" or "➽ Fertige";
+
+    /// <summary>Gehören zwei Einträge zum selben Auftrag? Gleiche Nummer in der Spalte Auftrag (ohne Leerzeichen, Groß/klein egal).</summary>
+    public static bool GleicherAuftrag(string? a, string? b) =>
+        !string.IsNullOrWhiteSpace(a) && string.Equals(a.Trim(), b?.Trim(), StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Tooltip-Text der leeren Erledigt-Zelle.</summary>
     public static string Hinweis(int stufe, bool ichBinDran) =>
         "Rückmeldung fehlt" + (stufe >= 3 ? " seit 3 Arbeitstagen oder länger" : stufe == 2 ? " seit 2 Arbeitstagen" : "") +
