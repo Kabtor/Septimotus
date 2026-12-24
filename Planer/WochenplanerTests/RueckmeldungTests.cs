@@ -130,19 +130,56 @@ public class RueckmeldungTests
             ("Termin✓", "Termin vereinbart"), ("➽ Fertige", null), ("in Fertige", null), ("i", null),
             ("✔", "Tag erledigt"), ("✕", "nicht möglich"), ("fertig", null), ("abgerechnet", null), ("neu eingeplant", null),
         };
-        var m = Rueckmeldung.MenueOrdnung(texte);
-        CollectionAssert.AreEqual(new[] { "✔", "o", "✕", "neu planen (ausgefallen)", "neu planen (nicht fertig)", "Termin✓", "➽ Fertige",
-                                          "fertig", "abgerechnet", "✓", "x", "i" }, m.Select(p => p.Text).ToArray());
-        Assert.IsTrue(m.Single(p => p.Text == "o").Darunter);
-        Assert.AreEqual("✕", m.Single(p => p.Text == "neu planen (nicht fertig)").Zeichen);
+        // 1.680: ab dem Stichtag nur die neue Auswahl in fester Reihenfolge
+        var m = Rueckmeldung.MenueOrdnung(texte.Append(("✔!", null)), neu: true);
+        CollectionAssert.AreEqual(new[] { "✔", "✔!", "✕", "neu planen (ausgefallen)", "neu planen (nicht fertig)", "Termin✓", "➽ Fertige",
+                                          "abgerechnet" }, m.Select(p => p.Text).ToArray());
+        Assert.IsTrue(m.Single(p => p.Text == "✔!").Darunter);
+        Assert.IsTrue(m.Single(p => p.Text == "neu planen (nicht fertig)").Darunter);
+        Assert.AreEqual("neu planen", m.Single(p => p.Text == "neu planen (nicht fertig)").Zeichen);
         Assert.AreEqual("wurde neu eingeplant", m.Single(p => p.Text == "Termin✓").Erklaerung);
+        // davor die alte Auswahl, ohne die neuen Zeichen und ohne „in Fertige“
+        var alt = Rueckmeldung.MenueOrdnung(texte, neu: false).Select(p => p.Text).ToList();
+        CollectionAssert.Contains(alt, "o");
+        CollectionAssert.Contains(alt, "Termin✓");
+        foreach (var weg in new[] { "✔", "✕", "fertig", "abgerechnet", "neu eingeplant", "in Fertige" }) CollectionAssert.DoesNotContain(alt, weg);
+        Assert.IsTrue(Rueckmeldung.NeueAuswahlAm(new DateOnly(2027, 1, 11), new DateOnly(2027, 1, 11)));
+        Assert.IsFalse(Rueckmeldung.NeueAuswahlAm(new DateOnly(2027, 1, 8), new DateOnly(2027, 1, 11)));
+        Assert.IsFalse(Rueckmeldung.NeueAuswahlAm(new DateOnly(2027, 1, 12), null));
+    }
+
+    [TestMethod]
+    public void Termin_springt_um_wenn_neu_eingeplant_wird()
+    {
+        using var t = new Testdatenbank();
+        var ab = new DateOnly(2031, 3, 3);
+        t.Db.EinstellungenSpeichern(new (string, string?)[] { (Rueckmeldung.StichtagSchluessel, "03.03.2031") });
+        t.Sql("INSERT INTO erledigt_status (symbol, beschreibung, farbe_hintergrund, farbe_schrift, fett, ist_neu_planen, sortierung, aktiv) " +
+              "VALUES ('Termin✓', 'Termin vereinbart', '#FFFFFF', '#000000', 0, 0, 50, 1)");
+        int Status(string sym) => t.Db.LadeErledigtAuswahl().First(w => w.Text == sym || w.Text.StartsWith(sym + " (")).Id;
+        var alt = t.Db.Handeln(Testdatenbank.Steuerer, h => h.Neu(ab.AddDays(1), Testdatenbank.Monteur, null,
+                                                                  ("auftrag_nr", "900000000002"), ("status_id", Status("neu planen")))).NeueId!.Value;
+        var kreuz = t.Db.Handeln(Testdatenbank.Steuerer, h => h.Neu(ab.AddDays(2), Testdatenbank.Monteur, null,
+                                                                    ("auftrag_nr", "900000000002"), ("status_id", Status("✕")))).NeueId!.Value;
+        var vorStichtag = t.Db.Handeln(Testdatenbank.Steuerer, h => h.Neu(ab.AddDays(-1), Testdatenbank.Monteur, null,
+                                                                          ("auftrag_nr", "900000000002"), ("status_id", Status("neu planen")))).NeueId!.Value;
+        string? Sym(int id) => t.Db.LeseFeld(id, "status_id") is { } v and not DBNull
+            ? t.Db.LadeErledigtAuswahl().First(w => w.Id == Convert.ToInt32(v)).Text : null;
+        // an einem späteren Tag neu eingeplant: beide springen auf Termin✓, der vor dem Stichtag nicht
+        var e = t.Db.Handeln(Testdatenbank.Steuerer, h => h.Neu(ab.AddDays(7), Testdatenbank.Monteur, null, ("auftrag_nr", "900000000002")));
+        Assert.IsTrue(e.Gespeichert);
+        Assert.AreEqual("Termin✓", Sym(alt));
+        Assert.AreEqual("Termin✓", Sym(kreuz));
+        Assert.IsTrue(Sym(vorStichtag)!.StartsWith("neu planen"));
     }
 
     [TestMethod]
     public void Eigene_Zeile_und_ganzer_Auftrag()
     {
-        foreach (var t in new[] { "✔", "o", "✕", "neu planen (ausgefallen)", "➽ Fertige" }) Assert.IsTrue(Rueckmeldung.EigeneDarf(t), t);
-        foreach (var t in new[] { "fertig", "abgerechnet", "Termin✓", "x" }) Assert.IsFalse(Rueckmeldung.EigeneDarf(t), t);
+        foreach (var t in new[] { "✔", "✔!", "✕", "neu planen (ausgefallen)", "➽ Fertige" }) Assert.IsTrue(Rueckmeldung.EigeneDarf(t), t);
+        foreach (var t in new[] { "fertig", "abgerechnet", "Termin✓", "x", "o" }) Assert.IsFalse(Rueckmeldung.EigeneDarf(t), t);
+        Assert.IsTrue(Rueckmeldung.IstTagErledigt("✔!"));
+        Assert.IsFalse(Rueckmeldung.IstTagErledigt("✕"));
         Assert.IsTrue(Rueckmeldung.GiltFuerGanzenAuftrag("➽ Fertige"));
         Assert.IsFalse(Rueckmeldung.GiltFuerGanzenAuftrag("✔"));
         Assert.IsTrue(Rueckmeldung.GleicherAuftrag(" 123 ", "123"));

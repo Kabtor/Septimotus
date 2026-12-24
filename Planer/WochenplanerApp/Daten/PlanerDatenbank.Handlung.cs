@@ -319,6 +319,18 @@ public partial class PlanerDatenbank
             if (r.Count == 4)
                 _nachher[id] = (r[0].Count == 0 ? null : new EinsatzSicherung(r[0][0], r[1], r[2]),
                                 Convert.ToInt32(r[3][0].Values.First()) > 0);
+            if (NummerIn(werte) is { } nr) TerminUmstellenFuer(id, nr);   // 1.680
+        }
+
+        private static string? NummerIn((string Spalte, object? Wert)[] werte) =>
+            werte.Where(w => w.Spalte == "auftrag_nr").Select(w => w.Wert as string).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n));
+
+        /// <summary>1.680: wie TerminUmstellen, der Tag kommt aus dem Eintrag selbst.</summary>
+        private void TerminUmstellenFuer(int id, string nr)
+        {
+            if (_stelltUm) return;
+            if (_s.Wert("SELECT datum FROM einsatz WHERE id = @id", ("@id", id)) is { } d and not DBNull)
+                TerminUmstellen(nr, Datumshilfe.AusDatenbank(d), id);
         }
 
         /// <summary>Neuen Eintrag anlegen (Person ODER Standort-Infozeile). Ergebnis: die neue Id.</summary>
@@ -331,6 +343,7 @@ public partial class PlanerDatenbank
             _vorher[id] = null;   // vorher gab es ihn nicht: Rückgängig löscht ihn
             _reihenfolge.Add(id);
             NeueId = id;
+            if (NummerIn(werte) is { } nr) TerminUmstellen(nr, datum, id);   // 1.680
             return id;
         }
 
@@ -379,7 +392,47 @@ public partial class PlanerDatenbank
             _nachher.Clear();
             if (_db.VerschiebenIn(_s, id, null, datum, mitarbeiterId, standortId, _ich) == null)
                 throw new VeraltetException(Speicherergebnis.Fehlt, id);
+            TerminUmstellen(_s.Wert("SELECT auftrag_nr FROM einsatz WHERE id = @id", ("@id", id)) as string, datum, id);
         }
+
+        // ---- 1.680: Termin✓ automatisch -------------------------------------------------------
+        // Anwender 24.12.2026: Steht eine Auftragsnummer an einem späteren Tag neu im Plan (eingetippt,
+        // kopiert, aus dem Pool, verschoben), springen frühere Einträge derselben Nummer mit „neu planen“
+        // oder ✕ auf „Termin✓“ (= wurde neu eingeplant). Nur ab dem Stichtag der Rückmeldung.
+        // Läuft in DIESER Handlung: ein Strg + Z holt auch den alten Status zurück.
+        // VBA-Vergleich: nach dem Eintragen per Find die alten Zeilen derselben Nummer suchen und umstellen.
+        private bool _abGelesen;
+        private DateOnly? _ab;
+        private int? _terminId;
+        private bool _stelltUm;
+
+        /// <summary>Stellt frühere Einträge derselben Nummer auf Termin✓. Rückgabe: wie viele.</summary>
+        public int TerminUmstellen(string? auftragNr, DateOnly neuerTag, int? ohneId = null)
+        {
+            if (_stelltUm || string.IsNullOrWhiteSpace(auftragNr)) return 0;
+            Sperre();
+            if (!_abGelesen)
+            {
+                _abGelesen = true;
+                _ab = Rueckmeldung.Ab(_s.Wert("SELECT wert FROM einstellung WHERE schluessel = @k", ("@k", Rueckmeldung.StichtagSchluessel)) as string);
+                if (_ab != null && _s.Wert("SELECT MIN(id) FROM erledigt_status WHERE symbol = @t AND aktiv = 1", ("@t", "Termin✓")) is { } t and not DBNull)
+                    _terminId = Convert.ToInt32(t);
+            }
+            if (_ab is not { } ab || _terminId is not int termin || neuerTag <= ab) return 0;
+            var alte = _s.Zeilen("SELECT id FROM einsatz WHERE auftrag_nr = @n AND datum < @neu AND datum >= @ab AND id <> @ohne " +
+                                 "AND status_id IN (SELECT id FROM erledigt_status WHERE ist_neu_planen = 1 OR symbol = @x)",
+                                 ("@n", auftragNr.Trim()), ("@neu", Datumshilfe.FuerDatenbank(neuerTag)), ("@ab", Datumshilfe.FuerDatenbank(ab)),
+                                 ("@ohne", ohneId ?? -1), ("@x", "✕"));
+            _stelltUm = true;
+            // der Grund (neu_planen_grund) bleibt stehen, der Report braucht ihn
+            try { foreach (var r in alte) Aendern(Convert.ToInt32(r["id"]), null, ("status_id", termin)); }
+            finally { _stelltUm = false; }
+            UmgestellteTermine += alte.Count;
+            return alte.Count;
+        }
+
+        /// <summary>Wie viele Einträge diese Handlung auf Termin✓ gestellt hat (für die Statuszeile).</summary>
+        public int UmgestellteTermine { get; private set; }
 
         /// <summary>Hervorhebung eines Felds, wie sie gerade in der Datenbank steht.</summary>
         public Hervorhebung? LeseFormat(int id, string feld) { Sperre(); return _db.LeseFormatIn(_s, id, feld); }

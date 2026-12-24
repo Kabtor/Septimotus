@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  Rueckmeldung.cs – fehlt bei einem Eintrag die Rückmeldung? (1.671)
 // =====================================================================
 //  Wunsch 24.12.2026: Wer einen Auftrag gemacht hat, meldet am selben Tag
@@ -30,6 +30,10 @@ public static class Rueckmeldung
 
     /// <summary>Hellrot wie die bedingte Formatierung „Schlecht“ in Excel.</summary>
     public const string FarbeFehlt = "#FFC7CE";
+
+    /// <summary>1.680: Farben der neuen Auswahl und der vorgegebene Starttermin (Anwender 24.12.2026).</summary>
+    public const string Gruen = "#00B050";
+    public const string Dunkelgruen = "#00602B";
     public const string SchriftFehlt = "#9C0006";
 
     /// <summary>
@@ -96,56 +100,67 @@ public static class Rueckmeldung
     };
 
     // -----------------------------------------------------------------
-    //  1.672 (Anwender 24.12.2026): Reihenfolge im kurzen Menü der Spalte Erledigt
-    //    ✔ Tag erledigt
-    //        o  Tag erledigt, mit Problemen        (darunter, eingerückt)
-    //    ✕ nicht möglich                            (✕ fett)
-    //        ✕  neu planen (ausgefallen)           (darunter, mit Kreuz)
-    //        ✕  neu planen (nicht fertig)
-    //    Termin✓  (wurde neu eingeplant)
-    //    ➽ Fertige (Auftrag nach Fertige)
-    //    fertig, abgerechnet
-    //    alles andere wie in den Grunddaten sortiert
-    //  „neu eingeplant“ (aus 1.671) und „in Fertige“ erscheinen nicht mehr.
-    //  VBA-Vergleich: ein Select Case, das jedem Zeichen eine Gruppe gibt.
+    //  1.680 (Anwender 24.12.2026): Auswahl im kurzen Menü der Spalte Erledigt
+    //  Einträge AB dem Stichtag bekommen nur die neue Auswahl:
+    //    ✔  Tag erledigt
+    //        ✔! Tag erledigt mit Problemen        (darunter, eingerückt)
+    //    ✕  nicht möglich
+    //        neu planen (ausgefallen)           (darunter)
+    //        neu planen (nicht fertig)
+    //    Termin✓   wurde neu eingeplant
+    //    ➽ Fertige Auftrag nach Fertige
+    //    abgerechnet
+    //  Einträge VOR dem Stichtag bekommen die alte Auswahl (ohne die neuen
+    //  Zeichen), so wie sie in den Grunddaten sortiert ist.
+    //  VBA-Vergleich: ein Select Case, das jedem Zeichen seinen Platz gibt.
     // -----------------------------------------------------------------
 
-    /// <summary>Ein Platz im Menü: Text wie in der Auswahlliste, Gruppe (0 = oben), darunter = eingerückt, Zeichen + Text zur Anzeige.</summary>
+    /// <summary>Ein Platz im Menü: Text wie in der Auswahlliste, Gruppe (0 = oben), darunter = eingerückt, Zeichen und Erklärung.</summary>
     public record MenuePlatz(string Text, int Gruppe, bool Darunter, string Zeichen, string? Erklaerung);
 
-    /// <summary>Zeichen, die im Menü nicht mehr angeboten werden (in alten Einträgen bleiben sie stehen).</summary>
-    public static readonly string[] NichtImMenue = { "neu eingeplant", "in Fertige" };
-
-    /// <summary>Die Stufen in der Menü-Reihenfolge (texte = Listentexte wie „neu planen (ausgefallen)“, mit Beschreibung).</summary>
-    public static List<MenuePlatz> MenueOrdnung(IEnumerable<(string Text, string? Erklaerung)> texte)
+    /// <summary>Die neue Auswahl in dieser Reihenfolge: (Listentext, Gruppe, darunter, Erklärung).</summary>
+    public static readonly (string Text, int Gruppe, bool Darunter, string Erklaerung)[] NeueAuswahl =
     {
-        var liste = new List<MenuePlatz>();
-        foreach (var (text, erklaerung) in texte)
-        {
-            if (NichtImMenue.Contains(text, StringComparer.OrdinalIgnoreCase)) continue;
-            string? grund = PlanerDatenbank.NeuPlanenGrundAus(text);
-            liste.Add(text switch
-            {
-                "✔" => new MenuePlatz(text, 0, false, "✔", erklaerung ?? "Tag erledigt"),
-                "o" => new MenuePlatz(text, 0, true, "o", "Tag erledigt, mit Problemen"),
-                "✕" => new MenuePlatz(text, 1, false, "✕", erklaerung ?? "nicht möglich"),
-                _ when grund != null => new MenuePlatz(text, 1, true, "✕", text),
-                "Termin✓" => new MenuePlatz(text, 2, false, text, "wurde neu eingeplant"),
-                "➽ Fertige" => new MenuePlatz(text, 3, false, text, "Auftrag nach Fertige"),
-                "fertig" or "abgerechnet" => new MenuePlatz(text, 4, false, text, erklaerung),
-                _ => new MenuePlatz(text, 5, false, text, erklaerung),
-            });
-        }
-        // stabil sortieren: innerhalb einer Gruppe bleibt die Reihenfolge der Grunddaten (o nach ✔, neu planen nach ✕)
-        return liste.Select((p, i) => (p, i)).OrderBy(x => x.p.Gruppe).ThenBy(x => x.p.Darunter).ThenBy(x => x.i).Select(x => x.p).ToList();
+        ("✔", 0, false, "Tag erledigt"),
+        ("✔!", 0, true, "Tag erledigt mit Problemen"),
+        ("✕", 1, false, "nicht möglich"),
+        ("neu planen (ausgefallen)", 1, true, "ausgefallen"),
+        ("neu planen (nicht fertig)", 1, true, "nicht fertig"),
+        ("Termin✓", 2, false, "wurde neu eingeplant"),
+        ("➽ Fertige", 3, false, "Auftrag nach Fertige"),
+        ("abgerechnet", 3, false, "Auftrag abgerechnet"),
+    };
+
+    /// <summary>Zeichen, die es erst mit der neuen Auswahl gibt (in der alten Auswahl nicht anbieten).</summary>
+    public static readonly string[] NurNeu = { "✔", "✔!", "✕", "fertig", "abgerechnet", "neu eingeplant" };
+
+    /// <summary>Die Stufen in Menü-Reihenfolge. neu = Eintrag ab Stichtag; texte = Listentexte mit Beschreibung.</summary>
+    public static List<MenuePlatz> MenueOrdnung(IEnumerable<(string Text, string? Erklaerung)> texte, bool neu)
+    {
+        var liste = texte.ToList();
+        if (neu)
+            return NeueAuswahl.Where(n => liste.Any(t => t.Text == n.Text))
+                              .Select(n => new MenuePlatz(n.Text, n.Gruppe, n.Darunter, Zeichen(n.Text), n.Erklaerung)).ToList();
+        return liste.Where(t => !NurNeu.Contains(t.Text) && t.Text != "in Fertige")
+                    .Select(t => new MenuePlatz(t.Text, 0, false, Zeichen(t.Text), t.Erklaerung)).ToList();
     }
 
+    /// <summary>Was in der Zelle steht: bei „neu planen (…)“ nur „neu planen“, sonst der Text selbst.</summary>
+    public static string Zeichen(string listentext) =>
+        PlanerDatenbank.NeuPlanenGrundAus(listentext) != null ? listentext[..listentext.IndexOf(" (", StringComparison.Ordinal)] : listentext;
+
+    /// <summary>Gilt für diesen Tag schon die neue Auswahl?</summary>
+    public static bool NeueAuswahlAm(DateOnly datum, DateOnly? ab) => ab is { } s && datum >= s;
+
     /// <summary>
-    /// Was darf setzen, wer nur die EIGENE Zeile darf (Recht eigenen_status)? Die Gruppen ✔ und ✕ und „➽ Fertige“
+    /// Was darf setzen, wer nur die EIGENE Zeile darf (Recht eigenen_status)? ✔, ✔!, ✕, neu planen und „➽ Fertige“
     /// (der Monteur schiebt den Auftrag selbst nach Fertige, Anwender 24.12.2026).
     /// </summary>
     public static bool EigeneDarf(string text) =>
-        text is "✔" or "o" or "✕" or "➽ Fertige" || PlanerDatenbank.NeuPlanenGrundAus(text) != null;
+        text is "✔" or "✔!" or "✕" or "➽ Fertige" || PlanerDatenbank.NeuPlanenGrundAus(text) != null;
+
+    /// <summary>„Tag erledigt“ (mit oder ohne Probleme): am nächsten Arbeitstag muss das Aufmaß da sein.</summary>
+    public static bool IstTagErledigt(string? zeichen) => zeichen is "✔" or "✔!";
 
     /// <summary>
     /// Stufen, die für den ganzen Auftrag gelten (Anwender 24.12.2026: „fertig und Aufmaß gilt für das ganze“).

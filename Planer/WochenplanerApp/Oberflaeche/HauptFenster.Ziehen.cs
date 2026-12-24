@@ -112,7 +112,8 @@ public partial class HauptFenster
             // Läuft, bis die Maustaste losgelassen wird (auch über einem anderen Fenster)
             // 1.434: Esc bricht ab (Windows macht das zwar von sich aus, hier ausdrücklich, damit es sicher gilt)
             DragDrop.AddQueryContinueDragHandler(Plan, EscBrichtAb);
-            try { DragDrop.DoDragDrop(Plan, daten, DragDropEffects.Move); }
+            // 1.680: Move | Copy, damit Umschalt/Strg beim Loslassen „kopieren“ zeigen kann (Pluszeichen am Mauszeiger)
+            try { DragDrop.DoDragDrop(Plan, daten, DragDropEffects.Move | DragDropEffects.Copy); }
             finally { DragDrop.RemoveQueryContinueDragHandler(Plan, EscBrichtAb); }
         }
         finally
@@ -182,7 +183,8 @@ public partial class HauptFenster
         // Zuerst: am Rand scrollen, egal worüber die Maus gerade ist
         if (IstPlanZiehen(e.Data)) RandScrollen(e.GetPosition(Plan).Y);
         var ziel = ZielZeile(e, out var reihe);
-        e.Effects = ziel == null ? DragDropEffects.None : e.Data.GetDataPresent(PoolFormat) ? DragDropEffects.Copy : DragDropEffects.Move;
+        e.Effects = ziel == null ? DragDropEffects.None
+                  : e.Data.GetDataPresent(PoolFormat) || Kopieren(e.KeyStates) ? DragDropEffects.Copy : DragDropEffects.Move;
         e.Handled = true;
         if (ziel == null || reihe == null) { ZiehZiel.Visibility = Visibility.Collapsed; return; }
 
@@ -211,7 +213,97 @@ public partial class HauptFenster
         }
         if (e.Data.GetData(ZiehFormat) is not ZiehDaten d) return;
         e.Handled = true;
-        EintragVerschieben(d, ziel);
+        bool kopieren = Kopieren(e.KeyStates);
+        if (!kopieren)
+        {
+            // 1.680: ein „neu planen“/✕-Eintrag an einen späteren Tag gezogen: kopieren (alter bleibt stehen
+            // und wird Termin✓) oder wirklich verschieben?
+            var frage = KopierenFragen(d, ziel);
+            if (frage == MessageBoxResult.Cancel) { Statuszeile.Text = "Verschieben abgebrochen."; return; }
+            kopieren = frage == MessageBoxResult.Yes;
+        }
+        if (kopieren) EintragKopieren(d, ziel);
+        else EintragVerschieben(d, ziel);
+    }
+
+    /// <summary>1.680 (Anwender 24.12.2026): Umschalt oder Strg beim Loslassen = kopieren statt verschieben.</summary>
+    private static bool Kopieren(DragDropKeyStates tasten) =>
+        (tasten & (DragDropKeyStates.ShiftKey | DragDropKeyStates.ControlKey)) != 0;
+
+    /// <summary>
+    /// 1.680: Steht beim gezogenen Eintrag „neu planen“ oder ✕ (ab dem Stichtag der Rückmeldung) und geht es an
+    /// einen späteren Tag, fragen: Ja = kopieren (alter bleibt, wird Termin✓), Nein = verschieben, Abbrechen.
+    /// Sonst: None (= einfach verschieben, ohne Frage).
+    /// </summary>
+    private MessageBoxResult KopierenFragen(ZiehDaten d, PlanZeile ziel)
+    {
+        var quelle = _alleZeilen.FirstOrDefault(z => z.EinsatzId == d.EinsatzId);
+        if (quelle == null || string.IsNullOrWhiteSpace(quelle.Auftrag) || ziel.Datum <= d.Datum) return MessageBoxResult.None;
+        string zeichen = quelle.Erledigt?.Split('\n')[0].Trim() ?? "";
+        if (zeichen != "✕" && !zeichen.StartsWith("neu planen", StringComparison.OrdinalIgnoreCase)) return MessageBoxResult.None;
+        if (_db?.RueckmeldungAb() is not { } ab || d.Datum < ab) return MessageBoxResult.None;
+        return Meldung.Show(this,
+            $"„{quelle.Auftrag.Trim()}“ steht am {Datumshilfe.Anzeige(d.Datum)} auf „{zeichen}“.\n\n" +
+            "Ja = kopieren: der alte Eintrag bleibt stehen und bekommt „Termin✓“ (wurde neu eingeplant),\n" +
+            $"        der neue steht am {Datumshilfe.Anzeige(ziel.Datum)} bei {ziel.Name}.\n" +
+            "Nein = nur verschieben.\n\n" +
+            "Tipp: Mit gedrückter Umschalt- oder Strg-Taste ziehen kopiert immer.",
+            "Eintrag kopieren?", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+    }
+
+    /// <summary>
+    /// 1.680: Legt eine Kopie des gezogenen Eintrags in der Zielzeile an (Inhalt und Formatierung, ohne
+    /// Erledigt/Gründe). War die Person ihr eigener AV, wird die Zielperson AV. Mit Strg + Z.
+    /// Steht eine Auftragsnummer drin, springen frühere „neu planen“/✕ derselben Nummer auf Termin✓.
+    /// VBA-Vergleich: Zeile kopieren und mit Inhalten + Formaten einfügen statt ausschneiden.
+    /// </summary>
+    private bool EintragKopieren(ZiehDaten d, PlanZeile ziel)
+    {
+        if (_db == null) return false;
+        int? person = ziel.Art == Zeilenart.Info ? null : ziel.MitarbeiterId;
+        int? standort = ziel.Art == Zeilenart.Info ? ziel.StandortId : null;
+        if ((person == null) == (standort == null)) return false;
+        string[] spalten = { "org_id", "av_mitarbeiter_id", "fahrzeug_id", "taetigkeit", "ort", "ort_link", "hinweis",
+                             "zeit", "auftrag_nr", "auftrag_link", "produkt" };
+        var formatFelder = PlanerDatenbank.FormatFelder.Values.Where(f => f is not ("eingetragen" or "gruende")).ToList();
+        int umgestellt = 0;
+        Handlungsergebnis? e;
+        try
+        {
+            e = HandlungAusfuehren(h =>
+            {
+                umgestellt = 0;
+                if (!h.Gibt(d.EinsatzId)) return;   // inzwischen gelöscht: nichts zu kopieren
+                var werte = spalten.Select(s => (s, h.Feld(d.EinsatzId, s))).ToArray();
+                // AV: war die Person ihr eigener AV, ist es am Ziel die neue Person; in einer Infozeile keiner
+                var alterMa = h.Feld(d.EinsatzId, "mitarbeiter_id");
+                for (int i = 0; i < werte.Length; i++)
+                    if (werte[i].s == "av_mitarbeiter_id")
+                        werte[i].Item2 = standort != null ? null
+                                       : werte[i].Item2 is { } av and not DBNull && alterMa is { } am and not DBNull
+                                         && Convert.ToInt32(av) == Convert.ToInt32(am) ? person : werte[i].Item2;
+                var formate = formatFelder.Select(f => (Feld: f, Format: h.LeseFormat(d.EinsatzId, f))).Where(f => f.Format != null).ToList();
+                int neu = h.Neu(ziel.Datum, person, standort, werte);
+                foreach (var (feld, format) in formate) h.Format(neu, null, feld, format);
+                umgestellt = h.UmgestellteTermine;
+            }, "Der Plan wird neu geladen, dann bitte noch einmal ziehen.");
+            if (e == null || !e.HatAenderung) return false;
+        }
+        catch (Exception fehler)
+        {
+            Meldung.Show(this, "Kopieren hat nicht geklappt (es wurde nichts geändert):\n\n" + Fehlerprotokoll.Verstaendlich(fehler), "Wochenplaner",
+                         MessageBoxButton.OK, MessageBoxImage.Warning);
+            NeuLaden();
+            return false;
+        }
+        string text = $"{d.Name} ({Datumshilfe.Anzeige(d.Datum)}) → {ziel.Name} ({Datumshilfe.Anzeige(ziel.Datum)})"
+                      + (umgestellt > 0 ? $", {umgestellt} alte(r) auf Termin✓" : "");
+        ZustandMerken("Kopiert: " + text, ziel.Datum, e);
+        if (ziel.EinsatzId == null) ExtraZeileVerbrauchen(ziel);
+        PoolGeaendert?.Invoke();
+        Statuszeile.Text = "Kopiert: " + text + "   (Strg + Z nimmt die Kopie wieder weg)";
+        NeuLaden();
+        return true;
     }
 
     /// <summary>Verschiebt den gezogenen Eintrag in die Zielzeile (Person/Infozeile und Tag), mit Strg + Z.

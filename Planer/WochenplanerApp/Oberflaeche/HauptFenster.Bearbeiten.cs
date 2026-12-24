@@ -106,6 +106,7 @@ public partial class HauptFenster
             try { _db.AbgelaufeneAusfaelleBeenden(); } catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
             _fahrzeuge = _db.LadeFahrzeugAuswahl();
             _erledigt = _db.LadeErledigtAuswahl();
+            _erledigtFarben = null;   // 1.680: Farben fürs Erledigt-Menü beim nächsten Öffnen neu lesen
             messung?.Dispose();
             using (Leistungsprotokoll.Messen("Fenster öffnen: Logo und Abteilung"))
                 LogoUndAbteilungLaden();   // 1.84: Logo und Abteilung oben in der Leiste

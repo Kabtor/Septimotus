@@ -35,6 +35,22 @@ public static class Rueckmeldungen
     public static void BeiStatusHinzufuegen(Action<PlanZeile, string> aktion) => _beiStatus.Add(aktion);
     public static void OffeneHinzufuegen(Func<IReadOnlyList<OffenerPunkt>> liste) => _offene.Add(liste);
 
+    // 1.680: „Tag erledigt“ gesetzt, aber der Nachweis (z. B. das Aufmaß) fehlt noch? Fragt jedes Plugin.
+    private static readonly List<Func<PlanZeile, bool>> _nachweisFehlt = new();
+    public static void NachweisFehltHinzufuegen(Func<PlanZeile, bool> fehlt) => _nachweisFehlt.Add(fehlt);
+    public static bool HatNachweis => _nachweisFehlt.Count > 0;
+
+    /// <summary>true = ein Plugin meldet, dass zu diesem Eintrag noch etwas fehlt. Fehler zählen als „fehlt nicht“.</summary>
+    public static bool NachweisFehlt(PlanZeile z)
+    {
+        foreach (var f in _nachweisFehlt)
+        {
+            try { if (f(z)) return true; }
+            catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben("Rückmeldung Nachweis", stillerFehler); }
+        }
+        return false;
+    }
+
     /// <summary>Punkte der Plugins für diese Spalte (Feldname der Plan-Spalte, z. B. "Erledigt").</summary>
     public static IEnumerable<(string Text, string? Tipp, bool Fett, Func<PlanZeile, bool> Aktiv, Action<PlanZeile> Aktion)> SpaltenMenue(string spalte) =>
         _spaltenMenue.Where(p => string.Equals(p.Spalte, spalte, StringComparison.OrdinalIgnoreCase))

@@ -344,6 +344,9 @@ public partial class HauptFenster
         public bool EintragStatus(PlanZeile zeile, string symbol) => _fenster.Dispatcher.Invoke(() => Aktiv(_fenster).StatusAusPlugin(zeile, symbol));
 
         // ---- Version 18 (1.672) ----------
+        // ---- Version 19 (1.680) ----------
+        public void RueckmeldungNachweisFehlt(Func<PlanZeile, bool> fehlt) => Rueckmeldungen.NachweisFehltHinzufuegen(fehlt);
+
         public bool DarfPlanen => _fenster.Dispatcher.Invoke(() => !Aktiv(_fenster).Plan.IsReadOnly);
 
         public void PlanNeuLaden() => _fenster.Dispatcher.BeginInvoke(() =>

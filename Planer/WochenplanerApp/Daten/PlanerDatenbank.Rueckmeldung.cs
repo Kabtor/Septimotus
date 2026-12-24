@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  PlanerDatenbank.Rueckmeldung.cs – Rückmeldung in der Spalte Erledigt (1.671)
 // =====================================================================
 //  * Neue Stufen in erledigt_status (nur wenn das Zeichen noch fehlt):
@@ -10,6 +10,16 @@
 //  * 1.672: „neu eingeplant“ (1.671) entfällt, dafür bleibt Termin✓
 //    (Anwender). Wurde die Zeile schon eingetragen und nie benutzt, wird
 //    sie abgeschaltet (aktiv = 0), sonst bleibt sie für alte Einträge.
+//  * 1.680 (Anwender 24.12.2026, neue Auswahl ab Stichtag):
+//      ✔  Tag erledigt                  grün, weißer Haken
+//      ✔! Tag erledigt mit Problemen    gelb, schwarzer Haken
+//      ✕  nicht möglich                 knallrot
+//      neu planen (2 Gründe)            dunkelrot (vorhandene Zeile)
+//      Termin✓ wurde neu eingeplant     (vorhandene Zeile)
+//      ➽ Fertige                        jetzt dunkelgrün (statt hellblau)
+//      abgerechnet                      hellgrün
+//    „fertig“ (1.671) entfällt, ➽ Fertige übernimmt; unbenutzt = abgeschaltet.
+//    Stichtag rueckmeldung_ab: leer -> 11.01.2027 (Anwender).
 //  * Recht „eigenen_status“ für alle Rollen: Status und Grund in der
 //    EIGENEN Zeile setzen, auch wer sonst nicht planen darf.
 //  * Einstellung rueckmeldung_ab (Stichtag, leer = aus) steht in NeueEinstellungen.
@@ -24,9 +34,9 @@ public partial class PlanerDatenbank
     /// <summary>Die neuen Stufen: Zeichen, Beschreibung, Hintergrund, Schrift, fett, Sortierung.</summary>
     public static readonly (string Symbol, string Beschreibung, string Farbe, string Schrift, bool Fett, int Sortierung)[] RueckmeldeStufen =
     {
-        ("✔", "Tag erledigt", "#0070C0", "#FFFFFF", true, 1),
-        ("✕", "nicht möglich", "#FF0000", "#FFFFFF", true, 2),
-        ("fertig", "Auftrag ganz fertig, kann abgerechnet werden", "#00602B", "#FFFFFF", true, 3),
+        ("✔", "Tag erledigt", Rueckmeldung.Gruen, "#FFFFFF", true, 1),
+        ("✔!", "Tag erledigt mit Problemen", "#FFFF00", "#000000", true, 2),
+        ("✕", "nicht möglich", "#FF0000", "#FFFFFF", true, 3),
         ("abgerechnet", "Auftrag abgerechnet", "#A9D08E", "#000000", false, 4),
     };
 
@@ -43,6 +53,18 @@ public partial class PlanerDatenbank
                 neu.Add("INSERT INTO erledigt_status (symbol, beschreibung, farbe_hintergrund, farbe_schrift, fett, ist_neu_planen, sortierung, aktiv) " +
                         $"VALUES ({T(s.Symbol)}, {T(s.Beschreibung)}, '{s.Farbe}', '{s.Schrift}', {(s.Fett ? 1 : 0)}, 0, {s.Sortierung}, 1)");
         // 1.672: „neu eingeplant“ aus 1.671 abschalten, solange kein Eintrag es benutzt
+        // 1.680: Farben der neuen Auswahl (nur wenn noch die Farbe von vorher drinsteht – von Hand Geändertes bleibt)
+        if (da.Contains("✔"))
+            neu.Add($"UPDATE erledigt_status SET farbe_hintergrund = '{Rueckmeldung.Gruen}' WHERE symbol = {T("✔")} AND farbe_hintergrund = '#0070C0'");
+        bool fertigeAlt = false;
+        Abfrage("SELECT COUNT(*) FROM erledigt_status WHERE symbol = " + T("➽ Fertige") + " AND farbe_hintergrund = '#CEF2EF'",
+                r => fertigeAlt = Convert.ToInt32(r.GetValue(0)) > 0);
+        if (fertigeAlt)
+            neu.Add($"UPDATE erledigt_status SET farbe_hintergrund = '{Rueckmeldung.Dunkelgruen}', farbe_schrift = '#FFFFFF', fett = 1 WHERE symbol = {T("➽ Fertige")}");
+        bool fertigAktiv = false;
+        Abfrage("SELECT COUNT(*) FROM erledigt_status WHERE symbol = 'fertig' AND aktiv = 1 " +
+                "AND NOT EXISTS (SELECT 1 FROM einsatz WHERE einsatz.status_id = erledigt_status.id)", r => fertigAktiv = Convert.ToInt32(r.GetValue(0)) > 0);
+        if (fertigAktiv) neu.Add("UPDATE erledigt_status SET aktiv = 0 WHERE symbol = 'fertig'");
         bool altAktiv = false;
         if (da.Contains("neu eingeplant"))
             Abfrage("SELECT COUNT(*) FROM erledigt_status WHERE symbol = " + T("neu eingeplant") + " AND aktiv = 1 " +
@@ -60,6 +82,19 @@ public partial class PlanerDatenbank
             neu.Add($"INSERT INTO rolle_recht (rolle_id, recht_code) SELECT id, '{Rueckmeldung.RechtEigenerStatus}' FROM rolle");
         }
         return neu;
+    }
+
+    /// <summary>1.680: Farben je Zeichen (für das Menü: Kästchen wie in der Spalte). Auch abgeschaltete Zeilen.</summary>
+    public Dictionary<string, (string? Farbe, string? Schrift, bool Fett)> LadeErledigtFarben()
+    {
+        var d = new Dictionary<string, (string?, string?, bool)>(StringComparer.Ordinal);
+        try
+        {
+            Abfrage("SELECT symbol, farbe_hintergrund, farbe_schrift, fett FROM erledigt_status",
+                    r => d[Text(r, "symbol") ?? ""] = (Text(r, "farbe_hintergrund"), Text(r, "farbe_schrift"), JaNein(r, "fett")));
+        }
+        catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
+        return d;
     }
 
     /// <summary>Stichtag der Rückmeldung aus den Einstellungen (null = aus).</summary>

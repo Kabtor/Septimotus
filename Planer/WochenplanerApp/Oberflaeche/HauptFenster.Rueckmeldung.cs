@@ -46,7 +46,25 @@ public partial class HauptFenster
         for (int i = 0; i < zeilen.Count; i++)
         {
             var z = zeilen[i];
-            if (z.Art != Zeilenart.Person || z.EinsatzId == null || z.IstOutlook || z.Abwesend || !string.IsNullOrWhiteSpace(z.Erledigt)) continue;
+            if (z.Art != Zeilenart.Person || z.EinsatzId == null || z.IstOutlook || z.Abwesend) continue;
+            // 1.680 (Anwender 24.12.2026): „Tag erledigt“, aber am nächsten Arbeitstag noch kein Aufmaß:
+            // Haken hellrot und roter Rand für alle, Blinken beim Verantwortlichen
+            string? zeichen = z.Erledigt?.Split('\n')[0].Trim();
+            if (!string.IsNullOrWhiteSpace(z.Erledigt))
+            {
+                if (!Rueckmeldung.IstTagErledigt(zeichen) || !Erweiterungen.Rueckmeldungen.HatNachweis) continue;
+                if (!Rueckmeldung.Pflicht(RueckDaten(z), ab)) continue;
+                int st = Rueckmeldung.Stufe(z.Datum, heute, schonGemeldet: false);
+                if (st == 0 || !Erweiterungen.Rueckmeldungen.NachweisFehlt(z)) continue;
+                bool ichDran = ich != null && Rueckmeldung.Verantwortlich(z.MitarbeiterId, z.AvMitarbeiterId) == ich;
+                zeilen[i] = z with
+                {
+                    ErledigtSchrift = Rueckmeldung.FarbeFehlt, RueckmeldungRand = true,
+                    ErledigtTipp = "Tag erledigt, aber das Aufmaß fehlt noch." + (ichDran ? "\nDoppelklick hier: Aufmaß eintragen." : ""),
+                    RueckmeldungStufe = st, RueckmeldungIch = ichDran
+                };
+                continue;
+            }
             if (!Rueckmeldung.Pflicht(RueckDaten(z), ab)) continue;
             int stufe = Rueckmeldung.Stufe(z.Datum, heute, schonGemeldet: false);
             if (stufe == 0) continue;
@@ -66,6 +84,9 @@ public partial class HauptFenster
     // -----------------------------------------------------------------
     //  Kurzes Menü in der Spalte Erledigt
     // -----------------------------------------------------------------
+
+    /// <summary>1.680: Farben je Zeichen fürs Menü (null = beim nächsten Öffnen lesen).</summary>
+    private Dictionary<string, (string? Farbe, string? Schrift, bool Fett)>? _erledigtFarben;
 
     /// <summary>true = das Rechtsklickmenü ist gerade das kurze Menü der Spalte Erledigt.</summary>
     private bool _kurzMenue;
@@ -104,10 +125,12 @@ public partial class HauptFenster
         if (darf)
         {
             string? jetzt = zeile.Erledigt?.Split('\n')[0].Trim();
-            // 1.672: feste Reihenfolge mit Gruppen (Daten/Rueckmeldung.MenueOrdnung), Unterpunkte eingerückt
+            // 1.680: ab dem Stichtag die neue Auswahl, davor die alte (Daten/Rueckmeldung.MenueOrdnung)
             var stufen = _erledigt.Where(w => w.Id != 0).ToList();
             int? letzteGruppe = null;
-            foreach (var platz in Rueckmeldung.MenueOrdnung(stufen.Select(w => (w.Text, w.Erklaerung))))
+            bool neueAuswahl = Rueckmeldung.NeueAuswahlAm(zeile.Datum, _db!.RueckmeldungAb());
+            _erledigtFarben ??= _db.LadeErledigtFarben();
+            foreach (var platz in Rueckmeldung.MenueOrdnung(stufen.Select(w => (w.Text, w.Erklaerung)), neueAuswahl))
             {
                 var w = stufen.First(s => s.Text == platz.Text);
                 string symbol = w.Text;
@@ -116,21 +139,33 @@ public partial class HauptFenster
                 if (letzteGruppe != null && platz.Gruppe != letzteGruppe) Dazu(new Separator());
                 letzteGruppe = platz.Gruppe;
                 string? grund = PlanerDatenbank.NeuPlanenGrundAus(w.Text);
-                // Zeichen (✔ und ✕ fett) + Erklärung; Unterpunkte eingerückt
-                var kopf = new TextBlock { Margin = new Thickness(platz.Darunter ? 22 : 0, 0, 0, 0) };
-                kopf.Inlines.Add(new System.Windows.Documents.Run(platz.Zeichen)
+                // 1.680 (Anwender 24.12.2026): vorne ein Kästchen in den Farben der Spalte, dahinter die Beschreibung;
+                // Unterpunkte eingerückt. VBA-Vergleich: eine kleine Zelle mit Hintergrundfarbe vor dem Text.
+                var kopf = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(platz.Darunter ? 22 : 0, 0, 0, 0) };
+                var farbe = _erledigtFarben.TryGetValue(platz.Zeichen, out var f) ? f : (null, null, false);
+                var kaestchen = new Border
                 {
-                    FontWeight = platz.Zeichen is "✔" or "✕" ? FontWeights.Bold : FontWeights.Normal
-                });
+                    MinWidth = 78, Padding = new Thickness(6, 1, 6, 1), Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center,
+                    BorderBrush = Brushes.Gray, BorderThickness = new Thickness(1),
+                    Background = farbe.Item1 is { Length: > 0 } hg ? Farbumwandler.Pinsel(hg) : Brushes.White,
+                    Child = new TextBlock
+                    {
+                        Text = platz.Zeichen, HorizontalAlignment = HorizontalAlignment.Center,
+                        Foreground = farbe.Item2 is { Length: > 0 } sf ? Farbumwandler.Pinsel(sf) : Brushes.Black,
+                        FontWeight = farbe.Item3 ? FontWeights.Bold : FontWeights.Normal,
+                    },
+                };
+                kopf.Children.Add(kaestchen);
                 if (!string.IsNullOrWhiteSpace(platz.Erklaerung) && !string.Equals(platz.Erklaerung, platz.Zeichen, StringComparison.OrdinalIgnoreCase))
-                    kopf.Inlines.Add(new System.Windows.Documents.Run("   " + platz.Erklaerung));
+                    kopf.Children.Add(new TextBlock { Text = platz.Erklaerung, VerticalAlignment = VerticalAlignment.Center });
+                else if (PlanerDatenbank.NeuPlanenGrundAus(platz.Text) is { } g)
+                    kopf.Children.Add(new TextBlock { Text = g, VerticalAlignment = VerticalAlignment.Center });
                 var punkt = new MenuItem
                 {
                     Header = kopf,
                     IsCheckable = true, MinHeight = platz.Darunter ? 26 : 30,
                     IsChecked = grund == null ? string.Equals(w.Text, jetzt, StringComparison.OrdinalIgnoreCase) : zeile.ErledigtTipp?.EndsWith(grund) == true
                 };
-                if (w.Farbe != null) punkt.Background = Farbumwandler.Pinsel(w.Farbe);
                 int id = w.Id;
                 var werte = grund == null ? new (string, object?)[] { ("status_id", id) }
                                           : new (string, object?)[] { ("status_id", id), ("neu_planen_grund", grund) };

@@ -360,6 +360,10 @@
                     </MultiTrigger.Conditions>
                     <Setter Property="Background" Value="{DynamicResource MarkierFarbe}"/>
                 </MultiTrigger>
+                <DataTrigger Binding="{Binding RueckmeldungRand}" Value="True">
+                    <Setter Property="BorderBrush" Value="#E00000"/>
+                    <Setter Property="BorderThickness" Value="2"/>
+                </DataTrigger>
                 <DataTrigger Binding="{Binding RueckmeldungBlink}" Value="1">
                     <Setter Property="BorderBrush" Value="#E00000"/>
                     <Setter Property="BorderThickness" Value="2"/>

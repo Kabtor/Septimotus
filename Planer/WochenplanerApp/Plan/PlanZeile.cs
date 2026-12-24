@@ -204,6 +204,8 @@ public record PlanZeile
     public bool RueckmeldungIch { get; init; }
     /// <summary>1.671: Blinkstufe für die Zelle Erledigt: 0 = nicht blinken, sonst 1 (langsam) bis 3 (schnell).</summary>
     public int RueckmeldungBlink => RueckmeldungIch ? RueckmeldungStufe : 0;
+    /// <summary>1.680: roter Rand für alle (Tag erledigt, aber Aufmaß fehlt noch).</summary>
+    public bool RueckmeldungRand { get; init; }
 
     // ---- Hervorhebungen von Hand (fett, kursiv, rot ...) -----------------
     // Eine pro Spalte. "Keine" statt null, damit die Anzeige nie ins Leere greift.
