@@ -27,6 +27,9 @@ public partial class HauptFenster
     {
         foreach (var spalte in Plan.Columns.OfType<PlanSpalte>().Where(s => s.Feld == "EingetragenVon"))
             spalte.TippLiefern = VerlaufTipp;
+        // 1.681: Erledigt zeigt beim Überfahren, wer den Status gesetzt hat
+        foreach (var spalte in Plan.Columns.OfType<PlanSpalte>().Where(s => s.Feld == "Erledigt"))
+            spalte.TippLiefern = ErledigtTippLaden;
     }
 
     /// <summary>Text für den Tooltip (Zeilen, "**" am Anfang = fett, siehe PlanSpalte.Tipp).</summary>

@@ -137,7 +137,7 @@ public class RueckmeldungTests
         Assert.IsTrue(m.Single(p => p.Text == "✔!").Darunter);
         Assert.IsTrue(m.Single(p => p.Text == "neu planen (nicht fertig)").Darunter);
         Assert.AreEqual("neu planen", m.Single(p => p.Text == "neu planen (nicht fertig)").Zeichen);
-        Assert.AreEqual("wurde neu eingeplant", m.Single(p => p.Text == "Termin✓").Erklaerung);
+        Assert.AreEqual("Aufgabe neu eingeplant", m.Single(p => p.Text == "Termin✓").Erklaerung);
         // davor die alte Auswahl, ohne die neuen Zeichen und ohne „in Fertige“
         var alt = Rueckmeldung.MenueOrdnung(texte, neu: false).Select(p => p.Text).ToList();
         CollectionAssert.Contains(alt, "o");
@@ -171,6 +171,18 @@ public class RueckmeldungTests
         Assert.AreEqual("Termin✓", Sym(alt));
         Assert.AreEqual("Termin✓", Sym(kreuz));
         Assert.IsTrue(Sym(vorStichtag)!.StartsWith("neu planen"));
+    }
+
+    [TestMethod]
+    public void Grund_wird_ergaenzt_und_alte_Punkte_haben_Text()
+    {
+        Assert.AreEqual("neu", Rueckmeldung.GrundErgaenzen(null, " neu "));
+        Assert.AreEqual("alt; neu", Rueckmeldung.GrundErgaenzen("alt", "neu"));
+        Assert.AreEqual("alt", Rueckmeldung.GrundErgaenzen("alt", "  "));
+        Assert.IsTrue(Rueckmeldung.FragtNachGrund("✔!") && Rueckmeldung.FragtNachGrund("✕"));
+        Assert.IsFalse(Rueckmeldung.FragtNachGrund("✔"));
+        var alt = Rueckmeldung.MenueOrdnung(new (string, string?)[] { ("✓", null), ("o", null), ("neu planen (ausgefallen)", null) }, neu: false);
+        Assert.IsTrue(alt.All(p => !string.IsNullOrWhiteSpace(p.Erklaerung)), "jeder Punkt hat einen Text");
     }
 
     [TestMethod]

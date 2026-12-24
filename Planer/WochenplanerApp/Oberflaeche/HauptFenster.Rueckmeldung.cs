@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  HauptFenster.Rueckmeldung.cs – Rückmeldung in der Spalte Erledigt (1.671)
 // =====================================================================
 //  Wunsch Anwender 24.12.2026 (Konzept „Aufmaß im Wochenplaner“):
@@ -88,6 +88,9 @@ public partial class HauptFenster
     /// <summary>1.680: Farben je Zeichen fürs Menü (null = beim nächsten Öffnen lesen).</summary>
     private Dictionary<string, (string? Farbe, string? Schrift, bool Fett)>? _erledigtFarben;
 
+    /// <summary>1.681: Stichtag der Rückmeldung (beim Laden der Listen gelesen).</summary>
+    private DateOnly? _rueckAb;
+
     /// <summary>true = das Rechtsklickmenü ist gerade das kurze Menü der Spalte Erledigt.</summary>
     private bool _kurzMenue;
     /// <summary>Die Punkte, die das kurze Menü oben eingefügt hat (beim nächsten Öffnen wieder weg).</summary>
@@ -126,56 +129,45 @@ public partial class HauptFenster
         {
             string? jetzt = zeile.Erledigt?.Split('\n')[0].Trim();
             // 1.680: ab dem Stichtag die neue Auswahl, davor die alte (Daten/Rueckmeldung.MenueOrdnung)
-            var stufen = _erledigt.Where(w => w.Id != 0).ToList();
             int? letzteGruppe = null;
-            bool neueAuswahl = Rueckmeldung.NeueAuswahlAm(zeile.Datum, _db!.RueckmeldungAb());
-            _erledigtFarben ??= _db.LadeErledigtFarben();
-            foreach (var platz in Rueckmeldung.MenueOrdnung(stufen.Select(w => (w.Text, w.Erklaerung)), neueAuswahl))
+            foreach (var (platz, w) in ErledigtPlaetze(zeile))
             {
-                var w = stufen.First(s => s.Text == platz.Text);
                 string symbol = w.Text;
-                // Wer nur die eigene Zeile darf: ✔/o, ✕/neu planen und ➽ Fertige
+                // Wer nur die eigene Zeile darf: ✔/✔!, ✕/neu planen und ➽ Fertige (nicht Termin✓, nicht abgerechnet)
                 if (nurEigene && !Rueckmeldung.EigeneDarf(symbol)) continue;
                 if (letzteGruppe != null && platz.Gruppe != letzteGruppe) Dazu(new Separator());
                 letzteGruppe = platz.Gruppe;
                 string? grund = PlanerDatenbank.NeuPlanenGrundAus(w.Text);
-                // 1.680 (Anwender 24.12.2026): vorne ein Kästchen in den Farben der Spalte, dahinter die Beschreibung;
-                // Unterpunkte eingerückt. VBA-Vergleich: eine kleine Zelle mit Hintergrundfarbe vor dem Text.
-                var kopf = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(platz.Darunter ? 22 : 0, 0, 0, 0) };
-                var farbe = _erledigtFarben.TryGetValue(platz.Zeichen, out var f) ? f : (null, null, false);
-                var kaestchen = new Border
+                bool gewaehlt = grund == null ? string.Equals(w.Text, jetzt, StringComparison.OrdinalIgnoreCase)
+                                              : jetzt == "neu planen" && zeile.ErledigtTipp?.EndsWith(grund) == true;
+                // 1.681 (Anwender 25.12.2026): „Termin✓ – Aufgabe neu eingeplant am: …“, Klick springt dorthin
+                string? erklaerung = platz.Erklaerung;
+                (int EinsatzId, DateOnly Datum)? neuerTermin = null;
+                if (w.Text == "Termin✓" && jetzt == "Termin✓")
                 {
-                    MinWidth = 78, Padding = new Thickness(6, 1, 6, 1), Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center,
-                    BorderBrush = Brushes.Gray, BorderThickness = new Thickness(1),
-                    Background = farbe.Item1 is { Length: > 0 } hg ? Farbumwandler.Pinsel(hg) : Brushes.White,
-                    Child = new TextBlock
-                    {
-                        Text = platz.Zeichen, HorizontalAlignment = HorizontalAlignment.Center,
-                        Foreground = farbe.Item2 is { Length: > 0 } sf ? Farbumwandler.Pinsel(sf) : Brushes.Black,
-                        FontWeight = farbe.Item3 ? FontWeights.Bold : FontWeights.Normal,
-                    },
-                };
-                kopf.Children.Add(kaestchen);
-                if (!string.IsNullOrWhiteSpace(platz.Erklaerung) && !string.Equals(platz.Erklaerung, platz.Zeichen, StringComparison.OrdinalIgnoreCase))
-                    kopf.Children.Add(new TextBlock { Text = platz.Erklaerung, VerticalAlignment = VerticalAlignment.Center });
-                else if (PlanerDatenbank.NeuPlanenGrundAus(platz.Text) is { } g)
-                    kopf.Children.Add(new TextBlock { Text = g, VerticalAlignment = VerticalAlignment.Center });
+                    neuerTermin = _db!.NeuEingeplantAm(zeile.Auftrag, zeile.Datum);
+                    if (neuerTermin is { } nt) erklaerung += " am: " + nt.Datum.ToString("dd.MM.yy") + "  (Klick: hinspringen)";
+                }
                 var punkt = new MenuItem
                 {
-                    Header = kopf,
-                    IsCheckable = true, MinHeight = platz.Darunter ? 26 : 30,
-                    IsChecked = grund == null ? string.Equals(w.Text, jetzt, StringComparison.OrdinalIgnoreCase) : zeile.ErledigtTipp?.EndsWith(grund) == true
+                    Header = ErledigtKopf(platz.Zeichen, erklaerung, platz.Darunter),
+                    IsCheckable = neuerTermin == null, MinHeight = platz.Darunter ? 26 : 30,
+                    IsChecked = gewaehlt && neuerTermin == null,
                 };
-                int id = w.Id;
-                var werte = grund == null ? new (string, object?)[] { ("status_id", id) }
-                                          : new (string, object?)[] { ("status_id", id), ("neu_planen_grund", grund) };
                 var z = zeile;
-                punkt.Click += (_, _) => StatusSetzen(z, werte, symbol);
+                if (neuerTermin is { } ziel)
+                    punkt.Click += (_, _) => EintragZeigen(ziel.EinsatzId, ziel.Datum, ausPool: false);
+                else
+                {
+                    var werte = grund == null ? new (string, object?)[] { ("status_id", w.Id) }
+                                              : new (string, object?)[] { ("status_id", w.Id), ("neu_planen_grund", grund) };
+                    punkt.Click += (_, _) => StatusSetzen(z, werte, symbol);
+                }
                 Dazu(punkt);
             }
             if (!string.IsNullOrWhiteSpace(zeile.Erledigt))
             {
-                var keiner = new MenuItem { Header = "(kein Status)", MinHeight = 30 };
+                var keiner = new MenuItem { Header = "(kein Status)", MinHeight = 30, ToolTip = "Status in dieser Zeile entfernen" };
                 var z = zeile;
                 keiner.Click += (_, _) => StatusSetzen(z, new (string, object?)[] { ("status_id", null) }, "");
                 Dazu(keiner);
@@ -214,11 +206,123 @@ public partial class HauptFenster
         if (stelle > 0) Dazu(new Separator());
     }
 
+    /// <summary>
+    /// 1.681: Die Stufen für diese Zeile in Menü-Reihenfolge (ab dem Stichtag die neue Auswahl, davor die alte),
+    /// mit ihrem Listeneintrag. Rechtsklick-Menü und Dropdown der Zelle nehmen beide diese Liste.
+    /// </summary>
+    private List<(Rueckmeldung.MenuePlatz Platz, Auswahlwert Wert)> ErledigtPlaetze(PlanZeile zeile)
+    {
+        var stufen = _erledigt.Where(w => w.Id != 0).ToList();
+        bool neueAuswahl = Rueckmeldung.NeueAuswahlAm(zeile.Datum, _rueckAb);
+        return Rueckmeldung.MenueOrdnung(stufen.Select(w => (w.Text, w.Erklaerung)), neueAuswahl)
+                           .Select(p => (p, stufen.First(s => s.Text == p.Text))).ToList();
+    }
+
+    /// <summary>1.681: Dropdown der Zelle Erledigt = dieselben Punkte wie im Rechtsklick, in den Farben der Spalte.</summary>
+    private List<Auswahlwert> ErledigtAuswahl(PlanZeile zeile)
+    {
+        _erledigtFarben ??= _db?.LadeErledigtFarben() ?? new();
+        var liste = _erledigt.Where(w => w.Id == 0).ToList();
+        liste.AddRange(ErledigtPlaetze(zeile).Select(p => p.Wert with
+        {
+            Farbe = _erledigtFarben.TryGetValue(p.Platz.Zeichen, out var f) ? f.Farbe : null,
+            Erklaerung = p.Platz.Erklaerung,
+        }));
+        // 1.681 (Anwender 25.12.2026): „Aufmaß …“ der Plugins (fette Menüpunkte) auch im Dropdown, ganz unten.
+        // Negative Id = kein Status, sondern ein Befehl (siehe ErledigtBefehl).
+        int n = 0;
+        foreach (var (text, tipp, fett, aktiv, _) in Erweiterungen.Rueckmeldungen.SpaltenMenue("Erledigt"))
+        {
+            n++;
+            if (!fett) continue;
+            bool an;
+            try { an = aktiv(zeile); } catch (Exception f) { Fehlerprotokoll.Schreiben("Spalten-Menüpunkt " + text, f); an = false; }
+            if (an) liste.Add(new Auswahlwert(-n, text, tipp));
+        }
+        return liste;
+    }
+
+    /// <summary>1.681: Im Dropdown einen Befehl („Aufmaß …“) gewählt: ausführen statt speichern. true = war ein Befehl.</summary>
+    private bool ErledigtBefehl(Auswahlwert? gewaehlt, PlanZeile zeile)
+    {
+        if (gewaehlt == null || gewaehlt.Id >= 0) return false;
+        var punkt = Erweiterungen.Rueckmeldungen.SpaltenMenue("Erledigt").ElementAtOrDefault(-gewaehlt.Id - 1);
+        if (punkt.Aktion == null) return true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Normal, () =>
+        {
+            try { punkt.Aktion(zeile); }
+            catch (Exception f) { Fehlerprotokoll.Schreiben("Spalten-Menüpunkt " + punkt.Text, f); }
+        });
+        return true;
+    }
+
+    /// <summary>
+    /// 1.680/1.681: Kopf eines Menüpunkts: vorne ein Kästchen in den Farben der Spalte (wie in der Zelle),
+    /// dahinter die Beschreibung; Unterpunkte eingerückt. VBA-Vergleich: kleine Zelle mit Hintergrundfarbe vor dem Text.
+    /// </summary>
+    private StackPanel ErledigtKopf(string zeichen, string? erklaerung, bool darunter)
+    {
+        _erledigtFarben ??= _db?.LadeErledigtFarben() ?? new();
+        var kopf = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(darunter ? 22 : 0, 0, 0, 0) };
+        var farbe = _erledigtFarben.TryGetValue(zeichen, out var f) ? f : (null, null, false);
+        kopf.Children.Add(new Border
+        {
+            MinWidth = 86, Padding = new Thickness(6, 1, 6, 1), Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center,
+            BorderBrush = Brushes.Gray, BorderThickness = new Thickness(1),
+            Background = farbe.Item1 is { Length: > 0 } hg ? Farbumwandler.Pinsel(hg) : Brushes.White,
+            Child = new TextBlock
+            {
+                Text = zeichen, HorizontalAlignment = HorizontalAlignment.Center,
+                Foreground = farbe.Item2 is { Length: > 0 } sf ? Farbumwandler.Pinsel(sf) : Brushes.Black,
+                FontWeight = farbe.Item3 ? FontWeights.Bold : FontWeights.Normal,
+            },
+        });
+        if (!string.IsNullOrWhiteSpace(erklaerung) && !string.Equals(erklaerung, zeichen, StringComparison.OrdinalIgnoreCase))
+            kopf.Children.Add(new TextBlock { Text = erklaerung, VerticalAlignment = VerticalAlignment.Center });
+        return kopf;
+    }
+
+    /// <summary>
+    /// 1.681: Tooltip der Zelle Erledigt, erst beim Zeigen geladen: Hinweis der Zeile, wer den Status wann gesetzt hat
+    /// und bei Termin✓ der neue Termin. (Vorher für jede Zelle zu laden wäre beim Blättern zu langsam.)
+    /// </summary>
+    private string? ErledigtTippLaden(PlanZeile z)
+    {
+        var teile = new List<string>();
+        if (!string.IsNullOrWhiteSpace(z.ErledigtTipp)) teile.Add(z.ErledigtTipp);
+        if (_db != null && z.EinsatzId is int id && !string.IsNullOrWhiteSpace(z.Erledigt))
+        {
+            string zeichen = z.Erledigt.Split('\n')[0].Trim();
+            if (zeichen == "Termin✓" && _db.NeuEingeplantAm(z.Auftrag, z.Datum) is { } nt)
+                teile.Add($"Aufgabe neu eingeplant am {Datumshilfe.Anzeige(nt.Datum)} (Rechtsklick: hinspringen)");
+            if (_db.StatusGesetztVon(id) is { } von)
+                teile.Add($"Status gesetzt von {von.Wer}" + (von.Wann == DateTime.MinValue ? "" : $" am {von.Wann:dd.MM.yyyy HH:mm}"));
+        }
+        return teile.Count == 0 ? null : string.Join("\n", teile);
+    }
+
+    /// <summary>
+    /// 1.681 (Anwender 25.12.2026): bei „mit Problem“ (✔!) und „nicht möglich“ (✕) nach dem Grund fragen.
+    /// Er wird in der Spalte Gründe ergänzt (steht schon etwas da, kommt er mit „; “ dahinter).
+    /// </summary>
+    private void GrundFragen(int? gespeichert, PlanZeile z, string symbol)
+    {
+        if (!Rueckmeldung.FragtNachGrund(symbol) || (gespeichert ?? z.EinsatzId) is not int eid) return;
+        var frisch = _zeilen.FirstOrDefault(x => x.EinsatzId == eid) ?? z with { EinsatzId = eid, Version = null };
+        string frage = symbol == "✕" ? "Warum war es nicht möglich?" : "Was war das Problem?";
+        string? text = Eingabe.Frage(this, $"{frage}\n(kommt in die Spalte Gründe{(string.IsNullOrWhiteSpace(frisch.Gruende) ? "" : ", wird ergänzt")})",
+                                     "Grund", "", 1000);
+        if (!string.IsNullOrWhiteSpace(text))
+            Speichern(frisch, new (string, object?)[] { ("gruende", Rueckmeldung.GrundErgaenzen(frisch.Gruende, text)) }, $"Grund bei {frisch.Name}");
+    }
+
     /// <summary>Status speichern, dann Plugins benachrichtigen (z. B. Rückfrage bei ✕) und neu zählen.</summary>
     private void StatusSetzen(PlanZeile z, (string, object?)[] werte, string symbol)
     {
-        if (Speichern(z, werte, $"Status bei {z.Name}") == null && z.EinsatzId == null) return;
+        int? gespeichert = Speichern(z, werte, $"Status bei {z.Name}");
+        if (gespeichert == null && z.EinsatzId == null) return;
         GanzenAuftragMitziehen(z, werte, symbol);
+        GrundFragen(gespeichert, z, symbol);
         if (symbol.Length > 0) Erweiterungen.Rueckmeldungen.StatusGesetzt(z, symbol);
         OffeneAuftraegeZaehlen(sofort: true);
     }
@@ -253,8 +357,10 @@ public partial class HauptFenster
         string? grund = PlanerDatenbank.NeuPlanenGrundAus(w.Text);
         var werte = grund == null ? new (string, object?)[] { ("status_id", w.Id) }
                                   : new (string, object?)[] { ("status_id", w.Id), ("neu_planen_grund", grund) };
-        if (Speichern(z, werte, $"Status bei {z.Name}") == null) return false;
+        int? gespeichert = Speichern(z, werte, $"Status bei {z.Name}");
+        if (gespeichert == null) return false;
         GanzenAuftragMitziehen(z, werte, w.Text);
+        GrundFragen(gespeichert, z, w.Text);   // 1.681: auch aus dem Aufmaß-Fenster
         OffeneAuftraegeZaehlen(sofort: true);
         return true;
     }

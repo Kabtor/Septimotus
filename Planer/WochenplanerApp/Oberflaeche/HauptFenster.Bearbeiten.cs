@@ -107,6 +107,7 @@ public partial class HauptFenster
             _fahrzeuge = _db.LadeFahrzeugAuswahl();
             _erledigt = _db.LadeErledigtAuswahl();
             _erledigtFarben = null;   // 1.680: Farben fürs Erledigt-Menü beim nächsten Öffnen neu lesen
+            _rueckAb = _db.RueckmeldungAb();   // 1.681: Stichtag für Menü und Dropdown (nicht bei jedem Öffnen lesen)
             messung?.Dispose();
             using (Leistungsprotokoll.Messen("Fenster öffnen: Logo und Abteilung"))
                 LogoUndAbteilungLaden();   // 1.84: Logo und Abteilung oben in der Leiste
@@ -338,7 +339,7 @@ public partial class HauptFenster
         // Fahrzeuge vom Standort der Person (bzw. der Infozeile) zuerst, dann die anderen
         // (OrderBy behält sonst die Reihenfolge bei)
         "Fahrzeug" => FahrzeugAuswahl(zeile),
-        "Erledigt" => _erledigt,
+        "Erledigt" => ErledigtAuswahl(zeile),   // 1.681: wie das Rechtsklick-Menü
         // Gruppe: wer hat an DIESEM Tag "AV"? (wie GruppeNameNummer1 im alten Planer)
         // 1.290: danach alle anderen eigenen Leute (HauptFenster.Gruppe.cs)
         "Gruppe"   => MitFremdenAvs(zeile, EigeneGruppenAuswahl(zeile)),
@@ -543,6 +544,15 @@ public partial class HauptFenster
 
         string was = $"{Ueberschrift(spalte)} bei {zeile.Name} ({Datumshilfe.Anzeige(zeile.Datum)})";
         // "Normal" läuft vor der nächsten Taste, so kann man nicht schon wieder in der Zeile tippen.
+        // 1.681 (Anwender 25.12.2026): Dropdown in Erledigt wirkt wie das Rechtsklick-Menü
+        // (ganzer Auftrag, Grund-Frage, Rückfrage der Plugins bei ✕)
+        if (spalte.Feld == "Erledigt")
+        {
+            if (ErledigtBefehl(gewaehlt, zeile)) return;   // „Aufmaß …“ gewählt: nichts speichern
+            string symbol = gewaehlt?.Text ?? "";
+            Dispatcher.BeginInvoke(DispatcherPriority.Normal, () => StatusSetzen(zeile, werte.ToArray(), symbol));
+            return;
+        }
         Dispatcher.BeginInvoke(DispatcherPriority.Normal, () =>
         {
             int? id = Speichern(zeile, werte.ToArray(), was);

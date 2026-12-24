@@ -508,8 +508,8 @@ public class PlanSpalte : DataGridTextColumn
         }
 
         // Tooltip: Erklärtext oder der Link selbst
-        if (_pTipp != null) text.ToolTip = Tipp(_pTipp.GetValue(z) as string);
-        else if (TippLiefern != null) text.ToolTip = z.EinsatzId != null ? "…" : null;   // Inhalt kommt beim Öffnen
+        if (_pTipp != null && TippLiefern == null) text.ToolTip = Tipp(_pTipp.GetValue(z) as string);
+        else if (TippLiefern != null) text.ToolTip = z.EinsatzId != null ? "…" : null;   // Inhalt kommt beim Öffnen (1.681: auch mit TippFeld)
         else if (QrLiefern != null) text.ToolTip = !string.IsNullOrWhiteSpace(z.AuftragLink) ? "…" : null;
         else if (LinkFeld != null) text.ToolTip = hatLink ? LinkTipp.Bauen(Tipp("Klicken öffnet:\n" + link)!, link) : null;
     }

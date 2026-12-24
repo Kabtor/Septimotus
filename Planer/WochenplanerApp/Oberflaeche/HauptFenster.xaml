@@ -1124,7 +1124,7 @@
                 <o:PlanSpalte Header="Produkt" Feld="Produkt" Width="52" Mittig="True"/>
                 <o:PlanSpalte Header="Eingetragen von" Feld="EingetragenVon" Width="96" Mittig="True" IsReadOnly="True"
                               SchriftFeld="EingetragenSchrift" ZweiteZeileKursivFeld="IstSerie"/>
-                <o:PlanSpalte Header="Erledigt" Feld="Erledigt" Width="62" Mittig="True" Auswahl="Erledigt"
+                <o:PlanSpalte Header="Erledigt" Feld="Erledigt" Width="86" Mittig="True" Auswahl="Erledigt"
                               SchriftFeld="ErledigtSchrift" FettFeld="ErledigtFett" TippFeld="ErledigtTipp"
                               CellStyle="{StaticResource ZelleErledigt}"/>
                 <o:PlanSpalte Header="Gründe" Feld="Gruende" Width="160" Umbruch="True"/>

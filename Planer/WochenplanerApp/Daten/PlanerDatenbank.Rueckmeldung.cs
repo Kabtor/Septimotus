@@ -97,6 +97,36 @@ public partial class PlanerDatenbank
         return d;
     }
 
+    /// <summary>
+    /// 1.681: Wo steht dieselbe Auftragsnummer als Nächstes im Plan (erster Tag nach <paramref name="nach"/>)?
+    /// Für „Termin✓ – neu eingeplant am …“ mit Sprung dorthin. null = nirgends.
+    /// </summary>
+    public (int EinsatzId, DateOnly Datum)? NeuEingeplantAm(string? auftragNr, DateOnly nach)
+    {
+        if (string.IsNullOrWhiteSpace(auftragNr)) return null;
+        (int, DateOnly)? treffer = null;
+        try
+        {
+            Abfrage("SELECT id, datum FROM einsatz WHERE auftrag_nr = @n AND datum = " +
+                    "(SELECT MIN(datum) FROM einsatz WHERE auftrag_nr = @n AND datum > @d) ORDER BY id",
+                    r => treffer ??= (Zahl(r, "id")!.Value, Datumshilfe.AusDatenbank(r.GetValue(r.GetOrdinal("datum")))),
+                    ("@n", auftragNr.Trim()), ("@d", Datumshilfe.FuerDatenbank(nach)));
+        }
+        catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
+        return treffer;
+    }
+
+    /// <summary>1.681: Wer hat den Status (Spalte Erledigt) zuletzt gesetzt, und wann? Aus dem Änderungsverlauf.</summary>
+    public (string Wer, DateTime Wann)? StatusGesetztVon(int einsatzId)
+    {
+        try
+        {
+            var v = LadeVerlauf(einsatzId, vertraulicheZeigen: false).LastOrDefault(x => x.Feld == "Erledigt");
+            return v == null ? null : (v.Wer, v.Zeitpunkt);
+        }
+        catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); return null; }
+    }
+
     /// <summary>Stichtag der Rückmeldung aus den Einstellungen (null = aus).</summary>
     public DateOnly? RueckmeldungAb()
     {

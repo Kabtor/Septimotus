@@ -121,13 +121,14 @@ public static class Rueckmeldung
     /// <summary>Die neue Auswahl in dieser Reihenfolge: (Listentext, Gruppe, darunter, Erklärung).</summary>
     public static readonly (string Text, int Gruppe, bool Darunter, string Erklaerung)[] NeueAuswahl =
     {
+        // 1.681: Texte nach des Anwenders Liste vom 25.12.2026
         ("✔", 0, false, "Tag erledigt"),
-        ("✔!", 0, true, "Tag erledigt mit Problemen"),
+        ("✔!", 0, true, "Tag erledigt mit Problem"),
         ("✕", 1, false, "nicht möglich"),
-        ("neu planen (ausgefallen)", 1, true, "ausgefallen"),
-        ("neu planen (nicht fertig)", 1, true, "nicht fertig"),
-        ("Termin✓", 2, false, "wurde neu eingeplant"),
-        ("➽ Fertige", 3, false, "Auftrag nach Fertige"),
+        ("neu planen (ausgefallen)", 1, true, "ausgefallen, muss noch mal hin"),
+        ("neu planen (nicht fertig)", 1, true, "nicht fertig, muss noch mal hin"),
+        ("Termin✓", 2, false, "Aufgabe neu eingeplant"),
+        ("➽ Fertige", 3, false, "in Fertige verschieben"),
         ("abgerechnet", 3, false, "Auftrag abgerechnet"),
     };
 
@@ -142,7 +143,29 @@ public static class Rueckmeldung
             return NeueAuswahl.Where(n => liste.Any(t => t.Text == n.Text))
                               .Select(n => new MenuePlatz(n.Text, n.Gruppe, n.Darunter, Zeichen(n.Text), n.Erklaerung)).ToList();
         return liste.Where(t => !NurNeu.Contains(t.Text) && t.Text != "in Fertige")
-                    .Select(t => new MenuePlatz(t.Text, 0, false, Zeichen(t.Text), t.Erklaerung)).ToList();
+                    .Select(t => new MenuePlatz(t.Text, 0, false, Zeichen(t.Text), t.Erklaerung ?? AltErklaerung(t.Text))).ToList();
+    }
+
+    /// <summary>1.681: Erklärung für alte Zeichen ohne eigene Beschreibung (jeder Menüpunkt hat einen Text).</summary>
+    public static string? AltErklaerung(string text) => text switch
+    {
+        "✓" => "erledigt",
+        "o" => "offen",
+        "x" => "nicht erledigt",
+        "Termin✓" => "Termin vereinbart",
+        "➽ Fertige" => "nach Fertige",
+        _ => PlanerDatenbank.NeuPlanenGrundAus(text) is { } g ? g : null,
+    };
+
+    /// <summary>1.681: Grund-Frage nach dem Setzen (Anwender 25.12.2026: bei „mit Problem“ und „nicht möglich“).</summary>
+    public static bool FragtNachGrund(string? zeichen) => zeichen is "✔!" or "✕";
+
+    /// <summary>1.681: Grund an die Spalte Gründe anhängen (steht schon etwas da, wird ergänzt).</summary>
+    public static string? GrundErgaenzen(string? alt, string? neu)
+    {
+        if (string.IsNullOrWhiteSpace(neu)) return alt;
+        if (string.IsNullOrWhiteSpace(alt)) return neu.Trim();
+        return alt.TrimEnd() + "; " + neu.Trim();
     }
 
     /// <summary>Was in der Zelle steht: bei „neu planen (…)“ nur „neu planen“, sonst der Text selbst.</summary>
