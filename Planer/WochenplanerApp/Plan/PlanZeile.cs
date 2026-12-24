@@ -198,6 +198,13 @@ public record PlanZeile
 
     public string? Gruende { get; init; }
 
+    /// <summary>1.671: Rückmeldung fehlt seit 1, 2 oder 3+ Arbeitstagen (0 = nicht fällig oder schon gemeldet). Daten/Rueckmeldung.cs</summary>
+    public int RueckmeldungStufe { get; init; }
+    /// <summary>1.671: Der angemeldete Benutzer muss diese Rückmeldung geben (nur bei ihm roter Rand und Blinken).</summary>
+    public bool RueckmeldungIch { get; init; }
+    /// <summary>1.671: Blinkstufe für die Zelle Erledigt: 0 = nicht blinken, sonst 1 (langsam) bis 3 (schnell).</summary>
+    public int RueckmeldungBlink => RueckmeldungIch ? RueckmeldungStufe : 0;
+
     // ---- Hervorhebungen von Hand (fett, kursiv, rot ...) -----------------
     // Eine pro Spalte. "Keine" statt null, damit die Anzeige nie ins Leere greift.
     // Die Spalte im Fenster findet ihre Hervorhebung über den Namen

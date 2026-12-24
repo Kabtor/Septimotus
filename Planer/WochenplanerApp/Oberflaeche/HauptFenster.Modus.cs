@@ -69,8 +69,8 @@ public partial class HauptFenster
 
     /// <summary>Die Zeilen, die die Tabelle zeigt: ohne abgehakte Gruppen, im gewählten Modus.</summary>
     private List<PlanZeile> Anzeigezeilen(List<PlanZeile> alle) =>
-        GruppenAbstaende(FremdeFaerben(Anordnung.Anwenden(Sichtbar(alle), _sortierung, _abcAbwaerts, _meModus && _benutzer != null, _benutzer?.Id,
-                                                          _meMarkierung)));
+        RueckmeldungMarkieren(GruppenAbstaende(FremdeFaerben(Anordnung.Anwenden(Sichtbar(alle), _sortierung, _abcAbwaerts, _meModus && _benutzer != null, _benutzer?.Id,
+                                                          _meMarkierung))));   // 1.671: Rückmeldung fehlt (HauptFenster.Rueckmeldung.cs)
 
     /// <summary>1.285: Namen aus anderen Abteilungen (bzw. Einträge dort) in der Fremd-Farbe, kursiv.</summary>
     private List<PlanZeile> FremdeFaerben(List<PlanZeile> zeilen)

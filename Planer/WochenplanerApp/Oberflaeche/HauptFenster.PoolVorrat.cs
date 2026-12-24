@@ -45,7 +45,7 @@ public partial class HauptFenster
     private void PoolVorratEinrichten()
     {
         if (_poolTakt != null || _db == null) return;
-        if (Uebungsmodus.Aktiv || OfflineKopie.Modus || _db.NurLesen) return;
+        if (Uebungsmodus.Aktiv || Testmodus.Aktiv || OfflineKopie.Modus || _db.NurLesen) return;
         _poolTakt = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(90) };
         _poolTakt.Tick += (_, _) =>
         {

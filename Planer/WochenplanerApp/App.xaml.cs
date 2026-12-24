@@ -102,7 +102,8 @@ public partial class App : Application
         // 1.265: Noch keine Datenbank eingerichtet? Dann erst das Startfenster (Oberflaeche/StartFenster.cs).
         // Solange es offen ist, darf das Schließen nicht das Programm beenden (es wäre sonst das "Hauptfenster").
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
-        if (!StartFenster.BeiBedarfZeigen())
+        Daten.Testmodus.BeimStartPruefen();   // 1.671: Strg + X › Testmodus hat den Neustart vorgemerkt
+        if (!Daten.Testmodus.Aktiv && !StartFenster.BeiBedarfZeigen())
         {
             Shutdown();
             return;

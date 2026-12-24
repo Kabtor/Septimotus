@@ -49,6 +49,7 @@ public partial class HauptFenster : Window
             einstellungen = Einstellungen.Laden();
             if (OfflineKopie.Modus) OfflineKopie.Umstellen(einstellungen);   // 1.327: Netz weg, nur lesen (HauptFenster.Offline.cs)
             if (Uebungsmodus.Aktiv) Uebungsmodus.Umstellen(einstellungen);   // 1.475: Beispieldatenbank nur für diesen Lauf
+            if (Testmodus.Aktiv) Testmodus.Umstellen(einstellungen);         // 1.671: Kopie der echten DB, gespieltes Datum
             PlanTabelle.Modus = PlanTabelle.ModusAusText(einstellungen.Bedienungshilfen);
             Leistungsprotokoll.Schalten(einstellungen.Leistungsprotokoll);   // 1.210, schaltet nur beim ersten Fenster
         }
@@ -115,13 +116,14 @@ public partial class HauptFenster : Window
         Plan.SelectedCellsChanged += (_, _) => ExcelRahmenSetzen();   // 1.101 Excel-Markierung
         Loaded += (_, _) => PoolVorratEinrichten();   // 1.480: Auftragspool im Hintergrund vorladen (HauptFenster.PoolVorrat.cs)
         Loaded += (_, _) => WachhundEinrichten();   // 1.522: hängenden Fensteraufbau erkennen (HauptFenster.Wachhund.cs)
-        Loaded += (_, _) => UrlaubSignalPruefen(sofort: true);   // 1.499: Knopf "Urlaub !" (HauptFenster.UrlaubSignal.cs)
+        Loaded += (_, _) => UrlaubSignalPruefen(sofort: true);
+        Loaded += (_, _) => OffeneAuftraegeZaehlen(sofort: true);   // 1.671 (HauptFenster.Rueckmeldung.cs)   // 1.499: Knopf "Urlaub !" (HauptFenster.UrlaubSignal.cs)
         Loaded += (_, _) => VerteilungAutomatikStarten();   // 1.525: faire Verteilung, nur wenn eingeschaltet (HauptFenster.Verteilung.cs)
         Loaded += (_, _) => NetzLageEinrichten();   // 1.592: Netz weg -> Offline-Kopie (HauptFenster.NetzWeg.cs)
         Loaded += (_, _) => OfflineEinrichten();   // 1.327: Offline-Kopie schreiben bzw. rote Warnung (HauptFenster.Offline.cs)
         Loaded += (_, _) =>
         {
-            if (OfflineKopie.Modus || Uebungsmodus.Aktiv) return;   // Offline-Kopie/Übung: keine anderen Nutzer, nichts nachladen
+            if (OfflineKopie.Modus || Uebungsmodus.Aktiv || Testmodus.Aktiv) return;   // Offline-Kopie/Übung: keine anderen Nutzer, nichts nachladen
             using var m = Leistungsprotokoll.Messen("Fenster öffnen: Mehrnutzer starten");
             MehrnutzerStarten();   // 1.174: andere Nutzer sehen, Änderungen nachladen
         };

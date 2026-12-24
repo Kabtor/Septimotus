@@ -40,6 +40,12 @@ public partial class HauptFenster
             VerbindungsHinweisFeld.Visibility = Visibility.Visible;
             return;
         }
+        if (Testmodus.Aktiv)
+        {
+            // 1.671: Testmodus: keine Offline-Kopie (sie würde die Testdaten verteilen), dafür ein roter Balken
+            TestmodusBalkenZeigen();
+            return;
+        }
         if (OfflineKopie.Modus)
         {
             OfflineHinweisZeigen();

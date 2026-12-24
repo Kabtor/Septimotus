@@ -242,6 +242,9 @@ public partial class HauptFenster
             // ohne FensterGroesse.Anpassen: der eingebaute Browser verträgt keinen Bildlauf um sich herum
             new WebMitschnitt().Show();
         }
+        // 1.671: Testmodus starten / Datum ändern / beenden (HauptFenster.Testmodus.cs)
+        if (_istAdmin && (fenster.TestmodusStarten || fenster.TestmodusBeenden || fenster.TestHeuteGeaendert))
+            TestmodusBehandeln(fenster);
         // 1.175: Datenbank umgestellt -> Planer beenden, beim nächsten Start gilt die neue
         if (fenster.DatenbankGewechselt)
         {
@@ -968,6 +971,7 @@ public partial class HauptFenster
             SichtAktualisieren();   // 1.146 (HauptFenster.Sichten.cs)
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, ZeilenRahmenSetzen);
             UrlaubSignalPruefen();   // 1.499: Knopf "Urlaub !" bei offenen Anträgen
+            OffeneAuftraegeZaehlen();   // 1.671: Knopf "Offene Aufträge" (HauptFenster.Rueckmeldung.cs)
         }
         catch (Exception fehler) when (Verbindungslage.Melden(fehler))
         {
@@ -1506,6 +1510,7 @@ public partial class HauptFenster
             MenueSerieAendern.IsEnabled = bearbeitbar && _darfSerien && zeile.SerienterminId != null;
             QrMenueVorbereiten(element, zelle, zeile);   // 1.636: „QR-Code zeigen“ (HauptFenster.QrCode.cs)
             PluginMenueVorbereiten(zeile);   // 1.551: Punkte der Plugins (HauptFenster.Erweiterungen.cs)
+            ErledigtMenueVorbereiten(zelle, zeile);   // 1.671: kurzes Menü in der Spalte Erledigt (HauptFenster.Rueckmeldung.cs)
             MenueRueckgaengig.IsEnabled = _rueckgaengig.Count > 0;
             MenueWiederholen.IsEnabled = _wiederholen.Count > 0;
             MenueWiederholen.Header = _wiederholen.Count > 0 ? "Wiederholen: " + _wiederholen.Peek().Beschreibung : "Wiederholen";
@@ -1534,8 +1539,11 @@ public partial class HauptFenster
 
         foreach (var punkt in menue.Items.OfType<MenuItem>())
         {
-            if (punkt.Visibility != Visibility.Visible || punkt.IsEnabled) continue;
-            if (!Plan.IsReadOnly && (punkt == MenueRueckgaengig || punkt == MenueWiederholen)) continue;
+            if (punkt.Visibility != Visibility.Visible) continue;
+            // 1.671: kurzes Menü in der Spalte Erledigt: nur die Punkte dafür (HauptFenster.Rueckmeldung.cs)
+            bool kurzWeg = _kurzMenue && !KurzMenueErlaubt(punkt);
+            if (!kurzWeg && punkt.IsEnabled) continue;
+            if (!kurzWeg && !Plan.IsReadOnly && (punkt == MenueRueckgaengig || punkt == MenueWiederholen)) continue;
             punkt.Visibility = Visibility.Collapsed;
             _vonMirVersteckt.Add(punkt);
         }

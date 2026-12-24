@@ -1,0 +1,91 @@
+// =====================================================================
+//  PlanerDatenbank.Rueckmeldung.cs – Rückmeldung in der Spalte Erledigt (1.671)
+// =====================================================================
+//  * Neue Stufen in erledigt_status (nur wenn das Zeichen noch fehlt):
+//      ✔  Tag erledigt              blau
+//      ✕  nicht möglich             rot
+//      neu eingeplant               dunkelrot
+//      fertig                       dunkelgrün (ganzer Auftrag fertig)
+//      abgerechnet                  hellgrün
+//    Vorhandene Zeilen (✓, o, x, neu planen, Termin✓ …) bleiben unverändert.
+//  * Recht „eigenen_status“ für alle Rollen: Status und Grund in der
+//    EIGENEN Zeile setzen, auch wer sonst nicht planen darf.
+//  * Einstellung rueckmeldung_ab (Stichtag, leer = aus) steht in NeueEinstellungen.
+//  * Offene Rückmeldungen eines Verantwortlichen zählen (Knopf „Offene Aufträge“).
+//  VBA-Vergleich: If Not Existiert(...) Then Zeile anhängen.
+// =====================================================================
+
+namespace Wochenplaner.Daten;
+
+public partial class PlanerDatenbank
+{
+    /// <summary>Die neuen Stufen: Zeichen, Beschreibung, Hintergrund, Schrift, fett, Sortierung.</summary>
+    public static readonly (string Symbol, string Beschreibung, string Farbe, string Schrift, bool Fett, int Sortierung)[] RueckmeldeStufen =
+    {
+        ("✔", "Tag erledigt", "#0070C0", "#FFFFFF", true, 1),
+        ("✕", "nicht möglich", "#FF0000", "#FFFFFF", true, 2),
+        ("fertig", "Auftrag ganz fertig, kann abgerechnet werden", "#00602B", "#FFFFFF", true, 3),
+        ("abgerechnet", "Auftrag abgerechnet", "#A9D08E", "#000000", false, 4),
+        ("neu eingeplant", "wurde neu eingeplant", "#800000", "#FFFFFF", false, 45),
+    };
+
+    /// <summary>Für SchemaErgaenzenAlles: fehlende Stufen und das Recht nachtragen.</summary>
+    private List<string> RueckmeldungSchemaBefehle()
+    {
+        var neu = new List<string>();
+        // Text als SQL-Literal: SQL Server braucht N'…' für ✔ und ✕, SQLite kennt das N nicht
+        string T(string s) => (IstSqlite ? "'" : "N'") + s.Replace("'", "''") + "'";
+        var da = new HashSet<string>(StringComparer.Ordinal);
+        Abfrage("SELECT symbol FROM erledigt_status", r => da.Add(Text(r, "symbol") ?? ""));
+        foreach (var s in RueckmeldeStufen)
+            if (!da.Contains(s.Symbol))
+                neu.Add("INSERT INTO erledigt_status (symbol, beschreibung, farbe_hintergrund, farbe_schrift, fett, ist_neu_planen, sortierung, aktiv) " +
+                        $"VALUES ({T(s.Symbol)}, {T(s.Beschreibung)}, '{s.Farbe}', '{s.Schrift}', {(s.Fett ? 1 : 0)}, 0, {s.Sortierung}, 1)");
+        bool rechtDa = false;
+        Abfrage($"SELECT COUNT(*) FROM recht WHERE code = '{Rueckmeldung.RechtEigenerStatus}'", r => rechtDa = Convert.ToInt32(r.GetValue(0)) > 0);
+        if (!rechtDa)
+        {
+            neu.Add($"INSERT INTO recht (code, beschreibung) VALUES ('{Rueckmeldung.RechtEigenerStatus}', " +
+                    T("Eigenen Status (Spalte Erledigt) und Grund in der eigenen Zeile setzen") + ")");
+            neu.Add($"INSERT INTO rolle_recht (rolle_id, recht_code) SELECT id, '{Rueckmeldung.RechtEigenerStatus}' FROM rolle");
+        }
+        return neu;
+    }
+
+    /// <summary>Stichtag der Rückmeldung aus den Einstellungen (null = aus).</summary>
+    public DateOnly? RueckmeldungAb()
+    {
+        try { return Rueckmeldung.Ab(LadeEinstellungswerte().GetValueOrDefault(Rueckmeldung.StichtagSchluessel)); }
+        catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); return null; }
+    }
+
+    /// <summary>Eine offene Rückmeldung (für die Liste „Offene Aufträge“).</summary>
+    public record OffeneRueckmeldung(int EinsatzId, DateOnly Datum, int MitarbeiterId, string Name, string? Auftrag,
+                                     string? Taetigkeit, string? Ort, string? Hinweis, string? Org);
+
+    /// <summary>
+    /// Einträge von „ab“ bis gestern, bei denen <paramref name="verantwortlich"/> zurückmelden muss und die
+    /// Spalte Erledigt noch leer ist. Abwesend-Orgs zählen nicht. Die Feinprüfung (Plugin-Regeln) macht
+    /// <see cref="Rueckmeldung.Pflicht"/> danach im Programm.
+    /// </summary>
+    public List<OffeneRueckmeldung> OffeneRueckmeldungen(int verantwortlich, DateOnly ab, DateOnly heute)
+    {
+        var liste = new List<OffeneRueckmeldung>();
+        if (heute <= ab) return liste;
+        string sql = """
+            SELECT e.id, e.datum, e.mitarbeiter_id, m.anzeigename AS name, e.auftrag_nr, e.taetigkeit, e.ort, e.hinweis, o.kuerzel AS org
+            FROM einsatz e
+            JOIN mitarbeiter m ON m.id = e.mitarbeiter_id
+            LEFT JOIN org o ON o.id = e.org_id
+            WHERE e.datum >= @ab AND e.datum < @heute AND e.status_id IS NULL
+              AND e.mitarbeiter_id = @wer AND (e.av_mitarbeiter_id IS NULL OR e.av_mitarbeiter_id = @wer)
+              AND (o.id IS NULL OR o.ist_abwesend = 0)
+            ORDER BY e.datum, e.id
+            """;
+        Abfrage(sql, r => liste.Add(new OffeneRueckmeldung(
+                    Zahl(r, "id")!.Value, Datumshilfe.AusDatenbank(r["datum"]), Zahl(r, "mitarbeiter_id")!.Value,
+                    Text(r, "name") ?? "", Text(r, "auftrag_nr"), Text(r, "taetigkeit"), Text(r, "ort"), Text(r, "hinweis"), Text(r, "org"))),
+                ("@ab", Datumshilfe.FuerDatenbank(ab)), ("@heute", Datumshilfe.FuerDatenbank(heute)), ("@wer", verantwortlich));
+        return liste;
+    }
+}

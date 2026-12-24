@@ -360,6 +360,51 @@
                     </MultiTrigger.Conditions>
                     <Setter Property="Background" Value="{DynamicResource MarkierFarbe}"/>
                 </MultiTrigger>
+                <DataTrigger Binding="{Binding RueckmeldungBlink}" Value="1">
+                    <Setter Property="BorderBrush" Value="#E00000"/>
+                    <Setter Property="BorderThickness" Value="2"/>
+                    <DataTrigger.EnterActions>
+                        <BeginStoryboard x:Name="Blinken1">
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1" To="0.2" Duration="0:0:1"
+                                                 AutoReverse="True" RepeatBehavior="Forever"/>
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </DataTrigger.EnterActions>
+                    <DataTrigger.ExitActions>
+                        <StopStoryboard BeginStoryboardName="Blinken1"/>
+                    </DataTrigger.ExitActions>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding RueckmeldungBlink}" Value="2">
+                    <Setter Property="BorderBrush" Value="#E00000"/>
+                    <Setter Property="BorderThickness" Value="2"/>
+                    <DataTrigger.EnterActions>
+                        <BeginStoryboard x:Name="Blinken2">
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1" To="0.2" Duration="0:0:0.5"
+                                                 AutoReverse="True" RepeatBehavior="Forever"/>
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </DataTrigger.EnterActions>
+                    <DataTrigger.ExitActions>
+                        <StopStoryboard BeginStoryboardName="Blinken2"/>
+                    </DataTrigger.ExitActions>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding RueckmeldungBlink}" Value="3">
+                    <Setter Property="BorderBrush" Value="#E00000"/>
+                    <Setter Property="BorderThickness" Value="2"/>
+                    <DataTrigger.EnterActions>
+                        <BeginStoryboard x:Name="Blinken3">
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1" To="0.2" Duration="0:0:0.2"
+                                                 AutoReverse="True" RepeatBehavior="Forever"/>
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </DataTrigger.EnterActions>
+                    <DataTrigger.ExitActions>
+                        <StopStoryboard BeginStoryboardName="Blinken3"/>
+                    </DataTrigger.ExitActions>
+                </DataTrigger>
             </Style.Triggers>
         </Style>
 
@@ -661,6 +706,18 @@
                 <Button x:Name="KnopfUrlaub" Content="Urlaub" Margin="0,0,6,0"
                         Style="{StaticResource DunklerKnopf}" Click="Urlaub_Click"
                         ToolTip="Eigenen Urlaub beantragen, mit Überblick, wie viele schon fehlen"/>
+                <!-- 1.671: offene Rückmeldungen und nicht Übertragenes (HauptFenster.Rueckmeldung.cs) -->
+                <Button x:Name="KnopfOffene" Margin="0,0,6,0" Visibility="Collapsed"
+                        Style="{StaticResource DunklerKnopf}" Click="Offene_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Offene Aufträge" VerticalAlignment="Center"/>
+                        <Border Background="#E00000" CornerRadius="9" MinWidth="18" Height="18" Margin="6,0,0,0" Padding="4,0"
+                                VerticalAlignment="Center">
+                            <TextBlock x:Name="OffeneZahl" Text="0" Foreground="White" FontWeight="Bold" FontSize="11"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </StackPanel>
+                </Button>
                 <!-- Suchen und Ersetzen (HauptFenster.Suchen.cs). &#xE721; = Lupe aus der Windows-Symbolschrift -->
                 <Button x:Name="KnopfSuchen" Content="&#xE721;" Margin="0,0,22,0" Padding="8,3"
                         FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13"

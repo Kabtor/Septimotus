@@ -870,6 +870,8 @@ public partial class PlanerDatenbank
         ("auftragsordner_bereiche", "",
          "Ordner, in denen nach einer Auftragsnummer (ab 5 Ziffern) gesucht wird, mit ; getrennt. {USERPROFILE} = eigener Benutzerordner."),
         ("auftragsordner_tiefe", "2", "Wie viele Ordnerebenen unter den Bereichen durchsucht werden."),
+        ("rueckmeldung_ab", "",
+         "Ab diesem Tag (TT.MM.JJJJ) ist bei Einträgen mit Auftragsnummer eine Rückmeldung in der Spalte Erledigt Pflicht. Fehlt sie ab dem nächsten Arbeitstag, wird die Zelle hellrot, beim Verantwortlichen blinkt sie. Leer = aus."),
         ("auftragsordner_min_ziffern", "5", "Ab so vielen Ziffern wird eine Nummer als Auftragsnummer gesucht."),
         ("auftragspool_bereiche", "",
          "Auftragspool: Ordner mit den Auftragsordnern, mit ; getrennt. {USERPROFILE} = eigener Benutzerordner."),
@@ -1122,6 +1124,8 @@ public partial class PlanerDatenbank
             neu.Add("ALTER TABLE einsatz ADD info_titel NVARCHAR(100) NULL");
         // Version 6: Urlaub (Tabellen urlaubsantrag, urlaubssperre, Recht 'urlaub')
         neu.AddRange(UrlaubSchemaErgaenzen());
+        // 1.671: Rückmeldung in der Spalte Erledigt (neue Stufen, Recht eigenen_status), PlanerDatenbank.Rueckmeldung.cs
+        neu.AddRange(RueckmeldungSchemaBefehle());
         // 1.174: Mehrnutzer (wer steht wo), PlanerDatenbank.Sitzung.cs
         neu.AddRange(SitzungSchemaErgaenzen());
         neu.AddRange(AuftragspoolSchemaErgaenzen());   // 1.199

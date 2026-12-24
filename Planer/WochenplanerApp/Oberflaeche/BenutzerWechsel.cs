@@ -62,6 +62,14 @@ public class BenutzerWechsel : Window
     public DateTime? FehlerAb { get; private set; }
     /// <summary>1.658: Rücksetzdatum wurde geändert; das Hauptfenster speichert es in der Datenbank.</summary>
     public bool FehlerAbGeaendert { get; private set; }
+    /// <summary>1.671: „Testmodus starten“ gedrückt (Kopie anlegen, neu starten).</summary>
+    public bool TestmodusStarten { get; private set; }
+    /// <summary>1.671: „Testmodus beenden“ gedrückt (neu starten mit der echten Datenbank).</summary>
+    public bool TestmodusBeenden { get; private set; }
+    /// <summary>1.671: gespieltes „heute“ (null = echtes Datum).</summary>
+    public DateOnly? TestHeute { get; private set; } = Testmodus.Heute;
+    /// <summary>1.671: im laufenden Testmodus das Datum geändert (gilt sofort).</summary>
+    public bool TestHeuteGeaendert { get; private set; }
 
     public BenutzerWechsel(List<MitarbeiterDaten> mitarbeiter, int? jetzt, string mailModus, string testAdresse, bool nurMessen = false,
                            DateTime? fehlerAb = null)
@@ -96,7 +104,7 @@ public class BenutzerWechsel : Window
                    "Rechte, Me-Modus und „Eingetragen von“ richten sich dann nach dieser Person.",
             Foreground = leise, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8)
         });
-        _liste = new ListBox { Height = 360, FontSize = 14 };
+        _liste = new ListBox { Height = 280, FontSize = 14 };
         _filter = new TextBox { FontSize = 14, Padding = new Thickness(4, 2, 4, 2), Margin = new Thickness(0, 0, 0, 6),
                                 ToolTip = "Tippen zum Eingrenzen (Name oder Rolle)" };
         _filter.TextChanged += (_, _) => Fuellen();
@@ -142,6 +150,8 @@ public class BenutzerWechsel : Window
         MitschnittBereich(inhalt, schrift, leise, knopfStil);
         // ---- 1.658: Fehlerprotokolle zurücksetzen (nur Administratoren, gilt für alle PCs) ----
         FehlerprotokollBereich(inhalt, schrift, leise, knopfStil);
+        // ---- 1.671: Testmodus (Kopie der Datenbank + gespieltes Datum) ----
+        TestmodusBereich(inhalt, schrift, leise, knopfStil);
         inhalt = ganz;
         // ---- 1.210: Messprotokoll (warum hängt der Rechner?) ---------------
         MessprotokollBereich(inhalt, schrift, knopfStil);
@@ -281,6 +291,56 @@ public class BenutzerWechsel : Window
             setzen.Content = "✓ gemerkt";
         };
         zeile.Children.Add(setzen);
+        inhalt.Children.Add(zeile);
+    }
+
+    /// <summary>
+    /// 1.671 (Anwender 24.12.2026): Testmodus. Starten = Kopie der Datenbank ziehen und mit ihr neu starten,
+    /// dazu ein gespieltes „heute“. Im Testmodus lässt sich das Datum hier jederzeit ändern (gilt sofort).
+    /// </summary>
+    private void TestmodusBereich(StackPanel inhalt, Brush schrift, Brush leise, Style knopfStil)
+    {
+        inhalt.Children.Add(new TextBlock
+        {
+            Text = Testmodus.Aktiv ? "Testmodus (läuft)" : "Testmodus", Foreground = schrift, FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(0, 12, 0, 4)
+        });
+        inhalt.Children.Add(new TextBlock
+        {
+            Text = Testmodus.Aktiv
+                ? "Du arbeitest in einer Kopie. Mails, Outlook und Plugins nach außen sind gesperrt."
+                : "Kopie der Datenbank ziehen und damit neu starten. Nichts davon landet im echten Plan, " +
+                  "es gehen keine Mails raus. Das Datum unten spielt „heute“.",
+            Foreground = leise, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4)
+        });
+        var zeile = new StackPanel { Orientation = Orientation.Horizontal };
+        zeile.Children.Add(new TextBlock { Text = "Heute ist", Foreground = schrift, VerticalAlignment = VerticalAlignment.Center,
+                                           Margin = new Thickness(0, 0, 6, 0) });
+        var datum = new DatePicker { SelectedDate = TestHeute?.ToDateTime(TimeOnly.MinValue), Width = 130,
+                                     ToolTip = "Leer = echtes Datum" };
+        zeile.Children.Add(datum);
+        DateOnly? Gewaehlt() => datum.SelectedDate is { } d ? DateOnly.FromDateTime(d) : null;
+        if (Testmodus.Aktiv)
+        {
+            var setzen = new Button { Content = "übernehmen", Style = knopfStil, MinWidth = 80, Margin = new Thickness(6, 0, 0, 0),
+                                      ToolTip = "Gilt sofort (Farben und Blinken werden neu berechnet)" };
+            Knoepfe.Normal(setzen);
+            setzen.Click += (_, _) => { TestHeute = Gewaehlt(); TestHeuteGeaendert = true; setzen.Content = "✓"; };
+            zeile.Children.Add(setzen);
+            var ende = new Button { Content = "Testmodus beenden", Style = knopfStil, MinWidth = 90, Margin = new Thickness(6, 0, 0, 0),
+                                    ToolTip = "Planer startet neu, mit der echten Datenbank" };
+            Knoepfe.Normal(ende);
+            ende.Click += (_, _) => { TestmodusBeenden = true; Close(); };
+            zeile.Children.Add(ende);
+        }
+        else
+        {
+            var start = new Button { Content = "Testmodus starten …", Style = knopfStil, MinWidth = 90, Margin = new Thickness(6, 0, 0, 0),
+                                     ToolTip = "Zieht eine Kopie der Datenbank (kann bei SQL Server eine Minute dauern) und startet neu" };
+            Knoepfe.Normal(start);
+            start.Click += (_, _) => { TestHeute = Gewaehlt(); TestmodusStarten = true; Close(); };
+            zeile.Children.Add(start);
+        }
         inhalt.Children.Add(zeile);
     }
 

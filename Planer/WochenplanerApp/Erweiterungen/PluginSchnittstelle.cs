@@ -20,7 +20,7 @@ namespace Wochenplaner.Erweiterungen;
 /// <summary>Versionsnummer des Vertrags. Steigt, wenn IPlanerKontext neue Möglichkeiten bekommt.</summary>
 public static class PlanerSchnittstelle
 {
-    public const int Version = 16;   // 2 (1.260): Datenbank, Frage, Tagesmarkierung "Dienst"; 3 (1.262): Auswahl, ZumTag, Nachschlagen, Report-Abschnitt; 4 (1.263): Aufträge und Pool; 5 (1.439): WortWahl; 6 (1.475): Tastenkürzel; 7 (1.488): externe Pool-Quelle, Pool neu zeigen; 8 (1.489): Einplanen, Auftrag bearbeiten, Doppelklick, Eintrag ändern; 9 (1.495): F5; 10 (1.551): Rechtsklick am Eintrag, Pool-Knopf neben „Ordner öffnen“, Einstellung, Pool-Bereiche; 11 (1.564): Liste bedienen wie im Pool, zum Eintrag im Plan springen; 12 (1.567): Zahnrad-Punkt beim Auftragspool; 13 (1.589): eigene Spalte im Pool; 14 (1.628): Pool-Spalte mit Tooltip; 15 (1.633): eigener Punkt im Pool-Rechtsklick; 16 (1.637): eigene Tabellen für Plugins (PlanerDatenbank.Plugins.cs)
+    public const int Version = 17;   // 2 (1.260): Datenbank, Frage, Tagesmarkierung "Dienst"; 3 (1.262): Auswahl, ZumTag, Nachschlagen, Report-Abschnitt; 4 (1.263): Aufträge und Pool; 5 (1.439): WortWahl; 6 (1.475): Tastenkürzel; 7 (1.488): externe Pool-Quelle, Pool neu zeigen; 8 (1.489): Einplanen, Auftrag bearbeiten, Doppelklick, Eintrag ändern; 9 (1.495): F5; 10 (1.551): Rechtsklick am Eintrag, Pool-Knopf neben „Ordner öffnen“, Einstellung, Pool-Bereiche; 11 (1.564): Liste bedienen wie im Pool, zum Eintrag im Plan springen; 12 (1.567): Zahnrad-Punkt beim Auftragspool; 13 (1.589): eigene Spalte im Pool; 14 (1.628): Pool-Spalte mit Tooltip; 15 (1.633): eigener Punkt im Pool-Rechtsklick; 16 (1.637): eigene Tabellen für Plugins (PlanerDatenbank.Plugins.cs); 17 (1.671): Spalten-Menü, Status gesetzt, Rückmeldung, offene Aufträge
 }
 
 /// <summary>
@@ -279,4 +279,30 @@ public interface IPlanerKontext
     /// VBA-Vergleich: ein zusätzlicher Eintrag im Kontextmenü (CommandBars("Cell").Controls.Add).
     /// </summary>
     void PoolMenuePunkt(string text, Func<Daten.PoolAuftrag, bool> sichtbar, Action<Daten.PoolAuftrag> aktion);
+
+    // ---- ab Version 17 -------------------------------------------------
+
+    /// <summary>
+    /// 1.671: eigener Punkt im kurzen Rechtsklick-Menü einer Spalte (heute: "Erledigt"). fett = Hauptaktion.
+    /// aktiv wird beim Öffnen des Menüs je Zeile gefragt (schnell halten).
+    /// </summary>
+    void SpaltenMenuePunkt(string spalte, string text, string? tipp, bool fett, Func<Plan.PlanZeile, bool> aktiv, Action<Plan.PlanZeile> aktion);
+
+    /// <summary>1.671: Nach dem Setzen eines Status über das Menü der Spalte Erledigt: Zeile (vorher) und neues Zeichen.</summary>
+    void BeiStatusGesetzt(Action<Plan.PlanZeile, string> aktion);
+
+    /// <summary>1.671: Braucht ein Eintrag OHNE Auftragsnummer trotzdem eine Rückmeldung? (z. B. eine Nummer im Text)</summary>
+    void RueckmeldungPflichtWenn(Func<Daten.Rueckmeldung.PlanZeileDaten, bool> pflicht);
+
+    /// <summary>1.671: weitere Zeilen für die Liste „Offene Aufträge“ (zählen im roten Kreis mit). Läuft im Hintergrund.</summary>
+    void OffeneAuftraegeDazu(Func<IReadOnlyList<Erweiterungen.OffenerPunkt>> liste);
+
+    /// <summary>1.671: Plan in allen Fenstern neu laden (z. B. nach dem Speichern eines Aufmaßes).</summary>
+    void PlanNeuLaden();
+
+    /// <summary>
+    /// 1.671: Status (Spalte Erledigt) eines Eintrags setzen, z. B. „✔“ nach „Speichern + erledigt“. Gleiche Regeln wie im
+    /// Menü (planen, oder eigene Zeile mit Recht eigenen_status). Ruft BeiStatusGesetzt NICHT auf. false = nicht erlaubt/nicht gefunden.
+    /// </summary>
+    bool EintragStatus(Plan.PlanZeile zeile, string symbol);
 }

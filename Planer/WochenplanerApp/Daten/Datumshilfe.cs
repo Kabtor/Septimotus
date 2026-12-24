@@ -24,6 +24,12 @@ public static class Datumshilfe
     private static readonly CultureInfo Deutsch = new("de-DE");
 
     /// <summary>Datum für die Anzeige: 05.10.2026</summary>
+    /// <summary>
+    /// 1.671: „heute“ für alles, was vom Tag abhängt (Rückmeldung fehlt, Blinken). Im Testmodus das
+    /// gespielte Datum (Strg + X), sonst das echte. VBA-Vergleich: HEUTE(), aber umstellbar.
+    /// </summary>
+    public static DateOnly Heute => Testmodus.Heute ?? DateOnly.FromDateTime(DateTime.Today);
+
     public static string Anzeige(DateOnly datum) => datum.ToString("dd.MM.yyyy", Deutsch);
 
     /// <summary>Datum mit Wochentag: Montag, 05.10.2026</summary>

@@ -235,7 +235,7 @@ public static class OfflineKopie
     /// dann jede Tabelle, die es auf beiden Seiten gibt, mit gleichen Ids hineinkopieren.
     /// Datum wird wie in SQLite üblich zu Text ('JJJJ-MM-TT' bzw. 'JJJJ-MM-TT hh:mm:ss'), Ja/Nein zu 1/0.
     /// </summary>
-    private static int AusSqlServer(Einstellungen e, string ziel)
+    private static int AusSqlServer(Einstellungen e, string ziel, bool triggerBehalten = false)
     {
         // 1) Aufbau: wie eine neue Datenbank, dann auf den Stand dieser Programmversion bringen
         using (var z = new SqliteConnection(new SqliteConnectionStringBuilder
@@ -267,6 +267,15 @@ public static class OfflineKopie
             using var r = c.ExecuteReader();
             while (r.Read()) trigger.Add(r.GetString(0));
         }
+        // 1.671 (Testmodus): wer in der Kopie schreibt, braucht die Trigger danach wieder
+        var triggerSql = new List<string>();
+        if (triggerBehalten)
+            using (var c = zv.CreateCommand())
+            {
+                c.CommandText = "SELECT sql FROM sqlite_master WHERE type = 'trigger' AND sql IS NOT NULL";
+                using var r = c.ExecuteReader();
+                while (r.Read()) triggerSql.Add(r.GetString(0));
+            }
         foreach (var t in trigger) Befehl($"DROP TRIGGER IF EXISTS \"{t}\"");
         Befehl("PRAGMA foreign_keys = OFF");
 
@@ -293,7 +302,29 @@ public static class OfflineKopie
             if (quellTabellen.Contains(tab)) summe += TabelleKopieren(sq, zv, t2, tab);
         }
         t2.Commit();
+        foreach (var sql in triggerSql) Befehl(sql);
         return summe;
+    }
+
+    /// <summary>
+    /// 1.671 (Testmodus, Anwender 24.12.2026): eine beschreibbare Kopie der Datenbank in eine eigene Datei
+    /// (z. B. zum Ausprobieren mit einem anderen Datum). Anders als die Offline-Kopie bleiben die Trigger
+    /// erhalten, und Urlaub wird nicht abgedeckt (nur Administratoren kommen an den Testmodus).
+    /// Läuft im Hintergrund. Rückgabe: Anzahl kopierter Zeilen (SQL Server) bzw. -1 (SQLite als Ganzes).
+    /// VBA-Vergleich: ThisWorkbook.SaveCopyAs, dann die Kopie öffnen.
+    /// </summary>
+    public static int KopieNach(PlanerDatenbank quelle, string ziel)
+    {
+        var e = quelle.Einstellungen;
+        Directory.CreateDirectory(Path.GetDirectoryName(ziel)!);
+        SqliteConnection.ClearAllPools();
+        foreach (var alt in new[] { ziel, ziel + "-wal", ziel + "-shm", ziel + "-journal" })
+            if (File.Exists(alt)) File.Delete(alt);
+        int zeilen = e.Datenbanktyp.Equals("SqlServer", StringComparison.OrdinalIgnoreCase)
+            ? AusSqlServer(e, ziel, triggerBehalten: true)
+            : AusSqlite(e.SqliteDateiImBetrieb(), ziel);
+        SqliteConnection.ClearAllPools();
+        return zeilen;
     }
 
     private static int TabelleKopieren(Microsoft.Data.SqlClient.SqlConnection quelle, SqliteConnection ziel, SqliteTransaction t, string tabelle)

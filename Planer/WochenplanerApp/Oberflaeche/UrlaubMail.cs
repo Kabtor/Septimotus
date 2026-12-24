@@ -51,7 +51,7 @@ public static class UrlaubMail
     public static void Entschieden(PlanerDatenbank db, Window? besitzer, int antragId, int mitarbeiterId, string name,
                                    bool genehmigt, IEnumerable<DateOnly> tage, string? entscheider)
     {
-        if (Modus == Aus || Uebungsmodus.Aktiv) return;   // 1.475: aus der Übung gehen keine Mails raus
+        if (Modus == Aus || Uebungsmodus.Aktiv || Testmodus.Aktiv) return;   // 1.671: Testmodus auch nicht   // 1.475: aus der Übung gehen keine Mails raus
         _warten.RemoveAll(w => w.AntragId == antragId);   // Strg + Y: nicht doppelt
         _warten.Add(new Wartend(antragId, mitarbeiterId, name, genehmigt, tage.OrderBy(t => t).ToList(), entscheider));
         bool nochOffen;
@@ -201,6 +201,12 @@ public static class UrlaubMail
     /// Dann geht die Mail als HTML raus (wie in VBA mail.HTMLBody statt mail.Body).</param>
     private static void Verschicken(Window? besitzer, string an, string betreff, string text, string? rot = null)
     {
+        if (Testmodus.Aktiv)
+        {
+            // 1.671: Testmodus verschickt nie etwas, zeigt die Mail nur
+            TextZeigen(besitzer, $"TESTMODUS: Diese E-Mail an {an} wäre jetzt verschickt worden:", betreff, text);
+            return;
+        }
         try
         {
             var typ = Type.GetTypeFromProgID("Outlook.Application")

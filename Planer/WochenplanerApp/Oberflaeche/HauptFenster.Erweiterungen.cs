@@ -327,6 +327,28 @@ public partial class HauptFenster
 
         public void PlanDoppelklick(string spalte, Func<PlanZeile, Action?> aktion) => Auftraege.DoppelklickHinzufuegen(spalte, aktion);
 
+        // ---- Version 17 (1.671): Rückmeldung in der Spalte Erledigt ----------
+        public void SpaltenMenuePunkt(string spalte, string text, string? tipp, bool fett, Func<PlanZeile, bool> aktiv, Action<PlanZeile> aktion) =>
+            Rueckmeldungen.SpaltenMenueHinzufuegen(spalte, text, tipp, fett, aktiv, aktion);
+
+        public void BeiStatusGesetzt(Action<PlanZeile, string> aktion) => Rueckmeldungen.BeiStatusHinzufuegen(aktion);
+
+        public void RueckmeldungPflichtWenn(Func<Daten.Rueckmeldung.PlanZeileDaten, bool> pflicht)
+        {
+            var vorher = Daten.Rueckmeldung.ZusatzPflicht;
+            Daten.Rueckmeldung.ZusatzPflicht = vorher == null ? pflicht : z => vorher(z) || pflicht(z);
+        }
+
+        public void OffeneAuftraegeDazu(Func<IReadOnlyList<OffenerPunkt>> liste) => Rueckmeldungen.OffeneHinzufuegen(liste);
+
+        public bool EintragStatus(PlanZeile zeile, string symbol) => _fenster.Dispatcher.Invoke(() => Aktiv(_fenster).StatusAusPlugin(zeile, symbol));
+
+        public void PlanNeuLaden() => _fenster.Dispatcher.BeginInvoke(() =>
+        {
+            foreach (var f in AlleFenster.ToList()) f.NeuLaden(weitersagen: false);
+            Aktiv(_fenster).OffeneAuftraegeZaehlen();
+        });
+
         public Task PoolAbgleichen() => _fenster.Dispatcher.Invoke(async () =>
         {
             if (_fenster._db is not { } db) return;

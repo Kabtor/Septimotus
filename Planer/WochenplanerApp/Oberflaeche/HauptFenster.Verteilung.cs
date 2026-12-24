@@ -28,7 +28,7 @@ public partial class HauptFenster
     {
         var db = _db;
         if (_verteilungGelaufen || db == null || !_darfUrlaub || Plan.IsReadOnly || db.NurLesen
-            || OfflineKopie.Modus || Uebungsmodus.Aktiv) return;
+            || OfflineKopie.Modus || Uebungsmodus.Aktiv || Testmodus.Aktiv) return;
         _verteilungGelaufen = true;
         try
         {
