@@ -306,7 +306,10 @@ public partial class HauptFenster
         {
             if (fensterObjekt is not Window fenster || listeObjekt is not FrameworkElement liste) return;
             // dieselbe Lupe wie im Auftragspool (HauptFenster.Auftragspool.cs, ListeZoomEinrichten)
-            ListeZoomEinrichten(liste, zoom, (prozent, merken) => { if (merken) gemerkt?.Invoke(prozent); });
+            // 1.696: Ist die „Liste“ der ganze Fensterinhalt, zoomt Strg + Mausrad das Fenster (Blindfisch × eigener Zoom),
+            // sonst hätten Lupe und Blindfisch dieselbe Vergrößerung überschrieben (Strg + Mausrad tat nichts).
+            if (!ReferenceEquals(liste, fenster.Content))
+                ListeZoomEinrichten(liste, zoom, (prozent, merken) => { if (merken) gemerkt?.Invoke(prozent); });
             // Rad-Klick-Rollen und seitlich kippen wie im Pool (HauptFenster.AutoRollen.cs)
             ScrollViewer? Roller() => liste as ScrollViewer ?? SucheKind<ScrollViewer>(liste);
             _fenster.AutoRollenAn(fenster, e => Drueber(liste, e) && Roller() is { } r ? (liste, r) : (null, null));

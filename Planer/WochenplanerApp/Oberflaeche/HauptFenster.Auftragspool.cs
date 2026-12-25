@@ -1139,6 +1139,7 @@ public partial class HauptFenster
         int aktuell = Math.Clamp(start, 50, 300);
         var lupe = new ScaleTransform(aktuell / 100.0, aktuell / 100.0);
         liste.LayoutTransform = lupe;
+        _lupen.AddOrUpdate(liste, true);   // 1.696: hier zoomt die Liste, nicht das ganze Fenster (HauptFenster.Modus.cs)
         void Setzen(int prozent, bool merken)
         {
             prozent = Math.Clamp(prozent, 50, 300);

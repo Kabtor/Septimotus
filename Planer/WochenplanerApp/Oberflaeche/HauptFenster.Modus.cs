@@ -22,6 +22,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using Wochenplaner.Plan;
 
@@ -236,10 +237,46 @@ public partial class HauptFenster
         if (_blindListenfenster.Contains(fenster)) return;
         _blindListenfenster.Add(fenster);
         fenster.Closed += (_, _) => _blindListenfenster.Remove(fenster);
-        void Anwenden() => FensterGroesse.GanzSkalieren(fenster, BlindFaktor);
+        void Anwenden() => FensterGroesse.GanzSkalieren(fenster, BlindFaktor * EigenerZoom(fenster));
         if (fenster.Content != null && fenster.IsLoaded) Anwenden();
         else fenster.Loaded += (_, _) => Anwenden();
+
+        // 1.696 (Anwender 25.12.2026): Strg + Mausrad zoomt nur DIESES Fenster. Es startet in der Stufe des
+        // Blindfischs, Strg + Mausrad stellt es feiner (je Raste 10 %), Strg + Rad-Klick zurück auf die Stufe.
+        // Steht die Maus über einer Liste mit eigener Lupe (z. B. im Auftragspool), zoomt die Liste wie bisher.
+        // VBA-Vergleich: ActiveWindow.Zoom nur für dieses Fenster.
+        fenster.PreviewMouseWheel += (_, e) =>
+        {
+            if ((Keyboard.Modifiers & ModifierKeys.Control) == 0 || e.Handled || HatEigeneLupe(e.OriginalSource as DependencyObject)) return;
+            e.Handled = true;
+            double neu = Math.Round((EigenerZoom(fenster) + Math.Sign(e.Delta) * 0.1) * 10) / 10;
+            fenster.Resources[EigenerZoomSchluessel] = Math.Clamp(neu, 0.5, 3.0);
+            Anwenden();
+        };
+        fenster.PreviewMouseDown += (_, e) =>
+        {
+            if (e.ChangedButton != MouseButton.Middle || (Keyboard.Modifiers & ModifierKeys.Control) == 0 || HatEigeneLupe(e.OriginalSource as DependencyObject)) return;
+            e.Handled = true;
+            fenster.Resources[EigenerZoomSchluessel] = 1.0;
+            Anwenden();
+        };
     }
+
+    private const string EigenerZoomSchluessel = "EigenerZoom";
+
+    /// <summary>Eigener Zoom eines Listenfensters (1 = genau die Blindfisch-Stufe).</summary>
+    private static double EigenerZoom(Window fenster) => fenster.Resources[EigenerZoomSchluessel] is double z ? z : 1.0;
+
+    /// <summary>Liegt das Element in einer Liste mit eigener Lupe (ListeZoomEinrichten)?</summary>
+    private static bool HatEigeneLupe(DependencyObject? d)
+    {
+        for (; d != null; d = d is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+            if (d is FrameworkElement fe && _lupen.TryGetValue(fe, out _)) return true;
+        return false;
+    }
+
+    /// <summary>Alle Listen mit eigener Lupe (schwach gemerkt, verschwinden mit ihrem Fenster).</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<FrameworkElement, object> _lupen = new();
 
     private IEnumerable<Window> BlindfischListenfenster() => _blindListenfenster.Where(f => f.IsVisible).ToList();
 
@@ -252,7 +289,7 @@ public partial class HauptFenster
             if (nebenfenster is { IsVisible: true }) FensterGroesse.Umstellen(nebenfenster, BlindFaktor);
         // Große Listenfenster (Auftragspool, Aufmaße aus dem Plugin) werden ganz mitvergrößert
         foreach (var listenfenster in BlindfischListenfenster())
-            FensterGroesse.GanzSkalieren(listenfenster, BlindFaktor);
+            FensterGroesse.GanzSkalieren(listenfenster, BlindFaktor * EigenerZoom(listenfenster));
         if (_suchFenster is { IsVisible: true } suche)
             Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, suche.ListeEinpassen);
         var gross = _blindStufe == 0 ? Transform.Identity : new ScaleTransform(BlindFaktor, BlindFaktor);
