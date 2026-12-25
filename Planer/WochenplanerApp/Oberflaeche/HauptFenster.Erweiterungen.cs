@@ -347,6 +347,9 @@ public partial class HauptFenster
         // ---- Version 19 (1.680) ----------
         public void RueckmeldungNachweisFehlt(Func<PlanZeile, bool> fehlt) => Rueckmeldungen.NachweisFehltHinzufuegen(fehlt);
 
+        // ---- Version 20 (1.692) ----------
+        public void TestPunkt(string text, string? tipp, Action aktion) => TestPunkte.Hinzufuegen(text, tipp, aktion);
+
         public bool DarfPlanen => _fenster.Dispatcher.Invoke(() => !Aktiv(_fenster).Plan.IsReadOnly);
 
         public void PlanNeuLaden() => _fenster.Dispatcher.BeginInvoke(() =>

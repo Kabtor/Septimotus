@@ -148,6 +148,8 @@ public class BenutzerWechsel : Window
         DatenbankBereich(inhalt, schrift, leise, knopfStil);
         // ---- 1.614: Web-Mitschnitt (nur Administratoren, liegt deshalb im Admin-Teil) ----
         MitschnittBereich(inhalt, schrift, leise, knopfStil);
+        // ---- 1.692: Test-Knöpfe der Plugins (Erweiterungen/TestPunkte.cs) ----
+        PluginTestBereich(inhalt, schrift, knopfStil);
         // ---- 1.658: Fehlerprotokolle zurücksetzen (nur Administratoren, gilt für alle PCs) ----
         FehlerprotokollBereich(inhalt, schrift, leise, knopfStil);
         // ---- 1.671: Testmodus (Kopie der Datenbank + gespieltes Datum) ----
@@ -240,6 +242,34 @@ public class BenutzerWechsel : Window
     /// 1.614 (Anwender 18.12.2026): Webseite öffnen und mitschreiben, was sie mit dem Server austauscht
     /// (Oberflaeche/WebMitschnitt.cs). Grundlage, um später ein Plugin für eine Webanwendung zu bauen.
     /// </summary>
+    /// <summary>1.692: Knöpfe, die Plugins zum Testen anmelden. Klick schließt das Fenster und führt danach aus.</summary>
+    private void PluginTestBereich(StackPanel inhalt, Brush schrift, Style knopfStil)
+    {
+        if (Erweiterungen.TestPunkte.Alle.Count == 0) return;
+        inhalt.Children.Add(new TextBlock
+        {
+            Text = "Tests der Plugins", Foreground = schrift, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 4)
+        });
+        var reihe = new WrapPanel();
+        foreach (var (text, tipp, aktion) in Erweiterungen.TestPunkte.Alle)
+        {
+            var knopf = new Button { Content = text, Style = knopfStil, MinWidth = 90, Margin = new Thickness(0, 0, 6, 4), ToolTip = tipp };
+            Knoepfe.Normal(knopf);
+            var a = aktion;
+            knopf.Click += (_, _) =>
+            {
+                Close();
+                Application.Current.Dispatcher.BeginInvoke(() =>
+                {
+                    try { a(); }
+                    catch (Exception f) { Fehlerprotokoll.Schreiben("Test-Knopf " + text, f); }
+                });
+            };
+            reihe.Children.Add(knopf);
+        }
+        inhalt.Children.Add(reihe);
+    }
+
     private void MitschnittBereich(StackPanel inhalt, Brush schrift, Brush leise, Style knopfStil)
     {
         inhalt.Children.Add(new TextBlock
