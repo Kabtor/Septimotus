@@ -64,6 +64,7 @@ public partial class HauptFenster
         if (weg)
         {
             NetzWegHinweis();
+            WiederDaPruefenStarten();
             return;
         }
         VerbindungsHinweisFeld.Visibility = Visibility.Collapsed;
@@ -73,6 +74,44 @@ public partial class HauptFenster
         Statuszeile.Text = $"Verbindung zur Datenbank wieder da ({DateTime.Now:HH:mm:ss}).";
         _wochenStand = "";
         NeuLaden(weitersagen: false);
+    }
+
+    // -----------------------------------------------------------------
+    //  1.700 (Anwender 25.12.2026: nach einem kurzen Abbruch um 17:07 blieb ein Fenster auf
+    //  „KEINE VERBINDUNG · nur lesen“, obwohl die Datenbank erreichbar war): eigener Prüftakt,
+    //  unabhängig vom Mehrnutzer-Takt der Fenster. Alle 20 s im Hintergrund eine kleine Abfrage
+    //  über eine FRISCHE Verbindung (abgebrochene Verbindungen im Pool werden vorher verworfen).
+    //  Klappt sie, gilt das Netz als wieder da – für alle Fenster.
+    //  VBA-Vergleich: Application.OnTime alle 20 s „ist das Laufwerk wieder da?“.
+    // -----------------------------------------------------------------
+    private static System.Windows.Threading.DispatcherTimer? _wiederDaTakt;
+    private static bool _wiederDaLaeuft;
+
+    private void WiederDaPruefenStarten()
+    {
+        if (_wiederDaTakt != null || _db == null) return;
+        var db = _db;
+        _wiederDaTakt = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
+        _wiederDaTakt.Tick += async (_, _) =>
+        {
+            if (!Verbindungslage.Weg) { _wiederDaTakt?.Stop(); _wiederDaTakt = null; return; }
+            if (_wiederDaLaeuft) return;
+            _wiederDaLaeuft = true;
+            try
+            {
+                var probe = Task.Run(() =>
+                {
+                    try { Microsoft.Data.SqlClient.SqlConnection.ClearAllPools(); } catch (Exception) { /* nur SQL Server */ }
+                    db.AnwesendeSitzungen();   // wirft, solange keine Verbindung besteht
+                });
+                // höchstens 45 s warten; hängt die Abfrage, gilt es als „noch weg“
+                if (await Task.WhenAny(probe, Task.Delay(TimeSpan.FromSeconds(45))) == probe && probe.IsCompletedSuccessfully)
+                    Verbindungslage.WiederDa();
+            }
+            catch (Exception f) { Fehlerprotokoll.Schreiben("Verbindung wieder da? (Prüftakt)", f); }
+            finally { _wiederDaLaeuft = false; }
+        };
+        _wiederDaTakt.Start();
     }
 
     /// <summary>Roter Hinweis unten: keine Verbindung, nur lesen, Stand der Offline-Kopie.</summary>

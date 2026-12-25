@@ -170,6 +170,7 @@ public partial class HauptFenster
     }
 
     private bool _tickLaeuft;
+    private DateTime _tickSeit;
 
     /// <summary>
     /// 1.178: Die Datenbank-Arbeit läuft im Hintergrund (auf einem Netzlaufwerk oder Server
@@ -178,6 +179,8 @@ public partial class HauptFenster
     /// </summary>
     private async void MehrnutzerTick()
     {
+        // 1.700: Ein Takt, der länger als 2 Minuten nicht zurückkommt (Abfrage hängt nach Netzabbruch), sperrt nicht mehr für immer
+        if (_tickLaeuft && DateTime.Now - _tickSeit > TimeSpan.FromMinutes(2)) _tickLaeuft = false;
         if (_db == null || !IsVisible || _tickLaeuft || DateTime.Now < _naechsterVersuch) return;
         // 1.210: Fenster im Hintergrund (nicht vorne oder minimiert) fragen nur alle 15 Sekunden.
         // Das reicht, damit die anderen sie weiter als "anwesend" sehen (dort gilt 20 s).
@@ -236,6 +239,7 @@ public partial class HauptFenster
 
         // 2. Datenbank im Hintergrund
         _tickLaeuft = true;
+        _tickSeit = DateTime.Now;
         string? stand = null;
         List<FremdeSitzung>? andere = null, alle = null, myAndere = null;
         Exception? fehler = null;
