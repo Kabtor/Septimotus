@@ -957,7 +957,10 @@ public partial class HauptFenster
     private void NeuLaden(bool weitersagen = true)
     {
         if (_db == null) return;
-        if (Verbindungslage.Weg) { ZeigeWoche(_angezeigterMontag); return; }   // 1.592: Offline-Kopie zeigen
+        // 1.592: Netz weg: Offline-Kopie zeigen. 1.701 (Anwender 25.12.2026: Markierung ließ sich bei „nur lesen“
+        // nicht versetzen): steht die Woche schon da, NICHT neu aufbauen – jedes Neuaufbauen setzte die Markierung
+        // zurück, und bei Netz weg kommt ohnehin nichts Neues (die Kopie ist älter als das Gezeigte).
+        if (Verbindungslage.Weg) { if (Plan.ItemsSource == null || _zeilen.Count == 0) ZeigeWoche(_angezeigterMontag); return; }
         using var messung = Leistungsprotokoll.Messen("Woche neu laden" + (IsActive ? "" : " (Hintergrund)"));   // 1.210
         _auffrischenOffen = false;   // jetzt ist alles frisch, auch was andere Fenster geändert haben
         if (weitersagen) AndereFensterAuffrischen();
