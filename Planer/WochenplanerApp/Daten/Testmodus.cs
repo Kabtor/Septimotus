@@ -111,7 +111,9 @@ public static class Testmodus
         if (Path.GetFileNameWithoutExtension(programm).Equals("dotnet", StringComparison.OrdinalIgnoreCase)
             && Environment.GetCommandLineArgs() is { Length: > 0 } a)
             argumente = "\"" + a[0] + "\"";
-        string befehl = $"/c ping -n 4 127.0.0.1 >nul & start \"\" \"{programm}\" {argumente}";
+        // 1.705 (Anwender 26.12.2026: beim Neustart ging ein schwarzes Konsolenfenster auf, Schließen beendete den Planer):
+        // „start /b“ = ohne eigenes Fenster (dotnet ist ein Konsolenprogramm und bekäme sonst eins)
+        string befehl = $"/c ping -n 4 127.0.0.1 >nul & start \"\" /b \"{programm}\" {argumente}";
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", befehl)
         {
             CreateNoWindow = true, UseShellExecute = false, WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden,

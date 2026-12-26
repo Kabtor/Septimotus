@@ -102,7 +102,7 @@ public class UrlaubFenster : Window
         _von = Feld(Datumshilfe.Anzeige(vorschlagVon));
         _bis = Feld("");
         Func<DateOnly, DateOnly, Dictionary<DateOnly, Feiertag>> feiertage = (a, b) => _db.LadeFeiertage(a, b);
-        var heute = DateOnly.FromDateTime(DateTime.Today);
+        var heute = Datumshilfe.Heute;
         var datum = new Grid();
         datum.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         datum.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -221,7 +221,7 @@ public class UrlaubFenster : Window
         {
             Foreground = Schrift
         };
-        link.Click += (_, _) => PlanerOeffnen?.Invoke(ersterTag ?? DateOnly.FromDateTime(DateTime.Today));
+        link.Click += (_, _) => PlanerOeffnen?.Invoke(ersterTag ?? Datumshilfe.Heute);
         _steuererHinweis.Inlines.Add(link);
         _steuererHinweis.Visibility = Visibility.Visible;
     }
@@ -304,7 +304,7 @@ public class UrlaubFenster : Window
         Symbole.Pruefen(_anmelden);
     }
 
-    private static DateOnly Heute => DateOnly.FromDateTime(DateTime.Today);
+    private static DateOnly Heute => Datumshilfe.Heute;
 
     protected override void OnSourceInitialized(EventArgs e)
     {
@@ -318,7 +318,7 @@ public class UrlaubFenster : Window
 
     private bool Zeitraum(out DateOnly von, out DateOnly bis, out string? fehler)
     {
-        var heute = DateOnly.FromDateTime(DateTime.Today);
+        var heute = Datumshilfe.Heute;
         fehler = null;
         bis = default;
         if (!Datumshilfe.VersucheEingabe(_von.Text, heute, out von)) { fehler = "Bitte den ersten Urlaubstag eintragen (TT.MM.JJJJ)."; return false; }

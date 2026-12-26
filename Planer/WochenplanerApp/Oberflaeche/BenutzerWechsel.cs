@@ -76,7 +76,7 @@ public class BenutzerWechsel : Window
     {
         FehlerAb = fehlerAb;
         MailModus = mailModus;
-        Title = nurMessen ? "Stresstest und Messprotokoll" : "Benutzer wechseln (nur zum Testen)";
+        Title = nurMessen ? "Testmodus, Stresstest und Messprotokoll" : "Benutzer wechseln (nur zum Testen)";
         Width = 420;
         SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize;
@@ -88,7 +88,7 @@ public class BenutzerWechsel : Window
         var knopfStil = (Style)Application.Current.FindResource("DunklerKnopf");
 
         // Nur wer heute noch da ist, nach Namen sortiert
-        var heute = DateOnly.FromDateTime(DateTime.Today);
+        var heute = Datumshilfe.Heute;
         _alle = mitarbeiter.Where(m => m.Austritt == null || m.Austritt >= heute)
                            .OrderBy(m => m.Anzeigename, StringComparer.CurrentCultureIgnoreCase).ToList();
 
@@ -97,7 +97,11 @@ public class BenutzerWechsel : Window
         // das nicht angezeigt wird (die Felder gibt es trotzdem, damit der übrige Code gleich bleibt).
         var nurAdmin = new StackPanel();
         var ganz = inhalt;
-        if (nurMessen) inhalt = nurAdmin;
+        // 1.706 (Anwender 26.12.2026): Steuerer dürfen den Testmodus einschalten und IM Testmodus
+        // auch als andere Person anmelden (alles landet nur in der Testkopie, Mails gehen dort nie raus).
+        // VBA-Vergleich: If IstAdmin Or (IstSteuerer And Testmodus) Then Liste zeigen.
+        bool listeZeigen = !nurMessen || Testmodus.Aktiv;
+        if (!listeZeigen) inhalt = nurAdmin;
         inhalt.Children.Add(new TextBlock
         {
             Text = "Als wer möchtest du angemeldet sein? Gilt bis zum Schließen des Programms. " +
@@ -119,6 +123,7 @@ public class BenutzerWechsel : Window
         _liste.MouseDoubleClick += (_, _) => Uebernehmen();
         _liste.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter) { Uebernehmen(); e.Handled = true; } };
         inhalt.Children.Add(_liste);
+        if (nurMessen) inhalt = nurAdmin;   // Mail, Datenbank, Mitschnitt usw. bleiben nur für Administratoren
 
         // ---- Mails nach Urlaubsentscheidung (nur zum Testen) ------------
         inhalt.Children.Add(new TextBlock
@@ -153,7 +158,7 @@ public class BenutzerWechsel : Window
         // ---- 1.658: Fehlerprotokolle zurücksetzen (nur Administratoren, gilt für alle PCs) ----
         FehlerprotokollBereich(inhalt, schrift, leise, knopfStil);
         // ---- 1.671: Testmodus (Kopie der Datenbank + gespieltes Datum) ----
-        TestmodusBereich(inhalt, schrift, leise, knopfStil);
+        TestmodusBereich(ganz, schrift, leise, knopfStil);   // 1.706: auch für Steuerer sichtbar
         inhalt = ganz;
         // ---- 1.210: Messprotokoll (warum hängt der Rechner?) ---------------
         MessprotokollBereich(inhalt, schrift, knopfStil);
@@ -167,7 +172,7 @@ public class BenutzerWechsel : Window
                                      ToolTip = "Ohne Benutzerwechsel schließen (die E-Mail-Einstellung gilt trotzdem)",
                                      Margin = new Thickness(8, 0, 0, 0) };
         Knoepfe.Normal(abbrechen);
-        if (!nurMessen) knoepfe.Children.Add(ok);
+        if (listeZeigen) knoepfe.Children.Add(ok);
         else abbrechen.ToolTip = null;
         knoepfe.Children.Add(abbrechen);
         inhalt.Children.Add(knoepfe);
@@ -177,7 +182,7 @@ public class BenutzerWechsel : Window
         // Der jetzige Benutzer ist vorgewählt
         _liste.SelectedItem = _liste.Items.OfType<ListBoxItem>().FirstOrDefault(i => (i.Tag as MitarbeiterDaten)?.Id == jetzt);
         if (_liste.SelectedItem != null) _liste.ScrollIntoView(_liste.SelectedItem);
-        if (!nurMessen) Loaded += (_, _) => _filter.Focus();
+        if (listeZeigen) Loaded += (_, _) => _filter.Focus();
     }
 
     /// <summary>Liste nach dem Suchtext füllen. Anzeige: "Name   (Rollen)".</summary>

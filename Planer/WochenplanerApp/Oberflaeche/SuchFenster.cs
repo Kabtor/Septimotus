@@ -272,7 +272,7 @@ public class SuchFenster : Window
             _suchtext.Focus();
             return null;
         }
-        DateOnly heute = DateOnly.FromDateTime(DateTime.Today);
+        DateOnly heute = Datumshilfe.Heute;
         DateOnly montag = AngezeigterMontag?.Invoke() ?? Datumshilfe.Montag(heute);
         (DateOnly? von, DateOnly? bis) = _bereich.SelectedIndex switch
         {

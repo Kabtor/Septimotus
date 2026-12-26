@@ -66,7 +66,7 @@ public class Monatskalender : Border
 
         for (int m = 1; m <= 12; m++)
             _monatAuswahl.Items.Add(Deutsch.DateTimeFormat.GetMonthName(m));
-        int diesesJahr = DateTime.Today.Year;
+        int diesesJahr = Datumshilfe.Heute.Year;
         for (int j = diesesJahr - 5; j <= diesesJahr + 5; j++)
             _jahrAuswahl.Items.Add(j);
 
@@ -86,7 +86,7 @@ public class Monatskalender : Border
         // ---- Fuß: Heute -------------------------------------------------
         var heute = new Button { Content = "Heute", Style = dunklerKnopf, Padding = new Thickness(12, 2, 12, 2),
                                  Margin = new Thickness(0, 6, 0, 0), HorizontalAlignment = HorizontalAlignment.Center };
-        heute.Click += (_, _) => TagGewaehlt?.Invoke(DateOnly.FromDateTime(DateTime.Today));
+        heute.Click += (_, _) => TagGewaehlt?.Invoke(Datumshilfe.Heute);
 
         // Aufbau von oben nach unten: Kopf, weiße Tagesfläche, "Heute" (alles im dunklen Rahmen)
         var tagesFlaeche = new Border
@@ -149,7 +149,7 @@ public class Monatskalender : Border
         DateOnly start = Datumshilfe.Montag(_monat);
         DateOnly ende = start.AddDays(41);
         var feiertage = FeiertageLaden?.Invoke(start, ende) ?? new Dictionary<DateOnly, Feiertag>();
-        DateOnly heute = DateOnly.FromDateTime(DateTime.Today);
+        DateOnly heute = Datumshilfe.Heute;
         DateOnly markiertMontag = Datumshilfe.Montag(_markiert);
 
         for (int woche = 0; woche < 6; woche++)

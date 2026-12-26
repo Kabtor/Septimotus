@@ -384,7 +384,7 @@ public class SerienFenster : Window
     private SerienRegel? RegelAusFeldern(out string? fehler)
     {
         fehler = null;
-        var heute = DateOnly.FromDateTime(DateTime.Today);
+        var heute = Datumshilfe.Heute;
         if (!Datumshilfe.VersucheEingabe(TB_DatumStart.Text, heute, out var von)) { fehler = "Bitte Datum Start eintragen (TT.MM.JJJJ)."; return null; }
         var (art, intervallText) = ArtUndIntervall();
         DateOnly bis;
@@ -730,7 +730,7 @@ public class SerienFenster : Window
         {
             kalender.FeiertageLaden ??= KalenderFeiertage;
             // Mit dem Monat des eingetragenen Datums öffnen, sonst heute (bzw. Datum Start)
-            var heute = DateOnly.FromDateTime(DateTime.Today);
+            var heute = Datumshilfe.Heute;
             DateOnly tag = Datumshilfe.VersucheEingabe(feld.Text, heute, out var d) ? d
                          : Datumshilfe.VersucheEingabe(TB_DatumStart.Text, heute, out var s) ? s : heute;
             kalender.Zeigen(tag, Datumshilfe.Montag(tag));

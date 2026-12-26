@@ -73,8 +73,17 @@ public partial class HauptFenster
             return;
         }
 
-        if (Plan.IsReadOnly || e.ClickCount != 1 || Keyboard.Modifiers != ModifierKeys.None) return;
+        if (e.ClickCount != 1 || Keyboard.Modifiers != ModifierKeys.None) return;
         var zelle = SucheEltern<DataGridCell>(element);
+        // 1.706 (Anwender 26.12.2026): Monteur (nur lesen) klickt in Erledigt der eigenen Zeile: statt der Liste das
+        // kurze Menü wie beim Rechtsklick (HauptFenster.Rueckmeldung.cs)
+        if (Plan.IsReadOnly)
+        {
+            if (zelle is { IsEditing: false } && SucheEltern<DataGridRow>(element)?.Item is PlanZeile eigene
+                && ErledigtMenueStattListe(eigene, zelle.Column))
+                _klickZelle = (eigene, zelle.Column);
+            return;
+        }
         if (zelle == null || zelle.IsEditing || zelle.Column is not PlanSpalte { Auswahl: not null }) return;
         if (SucheEltern<DataGridRow>(element)?.Item is PlanZeile { Art: not Zeilenart.Tageskopf } zeile)
             _klickZelle = (zeile, zelle.Column);
@@ -85,6 +94,8 @@ public partial class HauptFenster
     {
         if (_klickZelle is not { } ziel || zelle?.Column != ziel.Spalte) return;
         _klickZelle = null;
+        // 1.706: nur lesen (Monteur, eigene Zeile in Erledigt) = Menü statt Liste
+        void Oeffnen() { if (Plan.IsReadOnly) ErledigtMenueOeffnen(zelle); else Plan.BeginEdit(); }
         // 1.489: Hat die Zelle eine eigene Doppelklick-Aktion (z. B. Plugin: "Erledigt" -> Bestellportal),
         // die Liste erst nach der Doppelklick-Zeit öffnen. Sonst geht der zweite Klick in die offene Liste.
         if (ziel.Spalte is PlanSpalte sp && ziel.Zeile is PlanZeile pz && Erweiterungen.Auftraege.Doppelklick(sp.Feld, pz) != null)
@@ -97,7 +108,7 @@ public partial class HauptFenster
                 if (_letzterDoppelklick >= geklickt) return;   // es war ein Doppelklick: keine Liste
                 if (!_bearbeitetGerade && Plan.SelectedCells.Count == 1
                     && Plan.CurrentCell.Column == ziel.Spalte && Plan.CurrentCell.Item is PlanZeile { Art: not Zeilenart.Tageskopf })
-                    Plan.BeginEdit();
+                    Oeffnen();
             };
             takt.Start();
             return;
@@ -107,7 +118,7 @@ public partial class HauptFenster
         {
             if (!_bearbeitetGerade && Plan.SelectedCells.Count == 1
                 && Plan.CurrentCell.Column == ziel.Spalte && Plan.CurrentCell.Item is PlanZeile { Art: not Zeilenart.Tageskopf })
-                Plan.BeginEdit();
+                Oeffnen();
         });
     }
 

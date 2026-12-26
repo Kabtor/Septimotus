@@ -245,7 +245,8 @@ public partial class HauptFenster
             new WebMitschnitt().Show();
         }
         // 1.671: Testmodus starten / Datum ändern / beenden (HauptFenster.Testmodus.cs)
-        if (_istAdmin && (fenster.TestmodusStarten || fenster.TestmodusBeenden || fenster.TestHeuteGeaendert))
+        // 1.706: auch Steuerer (Recht stresstest), Anwender 26.12.2026
+        if (fenster.TestmodusStarten || fenster.TestmodusBeenden || fenster.TestHeuteGeaendert)
             TestmodusBehandeln(fenster);
         // 1.175: Datenbank umgestellt -> Planer beenden, beim nächsten Start gilt die neue
         if (fenster.DatenbankGewechselt)
@@ -256,6 +257,7 @@ public partial class HauptFenster
             return;
         }
         if (!angemeldet || fenster.Gewaehlt is not { } m) return;
+        if (!_istAdmin && !Testmodus.Aktiv) return;   // 1.706: Steuerer wechseln die Person nur im Testmodus
 
         // In allen offenen Planerfenstern gleich anmelden (sonst wäre man in jedem jemand anderes)
         foreach (var f in Application.Current.Windows.OfType<HauptFenster>())

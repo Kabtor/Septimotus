@@ -176,7 +176,7 @@ public partial class MyPlaner : DockPanel
     private double StundeBei(double y) => y / StundenHoehe + _vonStunde;
     private TimeSpan Anfang => TimeSpan.FromHours(_vonStunde);
     private TimeSpan Ende => TimeSpan.FromHours(_bisStunde);
-    private static DateOnly Heute => DateOnly.FromDateTime(DateTime.Today);
+    private static DateOnly Heute => Datumshilfe.Heute;
     private const double Lineal = 56, KwBreite = 22;
 
     public MyPlaner(HauptFenster plan, int personId, string personName)

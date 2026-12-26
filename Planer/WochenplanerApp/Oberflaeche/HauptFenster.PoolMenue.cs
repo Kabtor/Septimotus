@@ -134,7 +134,7 @@ public partial class HauptFenster
         // ---- oben: Kalender, direkt daneben die Zeit ----
         var kalender = new Monatskalender();
         if (_db is { } db) kalender.FeiertageLaden = (von, bis) => db.LadeFeiertage(von, bis);
-        var heute = DateOnly.FromDateTime(DateTime.Today);
+        var heute = Datumshilfe.Heute;
         kalender.Zeigen(heute, Datumshilfe.Montag(heute));
         var regler = new ZeitRegler(200) { Margin = new Thickness(10, 0, 0, 0) };
         var oben = new StackPanel { Orientation = Orientation.Horizontal, Children = { kalender, regler } };

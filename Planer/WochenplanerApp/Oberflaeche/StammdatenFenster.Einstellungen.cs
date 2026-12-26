@@ -305,7 +305,7 @@ public partial class StammdatenFenster
                 { Fehler(new InvalidOperationException($"„{Anzeigename(schluessel)}“: bitte eine ganze Zahl.")); return; }
                 if (schluessel.Equals("test_datum", StringComparison.OrdinalIgnoreCase))
                 {
-                    if (!Datumshilfe.VersucheEingabe(w, DateOnly.FromDateTime(DateTime.Today), out var d))
+                    if (!Datumshilfe.VersucheEingabe(w, Datumshilfe.Heute, out var d))
                     { Fehler(new InvalidOperationException("„Testdatum“: bitte ein Datum (TT.MM.JJJJ) oder leer.")); return; }
                     feld.Text = Datumshilfe.FuerDatenbank(d);   // in der Datenbank steht JJJJ-MM-TT
                 }

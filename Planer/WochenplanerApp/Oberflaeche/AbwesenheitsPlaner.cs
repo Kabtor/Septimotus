@@ -105,7 +105,7 @@ public class AbwesenheitsPlaner : Window
                                ToolTip = "TT.MM.JJJJ, auch kurz: 5.10.26 oder 0510. Enter springt hin." };
         _datum.KeyDown += (_, e) =>
         {
-            if (e.Key == Key.Enter && Datumshilfe.VersucheEingabe(_datum.Text, DateOnly.FromDateTime(DateTime.Today), out var d))
+            if (e.Key == Key.Enter && Datumshilfe.VersucheEingabe(_datum.Text, Datumshilfe.Heute, out var d))
                 Zeigen(d);
         };
         _zeitraum = new TextBlock { FontSize = 16, FontWeight = FontWeights.Bold, Foreground = Schrift,
@@ -114,7 +114,7 @@ public class AbwesenheitsPlaner : Window
         _zurueck = Knopf("◀  Woche zurück", "Eine Woche zurück (Strg + Bild auf)", () => Zeigen(_montag.AddDays(-7)));
         _vor = Knopf("Woche vor  ▶", "Eine Woche vor (Strg + Bild ab)", () => Zeigen(_montag.AddDays(7)), 22);
         leiste.Children.Add(_zurueck);
-        leiste.Children.Add(Knopf("Heute", "Zur aktuellen Woche (Strg + H)", () => Zeigen(DateOnly.FromDateTime(DateTime.Today))));
+        leiste.Children.Add(Knopf("Heute", "Zur aktuellen Woche (Strg + H)", () => Zeigen(Datumshilfe.Heute)));
         leiste.Children.Add(_vor);
         _datumText = new TextBlock { Text = "Datum:", Foreground = Schrift, VerticalAlignment = VerticalAlignment.Center,
                                      Margin = new Thickness(0, 0, 6, 0) };
@@ -199,7 +199,7 @@ public class AbwesenheitsPlaner : Window
             if (Keyboard.Modifiers != ModifierKeys.Control) return;
             if (e.Key == Key.PageUp) { Zeigen(_montag.AddDays(-7)); e.Handled = true; }
             else if (e.Key == Key.PageDown) { Zeigen(_montag.AddDays(7)); e.Handled = true; }
-            else if (e.Key == Key.H) { Zeigen(DateOnly.FromDateTime(DateTime.Today)); e.Handled = true; }
+            else if (e.Key == Key.H) { Zeigen(Datumshilfe.Heute); e.Handled = true; }
             else if (e.Key is Key.D0 or Key.NumPad0) { ZoomSetzen(1); e.Handled = true; }
         };
         Loaded += (_, _) => { Zeigen(_montag); LeisteAnpassen(); };
@@ -403,7 +403,7 @@ public class AbwesenheitsPlaner : Window
             zeilen = Abwesenheit.PlanerLaden(_db, _montag, bis, _sicht);
             // 1.525 (Regeln 2.5): Zeile „AuS-Rotation“ ganz oben, nur wenn die faire Verteilung dafür an ist
             _rotation = null;
-            try { _rotation = _db.TeamVerfuegbarkeit(_montag, bis, DateOnly.FromDateTime(DateTime.Today)); }
+            try { _rotation = _db.TeamVerfuegbarkeit(_montag, bis, Datumshilfe.Heute); }
             catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
             if (_rotation is { } rot)
                 zeilen.Insert(0, new PlanerZeile(rot.Name + "-Rotation", true, null, RotationsZeile, null, new()));
@@ -418,7 +418,7 @@ public class AbwesenheitsPlaner : Window
         }
 
         var tage = Enumerable.Range(0, 7 * Wochen).Select(i => _montag.AddDays(i)).ToList();
-        var heute = DateOnly.FromDateTime(DateTime.Today);
+        var heute = Datumshilfe.Heute;
         KopfBauen(tage, feiertage, sperren, heute);
         TabelleBauen(zeilen, tage, feiertage, sperren, heute);
         AntragsHinweisAktualisieren();

@@ -110,6 +110,12 @@ public class PlanSpalte : DataGridTextColumn
     /// (bei "Eingetragen von": Datum und Uhrzeit, nur bei Serienterminen).
     /// </summary>
     public string? ZweiteZeileKursivFeld { get; set; }
+
+    /// <summary>
+    /// 1.705 (Anwender 26.12.2026, „Eingetragen von“): passt der Text nicht in die Spalte, rechtsbündig
+    /// statt mittig (sonst wird er links UND rechts abgeschnitten).
+    /// </summary>
+    public bool RechtsWennZuBreit { get; set; }
     private System.Reflection.PropertyInfo? _pZweiteKursiv;
 
     /// <summary>
@@ -306,6 +312,23 @@ public class PlanSpalte : DataGridTextColumn
         Auswahl == null && typeof(PlanZeile).GetProperty(Feld + "Format") != null
         && PlanerDatenbank.Spalten.TryGetValue(Feld, out var spalte) && !spalte.EndsWith("_id");
 
+    /// <summary>Breiteste Zeile messen (wie VBA TextWidth); breiter als die Zelle -> rechtsbündig, sonst wie eingestellt.</summary>
+    private void ZuBreitPruefen(TextBlock text)
+    {
+        if (!RechtsWennZuBreit || Umbruch || text.ActualWidth <= 0 || text.TextAlignment == TextAlignment.Right && !_rechtsVonUns.TryGetValue(text, out _)) return;
+        double breitest = 0;
+        double dpi = VisualTreeHelper.GetDpi(text).PixelsPerDip;
+        var schrift = new Typeface(text.FontFamily, text.FontStyle, FontWeights.Bold, text.FontStretch);   // fett gerechnet: lieber zu früh rechts
+        foreach (var zeile in new System.Windows.Documents.TextRange(text.ContentStart, text.ContentEnd).Text.Split('\n'))
+            breitest = Math.Max(breitest, new FormattedText(zeile.TrimEnd('\r'), System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+                                                            schrift, text.FontSize, Brushes.Black, dpi).WidthIncludingTrailingWhitespace);
+        bool zuBreit = breitest + text.Padding.Left + text.Padding.Right > text.ActualWidth + 0.5;
+        if (zuBreit) { text.TextAlignment = TextAlignment.Right; _rechtsVonUns.AddOrUpdate(text, true); }
+        else if (_rechtsVonUns.TryGetValue(text, out _)) { text.TextAlignment = GrundAusrichtung; _rechtsVonUns.Remove(text); }
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TextBlock, object> _rechtsVonUns = new();
+
     // Farbe von Links wie in Excel
     private static readonly Brush LinkFarbe = Farbumwandler.Pinsel("#0563C1")!;
 
@@ -334,7 +357,8 @@ public class PlanSpalte : DataGridTextColumn
         // Früher hatte jede Zelle rund 15 Bindings; bei ~600 sichtbaren Zellen kostete das
         // beim Wochenwechsel spürbar Zeit.
         // VBA-Vergleich: statt Formeln in jeder Zelle ein Makro, das die Werte einmal hineinschreibt.
-        text.DataContextChanged += (_, e) => { Fuellen(text, e.NewValue as PlanZeile); Fuellfarbe(cell, e.NewValue as PlanZeile); };
+        text.DataContextChanged += (_, e) => { Fuellen(text, e.NewValue as PlanZeile); Fuellfarbe(cell, e.NewValue as PlanZeile); ZuBreitPruefen(text); };
+        if (RechtsWennZuBreit && !Umbruch) text.SizeChanged += (_, _) => ZuBreitPruefen(text);
         // 1.289: Tooltip erst beim Öffnen aus der Datenbank holen (Fuellen setzt nur einen Platzhalter)
         text.ToolTipOpening += (_, e) =>
         {

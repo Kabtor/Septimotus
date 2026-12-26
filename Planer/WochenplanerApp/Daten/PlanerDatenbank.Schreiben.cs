@@ -102,7 +102,9 @@ public partial class PlanerDatenbank
     private bool IstSqlite => _einstellungen.Datenbanktyp.Equals("SQLite", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Jetzt als Text, so wie geaendert_am gespeichert wird.</summary>
-    private static string Jetzt() => DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff");
+    // 1.705 (Anwender 26.12.2026): im Testmodus das gespielte Datum mit der echten Uhrzeit (wie bei „Eingetragen von“ erwartet)
+    private static string Jetzt() =>
+        (Testmodus.Heute is DateOnly gespielt ? gespielt.ToDateTime(TimeOnly.FromDateTime(DateTime.Now)) : DateTime.Now).ToString("yyyy-MM-dd HH:mm:ss.fff");
 
     // =================================================================
     //  Werkzeug: mehrere Befehle in EINER Transaktion

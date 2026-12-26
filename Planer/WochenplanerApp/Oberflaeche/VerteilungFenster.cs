@@ -38,7 +38,7 @@ public class VerteilungFenster : Window
     /// </summary>
     public static bool Oeffnen(PlanerDatenbank db, Window besitzer, int? benutzerId)
     {
-        var fenster = new VerteilungFenster(db, besitzer, benutzerId, DateOnly.FromDateTime(DateTime.Today));
+        var fenster = new VerteilungFenster(db, besitzer, benutzerId, Datumshilfe.Heute);
         fenster.ShowDialog();
         return fenster.PlanGeaendert;
     }

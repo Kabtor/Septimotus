@@ -151,7 +151,7 @@ public partial class HauptFenster : Window
     }
 
     /// <summary>Das heutige Datum (ohne Uhrzeit).</summary>
-    private static DateOnly Heute() => DateOnly.FromDateTime(DateTime.Today);
+    private static DateOnly Heute() => Datumshilfe.Heute;
 
     /// <summary>
     /// Lädt die Woche, in der "tag" liegt, und zeigt sie an.

@@ -50,7 +50,7 @@ public static class KalenderFeld
         };
         knopf.Click += (_, _) =>
         {
-            var heute = DateOnly.FromDateTime(DateTime.Today);
+            var heute = Datumshilfe.Heute;
             DateOnly tag = Datumshilfe.VersucheEingabe(feld.Text, heute, out var d) ? d : ersatz();
             kalender.Zeigen(tag, Datumshilfe.Montag(tag));
             // Ist das Eingabefeld ausgeblendet (schmales Fenster), hängt der Kalender am Knopf

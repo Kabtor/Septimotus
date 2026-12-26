@@ -1122,7 +1122,7 @@
                 <o:PlanSpalte Header="Zeit" Feld="Zeit" Width="60" Umbruch="True"/>
                 <o:PlanSpalte Header="Auftrag" Feld="Auftrag" Width="110" Mittig="True" LinkFeld="AuftragLink"/>
                 <o:PlanSpalte Header="Produkt" Feld="Produkt" Width="52" Mittig="True"/>
-                <o:PlanSpalte Header="Eingetragen von" Feld="EingetragenVon" Width="96" Mittig="True" IsReadOnly="True"
+                <o:PlanSpalte Header="Eingetragen von" Feld="EingetragenVon" Width="96" Mittig="True" RechtsWennZuBreit="True" IsReadOnly="True"
                               SchriftFeld="EingetragenSchrift" ZweiteZeileKursivFeld="IstSerie"/>
                 <o:PlanSpalte Header="Erledigt" Feld="Erledigt" Width="86" Mittig="True" Auswahl="Erledigt"
                               SchriftFeld="ErledigtSchrift" FettFeld="ErledigtFett" TippFeld="ErledigtTipp"

@@ -111,6 +111,33 @@ public partial class HauptFenster
         return _benutzer is { } ich && z.MitarbeiterId == ich.Id && _db.HatRechtHier(ich.Id, Rueckmeldung.RechtEigenerStatus);
     }
 
+    /// <summary>
+    /// 1.706 (Anwender 26.12.2026: „Monteure können bei Erledigt gar nichts machen“): Wer nur lesen darf, bekommt
+    /// in der EIGENEN Zeile beim Klick in Erledigt das kurze Menü (das Dropdown geht ohne Schreibrecht nicht auf).
+    /// VBA-Vergleich: statt Gültigkeitsliste ein eigenes Menü per Klick, nur in der eigenen Zeile.
+    /// </summary>
+    private bool ErledigtMenueStattListe(PlanZeile zeile, DataGridColumn spalte) =>
+        spalte is PlanSpalte { Feld: "Erledigt" } && _db is { NurLesen: false } && !OfflineKopie.Modus
+        && _benutzer is { } ich && zeile.MitarbeiterId == ich.Id && !zeile.IstOutlook
+        && zeile.Art is Zeilenart.Person or Zeilenart.NichtImPlan;
+
+    private void ErledigtMenueOeffnen(DataGridCell zelle)
+    {
+        if (Plan.ContextMenu is not { } menue) return;
+        MenueVorbereiten(zelle);
+        menue.PlacementTarget = zelle;
+        menue.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        // danach wieder normal an der Maus (Rechtsklick)
+        void Zurueck(object? s, RoutedEventArgs e)
+        {
+            menue.Closed -= Zurueck;
+            menue.ClearValue(ContextMenu.PlacementTargetProperty);
+            menue.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
+        }
+        menue.Closed += Zurueck;
+        menue.IsOpen = true;
+    }
+
     /// <summary>Aus MenueVorbereiten: Ist die Spalte Erledigt, oben die Stufen und Plugin-Punkte einfügen.</summary>
     private void ErledigtMenueVorbereiten(DataGridCell zelle, PlanZeile zeile)
     {
