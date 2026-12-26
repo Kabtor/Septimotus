@@ -280,11 +280,9 @@ public partial class HauptFenster
                 keiner.Click += (_, _) => StatusSetzen(z, new (string, object?)[] { ("status_id", null) }, "");
                 Dazu(keiner);
             }
+            // 1.718 (Anwender 26.12.2026): „Grund (Spalte Gründe) …“ ist aus dem Menü raus. Der Grund wird weiter bei ✔!/✕
+            // gefragt (GrundFragen), sonst direkt in die Spalte Gründe tippen.
             Dazu(new Separator());
-            var grundPunkt = new MenuItem { Header = "Grund (Spalte Gründe) …", MinHeight = 30, ToolTip = "Kurzer Freitext in der Spalte Gründe rechts neben Erledigt" };
-            var zg = zeile;
-            grundPunkt.Click += (_, _) => GrundEingeben(zg);
-            Dazu(grundPunkt);
         }
 
         // ---- Punkte der Plugins (z. B. Aufmaß …) ----

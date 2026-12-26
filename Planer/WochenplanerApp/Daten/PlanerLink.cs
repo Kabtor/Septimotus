@@ -49,8 +49,18 @@ public static class PlanerLink
         try
         {
             string? exe = Environment.ProcessPath;
-            if (exe == null || Path.GetFileNameWithoutExtension(exe).Equals("dotnet", StringComparison.OrdinalIgnoreCase)) return;
-            string befehl = $"\"{exe}\" \"%1\"";
+            if (exe == null) return;
+            // 1.718 (Anwender 26.12.2026: Link in der Mail -> „Holen Sie sich eine App“): Bei uns startet der Planer als
+            // „dotnet Wochenplaner.dll“ (eigene .exe ist gesperrt). Dann dotnet.exe MIT der dll eintragen, statt gar nichts.
+            // VBA-Vergleich: in der Verknüpfung steht „excel.exe "Mappe.xlsm"“ statt nur der Mappe.
+            string befehl;
+            if (Path.GetFileNameWithoutExtension(exe).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
+            {
+                string dll = Path.GetFullPath(Environment.GetCommandLineArgs()[0]);
+                if (!dll.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) || !File.Exists(dll)) return;   // z. B. „dotnet run“
+                befehl = $"\"{exe}\" \"{dll}\" \"%1\"";
+            }
+            else befehl = $"\"{exe}\" \"%1\"";
             using var schluessel = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Classes\" + Schema);
             using var cmd = schluessel.CreateSubKey(@"shell\open\command");
             if (cmd.GetValue("") as string == befehl) return;   // steht schon so drin
