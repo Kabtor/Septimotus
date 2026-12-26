@@ -41,10 +41,11 @@ public partial class HauptFenster
             return punkt;
         }
 
-        var stamm = Punkt("Grunddaten …", () => StammdatenOeffnen(), _db != null && _darfStammdaten);
+        var stamm = Punkt("Grunddaten …", () => StammdatenOeffnen(_darfStammdaten ? 0 : 1), _db != null && _darfDatenpflege);
         stamm.FontWeight = FontWeights.SemiBold;
         stamm.ToolTip = _darfStammdaten ? "Mitarbeiter, Fahrzeuge, Anhänger/Geräte, Org, Rollen, Standorte und Einstellungen pflegen"
-                                        : "Nur mit dem Recht „Grunddaten“ (z. B. Steuerer, Ausbilder)";
+                      : _darfDatenpflege ? "Fahrzeuge und Anhänger/Geräte pflegen (Rolle Datenerfasser)"
+                                         : "Nur mit dem Recht „Grunddaten“ (z. B. Steuerer, Ausbilder)";
         ToolTipService.SetShowOnDisabled(stamm, true);
         // 1.87 (Wunsch): kein Untermenü mehr, gleich das Fenster mit allen Designs
         Punkt("Designs …", EigenesDesignOeffnen);

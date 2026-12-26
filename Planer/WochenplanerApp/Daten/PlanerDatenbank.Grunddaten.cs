@@ -23,7 +23,7 @@ namespace Wochenplaner.Daten;
 public partial class PlanerDatenbank
 {
     /// <summary>Höher zählen, wenn neue feste Grunddaten dazukommen (dann eine neue Stufe unten anfügen).</summary>
-    private const int GrunddatenStand = 5;
+    private const int GrunddatenStand = 6;
 
     /// <summary>Läuft in SchemaErgaenzen (beim Start), in derselben Transaktion.</summary>
     private static void GrunddatenNachtragen(Schreiber s)
@@ -91,6 +91,32 @@ public partial class PlanerDatenbank
                 UPDATE einstellung SET wert = '#0CD0D5'
                 WHERE schluessel = 'farbe_donnerstag' AND UPPER(TRIM(wert)) = '#2DEEF3'
                 """);
+        }
+
+        if (stand < 6)
+        {
+            // 1.707 (Anwender 26.12.2026): Rolle "Datenerfasser" mit Recht 'datenpflege': darf Fahrzeuge,
+            // Anhänger/Geräte und im Skill Tree Führerschein, primäre Fahrzeuge und Qualifikationen ändern,
+            // sonst nichts (kein Planen, keine Rollen, keine Einstellungen). Wird einer Person ZUSÄTZLICH gegeben.
+            // VBA-Vergleich: ein Blattschutz, der nur die Blätter Fahrzeuge/Geräte freigibt.
+            s.Ausfuehren("""
+                INSERT INTO recht (code, beschreibung)
+                SELECT 'datenpflege', 'Fahrzeuge, Anhänger/Geräte, Führerscheine und Qualifikationen pflegen'
+                WHERE NOT EXISTS (SELECT 1 FROM recht WHERE code = 'datenpflege')
+                """);
+            s.Ausfuehren("""
+                INSERT INTO rolle (name, plangruppe_id, prioritaet, farbe_hintergrund, erscheint_im_plan, sortierung)
+                SELECT 'Datenerfasser', NULL, 100, NULL, 1, 16
+                WHERE NOT EXISTS (SELECT 1 FROM rolle WHERE name = 'Datenerfasser')
+                """);
+            foreach (string recht in new[] { "lesen", "datenpflege" })
+                s.Ausfuehren("""
+                    INSERT INTO rolle_recht (rolle_id, recht_code)
+                    SELECT r.id, @recht FROM rolle r
+                    WHERE r.name = 'Datenerfasser'
+                      AND EXISTS (SELECT 1 FROM recht WHERE code = @recht)
+                      AND NOT EXISTS (SELECT 1 FROM rolle_recht x WHERE x.rolle_id = r.id AND x.recht_code = @recht)
+                    """, ("@recht", recht));
         }
 
  // Stufe 5 (Lagernummern bestimmter Standorte) gibt es seit 1.269 nicht mehr: Lagernummern

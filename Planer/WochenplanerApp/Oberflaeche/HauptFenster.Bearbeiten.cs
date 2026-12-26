@@ -271,7 +271,7 @@ public partial class HauptFenster
         Plan.CommitEdit();
         _benutzer = wer;
         // Rechte zurücksetzen und für die neue Person laden (wie beim Programmstart)
-        _darfStammdaten = _darfRollen = _darfUrlaub = _darfSerien = false;
+        _darfStammdaten = _darfRollen = _darfUrlaub = _darfSerien = _darfDatenpflege = false;
         Plan.IsReadOnly = _db.NurLesen;
         SerienSichtbarkeit();
         if (!_db.NurLesen)

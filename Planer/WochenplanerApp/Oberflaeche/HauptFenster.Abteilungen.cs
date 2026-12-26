@@ -229,7 +229,7 @@ public partial class HauptFenster
         _rueckgaengig.Clear();   // Rückgängig gehört zur alten Abteilung
         _wiederholen.Clear();
         RueckgaengigKnoepfeSetzen();   // 1.328: sonst sah ↶ nach dem Leeren weiter bedienbar aus
-        _darfStammdaten = _darfRollen = _darfUrlaub = _darfSerien = false;
+        _darfStammdaten = _darfRollen = _darfUrlaub = _darfSerien = _darfDatenpflege = false;
         Plan.IsReadOnly = _db.NurLesen;
         SerienSichtbarkeit();
         if (!_db.NurLesen && _benutzer is { } b)
@@ -321,7 +321,7 @@ public partial class HauptFenster
             catch (Exception fehler) { Fehlerprotokoll.Schreiben("FremdesFahrzeug", fehler); }
             return;
         }
-        if (_darfStammdaten) StammdatenOeffnen(1, fahrzeugId: id);
+        if (_darfDatenpflege) StammdatenOeffnen(1, fahrzeugId: id);
     }
 
     // -----------------------------------------------------------------

@@ -123,6 +123,19 @@ public partial class StammdatenFenster : Window
     }
 
     /// <summary>
+    /// 1.707 (Anwender 26.12.2026): Rolle Datenerfasser: nur die Reiter Fahrzeuge und Anhänger/Geräte zeigen.
+    /// Die anderen bleiben unsichtbar in der Liste, damit die Reiter-Nummern (1 = Fahrzeuge, 2 = Geräte) gleich bleiben.
+    /// </summary>
+    public void NurDatenpflege()
+    {
+        if (_reiter == null) return;
+        for (int i = 0; i < _reiter.Items.Count; i++)
+            if (_reiter.Items[i] is TabItem t && i is not (1 or 2)) t.Visibility = Visibility.Collapsed;
+        if (_reiter.SelectedIndex is not (1 or 2)) _reiter.SelectedIndex = 1;
+        Title = "Grunddaten (Fahrzeuge und Geräte)";
+    }
+
+    /// <summary>
     /// Fenster ist schon offen und man klickt im Planer ein Fahrzeug mit rechts an:
     /// Reiter Fahrzeuge zeigen und das Fahrzeug wählen (fragt vorher wegen ungespeicherter Änderungen).
     /// </summary>

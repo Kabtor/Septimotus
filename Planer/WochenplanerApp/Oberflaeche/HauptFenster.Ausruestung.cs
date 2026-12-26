@@ -26,6 +26,8 @@ public partial class HauptFenster
 {
     private bool _darfStammdaten;
     private bool _darfRollen;
+    /// <summary>1.707: Recht 'datenpflege' (Rolle Datenerfasser) ODER 'stammdaten': Fahrzeuge, Geräte, Skill Tree ändern.</summary>
+    private bool _darfDatenpflege;
 
     /// <summary>Beim Start: Darf der Benutzer Stammdaten und Rollen pflegen?</summary>
     private void StammdatenRechteLaden()
@@ -35,6 +37,7 @@ public partial class HauptFenster
         {
             _darfStammdaten = _db.HatRechtHier(b.Id, "stammdaten");
             _darfRollen = _db.HatRechtHier(b.Id, "rollen_vergeben");
+            _darfDatenpflege = _darfStammdaten || _db.HatRechtHier(b.Id, "datenpflege");
         }
         catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); /* ältere Datenbank ohne Rechte: dann eben nicht */ }
     }
@@ -102,7 +105,9 @@ public partial class HauptFenster
             else if (mitarbeiterId is int m) offen.MitarbeiterZeigen(m);
             return;
         }
+        // 1.707: Datenerfasser (ohne 'stammdaten') sehen nur Fahrzeuge und Anhänger/Geräte
         var fenster = new StammdatenFenster(_db, this, Heute, _darfRollen, reiter, mitarbeiterId, fahrzeugId) { BenutzerId = _benutzer?.Id };
+        if (!_darfStammdaten) fenster.NurDatenpflege();
         _stammdatenFenster = fenster;
         fenster.Closed += (_, _) =>
         {
@@ -133,7 +138,7 @@ public partial class HauptFenster
     private void SkillTreeZeigen(PlanZeile zeile)
     {
         if (_db == null || zeile.MitarbeiterId is not int id) return;
-        bool darfAendern = _darfStammdaten && !_db.NurLesen;
+        bool darfAendern = _darfDatenpflege && !_db.NurLesen;   // 1.707: auch Datenerfasser
         // Seit 1.69 nicht modal: ein Klick in den Planer schließt ihn wieder (SkillTreeSchliessen),
         // außer man hat darin schon etwas geändert und noch nicht gespeichert.
         if (_skillTree is { } alt)
@@ -152,7 +157,7 @@ public partial class HauptFenster
         fenster.Closed += (_, _) =>
         {
             if (_skillTree == fenster) _skillTree = null;
-            if (fenster.AllesBearbeiten)
+            if (fenster.AllesBearbeiten && _darfStammdaten)
             {
                 // Stammdaten auf dem Reiter Mitarbeiter öffnen, diese Person ist schon ausgewählt
                 StammdatenOeffnen(0, id);   // Reiter 0 = Mitarbeiter
@@ -263,7 +268,7 @@ public partial class HauptFenster
             punkt.Click += (_, _) => AusruestungUmschalten(zeile, id, a, !dran.Contains(a.Id));
             ziel.Items.Add(punkt);
         }
-        if (_darfStammdaten)
+        if (_darfDatenpflege)
         {
             MenueAusruestung.Items.Add(new Separator());
             var pflegen = new MenuItem { Header = "Anhänger und Geräte pflegen …" };

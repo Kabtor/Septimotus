@@ -32,6 +32,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Documents;
 using System.Windows.Media;
 using Wochenplaner.Daten;
 using Wochenplaner.Plan;
@@ -112,10 +113,10 @@ public class PlanSpalte : DataGridTextColumn
     public string? ZweiteZeileKursivFeld { get; set; }
 
     /// <summary>
-    /// 1.705 (Anwender 26.12.2026, „Eingetragen von“): passt der Text nicht in die Spalte, rechtsbündig
-    /// statt mittig (sonst wird er links UND rechts abgeschnitten).
+    /// 1.707 (Anwender 26.12.2026, „Eingetragen von“): passt der Text nicht in die Spalte, linksbündig
+    /// statt mittig (sonst wird er links UND rechts abgeschnitten). Passt er, bleibt er mittig.
     /// </summary>
-    public bool RechtsWennZuBreit { get; set; }
+    public bool LinksWennZuBreit { get; set; }
     private System.Reflection.PropertyInfo? _pZweiteKursiv;
 
     /// <summary>
@@ -313,21 +314,49 @@ public class PlanSpalte : DataGridTextColumn
         && PlanerDatenbank.Spalten.TryGetValue(Feld, out var spalte) && !spalte.EndsWith("_id");
 
     /// <summary>Breiteste Zeile messen (wie VBA TextWidth); breiter als die Zelle -> rechtsbündig, sonst wie eingestellt.</summary>
+    // 1.707: Platz = Breite der SPALTE (nicht des Textfelds, das kann so schmal sein wie sein Text), Text je Stück
+    // in seiner echten Schrift gemessen (Name fett, Datum normal). 1.705 rechnete alles fett und gegen das
+    // Textfeld: so sprangen auch Texte um, die gepasst hätten.
     private void ZuBreitPruefen(TextBlock text)
     {
-        if (!RechtsWennZuBreit || Umbruch || text.ActualWidth <= 0 || text.TextAlignment == TextAlignment.Right && !_rechtsVonUns.TryGetValue(text, out _)) return;
-        double breitest = 0;
+        if (!LinksWennZuBreit || Umbruch || ActualWidth <= 0) return;
+        bool vonUns = _linksVonUns.TryGetValue(text, out _);
+        if (!vonUns && text.TextAlignment != TextAlignment.Center) return;   // eigene Ausrichtung der Zeile: nicht anfassen
         double dpi = VisualTreeHelper.GetDpi(text).PixelsPerDip;
-        var schrift = new Typeface(text.FontFamily, text.FontStyle, FontWeights.Bold, text.FontStretch);   // fett gerechnet: lieber zu früh rechts
-        foreach (var zeile in new System.Windows.Documents.TextRange(text.ContentStart, text.ContentEnd).Text.Split('\n'))
-            breitest = Math.Max(breitest, new FormattedText(zeile.TrimEnd('\r'), System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
-                                                            schrift, text.FontSize, Brushes.Black, dpi).WidthIncludingTrailingWhitespace);
-        bool zuBreit = breitest + text.Padding.Left + text.Padding.Right > text.ActualWidth + 0.5;
-        if (zuBreit) { text.TextAlignment = TextAlignment.Right; _rechtsVonUns.AddOrUpdate(text, true); }
-        else if (_rechtsVonUns.TryGetValue(text, out _)) { text.TextAlignment = GrundAusrichtung; _rechtsVonUns.Remove(text); }
+        double breitest = 0, zeile = 0;
+        void Messen(string stueck, TextElement teil)
+        {
+            var teile = stueck.Replace("\r", "").Split('\n');
+            for (int i = 0; i < teile.Length; i++)
+            {
+                if (i > 0) { breitest = Math.Max(breitest, zeile); zeile = 0; }
+                if (teile[i].Length == 0) continue;
+                var schrift = new Typeface(teil.FontFamily, teil.FontStyle, teil.FontWeight, teil.FontStretch);
+                zeile += new FormattedText(teile[i], System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+                                           schrift, teil.FontSize, Brushes.Black, dpi).WidthIncludingTrailingWhitespace;
+            }
+        }
+        foreach (var teil in Alle(text.Inlines))
+        {
+            if (teil is LineBreak) { breitest = Math.Max(breitest, zeile); zeile = 0; }
+            else if (teil is Run r) Messen(r.Text, r);
+        }
+        breitest = Math.Max(breitest, zeile);
+        bool zuBreit = breitest + text.Padding.Left + text.Padding.Right > ActualWidth - 2;   // 2 = Zellrand
+        if (zuBreit) { text.TextAlignment = TextAlignment.Left; _linksVonUns.AddOrUpdate(text, true); }
+        else if (vonUns) { text.TextAlignment = TextAlignment.Center; _linksVonUns.Remove(text); }
     }
 
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TextBlock, object> _rechtsVonUns = new();
+    private static IEnumerable<Inline> Alle(InlineCollection teile)
+    {
+        foreach (var t in teile)
+        {
+            yield return t;
+            if (t is Span s) foreach (var u in Alle(s.Inlines)) yield return u;
+        }
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TextBlock, object> _linksVonUns = new();
 
     // Farbe von Links wie in Excel
     private static readonly Brush LinkFarbe = Farbumwandler.Pinsel("#0563C1")!;
@@ -358,7 +387,7 @@ public class PlanSpalte : DataGridTextColumn
         // beim Wochenwechsel spürbar Zeit.
         // VBA-Vergleich: statt Formeln in jeder Zelle ein Makro, das die Werte einmal hineinschreibt.
         text.DataContextChanged += (_, e) => { Fuellen(text, e.NewValue as PlanZeile); Fuellfarbe(cell, e.NewValue as PlanZeile); ZuBreitPruefen(text); };
-        if (RechtsWennZuBreit && !Umbruch) text.SizeChanged += (_, _) => ZuBreitPruefen(text);
+        if (LinksWennZuBreit && !Umbruch) cell.SizeChanged += (_, _) => ZuBreitPruefen(text);   // Spaltenbreite geändert
         // 1.289: Tooltip erst beim Öffnen aus der Datenbank holen (Fuellen setzt nur einen Platzhalter)
         text.ToolTipOpening += (_, e) =>
         {
