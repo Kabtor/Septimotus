@@ -34,6 +34,11 @@ public static class Verbindungslage
     public static bool Melden(Exception fehler)
     {
         if (!Fehlerprotokoll.IstVerbindungsfehler(fehler)) return false;
+        // 1.715 (Anwender 26.12.2026: „im Testmodus wird die Störung nicht in die Kopie übertragen“): Im Testmodus ist die
+        // Datenbank eine Datei auf diesem PC. Ein Netzfehler von woanders (z. B. Zeitüberschreitung beim AD-Abgleich)
+        // darf den Planer dort nicht auf „keine Verbindung“ stellen, sonst landet alles nur in der Warteschlange.
+        // VBA-Vergleich: lokale Testmappe = nie „Netzlaufwerk weg“.
+        if (Testmodus.Aktiv) return false;
         if (_wegSeit == null)
         {
             _wegSeit = DateTime.Now;
