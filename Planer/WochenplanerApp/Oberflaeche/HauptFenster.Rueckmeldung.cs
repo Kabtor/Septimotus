@@ -98,11 +98,18 @@ public partial class HauptFenster
         try
         {
             if (Verbindungslage.Weg && !OfflineKopie.Modus) return _ueberfaellig;   // nicht auf die tote Verbindung warten
+            // 1.712 (Anwender 26.12.2026: „beim Mayr sehe ich mindestens 3, es steht aber 1“): Das „!“ kommt weiter erst,
+            // wenn eine Rückmeldung über 3 Arbeitstage offen ist. Die Zahl dahinter zählt aber ALLE fehlenden
+            // (fällig ab dem nächsten Arbeitstag, also alles, was in der Spalte hellrot ist).
+            // VBA-Vergleich: pro Person ein Zähler (Dictionary) und ein Merker „ist eine alte dabei?“.
             var bis = Rueckmeldung.UeberfaelligBis(heute);
-            _ueberfaellig = _db!.OffeneRueckmeldungenAlle(ab, bis)
-                                .Where(d => Rueckmeldung.Pflicht(d, ab))
-                                .Select(d => Rueckmeldung.Verantwortlich(d.MitarbeiterId, d.AvMitarbeiterId))
-                                .OfType<int>().GroupBy(id => id).ToDictionary(g => g.Key, g => g.Count());
+            _ueberfaellig = _db!.OffeneRueckmeldungenAlle(ab, heute.AddDays(-1))
+                                .Where(d => Rueckmeldung.Pflicht(d, ab) && Rueckmeldung.Stufe(d.Datum, heute, false) > 0)
+                                .Select(d => (Wer: Rueckmeldung.Verantwortlich(d.MitarbeiterId, d.AvMitarbeiterId), Alt: d.Datum <= bis))
+                                .Where(x => x.Wer != null)
+                                .GroupBy(x => x.Wer!.Value)
+                                .Where(g => g.Any(x => x.Alt))
+                                .ToDictionary(g => g.Key, g => g.Count());
         }
         catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben("Rückmeldung überfällig", stillerFehler); }
         return _ueberfaellig;

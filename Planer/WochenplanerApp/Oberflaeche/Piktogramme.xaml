@@ -1,4 +1,4 @@
-<!-- Eigene Planer-Piktogramme (24 x 24, Linienstil: 2 px Linie, runde Enden).
+﻿<!-- Eigene Planer-Piktogramme (24 x 24, Linienstil: 2 px Linie, runde Enden).
      Selbst gezeichnet, frei verwendbar. Es sind LINIEN, also Stroke statt Fill setzen:
      <Path Data="{StaticResource Pikto_Kran}" Stroke="#071C5C" StrokeThickness="2" StrokeLineJoin="Round"
            StrokeStartLineCap="Round" StrokeEndLineCap="Round" Width="20" Height="20" Stretch="Uniform"/>
@@ -25,6 +25,7 @@
   <PathGeometry x:Key="Pikto_Serie" Figures="M4 12 A8 8 0 0 1 18 7 M18 3 V7 H14 M20 12 A8 8 0 0 1 6 17 M6 21 V17 H10"/>
   <!-- Arbeitsvorbereitung (AV) -->
   <PathGeometry x:Key="Pikto_AV" Figures="M9 3 H15 V6 H9 Z M7 4.5 H5 V21 H19 V4.5 H17 M8 11 H16 M8 15 H16 M8 18 H12"/>
+  <PathGeometry x:Key="Pikto_Rueckmeldung" Figures="M9 3 H15 V6 H9 Z M7 4.5 H5 V21 H19 V4.5 H17 M8 11 H16 M8 15 H16 M8 18 H12"/>
   <!-- Kalenderwoche -->
   <PathGeometry x:Key="Pikto_Kalenderwoche" Figures="M4 6 H20 V20 H4 Z M4 10 H20 M8 3 V7 M16 3 V7 M8 14 H10 M14 14 H16 M8 17 H10 M14 17 H16"/>
   <!-- Warnung / Doppelbelegung -->

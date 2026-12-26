@@ -271,6 +271,19 @@ public static class Symbole
     /// <summary>Icon auf einen Knopf setzen oder wieder wegnehmen.</summary>
     public static void Pruefen(Button k)
     {
+        // Knopf mit eigenem Inhalt (z. B. Symbol + rote Zahl): nur den Platzhalter darin füllen.
+        // Tag "Symbolplatz:<Icon>|<Ersatztext>": Icon aus Designpaket/Piktogrammen, wenn der Stil Icons zeigt, sonst der Ersatztext.
+        if (k.Content is Panel feld)
+        {
+            foreach (var platz in feld.Children.OfType<ContentControl>())
+                if (platz.Tag is string t && t.StartsWith("Symbolplatz:"))
+                {
+                    var teile = t["Symbolplatz:".Length..].Split('|', 2);
+                    string ersatz = teile.Length > 1 ? teile[1] : "";
+                    platz.Content = (Rahmenfarben.Von(k).Icons ? Bild(teile[0], 16) : null) ?? (object)ersatz;
+                }
+            return;
+        }
         // Was soll dastehen? Neuer Text vom Programm = neues Original
         string? text;
         if (k.Content is FrameworkElement { Tag: "Symbol" })
