@@ -89,6 +89,25 @@ public class RueckmeldungTests
     }
 
     [TestMethod]
+    public void Fehlende_Eintraege_ohne_Status_und_mit_Tag_erledigt()
+    {
+        using var t = new Testdatenbank();
+        var tag = new DateOnly(2031, 3, 3);   // Montag
+        int Neu(string nr) => t.Db.Handeln(Testdatenbank.Steuerer, h => h.Neu(tag, Testdatenbank.Monteur, null, ("auftrag_nr", nr), ("taetigkeit", "Test"))).NeueId!.Value;
+        int offen = Neu("900000000001"), erledigt = Neu("900000000002"), anders = Neu("900000000003");
+        var auswahl = t.Db.LadeErledigtAuswahl();
+        void Status(int id, string s) => t.Db.Handeln(Testdatenbank.Monteur, h => h.Aendern(id, null, new (string, object?)[] { ("status_id", auswahl.First(w => w.Text == s).Id) }));
+        Status(erledigt, "✔");
+        Status(anders, "✕");
+        var alle = t.Db.FehlendeEintraege(null, tag, tag.AddDays(1));
+        Assert.IsTrue(alle.Any(o => o.EinsatzId == offen && o.Symbol == null), "ohne Status");
+        Assert.IsTrue(alle.Any(o => o.EinsatzId == erledigt && o.Symbol == "✔"), "Tag erledigt (Aufmaß prüft das Plugin)");
+        Assert.IsFalse(alle.Any(o => o.EinsatzId == anders), "✕ fehlt nichts");
+        Assert.AreEqual(2, t.Db.FehlendeEintraege(Testdatenbank.Monteur, tag, tag.AddDays(1)).Count(o => o.EinsatzId == offen || o.EinsatzId == erledigt), "eigene");
+        Assert.IsFalse(t.Db.FehlendeEintraege(Testdatenbank.Steuerer, tag, tag.AddDays(1)).Any(o => o.EinsatzId == offen), "fremde nicht");
+    }
+
+    [TestMethod]
     public void Testkopie_ist_beschreibbar_mit_Triggern()
     {
         using var t = new Testdatenbank();

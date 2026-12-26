@@ -43,10 +43,13 @@ public partial class HauptFenster
         if (_db == null || _db.RueckmeldungAb() is not { } ab) return zeilen;
         var heute = Datumshilfe.Heute;
         int? ich = _benutzer?.Id;
+        // 1.712 (Anwender 26.12.2026): das „!“ mit Anzahl sieht nur der Betroffene selbst, Steuerer (wer planen darf) bei allen
         var ueberfaellig = Ueberfaellige(ab, heute);
+        bool alleSehen = !Plan.IsReadOnly;
         for (int i = 0; i < zeilen.Count; i++)
-            if (zeilen[i].MitarbeiterId is int pm && zeilen[i].Art == Zeilenart.Person && ueberfaellig.Contains(pm))
-                zeilen[i] = zeilen[i] with { NameWarnung = true };
+            if (zeilen[i].MitarbeiterId is int pm && zeilen[i].Art == Zeilenart.Person && (alleSehen || pm == ich)
+                && ueberfaellig.TryGetValue(pm, out int anzahl))
+                zeilen[i] = zeilen[i] with { NameWarnung = anzahl };
         for (int i = 0; i < zeilen.Count; i++)
         {
             var z = zeilen[i];
@@ -83,11 +86,11 @@ public partial class HauptFenster
     }
 
     // 1.710: wer hat eine Rückmeldung seit über 3 Arbeitstagen offen? (1 Minute gemerkt, NeuLaden kommt oft)
-    private HashSet<int> _ueberfaellig = new();
+    private Dictionary<int, int> _ueberfaellig = new();
     private DateTime _ueberfaelligStand;
     private DateOnly _ueberfaelligHeute;
 
-    private HashSet<int> Ueberfaellige(DateOnly ab, DateOnly heute)
+    private Dictionary<int, int> Ueberfaellige(DateOnly ab, DateOnly heute)
     {
         if (DateTime.Now - _ueberfaelligStand < TimeSpan.FromMinutes(1) && _ueberfaelligHeute == heute) return _ueberfaellig;
         _ueberfaelligStand = DateTime.Now;
@@ -99,7 +102,7 @@ public partial class HauptFenster
             _ueberfaellig = _db!.OffeneRueckmeldungenAlle(ab, bis)
                                 .Where(d => Rueckmeldung.Pflicht(d, ab))
                                 .Select(d => Rueckmeldung.Verantwortlich(d.MitarbeiterId, d.AvMitarbeiterId))
-                                .OfType<int>().ToHashSet();
+                                .OfType<int>().GroupBy(id => id).ToDictionary(g => g.Key, g => g.Count());
         }
         catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben("Rückmeldung überfällig", stillerFehler); }
         return _ueberfaellig;
@@ -162,9 +165,39 @@ public partial class HauptFenster
         && _benutzer is { } ich && zeile.MitarbeiterId == ich.Id && !zeile.IstOutlook
         && zeile.Art is Zeilenart.Person or Zeilenart.NichtImPlan;
 
+    /// <summary>
+    /// 1.712 (Anwender 26.12.2026: „als Monteur kann ich immer noch nichts in Erledigt verändern“): sagt in der
+    /// Statuszeile, warum in dieser Erledigt-Zelle nichts geht. Reihenfolge wie die Prüfungen in DarfStatusSetzen.
+    /// VBA-Vergleich: statt stillem Exit Sub ein Application.StatusBar = "…" mit dem Grund.
+    /// </summary>
+    private string ErledigtWarumNicht(PlanZeile z)
+    {
+        if (_db is not { } db) return "Keine Datenbank geöffnet.";
+        if (db.NurLesen) return "Die Datenbank ist nur zum Lesen geöffnet, Erledigt kann hier niemand ändern.";
+        if (OfflineKopie.Modus) return "Offline: Erledigt geht erst wieder mit Verbindung.";
+        if (_benutzer is not { } ich) return "Das Programm weiß nicht, wer du bist (Windows-Kennung unbekannt), darum nur lesen.";
+        if (z.IstOutlook || z.Art is not (Zeilenart.Person or Zeilenart.NichtImPlan)) return "In dieser Zeile gibt es keinen Status.";
+        if (z.MitarbeiterId != ich.Id) return $"Erledigt ändern darfst du nur in deiner eigenen Zeile ({ich.Name}).";
+        if (z.EinsatzId == null) return "Hier steht kein Eintrag, darum gibt es auch keinen Status.";
+        if (!db.HatRechtHier(ich.Id, Rueckmeldung.RechtEigenerStatus))
+            return "Deiner Rolle fehlt das Recht „eigenen_status“ (Grunddaten › Rollen und Rechte).";
+        if (!Rueckmeldung.NeueAuswahlAm(z.Datum, _rueckAb))
+            return _rueckAb is { } ab
+                ? $"Vor dem Stichtag {Datumshilfe.Anzeige(ab)} setzt den Status nur ein Steuerer."
+                : "Die Rückmeldung ist noch nicht eingeschaltet (Einstellung rueckmeldung_ab leer), den Status setzt nur ein Steuerer.";
+        return "";
+    }
+
     private void ErledigtMenueOeffnen(DataGridCell zelle)
     {
         if (Plan.ContextMenu is not { } menue) return;
+        // 1.712: Geht für diese Zelle keine Stufe, den Grund zeigen (sonst sah der Monteur nur nichts)
+        if (zelle.DataContext is PlanZeile pz && ErledigtWarumNicht(pz) is { Length: > 0 } grund)
+        {
+            Statuszeile.Text = grund;
+            Meldung.Show(grund, "Erledigt", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
         MenueVorbereiten(zelle);
         menue.PlacementTarget = zelle;
         menue.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
@@ -468,14 +501,17 @@ public partial class HauptFenster
         try
         {
             int? ich = _benutzer?.Id;
+            bool alle = !Plan.IsReadOnly;   // 1.712: Steuerer (wer planen darf) sehen alle, sonst nur die eigenen
             var (zahl, tipp) = await Task.Run(() =>
             {
-                var liste = OffeneLesen(db, ich);
+                var f = OffeneLesen(db, ich, alle);
                 int plugin = Erweiterungen.Rueckmeldungen.Offene().Count;
-                return (liste.Count + plugin, liste.Count > 0 || plugin > 0
-                    ? $"{liste.Count} Rückmeldung{(liste.Count == 1 ? "" : "en")} offen" + (plugin > 0 ? $", {plugin} weitere Punkte (z. B. noch nicht übertragen)" : "") +
-                      ". Klick zeigt die Liste."
-                    : null);
+                var teile = new List<string>();
+                if (f.Rueckmeldung.Count > 0) teile.Add($"{f.Rueckmeldung.Count} Rückmeldung{(f.Rueckmeldung.Count == 1 ? "" : "en")} fehlen");
+                if (f.Aufmass.Count > 0) teile.Add($"{f.Aufmass.Count} Aufmaß{(f.Aufmass.Count == 1 ? "" : "e")} fehlen");
+                if (plugin > 0) teile.Add($"{plugin} weitere Punkte (z. B. noch nicht übertragen)");
+                return (f.Rueckmeldung.Count + f.Aufmass.Count + plugin,
+                        teile.Count > 0 ? string.Join(", ", teile) + (alle ? " (alle Mitarbeiter)" : "") + ". Klick zeigt die Liste." : null);
             });
             if (_db == db) OffeneKnopfSetzen(zahl, tipp);
         }
@@ -484,14 +520,34 @@ public partial class HauptFenster
     }
 
     /// <summary>Offene Rückmeldungen, bei denen ich dran bin (nach den Regeln aus Daten/Rueckmeldung.cs).</summary>
-    private static List<PlanerDatenbank.OffeneRueckmeldung> OffeneLesen(PlanerDatenbank db, int? ich)
+    /// <summary>1.712: was hinter dem Knopf steht: fehlende Rückmeldungen und „Tag erledigt“ ohne Aufmaß.</summary>
+    private sealed record FehlendeListe(List<PlanerDatenbank.FehlenderEintrag> Rueckmeldung, List<PlanerDatenbank.FehlenderEintrag> Aufmass);
+
+    /// <summary>
+    /// 1.712 (Anwender 26.12.2026): fehlende Rückmeldungen UND fehlende Aufmaße (Tag erledigt, aber das Plugin meldet,
+    /// dass der Nachweis fehlt). alle = Steuerer: von allen Mitarbeitern, sonst nur, wo ich dran bin.
+    /// Regeln wie in der Spalte (Daten/Rueckmeldung.cs): Pflicht und erst ab dem nächsten Arbeitstag.
+    /// VBA-Vergleich: zwei Collections füllen, je nachdem, was in Erledigt steht.
+    /// </summary>
+    private static FehlendeListe OffeneLesen(PlanerDatenbank db, int? ich, bool alle)
     {
-        if (ich is not int wer || db.RueckmeldungAb() is not { } ab) return new();
+        var f = new FehlendeListe(new(), new());
+        if ((!alle && ich == null) || db.RueckmeldungAb() is not { } ab) return f;
         var heute = Datumshilfe.Heute;
-        return db.OffeneRueckmeldungen(wer, ab, heute)
-                 .Where(o => Rueckmeldung.Pflicht(new Rueckmeldung.PlanZeileDaten(o.Datum, o.MitarbeiterId, null, o.Auftrag, o.Taetigkeit, o.Hinweis, o.Org), ab)
-                             && Rueckmeldung.Stufe(o.Datum, heute, false) > 0)
-                 .ToList();
+        foreach (var o in db.FehlendeEintraege(alle ? null : ich, ab, heute))
+        {
+            if (!Rueckmeldung.Pflicht(new Rueckmeldung.PlanZeileDaten(o.Datum, o.MitarbeiterId, o.AvMitarbeiterId, o.Auftrag, o.Taetigkeit, o.Hinweis, o.Org), ab)
+                || Rueckmeldung.Stufe(o.Datum, heute, false) <= 0) continue;
+            if (string.IsNullOrEmpty(o.Symbol)) { f.Rueckmeldung.Add(o); continue; }
+            if (!Erweiterungen.Rueckmeldungen.HatNachweis) continue;
+            var z = new PlanZeile
+            {
+                Art = Zeilenart.Person, EinsatzId = o.EinsatzId, MitarbeiterId = o.MitarbeiterId, AvMitarbeiterId = o.AvMitarbeiterId,
+                Datum = o.Datum, Auftrag = o.Auftrag, Taetigkeit = o.Taetigkeit, Hinweis = o.Hinweis, Org = o.Org, Erledigt = o.Symbol,
+            };
+            if (Erweiterungen.Rueckmeldungen.NachweisFehlt(z)) f.Aufmass.Add(o);
+        }
+        return f;
     }
 
     private void OffeneKnopfSetzen(int anzahl, string? tipp)
@@ -505,34 +561,35 @@ public partial class HauptFenster
     {
         if (_db is not { } db) return;
         int? ich = _benutzer?.Id;
-        List<PlanerDatenbank.OffeneRueckmeldung> liste;
+        bool alle = !Plan.IsReadOnly;
+        FehlendeListe liste;
         List<Erweiterungen.OffenerPunkt> plugin;
         try
         {
             Mouse.OverrideCursor = Cursors.Wait;
-            (liste, plugin) = await Task.Run(() => (OffeneLesen(db, ich), Erweiterungen.Rueckmeldungen.Offene()));
+            (liste, plugin) = await Task.Run(() => (OffeneLesen(db, ich, alle), Erweiterungen.Rueckmeldungen.Offene()));
         }
         catch (Exception f)
         {
-            Meldung.Show(Fehlerprotokoll.Verstaendlich(f), "Offene Aufträge", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Meldung.Show(Fehlerprotokoll.Verstaendlich(f), "Fehlende Rückmeldung", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         finally { Mouse.OverrideCursor = null; }
-        OffeneFensterZeigen(liste, plugin);
+        OffeneFensterZeigen(liste, plugin, alle);
     }
 
     /// <summary>
     /// Liste der offenen Punkte. Doppelklick/Enter: zum Eintrag springen und (wenn ein Plugin es kann)
     /// gleich das Aufmaß öffnen. Punkte der Plugins öffnen, was das Plugin dazu sagt.
     /// </summary>
-    private void OffeneFensterZeigen(List<PlanerDatenbank.OffeneRueckmeldung> liste, List<Erweiterungen.OffenerPunkt> plugin)
+    private void OffeneFensterZeigen(FehlendeListe liste, List<Erweiterungen.OffenerPunkt> plugin, bool alle)
     {
         var schrift = (Brush)Application.Current.FindResource("LeisteSchrift");
         var leise = Application.Current.TryFindResource("LeisteSchriftLeise") as Brush ?? schrift;
         var knopfStil = (Style)Application.Current.FindResource("DunklerKnopf");
         var fenster = new Window
         {
-            Title = "Offene Aufträge", Width = 620, Height = 460, MinWidth = 360, MinHeight = 240, Owner = this,
+            Title = "Fehlende Rückmeldung", Width = 620, Height = 460, MinWidth = 360, MinHeight = 240, Owner = this,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false,
             Background = (Brush)Application.Current.FindResource("LeisteHintergrund"),
         };
@@ -543,29 +600,49 @@ public partial class HauptFenster
         raster.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         raster.Children.Add(new TextBlock
         {
-            Text = "Doppelklick oder Enter: zum Eintrag springen und zurückmelden.", Foreground = leise,
+            Text = "Doppelklick oder Enter: zum Eintrag springen und zurückmelden." + (alle ? " Du siehst alle Mitarbeiter." : ""), Foreground = leise,
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6)
         });
         var box = new ListBox { FontSize = 14 };
         Grid.SetRow(box, 1);
+        // 1.712: drei Gruppen mit Überschrift (nur wenn etwas drin ist)
+        void Ueberschrift(string text, int anzahl)
+        {
+            if (anzahl == 0) return;
+            box.Items.Add(new ListBoxItem
+            {
+                Content = $"{text} ({anzahl})", IsEnabled = false, FontWeight = FontWeights.Bold, Foreground = schrift,
+                Padding = new Thickness(2, box.Items.Count == 0 ? 0 : 10, 2, 2),
+            });
+        }
+        var fehlt = new SolidColorBrush((Color)ColorConverter.ConvertFromString(Rueckmeldung.FarbeFehlt));
+        var fehltSchrift = new SolidColorBrush((Color)ColorConverter.ConvertFromString(Rueckmeldung.SchriftFehlt));
+        void Eintraege(List<PlanerDatenbank.FehlenderEintrag> eintraege, bool aufmass)
+        {
+            foreach (var o in eintraege)
+            {
+                int stufe = Rueckmeldung.Stufe(o.Datum, Datumshilfe.Heute, false);
+                string wer = alle ? $"{o.Name}   " : "";
+                string text = $"{Datumshilfe.AnzeigeMitWochentag(o.Datum)}   {wer}{(aufmass ? o.Symbol + "   " : "")}{o.Auftrag}   {o.Taetigkeit}   {o.Ort}".Trim();
+                box.Items.Add(new ListBoxItem
+                {
+                    Content = text, Tag = o, MinHeight = 32, Padding = new Thickness(6, 4, 6, 4),
+                    ToolTip = aufmass ? "Tag erledigt, aber das Aufmaß fehlt noch." : Rueckmeldung.Hinweis(stufe, true),
+                    Background = fehlt, Foreground = fehltSchrift,
+                });
+            }
+        }
+        Ueberschrift("Fehlende Rückmeldungen", liste.Rueckmeldung.Count);
+        Eintraege(liste.Rueckmeldung, aufmass: false);
+        Ueberschrift("Fehlende Aufmaße", liste.Aufmass.Count);
+        Eintraege(liste.Aufmass, aufmass: true);
+        Ueberschrift("Noch nicht übertragen und Weiteres", plugin.Count);
         foreach (var p in plugin)
             box.Items.Add(new ListBoxItem
             {
                 Content = p.Text, ToolTip = p.Tipp, Tag = p, MinHeight = 32, Padding = new Thickness(6, 4, 6, 4),
                 Background = p.Warnung ? new SolidColorBrush(Color.FromRgb(0xFF, 0xC0, 0x66)) : null,
             });
-        foreach (var o in liste)
-        {
-            int stufe = Rueckmeldung.Stufe(o.Datum, Datumshilfe.Heute, false);
-            string text = $"{Datumshilfe.AnzeigeMitWochentag(o.Datum)}   {o.Auftrag}   {o.Taetigkeit}   {o.Ort}".Trim();
-            box.Items.Add(new ListBoxItem
-            {
-                Content = text, Tag = o, MinHeight = 32, Padding = new Thickness(6, 4, 6, 4),
-                ToolTip = Rueckmeldung.Hinweis(stufe, true),
-                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(Rueckmeldung.FarbeFehlt)),
-                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(Rueckmeldung.SchriftFehlt)),
-            });
-        }
         if (box.Items.Count == 0) box.Items.Add(new ListBoxItem { Content = "Nichts offen.", IsEnabled = false });
         raster.Children.Add(box);
 
@@ -578,7 +655,7 @@ public partial class HauptFenster
                 catch (Exception f) { Fehlerprotokoll.Schreiben("Offene Aufträge (Plugin)", f); }
                 return;
             }
-            if (tag is not PlanerDatenbank.OffeneRueckmeldung o) return;
+            if (tag is not PlanerDatenbank.FehlenderEintrag o) return;
             fenster.Close();
             if (!EintragZeigen(o.EinsatzId, o.Datum, ausPool: false)) return;
             if (SpalteVon("Erledigt") is { } spalte && _zeilen.FirstOrDefault(z => z.EinsatzId == o.EinsatzId) is { } zeile)

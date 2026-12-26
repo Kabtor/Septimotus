@@ -133,8 +133,9 @@ public record PlanZeile
     public string? NameSchrift { get; init; }     // Schriftfarbe (Bereitschaft rot, Abwesend grau, Sonderdienst blau)
     public bool NameFett { get; init; }
     public bool NameKursiv { get; init; }
-    /// <summary>1.710: Rückmeldung seit über 3 Arbeitstagen offen: rotes „!“ hinter dem Namen (in allen Zeilen der Person).</summary>
-    public bool NameWarnung { get; init; }
+    /// <summary>1.710: Rückmeldung seit über 3 Arbeitstagen offen: rotes „!“ hinter dem Namen (in allen Zeilen der Person).
+    /// 1.712: Anzahl der fehlenden Rückmeldungen (0 = kein Zeichen), steht als rote Zahl dahinter.</summary>
+    public int NameWarnung { get; init; }
     public string? IdNummer { get; init; }        // QS-Nummer
     /// <summary>1.290: ID einer Person aus einer anderen Abteilung in der Fremd-Farbe, kursiv (wie der Name).</summary>
     public string? IdSchrift { get; init; }

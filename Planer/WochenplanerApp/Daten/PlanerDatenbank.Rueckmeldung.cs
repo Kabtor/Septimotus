@@ -164,6 +164,41 @@ public partial class PlanerDatenbank
         return liste;
     }
 
+    /// <summary>Ein Eintrag für die Liste hinter dem Knopf „Fehlende Rückmeldung“ (1.712). Symbol = erstes Zeichen in Erledigt (leer = keine Rückmeldung).</summary>
+    public record FehlenderEintrag(int EinsatzId, DateOnly Datum, int MitarbeiterId, int? AvMitarbeiterId, string Name, string? Auftrag,
+                                   string? Taetigkeit, string? Ort, string? Hinweis, string? Org, string? Symbol);
+
+    /// <summary>
+    /// 1.712 (Anwender 26.12.2026: „beim Knopf alle fehlenden Rückmeldungen und fehlenden Aufmaße sehen“): Einträge vor heute
+    /// ohne Status ODER mit „Tag erledigt“ (✔/✔!, dort fehlt evtl. das Aufmaß). verantwortlich = null: alle (Steuerer),
+    /// sonst nur, wo diese Person dran ist (AV, sonst die Person selbst). Die Feinprüfung macht der Aufrufer.
+    /// VBA-Vergleich: ein Recordset mit WHERE Erledigt = "" OR Erledigt IN ("✔","✔!").
+    /// </summary>
+    public List<FehlenderEintrag> FehlendeEintraege(int? verantwortlich, DateOnly ab, DateOnly heute)
+    {
+        var liste = new List<FehlenderEintrag>();
+        if (heute <= ab) return liste;
+        string sql = $"""
+            SELECT e.id, e.datum, e.mitarbeiter_id, e.av_mitarbeiter_id, m.anzeigename AS name, e.auftrag_nr, e.taetigkeit,
+                   e.ort, e.hinweis, o.kuerzel AS org, s.symbol
+            FROM einsatz e
+            JOIN mitarbeiter m ON m.id = e.mitarbeiter_id
+            LEFT JOIN org o ON o.id = e.org_id
+            LEFT JOIN erledigt_status s ON s.id = e.status_id
+            WHERE e.datum >= @ab AND e.datum < @heute
+              AND (e.status_id IS NULL OR s.symbol IN (@s1, @s2))
+              AND (o.id IS NULL OR o.ist_abwesend = 0)
+              {(verantwortlich == null ? "" : "AND COALESCE(e.av_mitarbeiter_id, e.mitarbeiter_id) = @wer")}
+            ORDER BY e.datum, m.anzeigename, e.id
+            """;
+        Abfrage(sql, r => liste.Add(new FehlenderEintrag(
+                    Zahl(r, "id")!.Value, Datumshilfe.AusDatenbank(r["datum"]), Zahl(r, "mitarbeiter_id")!.Value, Zahl(r, "av_mitarbeiter_id"),
+                    Text(r, "name") ?? "", Text(r, "auftrag_nr"), Text(r, "taetigkeit"), Text(r, "ort"), Text(r, "hinweis"), Text(r, "org"),
+                    Text(r, "symbol"))),
+                ("@ab", Datumshilfe.FuerDatenbank(ab)), ("@heute", Datumshilfe.FuerDatenbank(heute)), ("@wer", verantwortlich ?? 0), ("@s1", "✔"), ("@s2", "✔!"));
+        return liste;
+    }
+
     /// <summary>
     /// 1.710 (Anwender 26.12.2026): alle Einträge von „ab“ bis „bis“ mit leerer Spalte Erledigt (ohne Abwesend),
     /// für das rote Ausrufezeichen hinter dem Namen. Die Feinprüfung macht <see cref="Rueckmeldung.Pflicht"/>.

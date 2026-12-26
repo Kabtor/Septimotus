@@ -714,7 +714,7 @@
                 <Button x:Name="KnopfOffene" Margin="0,0,6,0" Visibility="Collapsed"
                         Style="{StaticResource DunklerKnopf}" Click="Offene_Click">
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="Offene Aufträge" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="OffeneText" Text="Fehlende Rückmeldung" VerticalAlignment="Center"/>
                         <Border Background="#E00000" CornerRadius="9" MinWidth="18" Height="18" Margin="6,0,0,0" Padding="4,0"
                                 VerticalAlignment="Center">
                             <TextBlock x:Name="OffeneZahl" Text="0" Foreground="White" FontWeight="Bold" FontSize="11"

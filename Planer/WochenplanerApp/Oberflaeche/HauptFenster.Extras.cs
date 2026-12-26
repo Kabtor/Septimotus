@@ -79,9 +79,11 @@ public partial class HauptFenster
         // kurze Menü wie beim Rechtsklick (HauptFenster.Rueckmeldung.cs)
         if (Plan.IsReadOnly)
         {
-            if (zelle is { IsEditing: false } && SucheEltern<DataGridRow>(element)?.Item is PlanZeile eigene
-                && ErledigtMenueStattListe(eigene, zelle.Column))
-                _klickZelle = (eigene, zelle.Column);
+            if (zelle is { IsEditing: false } && SucheEltern<DataGridRow>(element)?.Item is PlanZeile eigene)
+            {
+                if (ErledigtMenueStattListe(eigene, zelle.Column)) _klickZelle = (eigene, zelle.Column);
+                else if (zelle.Column is PlanSpalte { Feld: "Erledigt" }) Statuszeile.Text = ErledigtWarumNicht(eigene);
+            }
             return;
         }
         if (zelle == null || zelle.IsEditing || zelle.Column is not PlanSpalte { Auswahl: not null }) return;

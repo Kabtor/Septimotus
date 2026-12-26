@@ -4,6 +4,8 @@
 //  Wird das Fenster so schmal, dass die Knöpfe oben nicht mehr
 //  nebeneinander passen, wird die Leiste Stufe für Stufe kleiner:
 //    Stufe 0: alles da
+//    Stufe 0a (1.712, Wunsch 26.12.2026): zuallererst verliert der Knopf „Fehlende Rückmeldung“
+//              seinen Text, nur die rote Zahl bleibt
 //    Stufe 1: der Zeitraum neben "KW 48/2026" (01.12. – 07.12.) verschwindet
 //    --- seit 1.84 (Wunsch 29.11.2026) drei Stufen für Logo und Abteilung: ---
 //    Stufe 1a: das Logo verschwindet
@@ -75,8 +77,9 @@ public partial class HauptFenster
             // (bis Stufe 6), und erst danach wird das Bild weiter schmaler bis zur Mindestbreite.
             double platz = 0;
             for (int stufe = 0; stufe <= 6; stufe++)
+            for (int mitText = stufe == 0 ? 1 : 0; mitText >= 0; mitText--)
             {
-                platz = FreiBeiStufe(stufe);
+                platz = FreiBeiStufe(stufe, mitText == 1);
                 double halb = Math.Max(110, BannerVolleBreite() / 2) + 24;
                 if (platz >= halb)
                 {
@@ -91,12 +94,13 @@ public partial class HauptFenster
             }
         }
         for (int stufe = 0; stufe <= LetzteLeistenStufe; stufe++)
+        for (int mitText = stufe == 0 ? 1 : 0; mitText >= 0; mitText--)
         {
-            double platz = FreiBeiStufe(stufe);
+            double platz = FreiBeiStufe(stufe, mitText == 1);
             if (platz >= 0)
             {
                 // 1.129: zweites Logo nur, solange alles andere ganz da ist (verschwindet als Erstes)
-                if (stufe == 0 && !mitBanner) ZweitLogoSetzen(platz);
+                if (stufe == 0 && mitText == 1 && !mitBanner) ZweitLogoSetzen(platz);
                 return;
             }
         }
@@ -108,9 +112,12 @@ public partial class HauptFenster
     /// Stellt die Leiste auf diese Stufe und liefert den Platz, der dann noch frei ist
     /// (negativ = passt nicht).
     /// </summary>
-    private double FreiBeiStufe(int stufe)
+    private double FreiBeiStufe(int stufe, bool offeneMitText = false)
     {
         LeistenStufeSetzen(stufe);
+        // 1.712: „Fehlende Rückmeldung“ ohne Text = nur die rote Zahl (Tooltip sagt, worum es geht)
+        OffeneText.Visibility = offeneMitText ? Visibility.Visible : Visibility.Collapsed;
+        ((FrameworkElement)OffeneZahl.Parent).Margin = new Thickness(offeneMitText ? 6 : 0, 0, 0, 0);
         // Measure mit unendlicher Breite = "wie breit wärst du am liebsten?"
         // Der rechte Teil ("＋ Fenster", Name) wird ab Stufe 5 auch schmaler, darum beide messen.
         // Wichtig: ALLES darin als "neu messen" markieren, bis in jeden Knopf hinein. Ändert sich

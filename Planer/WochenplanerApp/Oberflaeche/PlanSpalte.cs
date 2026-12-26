@@ -118,7 +118,8 @@ public class PlanSpalte : DataGridTextColumn
     /// </summary>
     public bool LinksWennZuBreit { get; set; }
 
-    /// <summary>1.710: Eigenschaft der Zeile (bool); true = dickes rotes „!“ hinter dem Text (z. B. Rückmeldung überfällig).</summary>
+    /// <summary>1.710: Eigenschaft der Zeile (bool oder Zahl); true bzw. > 0 = dickes rotes „!“ hinter dem Text, bei einer Zahl
+    /// auch die Zahl (1.712, z. B. Anzahl fehlender Rückmeldungen).</summary>
     public string? WarnFeld { get; set; }
     private System.Reflection.PropertyInfo? _pWarn;
     private static readonly Brush WarnRot = Farbumwandler.Pinsel("#E00000")!;
@@ -505,8 +506,16 @@ public class PlanSpalte : DataGridTextColumn
             text.Inlines.Add(new System.Windows.Documents.Run(wert[(umbruch + 1)..]) { FontStyle = FontStyles.Italic });
         }
         else text.Text = wert;
-        if (_pWarn?.GetValue(z) is true)
-            text.Inlines.Add(new Run(" !") { Foreground = WarnRot, FontWeight = FontWeights.Black });
+        switch (_pWarn?.GetValue(z))
+        {
+            case true:
+                text.Inlines.Add(new Run(" !") { Foreground = WarnRot, FontWeight = FontWeights.Black });
+                break;
+            case int anzahl when anzahl > 0:
+                text.Inlines.Add(new Run(" !") { Foreground = WarnRot, FontWeight = FontWeights.Black });
+                text.Inlines.Add(new Run(" " + anzahl) { Foreground = WarnRot, FontWeight = FontWeights.Bold });
+                break;
+        }
 
         // Größe und Unterstrichen (Hervorhebung oder Link)
         // 1.187: ohne eigene Größe gilt die Schrift des Plans (Design, z. B. Old Robert 14 wie im Excel),
