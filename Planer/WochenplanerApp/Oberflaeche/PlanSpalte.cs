@@ -117,6 +117,11 @@ public class PlanSpalte : DataGridTextColumn
     /// statt mittig (sonst wird er links UND rechts abgeschnitten). Passt er, bleibt er mittig.
     /// </summary>
     public bool LinksWennZuBreit { get; set; }
+
+    /// <summary>1.710: Eigenschaft der Zeile (bool); true = dickes rotes „!“ hinter dem Text (z. B. Rückmeldung überfällig).</summary>
+    public string? WarnFeld { get; set; }
+    private System.Reflection.PropertyInfo? _pWarn;
+    private static readonly Brush WarnRot = Farbumwandler.Pinsel("#E00000")!;
     private System.Reflection.PropertyInfo? _pZweiteKursiv;
 
     /// <summary>
@@ -474,6 +479,7 @@ public class PlanSpalte : DataGridTextColumn
             _pTipp = Eigenschaft(TippFeld); _pZweiteKursiv = Eigenschaft(ZweiteZeileKursivFeld);
             _pRechts = Eigenschaft(RechtsFeld);
             _pMitte = Eigenschaft(MitteFeld);
+            _pWarn = Eigenschaft(WarnFeld);
             _formatText = IstFormatText;
             _gesucht = true;
         }
@@ -499,6 +505,8 @@ public class PlanSpalte : DataGridTextColumn
             text.Inlines.Add(new System.Windows.Documents.Run(wert[(umbruch + 1)..]) { FontStyle = FontStyles.Italic });
         }
         else text.Text = wert;
+        if (_pWarn?.GetValue(z) is true)
+            text.Inlines.Add(new Run(" !") { Foreground = WarnRot, FontWeight = FontWeights.Black });
 
         // Größe und Unterstrichen (Hervorhebung oder Link)
         // 1.187: ohne eigene Größe gilt die Schrift des Plans (Design, z. B. Old Robert 14 wie im Excel),

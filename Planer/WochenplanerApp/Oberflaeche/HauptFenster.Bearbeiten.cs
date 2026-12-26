@@ -1063,6 +1063,16 @@ public partial class HauptFenster
     // =================================================================
     private void Plan_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        // 1.710 (Anwender 26.12.2026): Entf in Erledigt nimmt den Status heraus, wie „(kein Status)“ im Menü,
+        // auch für Monteure in der eigenen Zeile (HauptFenster.Rueckmeldung.cs prüft das Recht)
+        if (!_bearbeitetGerade && e.Key == Key.Delete && Keyboard.Modifiers == ModifierKeys.None
+            && Plan.SelectedCells.Count == 1 && Plan.CurrentCell.Column is PlanSpalte { Feld: "Erledigt" }
+            && Plan.CurrentCell.Item is PlanZeile ez)
+        {
+            e.Handled = true;
+            StatusEntfernen(ez);
+            return;
+        }
         if (_bearbeitetGerade || Plan.IsReadOnly) return;   // im Eingabefeld gehören die Tasten dem Feld
         bool strg = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
 

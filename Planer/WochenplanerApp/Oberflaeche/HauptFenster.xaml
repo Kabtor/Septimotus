@@ -1104,7 +1104,7 @@
                               Schriftfarbe="#FFFFFF" ImmerFett="True"
                               CellStyle="{StaticResource ZelleBereitschaft}"/>
                 <o:PlanSpalte Header="Name" Feld="Name" Width="124" IsReadOnly="True" RechtsFeld="NameRechts" MitteFeld="NameMitte"
-                              SchriftFeld="NameSchrift" FettFeld="NameFett" KursivFeld="NameKursiv"
+                              SchriftFeld="NameSchrift" FettFeld="NameFett" KursivFeld="NameKursiv" WarnFeld="NameWarnung"
                               CellStyle="{StaticResource ZelleName}"/>
                 <o:PlanSpalte Header="ID" Feld="IdNummer" Width="26" Mittig="True" IsReadOnly="True"
                               SchriftFeld="IdSchrift" KursivFeld="IdKursiv"/>

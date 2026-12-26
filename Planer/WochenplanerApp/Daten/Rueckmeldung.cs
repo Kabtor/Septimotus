@@ -91,6 +91,18 @@ public static class Rueckmeldung
         return tage;   // z. B. Freitag eingetragen, heute Samstag = 0 (noch nichts fällig)
     }
 
+    /// <summary>
+    /// 1.710 (Anwender 26.12.2026): „über drei Tage fällig“ = mehr als 3 Arbeitstage nach dem Eintrag
+    /// (Sa/So zählen nicht). Liefert den letzten Tag, der heute schon so lange offen ist.
+    /// Beispiel: heute Freitag -> Montag derselben Woche (Di, Mi, Do, Fr = 4 Arbeitstage danach).
+    /// </summary>
+    public static DateOnly UeberfaelligBis(DateOnly heute, int tage = 3)
+    {
+        int n = 0;
+        for (var t = heute; ; t = t.AddDays(-1))
+            if (t.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday) && ++n > tage) return t.AddDays(-1);
+    }
+
     /// <summary>Blinktakt der Stufe (halbe Periode = so lange an, so lange aus).</summary>
     public static TimeSpan Takt(int stufe) => stufe switch
     {

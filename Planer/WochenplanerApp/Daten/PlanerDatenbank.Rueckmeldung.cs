@@ -163,4 +163,25 @@ public partial class PlanerDatenbank
                 ("@ab", Datumshilfe.FuerDatenbank(ab)), ("@heute", Datumshilfe.FuerDatenbank(heute)), ("@wer", verantwortlich));
         return liste;
     }
+
+    /// <summary>
+    /// 1.710 (Anwender 26.12.2026): alle Einträge von „ab“ bis „bis“ mit leerer Spalte Erledigt (ohne Abwesend),
+    /// für das rote Ausrufezeichen hinter dem Namen. Die Feinprüfung macht <see cref="Rueckmeldung.Pflicht"/>.
+    /// </summary>
+    public List<Rueckmeldung.PlanZeileDaten> OffeneRueckmeldungenAlle(DateOnly ab, DateOnly bis)
+    {
+        var liste = new List<Rueckmeldung.PlanZeileDaten>();
+        if (bis < ab) return liste;
+        string sql = """
+            SELECT e.datum, e.mitarbeiter_id, e.av_mitarbeiter_id, e.auftrag_nr, e.taetigkeit, e.hinweis, o.kuerzel AS org
+            FROM einsatz e
+            LEFT JOIN org o ON o.id = e.org_id
+            WHERE e.datum >= @ab AND e.datum <= @bis AND e.status_id IS NULL AND e.mitarbeiter_id IS NOT NULL
+              AND (o.id IS NULL OR o.ist_abwesend = 0)
+            """;
+        Abfrage(sql, r => liste.Add(new Rueckmeldung.PlanZeileDaten(Datumshilfe.AusDatenbank(r["datum"]), Zahl(r, "mitarbeiter_id"),
+                    Zahl(r, "av_mitarbeiter_id"), Text(r, "auftrag_nr"), Text(r, "taetigkeit"), Text(r, "hinweis"), Text(r, "org"))),
+                ("@ab", Datumshilfe.FuerDatenbank(ab)), ("@bis", Datumshilfe.FuerDatenbank(bis)));
+        return liste;
+    }
 }

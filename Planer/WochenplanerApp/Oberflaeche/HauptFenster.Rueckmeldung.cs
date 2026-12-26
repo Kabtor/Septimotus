@@ -43,6 +43,10 @@ public partial class HauptFenster
         if (_db == null || _db.RueckmeldungAb() is not { } ab) return zeilen;
         var heute = Datumshilfe.Heute;
         int? ich = _benutzer?.Id;
+        var ueberfaellig = Ueberfaellige(ab, heute);
+        for (int i = 0; i < zeilen.Count; i++)
+            if (zeilen[i].MitarbeiterId is int pm && zeilen[i].Art == Zeilenart.Person && ueberfaellig.Contains(pm))
+                zeilen[i] = zeilen[i] with { NameWarnung = true };
         for (int i = 0; i < zeilen.Count; i++)
         {
             var z = zeilen[i];
@@ -78,6 +82,32 @@ public partial class HauptFenster
         return zeilen;
     }
 
+    // 1.710: wer hat eine Rückmeldung seit über 3 Arbeitstagen offen? (1 Minute gemerkt, NeuLaden kommt oft)
+    private HashSet<int> _ueberfaellig = new();
+    private DateTime _ueberfaelligStand;
+    private DateOnly _ueberfaelligHeute;
+
+    private HashSet<int> Ueberfaellige(DateOnly ab, DateOnly heute)
+    {
+        if (DateTime.Now - _ueberfaelligStand < TimeSpan.FromMinutes(1) && _ueberfaelligHeute == heute) return _ueberfaellig;
+        _ueberfaelligStand = DateTime.Now;
+        _ueberfaelligHeute = heute;
+        try
+        {
+            if (Verbindungslage.Weg && !OfflineKopie.Modus) return _ueberfaellig;   // nicht auf die tote Verbindung warten
+            var bis = Rueckmeldung.UeberfaelligBis(heute);
+            _ueberfaellig = _db!.OffeneRueckmeldungenAlle(ab, bis)
+                                .Where(d => Rueckmeldung.Pflicht(d, ab))
+                                .Select(d => Rueckmeldung.Verantwortlich(d.MitarbeiterId, d.AvMitarbeiterId))
+                                .OfType<int>().ToHashSet();
+        }
+        catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben("Rückmeldung überfällig", stillerFehler); }
+        return _ueberfaellig;
+    }
+
+    /// <summary>Nach dem Setzen eines Status gleich neu zählen (sonst bliebe das „!“ bis zu einer Minute stehen).</summary>
+    private void UeberfaelligVergessen() => _ueberfaelligStand = DateTime.MinValue;
+
     private static Rueckmeldung.PlanZeileDaten RueckDaten(PlanZeile z) =>
         new(z.Datum, z.MitarbeiterId, z.AvMitarbeiterId, z.Auftrag, z.Taetigkeit, z.Hinweis, z.Org);
 
@@ -109,6 +139,17 @@ public partial class HauptFenster
         if (_db.NurLesen || OfflineKopie.Modus) return false;
         nurEigene = true;
         return _benutzer is { } ich && z.MitarbeiterId == ich.Id && _db.HatRechtHier(ich.Id, Rueckmeldung.RechtEigenerStatus);
+    }
+
+    /// <summary>1.710: Entf in Erledigt = Status entfernen (wie „(kein Status)“), nur wer hier Status setzen darf.</summary>
+    private void StatusEntfernen(PlanZeile zeile)
+    {
+        if (string.IsNullOrWhiteSpace(zeile.Erledigt)) return;
+        if (!DarfStatusSetzen(zeile, out bool nurEigene)) { Statuszeile.Text = "Den Status in dieser Zeile darfst du nicht ändern."; return; }
+        string? jetzt = zeile.Erledigt?.Split('\n')[0].Trim();
+        // wer nur die eigene Zeile darf, darf auch nur „seine“ Stufen wegnehmen (nicht Termin✓, nicht abgerechnet)
+        if (nurEigene && jetzt != null && !Rueckmeldung.EigeneDarf(jetzt)) { Statuszeile.Text = $"„{jetzt}“ kann nur ein Steuerer entfernen."; return; }
+        StatusSetzen(zeile, new (string, object?)[] { ("status_id", null) }, "");
     }
 
     /// <summary>
@@ -346,6 +387,7 @@ public partial class HauptFenster
     /// <summary>Status speichern, dann Plugins benachrichtigen (z. B. Rückfrage bei ✕) und neu zählen.</summary>
     private void StatusSetzen(PlanZeile z, (string, object?)[] werte, string symbol)
     {
+        UeberfaelligVergessen();   // 1.710
         int? gespeichert = Speichern(z, werte, $"Status bei {z.Name}");
         if (gespeichert == null && z.EinsatzId == null) return;
         GanzenAuftragMitziehen(z, werte, symbol);
