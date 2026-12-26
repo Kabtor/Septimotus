@@ -24,6 +24,7 @@ public static class FensterGroesse
 {
     /// <summary>Unter diesem Namen merkt sich das Fenster seinen Faktor (für spätere Größenänderungen).</summary>
     public const string FaktorSchluessel = "BlindFaktor";
+    private const string GrundSchluessel = "BlindGrundgroesse", SetztSchluessel = "BlindSetztGroesse";
 
     /// <summary>Faktor, den <see cref="Anpassen"/> dem Fenster gegeben hat (sonst 1).</summary>
     public static double FaktorVon(Window fenster)
@@ -116,10 +117,28 @@ public static class FensterGroesse
         inhalt.LayoutTransform = Math.Abs(faktor - 1) < 0.001 ? Transform.Identity : new ScaleTransform(faktor, faktor);
         if (Math.Abs(alt - faktor) < 0.001 || fenster.WindowState != WindowState.Normal) return;
         Rect b = SystemParameters.WorkArea;
-        double breite = double.IsNaN(fenster.Width) ? fenster.ActualWidth : fenster.Width;
-        double hoehe = double.IsNaN(fenster.Height) ? fenster.ActualHeight : fenster.Height;
-        if (breite > 0) fenster.Width = Math.Min(breite / alt * faktor, b.Width * 0.95);
-        if (hoehe > 0) fenster.Height = Math.Min(hoehe / alt * faktor, b.Height * 0.95);
+        // 1.703 (Anwender 26.12.2026: Materialfenster groß gezoomt und zurück -> Fenster zu klein, Inhalt gequetscht):
+        // Grundgröße (bei Faktor 1) merken und immer von ihr ausrechnen. Vorher wurde von der schon auf 95 % des
+        // Bildschirms begrenzten Größe zurückgerechnet, dabei ging Größe verloren.
+        if (fenster.Resources[GrundSchluessel] is not Size grund)
+        {
+            double breite = double.IsNaN(fenster.Width) ? fenster.ActualWidth : fenster.Width;
+            double hoehe = double.IsNaN(fenster.Height) ? fenster.ActualHeight : fenster.Height;
+            grund = new Size(breite / alt, hoehe / alt);
+            fenster.Resources[GrundSchluessel] = grund;
+            // zieht der Benutzer das Fenster selbst größer/kleiner, gilt das als neue Grundgröße
+            fenster.SizeChanged += (_, e) =>
+            {
+                if (fenster.Resources[SetztSchluessel] is true || fenster.WindowState != WindowState.Normal) return;
+                Rect w = SystemParameters.WorkArea;
+                if (e.NewSize.Width < w.Width * 0.95 - 2 && e.NewSize.Height < w.Height * 0.95 - 2)
+                    fenster.Resources[GrundSchluessel] = new Size(e.NewSize.Width / FaktorVon(fenster), e.NewSize.Height / FaktorVon(fenster));
+            };
+        }
+        fenster.Resources[SetztSchluessel] = true;
+        if (grund.Width > 0) fenster.Width = Math.Min(grund.Width * faktor, b.Width * 0.95);
+        if (grund.Height > 0) fenster.Height = Math.Min(grund.Height * faktor, b.Height * 0.95);
+        fenster.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () => fenster.Resources[SetztSchluessel] = false);
         fenster.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () => ImBildschirmHalten(fenster));
     }
 

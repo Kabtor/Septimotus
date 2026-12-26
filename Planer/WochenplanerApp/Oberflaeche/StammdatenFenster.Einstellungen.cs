@@ -52,6 +52,18 @@ public partial class StammdatenFenster
         ["geraetekalender_tage_zurueck"] = "Gerätekalender: Tage zurück",
         ["auftragspool_bereiche"] = "Auftragspool: Bereiche", ["auftragspool_download"] = "Auftragspool: Download-Ordner",
         ["auftragspool_steuerer"] = "Auftragspool: Steuerer", ["auftragspool_betriebsstellen"] = "Auftragspool: Betriebsstellen",
+        // 1.702 (Anwender 26.12.2026: „Groß und klein schreibung … im Menü dürfen die Texte richtig sein auch mit äöüß“)
+        ["auftragspool_bs_namen"] = "Auftragspool: Orte der Betriebsstellen",
+        ["adresse_link_zusatz"] = "Adress-Links: Zusatz für die Kartensuche",
+        ["fehlerprotokoll_ab"] = "Fehlerprotokolle ab (Datum)",
+        ["rueckmeldung_ab"] = "Rückmeldung in Erledigt ab (Stichtag)",
+        ["material_lager"] = "Material: Lager je Standort", ["material_ordner"] = "Material: Ordner für Bilder und Dokumente",
+        ["stoerung_dispatcher"] = "Störung: Dispatcher („Benachrichtigt von“)",
+        ["stoerung_an"] = "Störung: Mail „neue Störung“ an",
+        ["stoerung_team"] = "Störung: Team im Betreff",
+        ["stoerung_ad_abteilung"] = "Störung: Netzführung aus Abteilung (Adressbuch)",
+        ["stoerung_orte"] = "Störung: Orte und Kürzel je Betriebsstelle",
+        ["andere_feiertage"] = "Automatik: Feiertage anderer Dienste mitzählen", ["regionen_bevorzugen"] = "Automatik: Regionen bevorzugen",
     };
 
     /// <summary>Diese Einstellungen sind reine Zahlen (wird beim Speichern geprüft).</summary>
@@ -92,6 +104,11 @@ public partial class StammdatenFenster
         var s when s.StartsWith("auftrag") || s.StartsWith("sta_") => (BAuftraege, "Aufträge"),
         // Ablage-Ordner für Abrechnung und Archiv (bringt ein Plugin mit, z. B. für den Abrechnungs-Ablauf)
         "abrechnung_ordner" or "archiv_ordner" or "archiv_ordner_aus" => (BAuftraege, "Aufträge"),
+        // 1.702: Plugin-Werte in eigene Gruppen statt alle unter „Sonstiges“
+        "adresse_link_zusatz" => (BAuftraege, "Aufträge"),
+        "rueckmeldung_ab" => (BPlanen, "Rückmeldung"),
+        var s when s.StartsWith("material_") => (BSonstiges, "Material"),
+        var s when s.StartsWith("stoerung_") || s.Contains("_stoerung_") => (BSonstiges, "Störung erfassen"),
         _ => (BSonstiges, "Sonstiges"),
     };
 
@@ -114,8 +131,8 @@ public partial class StammdatenFenster
     /// <summary>Reihenfolge der Gruppen innerhalb eines Bereichs.</summary>
     private static readonly string[] Gruppen =
     {
-        "Name und Logo", "Rechte", GTeam, GAutomatik, "Mehrere Steuerer gleichzeitig", "Urlaub", "Aufbewahren",
-        "Farben im Plan", "Kalender", "Aufträge", "OneDrive und SharePoint", "Auftragspool", "Sonstiges",
+        "Name und Logo", "Rechte", GTeam, GAutomatik, "Mehrere Steuerer gleichzeitig", "Urlaub", "Rückmeldung", "Aufbewahren",
+        "Farben im Plan", "Kalender", "Aufträge", "OneDrive und SharePoint", "Auftragspool", "Störung erfassen", "Material", "Sonstiges",
     };
 
     /// <summary>Ausgeblendet: wird an anderer Stelle gepflegt oder ist nur für die Testdatenbank.</summary>
@@ -146,6 +163,9 @@ public partial class StammdatenFenster
     private static string Anzeigename(string schluessel)
     {
         if (EinstellungNamen.TryGetValue(schluessel, out var name)) return name;
+        // Plugins setzen oft ein Kürzel vor ihre Schlüssel („xyz_stoerung_an“): ohne Kürzel noch einmal nachsehen
+        if (Regex.Match(schluessel, @"^[a-z]{2,5}_(.+)$", RegexOptions.IgnoreCase) is { Success: true } ohne
+            && EinstellungNamen.TryGetValue(ohne.Groups[1].Value, out var name2)) return name2;
         if (schluessel.StartsWith("info_titel_", StringComparison.OrdinalIgnoreCase)) return "Infozeile " + schluessel[11..];
         if (Regex.Match(schluessel, @"^onedrive_(sharepoint|lokal)_(\d+)$", RegexOptions.IgnoreCase) is { Success: true } m)
             return (m.Groups[1].Value.Equals("lokal", StringComparison.OrdinalIgnoreCase) ? "OneDrive lokal " : "SharePoint-Link ") + m.Groups[2].Value;

@@ -237,6 +237,9 @@ public partial class HauptFenster
         if (_blindListenfenster.Contains(fenster)) return;
         _blindListenfenster.Add(fenster);
         fenster.Closed += (_, _) => _blindListenfenster.Remove(fenster);
+        // gemerkten eigenen Zoom dieser Fenster-Art übernehmen (1.703)
+        if (fenster.Resources[EigenerZoomSchluessel] is not double && GemerkteZooms().TryGetValue(ZoomArt(fenster), out var gemerkt))
+            fenster.Resources[EigenerZoomSchluessel] = Math.Clamp(gemerkt, 0.5, 3.0);
         void Anwenden() => FensterGroesse.GanzSkalieren(fenster, BlindFaktor * EigenerZoom(fenster));
         if (fenster.Content != null && fenster.IsLoaded) Anwenden();
         else fenster.Loaded += (_, _) => Anwenden();
@@ -251,6 +254,7 @@ public partial class HauptFenster
             e.Handled = true;
             double neu = Math.Round((EigenerZoom(fenster) + Math.Sign(e.Delta) * 0.1) * 10) / 10;
             fenster.Resources[EigenerZoomSchluessel] = Math.Clamp(neu, 0.5, 3.0);
+            ZoomMerken(fenster);
             Anwenden();
         };
         fenster.PreviewMouseDown += (_, e) =>
@@ -258,8 +262,40 @@ public partial class HauptFenster
             if (e.ChangedButton != MouseButton.Middle || (Keyboard.Modifiers & ModifierKeys.Control) == 0 || HatEigeneLupe(e.OriginalSource as DependencyObject)) return;
             e.Handled = true;
             fenster.Resources[EigenerZoomSchluessel] = 1.0;
+            ZoomMerken(fenster);
             Anwenden();
         };
+    }
+
+    // 1.703 (Anwender 26.12.2026: „die Zoomgrößen bleiben nicht gespeichert … sonst wäre das schön“):
+    // eigener Zoom je Fenster-Art in fenster_zoom.json auf diesem PC (wie VBA SaveSetting je UserForm).
+    private static Dictionary<string, double>? _gemerkteZooms;
+    private static string ZoomDatei => System.IO.Path.Combine(Daten.Fehlerprotokoll.Ordner, "fenster_zoom.json");
+    private static string ZoomArt(Window fenster) => fenster.GetType().FullName ?? fenster.GetType().Name;
+
+    private static Dictionary<string, double> GemerkteZooms()
+    {
+        if (_gemerkteZooms != null) return _gemerkteZooms;
+        try
+        {
+            _gemerkteZooms = System.IO.File.Exists(ZoomDatei)
+                ? System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, double>>(System.IO.File.ReadAllText(ZoomDatei)) ?? new()
+                : new();
+        }
+        catch (Exception) { _gemerkteZooms = new(); }
+        return _gemerkteZooms;
+    }
+
+    private static void ZoomMerken(Window fenster)
+    {
+        try
+        {
+            var alle = GemerkteZooms();
+            double z = EigenerZoom(fenster);
+            if (Math.Abs(z - 1) < 0.001) alle.Remove(ZoomArt(fenster)); else alle[ZoomArt(fenster)] = z;
+            System.IO.File.WriteAllText(ZoomDatei, System.Text.Json.JsonSerializer.Serialize(alle));
+        }
+        catch (Exception f) { Daten.Fehlerprotokoll.Schreiben("Fenster-Zoom merken", f); }
     }
 
     private const string EigenerZoomSchluessel = "EigenerZoom";
