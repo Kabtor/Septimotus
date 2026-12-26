@@ -41,7 +41,7 @@ public static class EinmalStarten
     /// Beim Start aufrufen. true = wir sind der erste Planer, weitermachen.
     /// false = es läuft schon einer; der wurde nach vorne geholt, dieser Start soll sich beenden.
     /// </summary>
-    public static bool IstErster()
+    public static bool IstErster(string? link = null)
     {
         string name = "Wochenplaner_" + OrdnerKennung();
         try
@@ -56,6 +56,8 @@ public static class EinmalStarten
             // Es läuft schon einer: ihm erlauben, sich nach vorne zu holen, dann klingeln.
             // (Windows lässt sonst nur das Programm nach vorne, mit dem der Benutzer gerade arbeitet.)
             AllowSetForegroundWindow(ASFW_ANY);
+            // 1.709: Start über einen Planer-Link: den Link für den laufenden Planer hinlegen (Daten/PlanerLink.cs)
+            if (link != null) Wochenplaner.Daten.PlanerLink.Hinterlegen(OrdnerKennung(), link);
             if (EventWaitHandle.TryOpenExisting(@"Local\" + name + "_vorne", out var klingel))
                 using (klingel) klingel.Set();
             return false;
@@ -67,6 +69,9 @@ public static class EinmalStarten
     }
 
     /// <summary>Im ersten Planer: auf die Klingel hören und dann das Hauptfenster nach vorne holen.</summary>
+    /// <summary>1.709: Wird nach dem Klingeln aufgerufen, wenn der zweite Start einen Link mitgebracht hat.</summary>
+    public static Action<string>? LinkAngekommen { get; set; }
+
     public static void AufKlingelHoeren(Application app)
     {
         if (_klingel == null) return;
@@ -74,7 +79,11 @@ public static class EinmalStarten
         {
             // Läuft im Hintergrund und wartet, bis ein zweiter Start klingelt
             while (_klingel.WaitOne())
-                app.Dispatcher.BeginInvoke(() => NachVorne(app.MainWindow));
+                app.Dispatcher.BeginInvoke(() =>
+                {
+                    NachVorne(app.MainWindow);
+                    if (Wochenplaner.Daten.PlanerLink.Abholen(OrdnerKennung()) is { } link) LinkAngekommen?.Invoke(link);
+                });
         })
         { IsBackground = true, Name = "Wochenplaner-Klingel" };   // IsBackground: stirbt mit dem Programm
         faden.Start();

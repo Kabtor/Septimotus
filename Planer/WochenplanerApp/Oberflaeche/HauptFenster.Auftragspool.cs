@@ -926,6 +926,14 @@ public partial class HauptFenster
     /// ausPool = false: Aufruf aus einem Plugin (Schnittstelle 11), dann schließt Esc danach nicht den Pool.
     /// Rückgabe false = Eintrag gerade ausgeblendet.
     /// </summary>
+    /// <summary>1.709: Link aus einer Mail (septimotus://eintrag/ID/Datum): zum Eintrag springen.</summary>
+    internal void LinkOeffnen(string link)
+    {
+        if (!PlanerLink.Lesen(link, out int id, out var datum) || _db == null) return;
+        if (!EintragZeigen(id, datum, ausPool: false))
+            StatusMelden("Den Eintrag aus dem Link gibt es nicht mehr (gelöscht oder verschoben).");
+    }
+
     private bool EintragZeigen(int einsatzId, DateOnly datum, bool ausPool = true)
     {
         if (Datumshilfe.Montag(datum) != _angezeigterMontag) ZeigeWoche(datum);

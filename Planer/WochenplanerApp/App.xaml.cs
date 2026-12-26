@@ -10,6 +10,7 @@
 using System.Windows;
 using System.Windows.Threading;
 using Wochenplaner.Oberflaeche;
+using Wochenplaner.Daten;
 
 namespace Wochenplaner;
 
@@ -93,7 +94,9 @@ public partial class App : Application
     private void Start(object sender, StartupEventArgs e)
     {
         // Läuft der Planer schon? Dann holt EinmalStarten.cs ihn nach vorne, und wir hören auf.
-        if (!EinmalStarten.IstErster())
+        // 1.709: Start über einen Link „septimotus://eintrag/…“ (Daten/PlanerLink.cs)
+        string? link = e.Args.FirstOrDefault(a => PlanerLink.Lesen(a, out _, out _));
+        if (!EinmalStarten.IstErster(link))
         {
             Shutdown();
             return;
@@ -124,6 +127,9 @@ public partial class App : Application
         // 1.620: fertig geladenes Update beim Beenden einspielen, aber nicht, wenn Windows gerade herunterfährt
         SessionEnding += (_, _) => Wochenplaner.Daten.Aktualisierung.WindowsEndet = true;
         Exit += (_, _) => Wochenplaner.Daten.Aktualisierung.BeimBeendenEinspielen();
+        PlanerLink.Registrieren();   // 1.709: Links in Mails öffnen diesen Planer
+        EinmalStarten.LinkAngekommen = l => haupt.LinkOeffnen(l);
+        if (link != null) haupt.Dispatcher.BeginInvoke(() => haupt.LinkOeffnen(link), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         EinmalStarten.AufKlingelHoeren(this);   // ab jetzt: zweiter Start holt dieses Fenster nach vorne
     }
 
