@@ -27,6 +27,8 @@ namespace Wochenplaner.Oberflaeche;
 
 public partial class HauptFenster
 {
+    private static int _reportZoom = 100;   // Strg + Mausrad im Report-Fenster (nur diese Sitzung)
+
     private void ReportZeigen()
     {
         if (_db == null) return;
@@ -347,8 +349,15 @@ public partial class HauptFenster
         DockPanel.SetDock(unten, Dock.Bottom);
         alles.Children.Add(oben);
         alles.Children.Add(unten);
-        alles.Children.Add(new ScrollViewer { Content = ergebnis, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        var rollen = new ScrollViewer { Content = ergebnis, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        alles.Children.Add(rollen);
         fenster.Content = alles;
+        // 1.753 (Anwender 28.12.2026): Strg + Mausrad zoomt den Inhalt (wie Auftragspool und Listen), Strg + Rad-Klick = 100 %,
+        // Rad-Klick = Steuerkreuz-Rollen; der Zoom bleibt für diese Sitzung. Blindfisch des Planers gilt auch hier.
+        ListeZoomEinrichten(ergebnis, _reportZoom, (prozent, _) => _reportZoom = prozent);
+        AutoRollenAn(fenster, ev => fenster.IsMouseOver && rollen.IsMouseOver ? (rollen, rollen) : (null, null));
+        SeitlichRollenAn(fenster, () => fenster.IsMouseOver && rollen.IsMouseOver ? rollen : null);
+        BlindfischListenfensterAnmelden(fenster);
         fenster.Loaded += (_, _) => Auswerten();
         fenster.Show();
     }
