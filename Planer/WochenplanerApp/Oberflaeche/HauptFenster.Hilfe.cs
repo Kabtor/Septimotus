@@ -63,6 +63,7 @@ public partial class HauptFenster
         var suchText = new TextBlock { Text = "Suchen:", Foreground = schrift, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
         DockPanel.SetDock(suchText, Dock.Left);
         var suche = new TextBox { FontSize = 14, MinHeight = 28, VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "Ein oder mehrere Wörter, z. B. „Woche“ oder „Link“" };
+        ToolTipService.SetPlacement(suche, System.Windows.Controls.Primitives.PlacementMode.Top);   // nicht über die Überschrift darunter
         System.Windows.Automation.AutomationProperties.SetName(suche, "Hilfe durchsuchen");
         suchZeile.Children.Add(suchText);
         suchZeile.Children.Add(suche);
@@ -169,9 +170,9 @@ public partial class HauptFenster
         fenster.Show();
     }
     /// <summary>
-    /// 1.723 (Bericht Bedienbarkeit, Punkt 33): Tooltips der Knöpfe in einer Leiste oben erscheinen unter der
-    /// ganzen Leiste statt am Mauszeiger, damit sie bei großer Ansicht nicht Leiste und Spaltenköpfe verdecken.
-    /// Gerechnet wird beim Öffnen (die Leiste kann je nach Größe ein- oder zweizeilig sein).
+    /// 1.723 (Bericht Bedienbarkeit, Punkt 33): Tooltips der Knöpfe in einer Leiste oben erscheinen rechts neben
+    /// dem Knopf, auf Höhe der Leiste, statt darunter. So verdecken sie die Spaltenköpfe nicht (Live-Test 27.12.2026:
+    /// unter der Leiste lagen sie genau auf den Spaltenköpfen). Ist rechts kein Platz, setzt Windows sie links daneben.
     /// </summary>
     private static void TooltipsUnterLeiste(FrameworkElement leiste)
     {
@@ -180,9 +181,10 @@ public partial class HauptFenster
             if (e.Source is not FrameworkElement el || !leiste.IsVisible || !el.IsDescendantOf(leiste)) return;
             try
             {
-                double unten = leiste.TranslatePoint(new Point(0, leiste.ActualHeight), el).Y;   // Unterkante der Leiste, vom Knopf aus
-                ToolTipService.SetPlacement(el, System.Windows.Controls.Primitives.PlacementMode.Bottom);
-                ToolTipService.SetVerticalOffset(el, Math.Max(0, unten - el.ActualHeight) + 2);
+                double oben = leiste.TranslatePoint(new Point(0, 0), el).Y;   // Oberkante der Leiste, vom Knopf aus
+                ToolTipService.SetPlacement(el, System.Windows.Controls.Primitives.PlacementMode.Right);
+                ToolTipService.SetHorizontalOffset(el, 4);
+                ToolTipService.SetVerticalOffset(el, Math.Min(0, oben) + 2);
             }
             catch (InvalidOperationException) { /* nicht im selben Fenster: wie bisher */ }
         }), handledEventsToo: true);

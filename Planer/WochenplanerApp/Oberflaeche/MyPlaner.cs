@@ -637,6 +637,7 @@ public partial class MyPlaner : DockPanel
     // Plan dahinter) kurz danach die oberste Woche im Bild. Erst nach einer kleinen Pause, damit beim Rollen
     // nicht jede überflogene Woche geladen wird. VBA-Vergleich: Application.OnTime Now + 0,4 s, neu gestellt bei jeder Bewegung.
     private DispatcherTimer? _kwNachziehen;
+    private DateTime _nutzerRollt = DateTime.MinValue;
     private void KwLeisteNachziehen()
     {
         _kwNachziehen ??= new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, (_, _) =>
@@ -2288,6 +2289,13 @@ public partial class MyPlaner : DockPanel
             PanningMode = PanningMode.VerticalOnly, Focusable = false
         };
         _roller.ScrollChanged += MonatGescrollt;
+        // Nur wenn der Nutzer selbst rollt (Mausrad, Bildlaufleiste, Tasten, Wischen), zieht die KW-Leiste nach.
+        // Rollt das Programm selbst (Öffnen der Ansicht, Wochen vorne anfügen), bleibt die gewählte Woche.
+        _roller.PreviewMouseWheel += (_, _) => _nutzerRollt = DateTime.UtcNow;
+        _roller.PreviewMouseLeftButtonDown += (_, _) => _nutzerRollt = DateTime.UtcNow;
+        _roller.PreviewMouseMove += (_, me) => { if (me.LeftButton == MouseButtonState.Pressed) _nutzerRollt = DateTime.UtcNow; };
+        _roller.PreviewKeyDown += (_, _) => _nutzerRollt = DateTime.UtcNow;
+        _roller.PreviewTouchMove += (_, _) => _nutzerRollt = DateTime.UtcNow;
         EckeAnbinden(monatEcke, _roller);
         aussen.Children.Add(_roller);
         _flaeche.Children.Add(aussen);
@@ -2412,7 +2420,7 @@ public partial class MyPlaner : DockPanel
     {
         MonatTitel();
         if (_bautGerade || _roller == null) return;
-        if (e.VerticalChange != 0) KwLeisteNachziehen();
+        if (e.VerticalChange != 0 && (DateTime.UtcNow - _nutzerRollt).TotalSeconds < 1.5) KwLeisteNachziehen();
         if (e.VerticalChange != 0) Sicherstellen(SichtbareWochen(), vorne: true);
         // 1.365: Während ein Termin gezogen wird (Mitrollen am Rand), nicht umbauen, sonst wäre der gezogene
         // Termin weg. Weitere Wochen kommen beim nächsten Rollen nach dem Loslassen dazu.
@@ -2438,7 +2446,9 @@ public partial class MyPlaner : DockPanel
     private DateOnly ObersterMonatsTag()
     {
         if (_roller == null) return _anker;
-        int index = (int)(_roller.VerticalOffset / Math.Max(1, ZeilenHoehe));
+        // Gerundet statt abgeschnitten: steht die Bildkante knapp über einer Zeilengrenze (z. B. 0,98 Zeilen
+        // gerollt), gilt schon die nächste Woche als oberste (Live-Test 27.12.2026: KW-Leiste blieb eine Woche zurück).
+        int index = (int)Math.Floor(_roller.VerticalOffset / Math.Max(1, ZeilenHoehe) + 0.5);
         return _monatErste.AddDays(7 * index);
     }
 

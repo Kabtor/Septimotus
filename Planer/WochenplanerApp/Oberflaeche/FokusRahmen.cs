@@ -17,6 +17,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 
 namespace Wochenplaner.Oberflaeche;
 
@@ -29,9 +30,16 @@ public static class FokusRahmen
     {
         if (_angemeldet) return;
         _angemeldet = true;
-        foreach (var typ in new[] { typeof(ButtonBase), typeof(ListBox), typeof(ListBoxItem), typeof(ComboBox), typeof(TabItem) })
+        foreach (var typ in Typen)
             EventManager.RegisterClassHandler(typ, FrameworkElement.LoadedEvent, new RoutedEventHandler(Setzen));
+        // Loaded kommt bei Steuerelementen ohne eigenen Loaded-Handler nicht an (WPF schickt es nur dorthin,
+        // wo jemand zuhört). Darum zusätzlich kurz bevor ein Element die Tastatur bekommt: dann ist der Rahmen
+        // gesetzt, bevor Windows ihn zeichnet (Live-Test 27.12.2026: es blieb die gepunktete Linie).
+        EventManager.RegisterClassHandler(typeof(UIElement), Keyboard.PreviewGotKeyboardFocusEvent,
+            new KeyboardFocusChangedEventHandler((_, e) => { if (e.NewFocus is FrameworkElement fe && Typen.Any(t => t.IsInstanceOfType(fe))) Setzen(fe, e); }));
     }
+
+    private static readonly Type[] Typen = { typeof(ButtonBase), typeof(ListBox), typeof(ListBoxItem), typeof(ComboBox), typeof(TabItem) };
 
     private static void Setzen(object sender, RoutedEventArgs e)
     {

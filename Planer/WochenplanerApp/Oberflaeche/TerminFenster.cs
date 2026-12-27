@@ -226,6 +226,16 @@ public class TerminFenster : Window
         tagKnopf.ToolTip = "Speichern und im My-Planer die Tagesansicht dieses Tages zeigen";
         tagKnopf.Click += (_, _) => { TagZeigen = true; if (nurLesen) Melden(); else Uebernehmen(); };
         DockPanel.SetDock(knoepfe, Dock.Bottom);
+        // Tab läuft durch die Knöpfe so, wie man sie sieht: von links nach rechts (sonst käme „Abbrechen“ vor
+        // „Speichern“, weil rechts angedockte Knöpfe von außen nach innen eingefügt werden). Die Knöpfe kommen
+        // nach den Feldern dran.
+        KeyboardNavigation.SetTabNavigation(knoepfe, KeyboardNavigationMode.Local);
+        var links = knoepfe.Children.OfType<Button>().Where(b => DockPanel.GetDock(b) == Dock.Left).ToList();
+        var rechts = knoepfe.Children.OfType<Button>().Where(b => DockPanel.GetDock(b) == Dock.Right).Reverse().ToList();
+        int tabNr = 0;
+        foreach (var b in links.Concat(rechts)) KeyboardNavigation.SetTabIndex(b, tabNr++);
+        KeyboardNavigation.SetTabIndex(_kopf, 0);
+        KeyboardNavigation.SetTabIndex(knoepfe, 2);
         aussen.Children.Add(knoepfe);
 
         // ---- Inhalt ----------------------------------------------------------
@@ -378,6 +388,7 @@ public class TerminFenster : Window
         reihe++;
         _auftrag.LostKeyboardFocus += (_, _) => QrZeigen();
 
+        KeyboardNavigation.SetTabIndex(inhalt, 1);
         aussen.Children.Add(inhalt);
         Content = aussen;
 

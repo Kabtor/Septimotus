@@ -23,6 +23,7 @@ using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 
 namespace Wochenplaner.Oberflaeche;
 
@@ -35,10 +36,35 @@ public static class Vorlesen
     {
         if (_eingerichtet) return;
         _eingerichtet = true;
-        var beimLaden = new RoutedEventHandler((s, _) => { try { NameSetzen(s as FrameworkElement); } catch (Exception) { /* nur eine Hilfe */ } });
-        EventManager.RegisterClassHandler(typeof(ButtonBase), FrameworkElement.LoadedEvent, beimLaden);
-        EventManager.RegisterClassHandler(typeof(TextBox), FrameworkElement.LoadedEvent, beimLaden);
-        EventManager.RegisterClassHandler(typeof(ComboBox), FrameworkElement.LoadedEvent, beimLaden);
+        // Loaded kommt nur bei Elementen an, an denen schon jemand zuhört (Live-Test 27.12.2026: Kalender, Suchen,
+        // Zahnrad ohne Namen). Darum: beim Laden jedes Fensters einmal den ganzen Baum durchgehen, und zusätzlich
+        // jedes Element benennen, kurz bevor es die Tastatur bekommt (später dazugekommene Knöpfe).
+        EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler((s, _) =>
+        {
+            if (s is Window w)
+                w.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () => { try { Durchgehen(w); } catch (Exception) { } });
+        }));
+        EventManager.RegisterClassHandler(typeof(UIElement), Keyboard.PreviewGotKeyboardFocusEvent, new KeyboardFocusChangedEventHandler((_, e) =>
+        {
+            if (e.NewFocus is ButtonBase or TextBox or ComboBox)
+                try { NameSetzen(e.NewFocus as FrameworkElement); } catch (Exception) { /* nur eine Hilfe */ }
+        }));
+    }
+
+    /// <summary>Alle Knöpfe und Felder im Fenster benennen. Den Inhalt von Tabellen (Plan-Zellen) lassen wir aus: Tempo.</summary>
+    private static void Durchgehen(DependencyObject wurzel)
+    {
+        var offen = new Stack<DependencyObject>();
+        offen.Push(wurzel);
+        int n = 0;
+        while (offen.Count > 0 && n++ < 20000)
+        {
+            var d = offen.Pop();
+            if (d is DataGridRow or DataGridCell) continue;
+            if (d is ButtonBase or TextBox or ComboBox) NameSetzen(d as FrameworkElement);
+            int k = System.Windows.Media.VisualTreeHelper.GetChildrenCount(d);
+            for (int i = 0; i < k; i++) offen.Push(System.Windows.Media.VisualTreeHelper.GetChild(d, i));
+        }
     }
 
     /// <summary>Namen setzen, wenn noch keiner da ist (ein von Hand gesetzter Name bleibt).</summary>
