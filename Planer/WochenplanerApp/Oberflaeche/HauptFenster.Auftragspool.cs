@@ -181,7 +181,7 @@ public partial class HauptFenster
         // 1.263: Knöpfe der Plugins (z. B. heruntergeladene Aufträge anlegen)
         var pluginKnoepfe = Erweiterungen.Auftraege.PoolKnoepfe.Select(k => (Knopf: Knopf("…", ""), k.Beschriftung, k.Klick)).ToList();
         var uebernehmen = Knopf("In markierte Planzeile", "Den markierten Auftrag in die markierte Zeile des Plans eintragen.\n" +
-                                "Auch: Doppelklick auf Nummer/Status, oder den Auftrag mit der Maus in den Plan ziehen.");
+                                "Auch: den Auftrag mit der Maus in den Plan ziehen. Doppelklick öffnet „Auftrag bearbeiten“.");
         var ordnerAuf = Knopf("Ordner öffnen", "Den Auftragsordner im Explorer öffnen");
         var knoepfe = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
         foreach (var k in pluginKnoepfe) knoepfe.Children.Add(k.Knopf);
