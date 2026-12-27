@@ -10,8 +10,10 @@
 //  und eine Karte "Fahrzeuge": wie viele Tage jedes Fahrzeug im Einsatz war.
 //  Die Regeln, was zählt, stehen in Daten/PlanerDatenbank.Report.cs.
 //  Wird später erweitert (Wunsch 29.11.2026).
-//  VBA-Vergleich: wie ein eigenes Auswertungsblatt mit zwei Datumsfeldern
-//  und einem Knopf "Auswerten".
+//  Ändert man Von/Bis oder drückt eine Schnellwahl, rechnet der Report
+//  gleich neu (kein Knopf "Auswerten" mehr).
+//  VBA-Vergleich: wie ein Auswertungsblatt, dessen Worksheet_Change bei
+//  jeder Datumsänderung neu rechnet.
 // =====================================================================
 using System.IO;
 using System.Windows;
@@ -54,13 +56,18 @@ public partial class HauptFenster
             teil.Children.Add(feld);
             return teil;
         }
-        var auswerten = new Button { Content = "Auswerten", Style = knopfStil,
-                                     VerticalAlignment = VerticalAlignment.Bottom, IsDefault = true };
-        Knoepfe.Haupt(auswerten);
+        // Anwender 27.12.2026: kein Knopf „Auswerten“ mehr. Von/Bis ändern rechnet nach kurzer Pause neu
+        // (damit nicht bei jeder getippten Ziffer), Enter sofort. Schnellwahl in derselben Zeile.
         var zeitraum = new WrapPanel();
         zeitraum.Children.Add(Beschriftet("Von", KalenderFeld.Bauen(von, feiertage, Heute), 150));
         zeitraum.Children.Add(Beschriftet("Bis", KalenderFeld.Bauen(bis, feiertage, Heute), 150));
-        zeitraum.Children.Add(auswerten);
+        var warten = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
+        bool selbstGesetzt = false;      // Auswerten schreibt das Datum schön formatiert zurück: das nicht als Änderung zählen
+        void Geaendert()
+        {
+            if (selbstGesetzt || !fenster.IsLoaded) return;
+            warten.Stop(); warten.Start();
+        }
 
         // 1.132 (Wunsch): Umschalter unter dem Zeitraum, je Team-Org eine Karte und die Karte "Fahrzeuge"
         var teamOrgs = _teamOrgs.ToList();
@@ -77,8 +84,13 @@ public partial class HauptFenster
         // Kopiertext der Plugin-Abschnitte je Team-Org (für "Kopieren (für Excel)")
         var pluginTexte = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
 
-        var umschalter = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
-        var knoepfe = new List<Button>();
+        // Anwender 27.12.2026: Karten als Reiter wie in den Grunddaten (Mitarbeiter, Fahrzeuge … Einstellungen)
+        var umschalter = new TabControl
+        {
+            Background = Brushes.Transparent, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0),
+            BorderBrush = (Brush)Application.Current.FindResource("LeisteSchriftLeise"), Margin = new Thickness(0, 10, 0, 0)
+        };
+        var reiterStil = (Style)Application.Current.FindResource("DunklerReiter");
         void Karte(int nr)
         {
             ergebnis.Child = karten[nr].Inhalt;
@@ -90,32 +102,26 @@ public partial class HauptFenster
                 fenster.Left = Math.Max(SystemParameters.WorkArea.Left + 10, fenster.Left - (neu - fenster.Width) / 2);
                 fenster.Width = neu;
             }
-            // gewählte Karte in der Akzentfarbe, die anderen normal (wie ein Reiter)
-            for (int i = 0; i < knoepfe.Count; i++)
-            {
-                var k = knoepfe[i];
-                if (i == nr) { k.Background = akzent; k.Foreground = Brushes.White; k.FontWeight = FontWeights.SemiBold; }
-                else { k.ClearValue(Control.BackgroundProperty); k.ClearValue(Control.ForegroundProperty); k.ClearValue(Control.FontWeightProperty); }
-            }
         }
-        for (int i = 0; i < karten.Count; i++)
-        {
-            int nr = i;
-            var k = new Button { Content = karten[i].Name, Style = knopfStil, Padding = new Thickness(22, 5, 22, 5),
-                                 Margin = new Thickness(i == 0 ? 0 : 4, 0, 0, 4) };
-            k.Click += (_, _) => Karte(nr);
-            knoepfe.Add(k);
-            umschalter.Children.Add(k);
-        }
+        foreach (var (name, _) in karten) umschalter.Items.Add(new TabItem { Header = name, Style = reiterStil });
+        umschalter.SelectionChanged += (_, e) => { if (e.OriginalSource == umschalter && umschalter.SelectedIndex >= 0) Karte(umschalter.SelectedIndex); };
+        umschalter.SelectedIndex = 0;
         Karte(0);
 
-        // Schnellwahl
-        var schnell = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+        // Schnellwahl (in der Zeile mit Von/Bis)
+        var schnell = zeitraum;
         void Schnell(string text, DateOnly a, DateOnly b)
         {
-            var k = new Button { Content = text, Style = knopfStil, Margin = new Thickness(0, 0, 6, 0) };
+            var k = new Button { Content = text, Style = knopfStil, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Bottom };
             Knoepfe.Normal(k);
-            k.Click += (_, _) => { von.Text = Datumshilfe.Anzeige(a); bis.Text = Datumshilfe.Anzeige(b); Auswerten(); };
+            k.Click += (_, _) =>
+            {
+                selbstGesetzt = true;
+                von.Text = Datumshilfe.Anzeige(a); bis.Text = Datumshilfe.Anzeige(b);
+                selbstGesetzt = false;
+                warten.Stop();
+                Auswerten(true);
+            };
             schnell.Children.Add(k);
         }
         var monat1 = new DateOnly(heute.Year, heute.Month, 1);
@@ -198,13 +204,19 @@ public partial class HauptFenster
             return t;
         }
 
-        void Auswerten()
+        // laut = Hinweis bei falschem Datum (Enter, Schnellwahl). Beim Tippen still warten, bis das Datum stimmt.
+        void Auswerten(bool laut = false)
         {
             if (!Datumshilfe.VersucheEingabe(von.Text, heute, out var a) || !Datumshilfe.VersucheEingabe(bis.Text, heute, out var b))
-            { Meldung.Show(fenster, "Bitte „Von“ und „Bis“ eintragen (TT.MM.JJJJ).", "Report", MessageBoxButton.OK, MessageBoxImage.Information); return; }
-            if (b < a) { Meldung.Show(fenster, "„Bis“ liegt vor „Von“.", "Report", MessageBoxButton.OK, MessageBoxImage.Information); return; }
-            von.Text = Datumshilfe.Anzeige(a);
-            bis.Text = Datumshilfe.Anzeige(b);
+            {
+                if (laut) Meldung.Show(fenster, "Bitte „Von“ und „Bis“ eintragen (TT.MM.JJJJ).", "Report", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            if (b < a) { if (laut) Meldung.Show(fenster, "„Bis“ liegt vor „Von“.", "Report", MessageBoxButton.OK, MessageBoxImage.Information); return; }
+            selbstGesetzt = true;
+            if (!von.IsKeyboardFocusWithin) von.Text = Datumshilfe.Anzeige(a);
+            if (!bis.IsKeyboardFocusWithin) bis.Text = Datumshilfe.Anzeige(b);
+            selbstGesetzt = false;
             ReportErgebnis r;
             try { r = db.LadeReport(a, b, teamOrgs); }
             catch (Exception f) { Meldung.Show(fenster, Fehlerprotokoll.Verstaendlich(f), "Report", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
@@ -230,7 +242,7 @@ public partial class HauptFenster
                          () => TrefferZeigen(fenster, $"Keine {org}-Arbeit", team.OhnePruefen, grundKopf: "Warum nicht gezählt"));
 
                 // Abschnitte der Plugins (bei uns: Team-Arbeiten aus der Auftragsliste, 1.132)
-                var anfrage = new ReportAnfrage(org, a, b, team.Eintraege, Auswerten, tag => { ZeigeWoche(tag, true); Activate(); });
+                var anfrage = new ReportAnfrage(org, a, b, team.Eintraege, () => Auswerten(), tag => { ZeigeWoche(tag, true); Activate(); });
                 var texte = pluginTexte[org] = new List<string>();
                 foreach (var (vonPlugin, abschnitt, fehler) in ReportErweiterung.Bauen(anfrage))
                 {
@@ -265,7 +277,7 @@ public partial class HauptFenster
             {
                 var (vonPlugin, name, _, bauen) = pluginKarten[i];
                 var karte = karten[fahrzeugNr + 1 + i].Inhalt;
-                var anfrage = new ReportAnfrage(name, a, b, Array.Empty<ReportEintrag>(), Auswerten, tag => { ZeigeWoche(tag, true); Activate(); });
+                var anfrage = new ReportAnfrage(name, a, b, Array.Empty<ReportEintrag>(), () => Auswerten(), tag => { ZeigeWoche(tag, true); Activate(); });
                 var (abschnitt, fehler) = ReportErweiterung.KarteBauen(vonPlugin, bauen, anfrage);
                 if (abschnitt?.Inhalt is FrameworkElement element)
                 {
@@ -275,7 +287,12 @@ public partial class HauptFenster
                 else if (fehler != null) karte.Children.Add(Text($"Plugin „{vonPlugin}“: {fehler}", 13, false, leise));
             }
         }
-        auswerten.Click += (_, _) => Auswerten();
+        warten.Tick += (_, _) => { warten.Stop(); Auswerten(); };
+        von.TextChanged += (_, _) => Geaendert();
+        bis.TextChanged += (_, _) => Geaendert();
+        foreach (var feld in new[] { von, bis })
+            feld.PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Enter) { warten.Stop(); Auswerten(true); e.Handled = true; } };
+        fenster.Closed += (_, _) => warten.Stop();
 
         // Kopieren für Excel: Tabulator zwischen den Spalten
         var kopieren = new Button { Content = "Kopieren (für Excel)", Style = knopfStil,
@@ -316,7 +333,6 @@ public partial class HauptFenster
 
         var oben = new StackPanel();
         oben.Children.Add(zeitraum);
-        oben.Children.Add(schnell);
         oben.Children.Add(umschalter);
         var alles = new DockPanel { Margin = new Thickness(14) };
         DockPanel.SetDock(oben, Dock.Top);
