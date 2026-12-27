@@ -71,7 +71,7 @@ public partial class HauptFenster
         // 1.745: Karten der Plugins (z. B. „Aufträge“) hinter „Fahrzeuge“
         var pluginKarten = ReportErweiterung.Karten.ToList();
         foreach (var pk in pluginKarten) karten.Add((pk.Name, new StackPanel()));
-        var pluginKartenTexte = new List<string>();
+        var pluginKartenTexte = new List<ReportAbschnitt>();   // 1.746: Abschnitt merken, Text erst beim Kopieren holen
         var ergebnis = new Border { Margin = new Thickness(0, 12, 0, 0), Child = karten[0].Inhalt };
         ReportErgebnis? letztes = null;
         // Kopiertext der Plugin-Abschnitte je Team-Org (für "Kopieren (für Excel)")
@@ -270,7 +270,7 @@ public partial class HauptFenster
                 if (abschnitt?.Inhalt is FrameworkElement element)
                 {
                     karte.Children.Add(element);
-                    if (!string.IsNullOrWhiteSpace(abschnitt.KopierText)) pluginKartenTexte.Add(abschnitt.KopierText.TrimEnd());
+                    pluginKartenTexte.Add(abschnitt);
                 }
                 else if (fehler != null) karte.Children.Add(Text($"Plugin „{vonPlugin}“: {fehler}", 13, false, leise));
             }
@@ -300,7 +300,7 @@ public partial class HauptFenster
             }
             sb.AppendLine("Fahrzeug\tTage");
             foreach (var (name, tage) in r.Fahrzeuge) sb.AppendLine($"{name}\t{tage}");
-            foreach (var t in pluginKartenTexte) { sb.AppendLine(); sb.AppendLine(t); }
+            foreach (var t in pluginKartenTexte.Select(x => x.KopierTextJetzt().TrimEnd()).Where(x => x != "")) { sb.AppendLine(); sb.AppendLine(t); }
             try { Clipboard.SetText(sb.ToString()); } catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
         };
         var schliessen = new Button { Content = "Schließen", IsCancel = true, Style = knopfStil,

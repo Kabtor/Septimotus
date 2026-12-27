@@ -24,7 +24,21 @@ public sealed record ReportAnfrage(string Org, DateOnly Von, DateOnly Bis, IRead
                                    Action NeuAuswerten, Action<DateOnly> ZumTag);
 
 /// <summary>Was das Plugin liefert. Inhalt = ein WPF-Element (FrameworkElement).</summary>
-public sealed record ReportAbschnitt(object Inhalt, string KopierText);
+public sealed record ReportAbschnitt(object Inhalt, string KopierText)
+{
+    /// <summary>
+    /// 1.746: Kopiertext erst beim Klick auf „Kopieren (für Excel)“ holen, z. B. wenn das Plugin im Hintergrund rechnet
+    /// und der Text beim Bauen noch nicht feststeht. null = KopierText nehmen.
+    /// </summary>
+    public Func<string>? KopierTextSpaeter { get; init; }
+
+    /// <summary>Der Text, der jetzt kopiert werden soll.</summary>
+    public string KopierTextJetzt()
+    {
+        try { return KopierTextSpaeter?.Invoke() ?? KopierText; }
+        catch (Exception f) { Daten.Fehlerprotokoll.Schreiben("Report-Kopiertext", f); return KopierText; }
+    }
+}
 
 public static class ReportErweiterung
 {
