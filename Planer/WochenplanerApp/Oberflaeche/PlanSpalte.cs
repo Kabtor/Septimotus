@@ -568,7 +568,9 @@ public class PlanSpalte : DataGridTextColumn
         // 1.723 (Bericht Bedienbarkeit, Punkt 12): kleines ⚠ vor dem Fahrzeug, wenn es doppelt verplant ist oder der
         // Führerschein fehlt (dann ist FahrzeugSchrift gesetzt). Nicht nur an der Farbe erkennbar. Nur Anzeige.
         // 1.740 (Anwender 27.12.2026): ⚠ HINTER dem Fahrzeug (Ende der ersten Zeile), dazu roter Rahmen (HauptFenster.xaml)
-        if (Feld == "Fahrzeug" && z.FahrzeugSchrift != null && text.Inlines.FirstInline != null)
+        // Anwender 27.12.2026: Old Robert (Doppelbelegung wie im Excel) ohne ⚠, dort zeigt der rote Verlauf mit gelbem Rand die Warnung
+        if (Feld == "Fahrzeug" && z.FahrzeugSchrift != null && text.Inlines.FirstInline != null
+            && !(z.FahrzeugDoppelt && DataGridOwner != null && Markierung.GetExcelDoppelt(DataGridOwner)))
         {
             if (text.Inlines.FirstOrDefault(i => i is LineBreak) is { } umbruchStelle)
                 text.Inlines.InsertBefore(umbruchStelle, new Run(" ⚠") { FontWeight = FontWeights.Bold });

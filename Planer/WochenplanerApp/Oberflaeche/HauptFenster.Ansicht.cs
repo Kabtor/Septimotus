@@ -362,9 +362,39 @@ public partial class HauptFenster
     /// </summary>
     private double StandardBreite(string feld)
     {
-        if (Wirksam?.Spaltenbreiten is { } design && design.TryGetValue(feld, out double b) && b >= 15) return b;
-        return _standardBreiten.TryGetValue(feld, out double standard) ? standard : 0;
+        double grund = Wirksam?.Spaltenbreiten is { } design && design.TryGetValue(feld, out double b) && b >= 15 ? b
+                     : _standardBreiten.TryGetValue(feld, out double standard) ? standard : 0;
+        // Anwender 27.12.2026: Fahrzeug so breit, dass jedes Fahrzeug in eine Zeile passt (außer Old Robert, dort fest)
+        if (feld == "Fahrzeug" && !FahrzeugBreiteFest) return Math.Max(grund, FahrzeugBreitePassend());
+        return grund;
     }
+
+    /// <summary>Old Robert (Excel-Look) behält seine feste Fahrzeugbreite.</summary>
+    private bool FahrzeugBreiteFest => Wirksam?.ExcelMarkierung == true && Wirksam?.Spaltenbreiten?.ContainsKey("Fahrzeug") == true;
+
+    /// <summary>
+    /// Breite, in die die längste Fahrzeug-Bezeichnung aus den Grunddaten in einer Zeile passt, in der Schrift
+    /// des Plans, mit Platz für das Warnzeichen „ ⚠“ und das Polster der Zelle. Einmal je Schrift und Größe gerechnet.
+    /// VBA-Vergleich: wie „Spaltenbreite automatisch anpassen“, nur über alle Fahrzeuge statt über die sichtbaren Zellen.
+    /// </summary>
+    private double FahrzeugBreitePassend()
+    {
+        string schluessel = Plan.FontFamily.Source + "|" + Plan.FontSize;
+        if (_fahrzeugBreite.Schluessel == schluessel) return _fahrzeugBreite.Breite;
+        var texte = new List<string>();
+        try { if (_db != null) texte.AddRange(_db.LadeFahrzeugAuswahl().Select(f => f.Text)); } catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
+        if (texte.Count == 0) return 0;
+        var schrift = new Typeface(Plan.FontFamily, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
+        double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        double breit = texte.Where(t => !string.IsNullOrEmpty(t))
+            .Select(t => new FormattedText(t + " ⚠", System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+                                           schrift, Plan.FontSize, Brushes.Black, dpi).WidthIncludingTrailingWhitespace)
+            .DefaultIfEmpty(0).Max();
+        double ergebnis = Math.Min(400, Math.Ceiling(breit + 24));   // Polster und Rand der Zelle, höchstens 400 Pixel
+        _fahrzeugBreite = (schluessel, ergebnis);
+        return ergebnis;
+    }
+    private (string? Schluessel, double Breite) _fahrzeugBreite;
 
     /// <summary>
     /// 1.188: Breiten, die Old Robert bis 1.187 hatte (Excel bei 95 %). Bis 1.187 wurden sie in
@@ -390,6 +420,8 @@ public partial class HauptFenster
         foreach (var spalte in Plan.Columns.OfType<PlanSpalte>())
             if (spalte.Feld == "Org" && Wirksam?.OrgPassend == true)
                 spalte.Width = new DataGridLength(OrgBreitePassend());   // 1.125 Zero Day
+            else if (spalte.Feld == "Fahrzeug")
+                spalte.Width = new DataGridLength(StandardBreite("Fahrzeug"));
             else if (design != null && design.TryGetValue(spalte.Feld, out double b) && b >= 15)
                 spalte.Width = new DataGridLength(b);
             else if (_standardBreiten.TryGetValue(spalte.Feld, out double standard))
@@ -435,6 +467,7 @@ public partial class HauptFenster
             _designBreiten = schluessel;
             _designBreitenWerte = breiten == null ? null : new Dictionary<string, double>(breiten);
             _designBreitenOrgPassend = Wirksam?.OrgPassend == true;
+            _designBreitenFahrzeugFest = FahrzeugBreiteFest;
             return;
         }
         if (schluessel == _designBreiten) return;
@@ -445,6 +478,8 @@ public partial class HauptFenster
         {
             double breite = Math.Round(spalte.ActualWidth > 0 ? spalte.ActualWidth : spalte.Width.Value);
             double vorgabe = spalte.Feld == "Org" && _designBreitenOrgPassend ? OrgBreitePassend()
+                           : spalte.Feld == "Fahrzeug" && !_designBreitenFahrzeugFest
+                               ? Math.Max(_designBreitenWerte?.GetValueOrDefault("Fahrzeug") is >= 15 and var fb ? fb : _standardBreiten.GetValueOrDefault("Fahrzeug"), FahrzeugBreitePassend())
                            : _designBreitenWerte != null && _designBreitenWerte.TryGetValue(spalte.Feld, out double b) && b >= 15 ? b
                            : _standardBreiten.TryGetValue(spalte.Feld, out double s) ? s : breite;
             if (Math.Abs(breite - vorgabe) >= 1) bisher[spalte.Feld] = breite;
@@ -457,6 +492,7 @@ public partial class HauptFenster
         _designBreiten = schluessel;
         _designBreitenWerte = breiten == null ? null : new Dictionary<string, double>(breiten);
         _designBreitenOrgPassend = Wirksam?.OrgPassend == true;
+        _designBreitenFahrzeugFest = FahrzeugBreiteFest;
         SpaltenbreitenZuruecksetzen();
         // ... und die eigenen Breiten des neuen Designs wieder einsetzen, wenn es welche gibt
         if (_meineDaten?.BreitenJeDesign.TryGetValue(schluessel ?? "-", out var eigene) == true)
@@ -471,6 +507,7 @@ public partial class HauptFenster
     /// <summary>1.728: Breiten und OrgPassend des Designs, das zuletzt galt (Maßstab für "selbst gezogen").</summary>
     private Dictionary<string, double>? _designBreitenWerte;
     private bool _designBreitenOrgPassend;
+    private bool _designBreitenFahrzeugFest;
 
     /// <summary>
     /// Die leere Füllspalte ganz rechts genau so breit machen, dass sie bis zum
