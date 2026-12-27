@@ -139,6 +139,18 @@ public partial class HauptFenster
         Schnell("Letztes Jahr", new DateOnly(heute.Year - 1, 1, 1), new DateOnly(heute.Year - 1, 12, 31));
         Schnell("Dieser Monat", monat1, monat1.AddMonths(1).AddDays(-1));
         Schnell("Letzter Monat", monat1.AddMonths(-1), monat1.AddDays(-1));
+        // 1.754 (Anwender 28.12.2026): „Gesamt“ = vom ersten Tag mit einem Eintrag im Plan bis heute
+        DateOnly erster = new(heute.Year, 1, 1);
+        try
+        {
+            foreach (var r in db.PluginLesen("SELECT MIN(datum) AS d FROM einsatz"))
+                if (r["d"] is DateTime dt) erster = DateOnly.FromDateTime(dt);   // SQL Server: Datumstyp
+                else if (r["d"] is string t && t.Length >= 10                       // SQLite: Text 'JJJJ-MM-TT'
+                         && DateOnly.TryParseExact(t[..10], "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                                                   System.Globalization.DateTimeStyles.None, out var d)) erster = d;
+        }
+        catch (Exception f) { Fehlerprotokoll.Schreiben("Report: erster Tag für „Gesamt“", f); }
+        Schnell("Gesamt", erster, heute);
 
         // ---- Ergebnis ----------------------------------------------------
 
