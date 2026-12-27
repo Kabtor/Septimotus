@@ -53,12 +53,16 @@ public partial class HauptFenster
     /// Ergebnis: true = übernommen; false = nichts übernommen (dann speichert der
     /// Aufrufer den getippten Text ganz normal).
     /// </summary>
-    private bool AuftragNachschlagen(PlanZeile zeile, string nummer, bool automatisch)
+    private bool AuftragNachschlagen(PlanZeile zeile, string nummer, bool automatisch, bool taetigkeitFragen = true)
     {
         if (_db == null || Plan.IsReadOnly || zeile.Art == Zeilenart.Tageskopf) return false;
         nummer = nummer.Trim();
         if (NachschlagFinden(nummer, zeile.Datum, zeile.Name, zeile.Art, automatisch) is not { } fund) return false;
         var werte = fund.Werte;
+
+        // 1.720 (Wunsch 27.12.2026): steht schon eine andere Tätigkeit da, erst fragen statt still zu überschreiben.
+        // false = abgebrochen: der Aufrufer trägt dann nur die getippte Nummer ein.
+        if (taetigkeitFragen && !TaetigkeitKlaeren(zeile, nummer, werte)) return false;
 
         // Eingetragen von: eigener Name und Uhrzeit, wenn noch leer (wie DoppelklickNameDatum)
         if (_benutzer is { } ich && string.IsNullOrWhiteSpace(zeile.EingetragenVon))
@@ -74,6 +78,42 @@ public partial class HauptFenster
             _ausPoolEingeplant.Add(neueId);
         Statuszeile.Text = "Übernommen: " + was;
         return true;
+    }
+
+    /// <summary>
+    /// 1.720: Nachschlagen will die Tätigkeit setzen, es steht aber schon ein anderer Text da.
+    /// Auswahl: Überschreiben / Nur Neues ergänzen (nur Wörter, die noch fehlen) / Mit Datum ergänzen / Abbrechen.
+    /// Gleicher Text oder leere Zelle: keine Frage. Ändert den Wert in werte; false = Abbrechen.
+    /// VBA-Vergleich: wie eine MsgBox mit eigenen Knöpfen vor dem Range.Value = ...
+    /// </summary>
+    private bool TaetigkeitKlaeren(PlanZeile zeile, string nummer, List<(string Spalte, object? Wert)> werte)
+    {
+        int i = werte.FindIndex(w => w.Spalte == "taetigkeit");
+        if (i < 0) return true;
+        string neu = (werte[i].Wert as string ?? "").Trim();
+        string alt = (zeile.Taetigkeit ?? "").Trim();
+        if (neu.Length == 0) { werte.RemoveAt(i); return true; }                        // nichts Neues: alte bleibt
+        if (alt.Length == 0 || alt == nummer || string.Equals(alt, neu, StringComparison.OrdinalIgnoreCase)) return true;
+        if (alt.Contains(neu, StringComparison.OrdinalIgnoreCase)) { werte.RemoveAt(i); return true; }   // steht schon drin
+
+        const string Ueber = "Überschreiben", Fehlend = "Nur Neues ergänzen", MitDatum = "Mit Datum ergänzen", Ab = "Abbrechen";
+        string? wahl = WortWahl("Tätigkeit schon ausgefüllt",
+            $"In der Tätigkeit steht schon:\n„{alt}“\n\nAuftrag {nummer} bringt:\n„{neu}“\n\nAbbrechen trägt nur die Nummer ein, die Tätigkeit bleibt.",
+            new[] { Ueber, Fehlend, MitDatum, Ab });
+        switch (wahl)
+        {
+            case Ueber: return true;
+            case Fehlend:
+                var fehlt = neu.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                               .Where(wort => !alt.Contains(wort.Trim(',', ';', '.'), StringComparison.OrdinalIgnoreCase)).ToList();
+                if (fehlt.Count == 0) werte.RemoveAt(i);
+                else werte[i] = ("taetigkeit", alt + " " + string.Join(" ", fehlt));
+                return true;
+            case MitDatum:
+                werte[i] = ("taetigkeit", $"{alt}; {Datumshilfe.Heute:dd.MM.yy}: {neu}");
+                return true;
+            default: return false;   // Abbrechen oder Esc
+        }
     }
 
     /// <summary>1.445: Was das Nachschlagen gefunden hat (Spalten der Tabelle einsatz), woher, und ob es ein Pool-/Ordnerauftrag ist.</summary>

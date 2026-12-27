@@ -908,6 +908,27 @@ public partial class PlanerDatenbank
     }
 
     /// <summary>
+    /// 1.720: Eine Org als Kopie einer anderen anlegen (alle Haken und Farben gleich, nur anderes Kürzel),
+    /// z. B. „Team2“ für einen zweiten Trupp. Gibt es das Kürzel schon oder fehlt die Vorlage: nichts.
+    /// Rückgabe: true = neu angelegt. VBA-Vergleich: eine Zeile kopieren und nur die erste Zelle ändern.
+    /// </summary>
+    public bool OrgVarianteAnlegen(string vorlage, string neu)
+    {
+        if (_einstellungen.NurLesen) return false;
+        var spalten = SpaltenVon("org").Where(s => !s.Equals("id", StringComparison.OrdinalIgnoreCase)
+                                                && !s.Equals("kuerzel", StringComparison.OrdinalIgnoreCase)).ToList();
+        string liste = string.Join(", ", spalten);
+        int n = 0;
+        Schreiben(s => n = s.Ausfuehren($"""
+            INSERT INTO org (kuerzel, {liste})
+            SELECT @neu, {liste} FROM org
+            WHERE id = (SELECT MIN(id) FROM org WHERE kuerzel = @vorlage)
+              AND NOT EXISTS (SELECT 1 FROM org WHERE kuerzel = @neu)
+            """, ("@neu", neu), ("@vorlage", vorlage)));
+        return n > 0;
+    }
+
+    /// <summary>
     /// 1.267: Einstellungen eintragen, die es noch nicht gibt (für Plugins: ein Plugin bringt
     /// seine Einstellungen mit). Vorhandene Werte bleiben, wie sie sind.
     /// VBA-Vergleich: If Not Existiert(schluessel) Then Zeile anhängen

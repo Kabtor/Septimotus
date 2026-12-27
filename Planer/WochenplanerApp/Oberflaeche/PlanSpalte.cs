@@ -123,6 +123,7 @@ public class PlanSpalte : DataGridTextColumn
     public string? WarnFeld { get; set; }
     private System.Reflection.PropertyInfo? _pWarn;
     private static readonly Brush WarnRot = Farbumwandler.Pinsel("#E00000")!;
+    private static readonly Brush ZusatzGruen = Farbumwandler.Pinsel("#1E9E3A")!;
     private System.Reflection.PropertyInfo? _pZweiteKursiv;
 
     /// <summary>
@@ -261,8 +262,14 @@ public class PlanSpalte : DataGridTextColumn
     /// <summary>Die sichtbaren Einträge: eigene, Kopfzeilen und die aufgeklappten fremden.</summary>
     private List<Auswahlwert> Sichtbare(IList<Auswahlwert> alle)
     {
-        if (!alle.Any(w => w.Kopf)) return alle as List<Auswahlwert> ?? alle.ToList();
-        return alle.Where(w => !w.Fremd || w.Kopf || Aufgeklappt.Contains((Auswahl!, w.AbteilungId ?? 0)))
+        // 1.720: Varianten mit Ziffer am Ende (z. B. „Team2“, wenn es „Team“ gibt) stehen nicht in der Liste,
+        // man tippt sie von Hand. Gefunden werden sie trotzdem (FindeInListe sucht in der ganzen Liste im Tag).
+        var namen = new HashSet<string>(alle.Where(w => !w.Kopf).Select(w => w.Text), StringComparer.OrdinalIgnoreCase);
+        bool Variante(Auswahlwert w) => !w.Kopf && w.Text.Length > 1 && char.IsDigit(w.Text[^1])
+                                        && namen.Contains(w.Text.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9'));
+        if (!alle.Any(w => w.Kopf)) return alle.Where(w => !Variante(w)).ToList();
+        return alle.Where(w => !Variante(w))
+                   .Where(w => !w.Fremd || w.Kopf || Aufgeklappt.Contains((Auswahl!, w.AbteilungId ?? 0)))
                    .Select(w => w.Kopf ? w with { Text = (Aufgeklappt.Contains((Auswahl!, w.AbteilungId ?? 0)) ? "▾ " : "▸ ") + w.Text } : w)
                    .ToList();
     }
@@ -516,6 +523,8 @@ public class PlanSpalte : DataGridTextColumn
                 text.Inlines.Add(new Run(" " + anzahl) { Foreground = WarnRot, FontWeight = FontWeights.Bold });
                 break;
         }
+        if (Feld != null && Erweiterungen.Rueckmeldungen.ZellZusatz(Feld, z) is { } zusatz)
+            text.Inlines.Add(new Run(zusatz) { Foreground = ZusatzGruen, FontWeight = FontWeights.Bold });
 
         // Größe und Unterstrichen (Hervorhebung oder Link)
         // 1.187: ohne eigene Größe gilt die Schrift des Plans (Design, z. B. Old Robert 14 wie im Excel),

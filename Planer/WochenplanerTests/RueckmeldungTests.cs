@@ -89,6 +89,17 @@ public class RueckmeldungTests
     }
 
     [TestMethod]
+    public void Org_Variante_kopiert_einmal()
+    {
+        using var t = new Testdatenbank();
+        string vorlage = t.Db.LadeOrgAuswahl(true).First().Text;
+        Assert.IsTrue(t.Db.OrgVarianteAnlegen(vorlage, vorlage + "2"), "neu");
+        Assert.IsFalse(t.Db.OrgVarianteAnlegen(vorlage, vorlage + "2"), "nicht doppelt");
+        Assert.IsFalse(t.Db.OrgVarianteAnlegen("GibtEsNicht", "GibtEsNicht2"), "ohne Vorlage");
+        Assert.IsTrue(t.Db.LadeOrgAuswahl(true).Any(o => o.Text == vorlage + "2"), "in der ganzen Liste (getippt findbar)");
+    }
+
+    [TestMethod]
     public void Fehlende_Eintraege_ohne_Status_und_mit_Tag_erledigt()
     {
         using var t = new Testdatenbank();

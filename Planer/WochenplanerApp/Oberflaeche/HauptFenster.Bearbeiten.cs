@@ -517,7 +517,7 @@ public partial class HauptFenster
             string wasGetippt = $"{Ueberschrift(spalte)} bei {zeile.Name} ({Datumshilfe.Anzeige(zeile.Datum)})";
             Dispatcher.BeginInvoke(DispatcherPriority.Normal, () =>
             {
-                if (!AuftragNachschlagen(zeile, getippt, automatisch: true)) Speichern(zeile, nurText, wasGetippt);
+                if (!AuftragNachschlagen(zeile, getippt, automatisch: true, taetigkeitFragen: spalte.Feld == "Auftrag")) Speichern(zeile, nurText, wasGetippt);
             });
             return;
         }

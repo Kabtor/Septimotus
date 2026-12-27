@@ -353,6 +353,9 @@ public partial class HauptFenster
         // ---- Version 20 (1.692) ----------
         public void TestPunkt(string text, string? tipp, Action aktion) => TestPunkte.Hinzufuegen(text, tipp, aktion);
 
+        // ---- Version 21 (1.720) ----------
+        public void ZellZusatz(string spalte, Func<PlanZeile, string?> zusatz) => Rueckmeldungen.ZellZusatzHinzufuegen(spalte, zusatz);
+
         public bool DarfPlanen => _fenster.Dispatcher.Invoke(() => !Aktiv(_fenster).Plan.IsReadOnly);
 
         public void PlanNeuLaden() => _fenster.Dispatcher.BeginInvoke(() =>

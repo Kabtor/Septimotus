@@ -35,6 +35,23 @@ public static class Rueckmeldungen
     public static void BeiStatusHinzufuegen(Action<PlanZeile, string> aktion) => _beiStatus.Add(aktion);
     public static void OffeneHinzufuegen(Func<IReadOnlyList<OffenerPunkt>> liste) => _offene.Add(liste);
 
+    // 1.720: Zusätze hinter dem Zellentext (nur Anzeige), je Spalte von Plugins geliefert
+    private static readonly List<(string Spalte, Func<PlanZeile, string?> Zusatz)> _zellZusatz = new();
+    public static void ZellZusatzHinzufuegen(string spalte, Func<PlanZeile, string?> zusatz) => _zellZusatz.Add((spalte, zusatz));
+
+    /// <summary>Alle Zusätze für diese Zelle hintereinander, oder null. Fehler zählen als „kein Zusatz“.</summary>
+    public static string? ZellZusatz(string spalte, PlanZeile z)
+    {
+        string? ergebnis = null;
+        foreach (var (s, f) in _zellZusatz)
+        {
+            if (s != spalte) continue;
+            try { if (f(z) is { Length: > 0 } t) ergebnis += t; }
+            catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben("Zellzusatz", stillerFehler); }
+        }
+        return ergebnis;
+    }
+
     // 1.680: „Tag erledigt“ gesetzt, aber der Nachweis (z. B. das Aufmaß) fehlt noch? Fragt jedes Plugin.
     private static readonly List<Func<PlanZeile, bool>> _nachweisFehlt = new();
     public static void NachweisFehltHinzufuegen(Func<PlanZeile, bool> fehlt) => _nachweisFehlt.Add(fehlt);
