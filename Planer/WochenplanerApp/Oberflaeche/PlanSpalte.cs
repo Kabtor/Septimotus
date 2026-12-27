@@ -773,8 +773,8 @@ public class PlanSpalte : DataGridTextColumn
                 if (sichtbar.Any(w => !w.Kopf && w.Text.Equals(t, StringComparison.OrdinalIgnoreCase))) return;
                 var versteckt = alle.FirstOrDefault(w => !w.Kopf && w.Text.Equals(t, StringComparison.OrdinalIgnoreCase));
                 if (versteckt == null) return;
-                // 1.740 (Anwender 27.12.2026: „AuS“ gewählt + „2“ angehängt ging immer noch nicht): Bei offener Liste
-                // übernimmt die ComboBox bei Enter den markierten Eintrag („AuS“) und überschreibt die Variante.
+                // 1.740 (Anwender 27.12.2026: „Team“ gewählt + „2“ angehängt ging immer noch nicht): Bei offener Liste
+                // übernimmt die ComboBox bei Enter den markierten Eintrag („Team“) und überschreibt die Variante.
                 // Darum erst zuklappen, dann die Variante wählen (zugeklappt nimmt Enter nichts mehr aus der Liste).
                 liste.IsDropDownOpen = false;
                 liste.ItemsSource = sichtbar.Append(versteckt).ToList();
