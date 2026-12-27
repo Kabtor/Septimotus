@@ -369,6 +369,10 @@ public partial class HauptFenster
         public bool EintragOeffnen(int einsatzId, DateOnly datum, string spalte) =>
             _fenster.Dispatcher.Invoke(() => Aktiv(_fenster).EintragOeffnen(einsatzId, datum, spalte));
 
+        // ---- Version 27 (1.745): eigene Report-Karte -------------------------
+        public void ReportKarte(string name, double breite, Func<ReportAnfrage, ReportAbschnitt?> bauen) =>
+            ReportErweiterung.KarteHinzufuegen(PluginLader.StartetGerade ?? "Plugin", name, breite, bauen);
+
         public bool DarfPlanen => _fenster.Dispatcher.Invoke(() => !Aktiv(_fenster).Plan.IsReadOnly);
 
         public void PlanNeuLaden() => _fenster.Dispatcher.BeginInvoke(() =>

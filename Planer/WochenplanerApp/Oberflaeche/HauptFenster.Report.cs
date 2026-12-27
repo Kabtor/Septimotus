@@ -67,6 +67,11 @@ public partial class HauptFenster
         // 1.742 (Anwender 27.12.2026): eine Karte je Grund-Org, Varianten (Team2, Team3) zählen dort mit
         var karten = TeamOrgGruppe.NurGrund(teamOrgs).Select(o => (Name: o, Inhalt: new StackPanel())).ToList();
         karten.Add(("Fahrzeuge", new StackPanel()));
+        int fahrzeugNr = karten.Count - 1;
+        // 1.745: Karten der Plugins (z. B. „Aufträge“) hinter „Fahrzeuge“
+        var pluginKarten = ReportErweiterung.Karten.ToList();
+        foreach (var pk in pluginKarten) karten.Add((pk.Name, new StackPanel()));
+        var pluginKartenTexte = new List<string>();
         var ergebnis = new Border { Margin = new Thickness(0, 12, 0, 0), Child = karten[0].Inhalt };
         ReportErgebnis? letztes = null;
         // Kopiertext der Plugin-Abschnitte je Team-Org (für "Kopieren (für Excel)")
@@ -77,6 +82,14 @@ public partial class HauptFenster
         void Karte(int nr)
         {
             ergebnis.Child = karten[nr].Inhalt;
+            // 1.745: eine Plugin-Karte darf das Fenster breiter wünschen (z. B. drei Spalten), höchstens so breit wie der Bildschirm
+            if (nr > fahrzeugNr && pluginKarten[nr - fahrzeugNr - 1].Breite is > 0 and var w && fenster.Width < w)
+            {
+                double frei = SystemParameters.WorkArea.Width - 20;
+                double neu = Math.Min(w, frei);
+                fenster.Left = Math.Max(SystemParameters.WorkArea.Left + 10, fenster.Left - (neu - fenster.Width) / 2);
+                fenster.Width = neu;
+            }
             // gewählte Karte in der Akzentfarbe, die anderen normal (wie ein Reiter)
             for (int i = 0; i < knoepfe.Count; i++)
             {
@@ -235,7 +248,7 @@ public partial class HauptFenster
             }
 
             // ---- Fahrzeuge: Name, Tage, Balken --------------------------
-            var fzKarte = karten[^1].Inhalt;
+            var fzKarte = karten[fahrzeugNr].Inhalt;
             fzKarte.Children.Add(Text("Fahrzeuge im Einsatz (Tage)", 14, true));
             fzKarte.Children.Add(Text("Einträge mit „x“, „neu planen“ (außer „nicht fertig“) oder neuem Termin " +
                                        "(Termin✓) zählen nicht. Klick auf einen Balken zeigt die Tage.", 12, false, leise));
@@ -245,6 +258,22 @@ public partial class HauptFenster
             foreach (var (name, tage) in r.Fahrzeuge)
                 BalkenZeile(tabelle, name, tage, max, r.FahrzeugTreffer.GetValueOrDefault(name));
             fzKarte.Children.Add(tabelle);
+
+            // ---- 1.745: Karten der Plugins --------------------------------
+            pluginKartenTexte.Clear();
+            for (int i = 0; i < pluginKarten.Count; i++)
+            {
+                var (vonPlugin, name, _, bauen) = pluginKarten[i];
+                var karte = karten[fahrzeugNr + 1 + i].Inhalt;
+                var anfrage = new ReportAnfrage(name, a, b, Array.Empty<ReportEintrag>(), Auswerten, tag => { ZeigeWoche(tag, true); Activate(); });
+                var (abschnitt, fehler) = ReportErweiterung.KarteBauen(vonPlugin, bauen, anfrage);
+                if (abschnitt?.Inhalt is FrameworkElement element)
+                {
+                    karte.Children.Add(element);
+                    if (!string.IsNullOrWhiteSpace(abschnitt.KopierText)) pluginKartenTexte.Add(abschnitt.KopierText.TrimEnd());
+                }
+                else if (fehler != null) karte.Children.Add(Text($"Plugin „{vonPlugin}“: {fehler}", 13, false, leise));
+            }
         }
         auswerten.Click += (_, _) => Auswerten();
 
@@ -271,6 +300,7 @@ public partial class HauptFenster
             }
             sb.AppendLine("Fahrzeug\tTage");
             foreach (var (name, tage) in r.Fahrzeuge) sb.AppendLine($"{name}\t{tage}");
+            foreach (var t in pluginKartenTexte) { sb.AppendLine(); sb.AppendLine(t); }
             try { Clipboard.SetText(sb.ToString()); } catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
         };
         var schliessen = new Button { Content = "Schließen", IsCancel = true, Style = knopfStil,

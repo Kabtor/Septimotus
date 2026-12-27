@@ -48,5 +48,27 @@ public static class ReportErweiterung
         return liste;
     }
 
-    public static void Zuruecksetzen() => Abschnitte.Clear();
+    // ---- 1.745: ganze Karten von Plugins (Knopf neben „Fahrzeuge“) --------------------
+    private static readonly List<(string Von, string Name, double Breite, Func<ReportAnfrage, ReportAbschnitt?> Bauen)> KartenListe = new();
+
+    public static void KarteHinzufuegen(string von, string name, double breite, Func<ReportAnfrage, ReportAbschnitt?> bauen)
+    {
+        KartenListe.RemoveAll(k => k.Name.Equals(name, StringComparison.OrdinalIgnoreCase));   // gleicher Name: neuer gewinnt
+        KartenListe.Add((von, name, breite, bauen));
+    }
+
+    public static IReadOnlyList<(string Von, string Name, double Breite, Func<ReportAnfrage, ReportAbschnitt?> Bauen)> Karten => KartenListe;
+
+    /// <summary>Eine Karte bauen. Ein Fehler im Plugin kommt als Text zurück, statt den Report zu stören.</summary>
+    public static (ReportAbschnitt? Abschnitt, string? Fehler) KarteBauen(string von, Func<ReportAnfrage, ReportAbschnitt?> bauen, ReportAnfrage anfrage)
+    {
+        try { return (bauen(anfrage), null); }
+        catch (Exception f)
+        {
+            Daten.Fehlerprotokoll.Schreiben("Report-Karte von " + von, f);
+            return (null, f.Message);
+        }
+    }
+
+    public static void Zuruecksetzen() { Abschnitte.Clear(); KartenListe.Clear(); }
 }
