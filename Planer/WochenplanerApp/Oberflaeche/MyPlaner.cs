@@ -1069,6 +1069,13 @@ public partial class MyPlaner : DockPanel
     /// <summary>Taste im Monat/3 Wochen auswerten. true = erledigt.</summary>
     private bool TastaturImGitter(Key taste)
     {
+        // Tab ohne gewählten Tag: erst einen Tag wählen (heute, sonst den ersten sichtbaren), dann gleich weiter
+        // zum ersten Termin (Live-Test 27.12.2026: mit Tab war sonst nichts zu sehen)
+        if (_gewaehlt == null && taste == Key.Tab && _tagRahmen.Count > 0)
+        {
+            var start = _tagRahmen.ContainsKey(Datumshilfe.Heute) ? Datumshilfe.Heute : MonatImBildErsterTag();
+            if (_tagRahmen.TryGetValue(start, out var r)) { TagWaehlen(start); r.BringIntoView(); }
+        }
         if (_gewaehlt is not DateOnly tag) return false;
         var stapel = _tagPlatz.TryGetValue(tag, out var platz) ? platz as KartenStapel : null;
         // Nur sichtbare Termine; versteckte erreicht man über „+ n weitere“ (eigener Tab-Halt am Ende).
@@ -1134,8 +1141,9 @@ public partial class MyPlaner : DockPanel
         _tastenKarte = karte;
         if (karte == null) return;
         _tastenKarteVorher = (karte.BorderBrush, karte.BorderThickness);
-        karte.BorderBrush = Rahmenfarben.Pinsel("AktivFarbe");
-        karte.BorderThickness = new Thickness(2);
+        // Deutlich: dicker Rand in der Farbe des Tastatur-Rahmens (wie bei Knöpfen)
+        karte.BorderBrush = Rahmenfarben.Pinsel("FokusFarbe");
+        karte.BorderThickness = new Thickness(3);
         karte.BringIntoView();
         if (_karteZeile.TryGetValue(karte, out var z))   // Bildschirmleser: welcher Termin markiert ist
             Vorlesen.Sagen(karte, $"{z.Datum:dddd, dd.MM.}, {z.Zeit} {z.Taetigkeit}".Replace("  ", " ").Trim());
@@ -2475,6 +2483,14 @@ public partial class MyPlaner : DockPanel
 
     /// <summary>Welcher Monat steht gerade im Bild? (der Tag eine Woche unter der oberen Zeile)</summary>
     private DateOnly MonatImBild() => ObersterMonatsTag().AddDays(10);
+
+    /// <summary>Erster Tag oben im Bild, der auch gebaut ist (für Tab ohne gewählten Tag).</summary>
+    private DateOnly MonatImBildErsterTag()
+    {
+        var von = ObersterMonatsTag();
+        for (int i = 0; i < 7; i++) if (_tagRahmen.ContainsKey(von.AddDays(i))) return von.AddDays(i);
+        return _tagRahmen.Keys.Min();
+    }
 
     private void MonatTitel()
     {

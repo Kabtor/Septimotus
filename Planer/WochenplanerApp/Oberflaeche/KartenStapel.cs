@@ -34,8 +34,8 @@ public sealed class KartenStapel : Panel
         if (an && _vorher == null)
         {
             _vorher = (_mehr.Background, _mehr.Foreground);
-            _mehr.Background = Rahmenfarben.Pinsel("AktivFarbe");
-            _mehr.Foreground = Brushes.White;
+            _mehr.Background = Rahmenfarben.Pinsel("FokusFarbe");
+            _mehr.Foreground = Farben.Helligkeit((_mehr.Background as SolidColorBrush)?.Color ?? Colors.Black) > 140 ? Brushes.Black : Brushes.White;
             _mehr.BringIntoView();
             Vorlesen.Sagen(_mehr, _mehr.Text + ". Enter öffnet den Tag mit allen Terminen.");
         }

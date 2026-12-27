@@ -187,6 +187,14 @@ public class PlanSpalte : DataGridTextColumn
         fremd.Setters.Add(new Setter(Control.FontStyleProperty, FontStyles.Italic));
         fremd.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension("FremdFarbe")));
         stil.Triggers.Add(fremd);
+        // Unter der Maus bzw. per Pfeiltaste markiert malt Windows die Zeile hellblau (#E5F3FB/#CCE8FF). Eine weiße
+        // Schrift (z. B. bei den farbigen Erledigt-Stufen) war darauf nicht zu lesen (Live-Test 27.12.2026: 1,1 : 1).
+        foreach (var dp in new[] { ComboBoxItem.IsHighlightedProperty, ListBoxItem.IsSelectedProperty })
+        {
+            var hell = new Trigger { Property = dp, Value = true };
+            hell.Setters.Add(new Setter(Control.ForegroundProperty, new SolidColorBrush(Color.FromRgb(0x1A, 0x1A, 0x1A))));
+            stil.Triggers.Add(hell);
+        }
         return stil;
     }
 
@@ -751,6 +759,15 @@ public class PlanSpalte : DataGridTextColumn
             }
             liste.PreviewKeyDown += (_, e) =>
             {
+                // Alt+Pfeil bei offener Liste: Windows würde sie schließen und dabei den gerade markierten Eintrag
+                // übernehmen (Live-Test 27.12.2026: F2, Alt+Pfeil runter setzte gleich ✔!). Alt+Pfeil runter lässt
+                // die Liste offen, Alt+Pfeil hoch schließt sie ohne Änderung.
+                if (e.Key == Key.System && e.SystemKey is Key.Down or Key.Up && liste.IsDropDownOpen)
+                {
+                    e.Handled = true;
+                    if (e.SystemKey == Key.Up) { liste.SelectedItem = vorher; liste.IsDropDownOpen = false; DataGridOwner?.CancelEdit(DataGridEditingUnit.Row); }
+                    return;
+                }
                 if (e.Key is Key.Delete or Key.Back)
                 {
                     // Erst die Taste wirken lassen (Text löschen), dann nachsehen, ob die Zelle leer ist

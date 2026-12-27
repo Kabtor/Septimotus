@@ -262,6 +262,8 @@ public partial class HauptFenster
                     IsCheckable = neuerTermin == null, MinHeight = platz.Darunter ? 26 : 30,
                     IsChecked = gewaehlt && neuerTermin == null,
                 };
+                // Der Kopf ist ein Kästchen plus Text: dem Bildschirmleser den Text als Namen geben
+                System.Windows.Automation.AutomationProperties.SetName(punkt, $"{symbol} {erklaerung}".Trim());
                 var z = zeile;
                 if (neuerTermin is { } ziel)
                     punkt.Click += (_, _) => EintragZeigen(ziel.EinsatzId, ziel.Datum, ausPool: false);
@@ -624,7 +626,7 @@ public partial class HauptFenster
             if (anzahl == 0) return;
             box.Items.Add(new ListBoxItem
             {
-                Content = $"{text} ({anzahl})", IsEnabled = false, FontWeight = FontWeights.Bold, Foreground = schrift,
+                Content = $"{text} ({anzahl})", Focusable = false, IsHitTestVisible = false, FontWeight = FontWeights.Bold, Foreground = schrift,
                 Padding = new Thickness(2, box.Items.Count == 0 ? 0 : 10, 2, 2),
             });
         }
@@ -661,7 +663,7 @@ public partial class HauptFenster
                 kopfDa = true;
                 box.Items.Insert(0, new ListBoxItem
                 {
-                    Content = Spalten("Datum", "Name", "Auftrag", "Tätigkeit", "Ort", fett: true), IsEnabled = false, Foreground = leise,
+                    Content = Spalten("Datum", "Name", "Auftrag", "Tätigkeit", "Ort", fett: true), Focusable = false, IsHitTestVisible = false, Foreground = schrift,
                     Padding = new Thickness(6, 0, 6, 2),
                 });
             }
@@ -690,7 +692,7 @@ public partial class HauptFenster
                 Background = p.Warnung ? new SolidColorBrush(Color.FromRgb(0xFF, 0xC0, 0x66)) : null,
                 Foreground = p.Warnung ? Brushes.Black : schrift,
             });
-        if (box.Items.Count == 0) box.Items.Add(new ListBoxItem { Content = "Nichts offen.", IsEnabled = false, Foreground = schrift });
+        if (box.Items.Count == 0) box.Items.Add(new ListBoxItem { Content = "Nichts offen.", Focusable = false, IsHitTestVisible = false, Foreground = schrift });
         raster.Children.Add(box);
 
         void Oeffnen()
@@ -733,7 +735,7 @@ public partial class HauptFenster
         if (fenster.Content is ScrollViewer rahmen) rahmen.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
         fenster.Loaded += (_, _) =>
         {
-            int erster = box.Items.Cast<ListBoxItem>().ToList().FindIndex(i => i.IsEnabled);
+            int erster = box.Items.Cast<ListBoxItem>().ToList().FindIndex(i => i.Focusable);
             if (erster >= 0) { box.SelectedIndex = erster; box.Focus(); }
         };
         fenster.Show();

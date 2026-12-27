@@ -212,6 +212,21 @@ public partial class HauptFenster
         // 1.201: in Pixeln rollen (sonst springt das Rad-Klick-Rollen zeilenweise), Virtualisierung bleibt
         VirtualizingPanel.SetScrollUnit(liste, ScrollUnit.Pixel);
         PoolZoomEinrichten(liste);
+        // Tab verlässt die Liste (nicht Zelle für Zelle), außer beim Bearbeiten einer Zelle: dort geht Tab wie bisher
+        // zur nächsten Zelle. In der Liste blättern die Pfeiltasten. VBA-Vergleich: TabStop der Liste statt jeder Zelle.
+        bool poolBearbeitet = false;
+        liste.BeginningEdit += (_, _) => poolBearbeitet = true;
+        liste.CellEditEnding += (_, _) => poolBearbeitet = false;
+        liste.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Tab || poolBearbeitet || Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) return;
+            var richtung = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? FocusNavigationDirection.Previous : FocusNavigationDirection.Next;
+            // vom Rand der Liste aus weiter, damit der Fokus nicht in der nächsten Zelle landet
+            KeyboardNavigation.SetTabNavigation(liste, KeyboardNavigationMode.Once);
+            (Keyboard.FocusedElement as UIElement ?? liste).MoveFocus(new TraversalRequest(richtung));
+            KeyboardNavigation.SetTabNavigation(liste, KeyboardNavigationMode.Continue);
+            e.Handled = true;
+        };
         var spaltenName = new Dictionary<DataGridColumn, string>();   // 1.625: Name je Spalte für die gemerkte Reihenfolge
         void Spalte(string kopf, string feld, double breite, bool umbruch = false, bool aenderbar = false, string? sortieren = null)
         {

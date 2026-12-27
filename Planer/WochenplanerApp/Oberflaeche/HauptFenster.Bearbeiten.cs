@@ -1511,6 +1511,19 @@ public partial class HauptFenster
             && spalte.GetCellContent(zeile) is FrameworkElement inhalt)
         {
             MenueVorbereiten(inhalt);
+            // An der Zelle aufgehen, nicht in der Mitte der Tabelle (Live-Test 27.12.2026); danach wieder an der Maus
+            if (Plan.ContextMenu is { } menue && SucheEltern<DataGridCell>(inhalt) is { } zelle)
+            {
+                menue.PlacementTarget = zelle;
+                menue.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+                void Zurueck(object? s, RoutedEventArgs a)
+                {
+                    menue.Closed -= Zurueck;
+                    menue.ClearValue(ContextMenu.PlacementTargetProperty);
+                    menue.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
+                }
+                menue.Closed += Zurueck;
+            }
             return;
         }
         if (!_menueUnterdruecken) return;
