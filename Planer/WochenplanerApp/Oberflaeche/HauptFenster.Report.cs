@@ -18,6 +18,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using Wochenplaner.Daten;
 using Wochenplaner.Erweiterungen;
@@ -30,6 +31,8 @@ public partial class HauptFenster
     {
         if (_db == null) return;
         var db = _db;
+        // Farben dieses Planerfensters zuerst ins Programm holen: auch die Karten der Plugins lesen sie dort.
+        Rahmenfarben.Anwenden(_rahmen, alleNeu: false);
         var schrift = (Brush)Application.Current.FindResource("LeisteSchrift");
         var leise = (Brush)Application.Current.FindResource("LeisteSchriftLeise");
         var akzent = (Brush)Application.Current.FindResource("Akzent");
@@ -42,12 +45,13 @@ public partial class HauptFenster
             ShowInTaskbar = false, Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Background = (Brush)Application.Current.FindResource("LeisteHintergrund")
         };
-        fenster.SourceInitialized += (_, _) => DunkleTitelleiste.Anwenden(fenster);
+        ImDesign(fenster);
 
         // ---- Zeitraum ----------------------------------------------------
         var heute = Heute();
         var von = new TextBox { FontSize = 13, Padding = new Thickness(3), Text = Datumshilfe.Anzeige(new DateOnly(heute.Year, 1, 1)) };
         var bis = new TextBox { FontSize = 13, Padding = new Thickness(3), Text = Datumshilfe.Anzeige(heute) };
+        foreach (var feld in new[] { von, bis }) FeldImDesign(feld);
         Func<DateOnly, DateOnly, Dictionary<DateOnly, Feiertag>> feiertage = (a, b) => db.LadeFeiertage(a, b);
 
         FrameworkElement Beschriftet(string text, FrameworkElement feld, double breite)
@@ -375,7 +379,19 @@ public partial class HauptFenster
             ShowInTaskbar = false, Owner = besitzer, WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Background = (Brush)Application.Current.FindResource("LeisteHintergrund")
         };
-        w.SourceInitialized += (_, _) => DunkleTitelleiste.Anwenden(w);
+        ImDesign(w);
+        tabelle.Background = tabelle.RowBackground = (Brush)w.FindResource("FeldHintergrund");
+        tabelle.Foreground = (Brush)w.FindResource("LeisteSchrift");
+        tabelle.BorderBrush = tabelle.HorizontalGridLinesBrush = (Brush)w.FindResource("LeisteRand");
+        tabelle.AlternatingRowBackground = null;
+        var kopfStil = new Style(typeof(System.Windows.Controls.Primitives.DataGridColumnHeader));
+        kopfStil.Setters.Add(new Setter(BackgroundProperty, w.FindResource("LeisteHintergrund")));
+        kopfStil.Setters.Add(new Setter(ForegroundProperty, w.FindResource("LeisteSchrift")));
+        kopfStil.Setters.Add(new Setter(BorderBrushProperty, w.FindResource("LeisteRand")));
+        kopfStil.Setters.Add(new Setter(BorderThicknessProperty, new Thickness(0, 0, 1, 1)));
+        kopfStil.Setters.Add(new Setter(PaddingProperty, new Thickness(6, 4, 6, 4)));
+        kopfStil.Setters.Add(new Setter(FontWeightProperty, FontWeights.SemiBold));
+        tabelle.ColumnHeaderStyle = kopfStil;
         tabelle.MouseDoubleClick += (_, _) => { if (tabelle.SelectedItem is TrefferZeile z) { ZeigeWoche(z.Datum, true); Activate(); } };
 
         var knopfStil = (Style)Application.Current.FindResource("DunklerKnopf");
@@ -404,5 +420,27 @@ public partial class HauptFenster
         w.Content = alles;
         w.Show();
     }
+    /// <summary>
+    /// Report-Fenster im Look dieses Planerfensters: Farben des Rahmens als eigene Ressourcen
+    /// (bleiben, auch wenn ein anderes Planerfenster mit anderem Design aktiv wird) und die Schrift
+    /// des Komplett-Designs (z. B. Consolas bei Matrix).
+    /// </summary>
+    private void ImDesign(Window w)
+    {
+        Rahmenfarben.Schreiben(MeinStil, w.Resources);
+        w.SetResourceReference(BackgroundProperty, "LeisteHintergrund");
+        w.SetResourceReference(ForegroundProperty, "LeisteSchrift");
+        w.FontFamily = Plan.FontFamily;
+        w.SourceInitialized += (_, _) => DunkleTitelleiste.Anwenden(w);
+    }
+
+    private static void FeldImDesign(TextBox t)
+    {
+        t.SetResourceReference(BackgroundProperty, "FeldHintergrund");
+        t.SetResourceReference(ForegroundProperty, "LeisteSchrift");
+        t.SetResourceReference(TextBoxBase.CaretBrushProperty, "LeisteSchrift");
+        t.SetResourceReference(BorderBrushProperty, "KastenRand");
+    }
+
     private record TrefferZeile(DateOnly Datum, string Tag, string Mitarbeiter, string ImPlaner, string Grund);
 }
