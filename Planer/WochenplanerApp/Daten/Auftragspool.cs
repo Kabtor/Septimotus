@@ -176,6 +176,8 @@ public sealed class PoolAuftrag
     /// <summary>1.734: Hinweis eines Plugins (z. B. „Nummer steht im Archiv“); dann steht die Ablage rot. Nur Anzeige, nicht gespeichert.</summary>
     public string? AblageHinweis { get; set; }
     public bool AblageRot => !string.IsNullOrEmpty(AblageHinweis);
+    /// <summary>1.735: Sortieren nach Ablage: rote zuerst (aufsteigend), dann nach Name. VBA-Vergleich: Hilfsspalte zum Sortieren.</summary>
+    public string AblageSortierung => (AblageRot ? "0 " : "1 ") + Bereich;
     /// <summary>1.201: "neu" = offen und noch nie im Plan.</summary>
     public string StatusText => AnzeigeStatus == "offen" && Eingeplant == 0 ? "neu" : AnzeigeStatus;
     /// <summary>Masten und Stationen für die Spalte "Anlage".</summary>

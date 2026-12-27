@@ -261,7 +261,7 @@ public partial class HauptFenster
             liste.Columns.Add(sp);
             spaltenName[sp] = kopf;
         }
-        Spalte("Ablage", nameof(PoolAuftrag.Bereich), 58);
+        Spalte("Ablage", nameof(PoolAuftrag.Bereich), 58, sortieren: nameof(PoolAuftrag.AblageSortierung));
         // 1.734 (Anwender 27.12.2026): Hinweis eines Plugins (z. B. Nummer schon im Archiv) = Ablage rot und fett, Text als Tooltip
         if (liste.Columns[^1] is DataGridTextColumn ablageSpalte && ablageSpalte.ElementStyle is { } ablageStil)
         {
@@ -993,6 +993,20 @@ public partial class HauptFenster
         if (!PlanerLink.Lesen(link, out int id, out var datum) || _db == null) return;
         if (!EintragZeigen(id, datum, ausPool: false))
             StatusMelden("Den Eintrag aus dem Link gibt es nicht mehr (gelöscht oder verschoben).");
+    }
+
+    /// <summary>
+    /// 1.735: zum Eintrag springen, Zelle markieren und ausführen, was ein Doppelklick dort tun würde
+    /// (z. B. „Erledigt“ = Aufmaß öffnen, wenn ein Plugin das kann). Auch für Plugins (Schnittstelle 26).
+    /// </summary>
+    internal bool EintragOeffnen(int einsatzId, DateOnly datum, string feld)
+    {
+        if (!EintragZeigen(einsatzId, datum, ausPool: false)) return false;
+        if (SpalteVon(feld) is not { } spalte || _zeilen.FirstOrDefault(z => z.EinsatzId == einsatzId) is not { } zeile) return false;
+        ZelleAuswaehlen(zeile, spalte);
+        if (Erweiterungen.Auftraege.Doppelklick(feld, zeile) is not { } aktion) return false;
+        Dispatcher.BeginInvoke(aktion);
+        return true;
     }
 
     private bool EintragZeigen(int einsatzId, DateOnly datum, bool ausPool = true)

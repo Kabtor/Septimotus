@@ -706,13 +706,7 @@ public partial class HauptFenster
             }
             if (tag is not PlanerDatenbank.FehlenderEintrag o) return;
             fenster.Close();
-            if (!EintragZeigen(o.EinsatzId, o.Datum, ausPool: false)) return;
-            if (SpalteVon("Erledigt") is { } spalte && _zeilen.FirstOrDefault(z => z.EinsatzId == o.EinsatzId) is { } zeile)
-            {
-                ZelleAuswaehlen(zeile, spalte);
-                // Kann ein Plugin hier mehr (Aufmaß)? Dann gleich öffnen wie beim Doppelklick auf Erledigt.
-                if (Erweiterungen.Auftraege.Doppelklick("Erledigt", zeile) is { } aktion) Dispatcher.BeginInvoke(aktion);
-            }
+            EintragOeffnen(o.EinsatzId, o.Datum, "Erledigt");
         }
         box.MouseDoubleClick += (_, _) => Oeffnen();
         box.PreviewKeyDown += (_, ev) => { if (ev.Key == Key.Enter) { Oeffnen(); ev.Handled = true; } };
