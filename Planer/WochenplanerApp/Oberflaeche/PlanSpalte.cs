@@ -757,8 +757,28 @@ public class PlanSpalte : DataGridTextColumn
                 liste.IsDropDownOpen = false;   // schließen ohne den markierten Eintrag zu übernehmen
                 liste.Text = "";
             }
+            // 1.737 (Live-Test 27.12.2026): Variante an einen Eintrag angehängt („Team“ + „2“) ging verloren. Die
+            // Variante steht nicht in der sichtbaren Liste; beim Schließen holte die Liste den markierten Eintrag
+            // („Team“) zurück. Jetzt: Steht genau eine versteckte Variante im Text, kommt sie vor Enter/Tab/Wegklicken
+            // in die Liste und wird gewählt. VBA-Vergleich: vor dem Speichern den getippten Wert in die Liste aufnehmen.
+            void VarianteUebernehmen()
+            {
+                string t = liste.Text.Trim();
+                if (t.Length == 0 || liste.ItemsSource is not IList<Auswahlwert> sichtbar) return;
+                if (sichtbar.Any(w => !w.Kopf && w.Text.Equals(t, StringComparison.OrdinalIgnoreCase))) return;
+                var versteckt = alle.FirstOrDefault(w => !w.Kopf && w.Text.Equals(t, StringComparison.OrdinalIgnoreCase));
+                if (versteckt == null) return;
+                liste.ItemsSource = sichtbar.Append(versteckt).ToList();
+                liste.SelectedItem = versteckt;
+            }
+            liste.PreviewLostKeyboardFocus += (_, e) =>
+            {
+                if (e.NewFocus is DependencyObject neu && (ReferenceEquals(neu, liste) || liste.IsAncestorOf(neu))) return;
+                VarianteUebernehmen();
+            };
             liste.PreviewKeyDown += (_, e) =>
             {
+                if (e.Key is Key.Enter or Key.Tab) VarianteUebernehmen();
                 // Alt+Pfeil bei offener Liste: Windows würde sie schließen und dabei den gerade markierten Eintrag
                 // übernehmen (Live-Test 27.12.2026: F2, Alt+Pfeil runter setzte gleich ✔!). Alt+Pfeil runter lässt
                 // die Liste offen, Alt+Pfeil hoch schließt sie ohne Änderung.
