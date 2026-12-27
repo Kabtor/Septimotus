@@ -29,8 +29,10 @@ Datenschutz
   Septimotus sendet keine Planungsdaten an Dritte. Einzige Verbindung ins
   Internet: beim Start die Frage bei GitHub (api.github.com), ob es eine
   neuere Version gibt (GitHub sieht dabei die IP-Adresse). Beim ersten Start
-  fragt das Programm, ob es das darf. Abschalten: Zahnrad > "Beim Start nach
-  neuen Versionen suchen". Mehr: https://kabtor.github.io/Septimotus/datenschutz.html
+  fragt das Programm, ob es das darf. Eine neue Version wird im Hintergrund
+  von github.com geladen und beim Schließen eingespielt. Abschalten:
+  Zahnrad > "Neue Versionen automatisch installieren" (dann wird vorher
+  gefragt) bzw. "Beim Start nach neuen Versionen suchen". Mehr: https://kabtor.github.io/Septimotus/datenschutz.html
 
 Code signing policy: https://kabtor.github.io/Septimotus/code-signing.html
 

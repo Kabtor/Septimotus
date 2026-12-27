@@ -20,12 +20,15 @@ Desktop-Programm für Windows (WPF, .NET 9), Oberfläche auf Deutsch.
 - **Prüfungen**: Doppelbelegung von Fahrzeugen und Geräten, fehlende
   Fahrerlaubnis oder Qualifikation, Abwesenheiten.
 - **Urlaub** beantragen und genehmigen, Urlaubssperren, Abwesenheitsplaner.
-- **Serientermine**, Auftragspool, Report.
+- **Serientermine**, Auftragspool, Report, Rückmeldung je Tag in der Spalte Erledigt.
+- **Barrierefrei bedienbar**: Hilfe mit F1, Vorlesen, vollständige Tastaturbedienung
+  mit deutlichem Fokusrahmen, Farben mit ausreichendem Kontrast.
 - **Grunddaten** ohne Programmierung pflegen: Mitarbeiter, Rollen und Rechte,
   Standorte, Fahrzeuge, Anhänger/Geräte, Org-Werte, Farben.
 - **Designs**: viele eingebaute Designs, eigene Einstellungen je Fenster,
   Designpakete (`.plandesign`, `.planpaket`) zum Weitergeben.
-- **Plugins** (DLL) für Regeln und Funktionen, die nur ein Team braucht.
+- **Plugins** (DLL) für Regeln und Funktionen, die nur ein Team braucht, z. B.
+  eigene Spalten im Auftragspool oder eigene Report-Karten.
 - **Datenbank**: SQLite (eine Datei, auch auf einem Netzlaufwerk) oder
   Microsoft SQL Server.
 
