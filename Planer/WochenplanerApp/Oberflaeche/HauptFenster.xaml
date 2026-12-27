@@ -364,6 +364,7 @@
                     <Setter Property="BorderBrush" Value="#E00000"/>
                     <Setter Property="BorderThickness" Value="2"/>
                 </DataTrigger>
+                <!-- 1.738: RemoveStoryboard statt StopStoryboard (Blinken hörte nach „fertig“ nicht auf) -->
                 <DataTrigger Binding="{Binding RueckmeldungBlink}" Value="1">
                     <Setter Property="BorderBrush" Value="#E00000"/>
                     <Setter Property="BorderThickness" Value="2"/>
@@ -376,7 +377,7 @@
                         </BeginStoryboard>
                     </DataTrigger.EnterActions>
                     <DataTrigger.ExitActions>
-                        <StopStoryboard BeginStoryboardName="Blinken1"/>
+                        <RemoveStoryboard BeginStoryboardName="Blinken1"/>
                     </DataTrigger.ExitActions>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding RueckmeldungBlink}" Value="2">
@@ -391,7 +392,7 @@
                         </BeginStoryboard>
                     </DataTrigger.EnterActions>
                     <DataTrigger.ExitActions>
-                        <StopStoryboard BeginStoryboardName="Blinken2"/>
+                        <RemoveStoryboard BeginStoryboardName="Blinken2"/>
                     </DataTrigger.ExitActions>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding RueckmeldungBlink}" Value="3">
@@ -406,7 +407,7 @@
                         </BeginStoryboard>
                     </DataTrigger.EnterActions>
                     <DataTrigger.ExitActions>
-                        <StopStoryboard BeginStoryboardName="Blinken3"/>
+                        <RemoveStoryboard BeginStoryboardName="Blinken3"/>
                     </DataTrigger.ExitActions>
                 </DataTrigger>
             </Style.Triggers>

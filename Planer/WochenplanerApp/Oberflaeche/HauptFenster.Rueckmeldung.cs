@@ -489,7 +489,7 @@ public partial class HauptFenster
 
     private static DispatcherTimer? _offeneTimer;
     private DateTime _offeneGeprueft = DateTime.MinValue;
-    private bool _offeneLaeuft;
+    private bool _offeneLaeuft, _offeneNochmal;
 
     /// <summary>Offene Rückmeldungen des Benutzers (im Hintergrund) zählen und den Knopf setzen.</summary>
     internal async void OffeneAuftraegeZaehlen(bool sofort = false)
@@ -501,8 +501,11 @@ public partial class HauptFenster
             _offeneTimer.Start();
         }
         var db = _db;
-        if (db == null) { OffeneKnopfSetzen(0, null); return; }
-        if (_offeneLaeuft || (!sofort && DateTime.Now - _offeneGeprueft < TimeSpan.FromSeconds(10))) return;
+        if (db == null) { OffeneKnopfSetzen(0, null, false); return; }
+        // 1.738 (Anwender 27.12.2026: Knopf fehlte, kam erst nach Benutzerwechsel): läuft schon eine Zählung,
+        // danach noch einmal zählen statt den Wunsch zu verlieren (die laufende kannte evtl. noch alte Rechte)
+        if (_offeneLaeuft) { if (sofort) _offeneNochmal = true; return; }
+        if (!sofort && DateTime.Now - _offeneGeprueft < TimeSpan.FromSeconds(10)) return;
         _offeneGeprueft = DateTime.Now;
         _offeneLaeuft = true;
         try
@@ -520,10 +523,14 @@ public partial class HauptFenster
                 return (f.Rueckmeldung.Count + f.Aufmass.Count + plugin,
                         teile.Count > 0 ? string.Join(", ", teile) + (alle ? " (alle Mitarbeiter)" : "") + ". Klick zeigt die Liste." : null);
             });
-            if (_db == db) OffeneKnopfSetzen(zahl, tipp);
+            if (_db == db) OffeneKnopfSetzen(zahl, tipp ?? (alle ? "Fehlende Rückmeldungen und Aufmaße: zurzeit keine. Klick zeigt die Liste." : null), alle);
         }
         catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
-        finally { _offeneLaeuft = false; }
+        finally
+        {
+            _offeneLaeuft = false;
+            if (_offeneNochmal) { _offeneNochmal = false; OffeneAuftraegeZaehlen(sofort: true); }
+        }
     }
 
     /// <summary>Offene Rückmeldungen, bei denen ich dran bin (nach den Regeln aus Daten/Rueckmeldung.cs).</summary>
@@ -557,9 +564,11 @@ public partial class HauptFenster
         return f;
     }
 
-    private void OffeneKnopfSetzen(int anzahl, string? tipp)
+    private void OffeneKnopfSetzen(int anzahl, string? tipp, bool immer)
     {
-        KnopfOffene.Visibility = anzahl > 0 ? Visibility.Visible : Visibility.Collapsed;
+        // 1.738 (Anwender 27.12.2026): Wer planen darf (Steuerer), sieht den Knopf immer, auch bei 0 (Zahl dann ohne roten Kreis)
+        KnopfOffene.Visibility = anzahl > 0 || immer ? Visibility.Visible : Visibility.Collapsed;
+        if (OffeneZahl.Parent is Border kreis) kreis.Visibility = anzahl > 0 ? Visibility.Visible : Visibility.Collapsed;
         OffeneZahl.Text = anzahl > 99 ? "99+" : anzahl.ToString();
         KnopfOffene.ToolTip = tipp;
     }

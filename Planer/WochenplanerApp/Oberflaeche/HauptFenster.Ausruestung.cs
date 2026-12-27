@@ -69,6 +69,7 @@ public partial class HauptFenster
         _darfSerien = planen && serien;
         if (!planen) Plan.IsReadOnly = true;
         SerienSichtbarkeit();
+        OffeneAuftraegeZaehlen(sofort: true);   // 1.738: Knopf „Fehlende Rückmeldung“ hängt an den Rechten (Steuerer sehen alle)
     }
 
     /// <summary>

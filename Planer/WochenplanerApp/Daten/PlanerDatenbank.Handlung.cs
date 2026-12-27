@@ -290,7 +290,9 @@ public partial class PlanerDatenbank
         public object? Feld(int id, string spalte)
         {
             Sperre();
-            return _s.Wert($"SELECT {PruefeSpalte(spalte)} FROM einsatz WHERE id = @id", ("@id", id));
+            // 1.738: Lesen darf auch die Person (mitarbeiter_id), z. B. Kopieren per Strg + Ziehen; ändern nicht (PruefeSpalte)
+            string sp = spalte == "mitarbeiter_id" ? spalte : PruefeSpalte(spalte);
+            return _s.Wert($"SELECT {sp} FROM einsatz WHERE id = @id", ("@id", id));
         }
 
         /// <summary>1.476: Lesen nur MIT Schreibsperre (wie vorher, als die Sperre am Anfang jeder Handlung kam).</summary>
