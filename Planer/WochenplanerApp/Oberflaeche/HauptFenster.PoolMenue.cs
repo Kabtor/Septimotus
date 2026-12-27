@@ -36,7 +36,7 @@ namespace Wochenplaner.Oberflaeche;
 public partial class HauptFenster
 {
     /// <summary>Rechtsklick-Menü der Pool-Liste einrichten (aus PoolFensterZeigen).</summary>
-    private void PoolMenueEinrichten(DataGrid liste, PlanerDatenbank db, TextBlock status)
+    private void PoolMenueEinrichten(DataGrid liste, PlanerDatenbank db, TextBlock status, Action<PoolAuftrag>? bearbeiten = null)
     {
         var menue = new ContextMenu();
         liste.ContextMenu = menue;
@@ -60,6 +60,14 @@ public partial class HauptFenster
 
         void MenueFuellen(ContextMenu m, PoolAuftrag a)
         {
+            // ---- Bericht Bedienbarkeit Punkt 44 (Anwender 27.12.2026): bearbeiten auch ohne Doppelklick ----
+            if (bearbeiten != null)
+            {
+                var bearb = new MenuItem { Header = "Auftrag bearbeiten …", InputGestureText = "Strg+Enter", FontWeight = FontWeights.SemiBold };
+                bearb.Click += (_, _) => bearbeiten(a);
+                m.Items.Add(bearb);
+                m.Items.Add(new Separator());
+            }
             // ---- Ordner öffnen ----
             if (a.OrdnerPfad is { } pfad && Directory.Exists(pfad))
             {

@@ -177,6 +177,13 @@ public partial class HauptFenster
         filter.Children.Add(Leise("Status"));
         filter.Children.Add(status);
         filter.Children.Add(nurFrei);
+        // Bericht Bedienbarkeit Punkt 45 (Anwender 27.12.2026): ein Knopf setzt alle Filter zurück (oben, unten bei den
+        // Ablagen und in den Spaltenköpfen). Zu sehen nur, wenn einer aktiv ist. VBA-Vergleich: ActiveSheet.ShowAllData
+        var filterZurueck = Knopf("Filter zurücksetzen", "Alle Filter aus: Suche leer, Status „Offen“, alle Ablagen und alle Werte in den Spalten");
+        filterZurueck.Margin = new Thickness(12, 0, 0, 0);
+        filterZurueck.Visibility = Visibility.Collapsed;
+        filter.Children.Add(filterZurueck);
+        var kopfFilterZurueck = new List<Action>();   // je Spalte mit ▾: Filter weg und Kopf wieder normal
 
         // 1.263: Knöpfe der Plugins (z. B. heruntergeladene Aufträge anlegen)
         var pluginKnoepfe = Erweiterungen.Auftraege.PoolKnoepfe.Select(k => (Knopf: Knopf("…", ""), k.Beschriftung, k.Klick)).ToList();
@@ -447,6 +454,9 @@ public partial class HauptFenster
             // 1.488 (Anwender): "weg" (gelöschte Ordner, aufgelöste Doppel) nicht mitzählen
             int gesamt = st is "weg" or "alle" or "ausgeblendet" ? pool.Count : pool.Count(a => a.Status != "weg" && !a.Ausgeblendet);   // 1.489: ausgeblendete auch nicht
             zeile.Text = $"{treffer.Count} von {gesamt} Aufträgen.";
+            bool ablageAus = pool.Any(a => a.Status != "weg" && !string.IsNullOrEmpty(a.Bereich) && _poolVerborgen.Contains(a.Bereich));
+            filterZurueck.Visibility = s.Length > 0 || status.SelectedIndex != 0 || nurFrei.IsChecked == true || spaltenFilter.Count > 0 || ablageAus
+                ? Visibility.Visible : Visibility.Collapsed;
         }
         static string Suchtext(PoolAuftrag a) =>
             string.Join(" ", a.OrdnerName, a.AuftragNr, a.BestellNr, a.ListenNr, a.Ort, a.OrtZusatz, a.PlanOrt, a.Taetigkeit, a.Beschreibung,
@@ -546,6 +556,7 @@ public partial class HauptFenster
                 pfeil.Content = aktiv ? "▼" : "▾";
                 name.FontWeight = aktiv ? FontWeights.Bold : FontWeights.Normal;
             }
+            kopfFilterZurueck.Add(() => { spaltenFilter.Remove(wert); Kennzeichnen(); });
             pfeil.Click += (_, e) =>
             {
                 e.Handled = true;   // sonst sortiert die Überschrift
@@ -601,6 +612,19 @@ public partial class HauptFenster
             if (pluginSpalten.TryGetValue(sp, out var spWert) && sp.Header is string spKopf) FilterKopf(sp, spKopf, spWert);
         PoolSpaltenOrdnen(liste, spaltenName, pluginSpalten.Keys);
         suche.TextChanged += (_, _) => Filtern();
+        filterZurueck.Click += (_, _) =>
+        {
+            foreach (var weg in kopfFilterZurueck) weg();
+            spaltenFilter.Clear();
+            bool ablagenGeaendert = _poolVerborgen.Count > 0;
+            _poolVerborgen.Clear();
+            if (ablagenGeaendert) { AblagenSchalter(); PoolAnsichtSchreiben(); }
+            nurFrei.IsChecked = false;
+            status.SelectedIndex = 0;
+            suche.Clear();
+            Filtern();
+            suche.Focus();
+        };
         status.SelectionChanged += (_, _) => Filtern();
         nurFrei.Click += (_, _) => Filtern();
 
@@ -683,7 +707,19 @@ public partial class HauptFenster
             if (!darfAendern) return;
             e.Handled = true;
             liste.CancelEdit(DataGridEditingUnit.Row);   // falls der erste Klick schon das Bearbeiten der Zelle gestartet hat
+            AuftragBearbeiten(a);
+        };
+        // Doppelklick, Rechtsklick „Auftrag bearbeiten …“ und Strg+Enter (Punkt 44) machen dasselbe
+        void AuftragBearbeiten(PoolAuftrag a)
+        {
+            if (!darfAendern) return;
             if (PoolBearbeiten(fenster, db, a)) { PoolGeaendert?.Invoke(); zeile.Text = $"Gespeichert: {a.PlanNummer ?? a.OrtText}."; }
+        }
+        liste.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Enter || Keyboard.Modifiers != ModifierKeys.Control || poolBearbeitet || liste.SelectedItem is not PoolAuftrag a) return;
+            e.Handled = true;
+            AuftragBearbeiten(a);
         };
         uebernehmen.Click += (_, _) =>
         {
@@ -785,7 +821,7 @@ public partial class HauptFenster
         };
 
         // 1.624 (Anwender 21.12.2026): Rechtsklick auf einen Auftrag (HauptFenster.PoolMenue.cs)
-        PoolMenueEinrichten(liste, db, zeile);
+        PoolMenueEinrichten(liste, db, zeile, darfAendern ? AuftragBearbeiten : null);
 
         // ---- Ordner und Plugin-Quellen automatisch einlesen (1.202, Wunsch: keine Knöpfe mehr) ----
         // Nur Ordnernamen (es werden keine Dateien geöffnet) und was Plugins liefern. Fehler stehen nur in der Statuszeile.
