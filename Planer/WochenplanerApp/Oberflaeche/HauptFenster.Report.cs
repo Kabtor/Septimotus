@@ -114,7 +114,10 @@ public partial class HauptFenster
         Karte(0);
 
         // Schnellwahl (in der Zeile mit Von/Bis)
-        var schnell = zeitraum;
+        // Anwender 28.12.2026: die vier Knöpfe bleiben immer nebeneinander; reicht die Breite nicht, rutschen sie
+        // nur gemeinsam unter Von/Bis (ein Block in der WrapPanel-Zeile statt vier einzelne Knöpfe).
+        var schnell = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Bottom };
+        zeitraum.Children.Add(schnell);
         void Schnell(string text, DateOnly a, DateOnly b)
         {
             var k = new Button { Content = text, Style = knopfStil, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Bottom };

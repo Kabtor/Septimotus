@@ -43,7 +43,11 @@ public partial class HauptFenster
     /// </summary>
     internal void PoolListeAnbinden(Window fenster, DataGrid liste, Func<object?, PoolAuftrag?> auftragAus, TextBlock status)
     {
-        PoolMenueEinrichten(liste, _db, status, null, auftragAus);
+        // 1.752 (Anwender 28.12.2026): „Auftrag bearbeiten …“ auch in Listen aus dem Report (dort z. B. ausblenden)
+        Action<PoolAuftrag>? bearbeiten = _db is { NurLesen: false } db0
+            ? a => { if (PoolBearbeiten(fenster, db0, a)) { PoolGeaendert?.Invoke(); status.Text = $"Gespeichert: {a.PlanNummer ?? a.OrtText}."; } }
+            : null;
+        PoolMenueEinrichten(liste, _db, status, bearbeiten, auftragAus);
         Point? start = null;
         PoolAuftrag? gezogen = null;
         liste.PreviewMouseLeftButtonDown += (_, e) =>
@@ -75,10 +79,13 @@ public partial class HauptFenster
     {
         var menue = new ContextMenu();
         liste.ContextMenu = menue;
+        string? zellText = null;   // Text der Zelle unter der Maus (für „Kopieren“)
         // Rechtsklick markiert die Zeile unter der Maus (wie in Excel)
         liste.PreviewMouseRightButtonDown += (_, e) =>
         {
-            if (SucheEltern<DataGridRow>(e.OriginalSource as DependencyObject) is { } zeile) liste.SelectedItem = zeile.Item;
+            var d = e.OriginalSource as DependencyObject;
+            if (SucheEltern<DataGridRow>(d) is { } zeile) liste.SelectedItem = zeile.Item;
+            zellText = SucheEltern<DataGridCell>(d)?.Content is TextBlock tb ? tb.Text : null;
         };
         menue.Opened += (_, _) =>
         {
@@ -95,6 +102,20 @@ public partial class HauptFenster
 
         void MenueFuellen(ContextMenu m, PoolAuftrag a)
         {
+            // ---- 1.752 (Anwender 28.12.2026): Text aus der Liste kopieren ----
+            // VBA-Vergleich: Range("B5").Copy – nur der Text der einen Zelle.
+            if (!string.IsNullOrWhiteSpace(zellText))
+            {
+                string t = zellText.Trim();
+                var kopieren = new MenuItem { Header = "Kopieren: „" + (t.Length > 40 ? t[..40] + " …" : t) + "“" };
+                kopieren.Click += (_, _) =>
+                {
+                    try { Clipboard.SetText(t); status.Text = "Kopiert: " + t; }
+                    catch (Exception f) { status.Text = "Kopieren ging nicht: " + Fehlerprotokoll.VerstaendlichKurz(f); }
+                };
+                m.Items.Add(kopieren);
+                m.Items.Add(new Separator());
+            }
             // ---- Bericht Bedienbarkeit Punkt 44 (Anwender 27.12.2026): bearbeiten auch ohne Doppelklick ----
             if (bearbeiten != null)
             {
@@ -113,6 +134,38 @@ public partial class HauptFenster
                     catch (Exception f) { status.Text = "Der Ordner ließ sich nicht öffnen: " + Fehlerprotokoll.VerstaendlichKurz(f); }
                 };
                 m.Items.Add(ordner);
+            }
+
+            // ---- 1.752 (Anwender 28.12.2026): ausblenden ohne Umweg über „Auftrag bearbeiten“ ----
+            // Zurückholen: im Pool Status „Ausgeblendet“ (im Report „ausgeblendet / weg“) wählen, dann hier „Wieder anzeigen“.
+            // Nur gespeicherte Aufträge (Id > 0): Zeilen nur aus einer externen Quelle würden sonst neu angelegt.
+            if (!db.NurLesen && a.Id > 0)
+            {
+                bool war = a.Ausgeblendet;
+                var aus = new MenuItem
+                {
+                    Header = war ? "Wieder im Auftragspool zeigen" : "Nicht mehr im Auftragspool zeigen",
+                    ToolTip = war ? "Hebt das Ausblenden auf." : "Wie der Haken in „Auftrag bearbeiten“. Zurückholen: Status „Ausgeblendet“ wählen, dann Rechtsklick › „Wieder im Auftragspool zeigen“.",
+                };
+                aus.Click += (_, _) =>
+                {
+                    try
+                    {
+                        var n = a.Kopie();
+                        n.Ausgeblendet = !war;
+                        db.PoolSpeichern(n);
+                        a.Ausgeblendet = n.Ausgeblendet;
+                        PoolGeaendert?.Invoke();
+                        status.Text = war ? $"{a.PlanNummer ?? a.OrtText} wird wieder angezeigt."
+                                          : $"{a.PlanNummer ?? a.OrtText} ausgeblendet. Zurückholen: Status „Ausgeblendet“ wählen, Rechtsklick › „Wieder im Auftragspool zeigen“.";
+                    }
+                    catch (Exception f)
+                    {
+                        Fehlerprotokoll.Schreiben("Pool: ausblenden", f);
+                        status.Text = "Konnte nicht gespeichert werden: " + Fehlerprotokoll.VerstaendlichKurz(f);
+                    }
+                };
+                m.Items.Add(aus);
             }
 
             // ---- Punkte von Plugins (1.633, z. B. „Bestellportal“) ----
