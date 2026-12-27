@@ -57,7 +57,7 @@ public partial class HauptFenster
     {
         if (_db == null || Plan.IsReadOnly || zeile.Art == Zeilenart.Tageskopf) return false;
         nummer = nummer.Trim();
-        if (NachschlagFinden(nummer, zeile.Datum, zeile.Name, zeile.Art, automatisch) is not { } fund) return false;
+        if (NachschlagFinden(nummer, zeile.Datum, zeile.Name, zeile.Art, automatisch, zeile.Org) is not { } fund) return false;
         var werte = fund.Werte;
 
         // 1.720 (Wunsch 27.12.2026): steht schon eine andere Tätigkeit da, erst fragen statt still zu überschreiben.
@@ -125,7 +125,7 @@ public partial class HauptFenster
     /// Genutzt vom Plan (AuftragNachschlagen) und vom Terminfenster im My-Planer.
     /// VBA-Vergleich: eine Function, die die Werte zurückgibt, statt sie gleich in die Zellen zu schreiben.
     /// </summary>
-    private NachschlagFund? NachschlagFinden(string nummer, DateOnly datum, string name, Zeilenart art, bool automatisch)
+    private NachschlagFund? NachschlagFinden(string nummer, DateOnly datum, string name, Zeilenart art, bool automatisch, string? orgJetzt = null)
     {
         if (_db == null) return null;
         nummer = nummer.Trim();
@@ -153,7 +153,12 @@ public partial class HauptFenster
         if (plugin.Zustaendig)
         {
             if (plugin.Ergebnis is not { } ergebnis) return null;   // nicht gefunden oder abgebrochen (Meldung kam vom Plugin)
-            return new NachschlagFund(ergebnis.Werte.Select(w => (w.Spalte, (object?)w.Wert)).ToList(), ergebnis.Quelle, false);
+            var gefunden = ergebnis.Werte.Select(w => (w.Spalte, (object?)w.Wert)).ToList();
+            // 1.733: Org nur in eine Zeile ohne Org (z. B. Auftrag eines Teams aus dessen Auftragsliste)
+            if (ergebnis.OrgWennLeer is { } org && art == Zeilenart.Person && string.IsNullOrWhiteSpace(orgJetzt)
+                && _orgs.FirstOrDefault(x => x.Text.Equals(org, StringComparison.OrdinalIgnoreCase))?.Id is int orgId)
+                gefunden.Insert(0, ("org_id", orgId));
+            return new NachschlagFund(gefunden, ergebnis.Quelle, false);
         }
         if (!Auftragssuche.IstOrdnerNummer(nummer, MinZiffern(einst))) return null;
 
@@ -161,7 +166,7 @@ public partial class HauptFenster
         // Dann gilt eine Bestellnummer genauso wie die Auftragsnummer, auch wenn der Ordner
         // nach der anderen Nummer benannt ist. Die getippte Nummer bleibt in der Zelle.
         if (PoolTreffer(nummer) is { } ausPool)
-            return new NachschlagFund(PoolWerteBauen(ausPool, nummer, art), "aus dem Pool", true);
+            return new NachschlagFund(PoolWerteBauen(ausPool, nummer, art, orgJetzt), "aus dem Pool", true);
 
         // ---- 2) Auftragsordner in den Bereichsordnern ---------------------
         var bereiche = (einst.GetValueOrDefault("auftragsordner_bereiche") ?? "")
@@ -204,17 +209,17 @@ public partial class HauptFenster
         auftrag.OrdnerName = o.Name;
         auftrag.OrdnerPfad = o.Pfad;
         auftrag.Quelle = "ordner";
-        return new NachschlagFund(PoolWerteBauen(auftrag, o.VolleNummer, art), "aus dem Auftragsordner", true);
+        return new NachschlagFund(PoolWerteBauen(auftrag, o.VolleNummer, art, orgJetzt), "aus dem Auftragsordner", true);
     }
 
     /// <summary>
     /// 1.445 (Wunsch 06.12.2026): Für das Terminfenster im My-Planer: Nummer nachschlagen wie im Plan
     /// (Enter in Tätigkeit oder Auftrag) und die Werte zurückgeben, ohne zu speichern. null = nichts.
     /// </summary>
-    internal List<(string Spalte, object? Wert)>? TerminNachschlagen(string text, DateOnly datum, string name, Zeilenart art, bool automatisch)
+    internal List<(string Spalte, object? Wert)>? TerminNachschlagen(string text, DateOnly datum, string name, Zeilenart art, bool automatisch, string? orgJetzt = null)
     {
         if (!IstNachschlagbar(text)) return null;
-        return NachschlagFinden(text, datum, name, art, automatisch)?.Werte;
+        return NachschlagFinden(text, datum, name, art, automatisch, orgJetzt)?.Werte;
     }
 
     /// <summary>

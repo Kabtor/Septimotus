@@ -28,7 +28,11 @@ namespace Wochenplaner.Erweiterungen;
 /// Zusätzliche Werte für die Planzeile beim Eintragen eines Auftrags.
 /// Erlaubte Spalten wie beim Nachschlagen; Org = Kürzel einer Org (z. B. "AV"), nur bei Personenzeilen.
 /// </summary>
-public sealed record EintragsWerte(IReadOnlyList<(string Spalte, string? Wert)> Werte, string? Org = null);
+public sealed record EintragsWerte(IReadOnlyList<(string Spalte, string? Wert)> Werte, string? Org = null)
+{
+    /// <summary>1.733: true = die Org nur eintragen, wenn in der Zeile noch keine steht (z. B. die Org eines Teams für dessen Aufträge).</summary>
+    public bool OrgNurWennLeer { get; init; }
+}
 
 /// <summary>
 /// 1.489: Zusätzlicher Knopf im Fenster "Auftrag bearbeiten" (Doppelklick im Pool).

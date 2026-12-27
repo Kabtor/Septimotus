@@ -1016,7 +1016,7 @@ public partial class HauptFenster
     /// 1.445: Die Werte, die ein Auftrag (Pool oder Ordner) in eine Zeile schreibt: Tätigkeit, Ort, Auftrag mit Link,
     /// dazu was Plugins ergänzen (Produkt, Org). Nur ausrechnen, nicht speichern (auch für das Terminfenster).
     /// </summary>
-    private List<(string Spalte, object? Wert)> PoolWerteBauen(PoolAuftrag a, string? nummer, Zeilenart art)
+    private List<(string Spalte, object? Wert)> PoolWerteBauen(PoolAuftrag a, string? nummer, Zeilenart art, string? orgJetzt = null)
     {
         var einst = _db!.LadeEinstellungswerte();
         string benutzer = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -1037,7 +1037,8 @@ public partial class HauptFenster
                 werte.RemoveAll(w => w.Spalte == spalte);
                 werte.Add((spalte, wert));
             }
-            if (plugin.Org is { } org && art == Zeilenart.Person
+            // 1.733: manche Org nur in eine Zeile ohne Org (z. B. die Org eines Teams, Wunsch Anwender 27.12.2026: „in einer leeren Zeile“)
+            if (plugin.Org is { } org && art == Zeilenart.Person && (!plugin.OrgNurWennLeer || string.IsNullOrWhiteSpace(orgJetzt))
                 && _orgs.FirstOrDefault(x => x.Text.Equals(org, StringComparison.OrdinalIgnoreCase))?.Id is int orgId)
                 werte.Insert(0, ("org_id", orgId));
         }
@@ -1062,7 +1063,7 @@ public partial class HauptFenster
                                    $"Mit Auftrag {a.PlanNummer} überschreiben?", "Auftrag eintragen",
                              MessageBoxButton.YesNo, MessageBoxImage.Question, new[] { "Überschreiben", "Abbrechen" }) != MessageBoxResult.Yes) return false;
         }
-        var werte = PoolWerteBauen(a, nummer, zeile.Art);
+        var werte = PoolWerteBauen(a, nummer, zeile.Art, zeile.Org);
         if (zeit != null) werte.Add(("zeit", zeit));   // 1.488: im My-Planer auf eine Uhrzeit gezogen
         if (_benutzer is { } ich && string.IsNullOrWhiteSpace(zeile.EingetragenVon))
         {

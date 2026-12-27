@@ -22,7 +22,14 @@ public sealed record NachschlagAnfrage(string Nummer, DateOnly Datum, string? Na
 /// Ergebnis: woher (für die Statuszeile, z. B. "aus der Auftragsliste") und die Werte für die Zeile.
 /// Erlaubte Spalten: taetigkeit, ort, ort_link, auftrag_nr, auftrag_link, produkt, hinweis, zeit.
 /// </summary>
-public sealed record NachschlagErgebnis(string Quelle, IReadOnlyList<(string Spalte, string? Wert)> Werte);
+public sealed record NachschlagErgebnis(string Quelle, IReadOnlyList<(string Spalte, string? Wert)> Werte)
+{
+    /// <summary>
+    /// 1.733: Kürzel einer Org (z. B. "Team A"), die nur in eine Personenzeile kommt, in der noch keine Org steht.
+    /// VBA-Vergleich: If Range("Org") = "" Then Range("Org") = "Team A".
+    /// </summary>
+    public string? OrgWennLeer { get; init; }
+}
 
 public static class Nachschlagen
 {

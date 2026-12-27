@@ -422,7 +422,7 @@ public partial class HauptFenster
                                         personId, av => MyTeamAm(woche, tag, av, termin),
                                         link => AuftragsordnerOeffnen(muster with { AuftragLink = link }),
                                         // 1.445 (Wunsch 06.12.2026): Nummer + Enter füllt wie im Plan (AuS-MS-Nummer, Auftrag, Teil einer Nummer)
-                                        (text, leise) => TerminNachschlagen(text, tag, muster.Name, muster.Art, leise),
+                                        (text, leise) => TerminNachschlagen(text, tag, muster.Name, muster.Art, leise, p?.Org),
                                         BelegteZeiten(woche, muster)) { Owner = this };
         fenster.TeamOrgVon = org => MyTeamOrgAm(woche, tag, org, termin);   // 1.487: AuS-Team oben
         fenster.OrdnerWebLink = link => AuftragsordnerWebLink(muster with { AuftragLink = link });   // 1.660: QR-Code neben dem Hinweis
