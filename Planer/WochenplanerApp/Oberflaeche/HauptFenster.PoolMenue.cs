@@ -35,8 +35,43 @@ namespace Wochenplaner.Oberflaeche;
 
 public partial class HauptFenster
 {
+    /// <summary>
+    /// 1.748 (Anwender 27.12.2026): Eine fremde Liste mit Aufträgen (z. B. aus dem Report) bekommt dasselbe wie der
+    /// Auftragspool: Rechtsklick-Menü des Pools, Zeile in den Plan ziehen, Zoom und Rad-Klick-Rollen.
+    /// auftragAus macht aus einer Zeile der Liste den Pool-Auftrag (null = keiner).
+    /// VBA-Vergleich: dieselben Ereignis-Makros, die das Pool-Blatt hat, auch an ein anderes Blatt hängen.
+    /// </summary>
+    internal void PoolListeAnbinden(Window fenster, DataGrid liste, Func<object?, PoolAuftrag?> auftragAus, TextBlock status)
+    {
+        PoolMenueEinrichten(liste, _db, status, null, auftragAus);
+        Point? start = null;
+        PoolAuftrag? gezogen = null;
+        liste.PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            start = null;
+            var d = e.OriginalSource as DependencyObject;
+            if (SucheEltern<System.Windows.Controls.Primitives.ScrollBar>(d) != null || SucheEltern<DataGridRow>(d) is not { } zeile) return;
+            if (auftragAus(zeile.Item) is not { } a) return;
+            start = e.GetPosition(liste);
+            gezogen = a;
+        };
+        liste.PreviewMouseLeftButtonUp += (_, _) => start = null;
+        liste.PreviewMouseMove += (_, e) =>
+        {
+            if (start is not Point s || gezogen is not { } a) return;
+            if (e.LeftButton != MouseButtonState.Pressed) { start = null; return; }
+            var jetzt = e.GetPosition(liste);
+            if (Math.Abs(jetzt.X - s.X) < SystemParameters.MinimumHorizontalDragDistance
+                && Math.Abs(jetzt.Y - s.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+            start = null;
+            status.Text = "In eine Zeile im Plan ziehen und loslassen …";
+            DragDrop.DoDragDrop(liste, new DataObject(PoolFormat, a), DragDropEffects.Copy);
+        };
+    }
+
     /// <summary>Rechtsklick-Menü der Pool-Liste einrichten (aus PoolFensterZeigen).</summary>
-    private void PoolMenueEinrichten(DataGrid liste, PlanerDatenbank db, TextBlock status, Action<PoolAuftrag>? bearbeiten = null)
+    private void PoolMenueEinrichten(DataGrid liste, PlanerDatenbank db, TextBlock status, Action<PoolAuftrag>? bearbeiten = null,
+                                     Func<object?, PoolAuftrag?>? auftragAus = null)
     {
         var menue = new ContextMenu();
         liste.ContextMenu = menue;
@@ -49,7 +84,7 @@ public partial class HauptFenster
         {
             menue.Items.Clear();
             MenueGroesse(menue);   // Blindfischmodus wie die anderen Rechtsklick-Menüs
-            if (liste.SelectedItem is not PoolAuftrag a) { menue.IsOpen = false; return; }
+            if ((auftragAus != null ? auftragAus(liste.SelectedItem) : liste.SelectedItem as PoolAuftrag) is not PoolAuftrag a) { menue.IsOpen = false; return; }
             try { MenueFuellen(menue, a); }
             catch (Exception f)
             {

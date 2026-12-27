@@ -373,6 +373,13 @@ public partial class HauptFenster
         public void ReportKarte(string name, double breite, Func<ReportAnfrage, ReportAbschnitt?> bauen) =>
             ReportErweiterung.KarteHinzufuegen(PluginLader.StartetGerade ?? "Plugin", name, breite, bauen);
 
+        // ---- Version 28 (1.748) ------------------------------------------
+        public void PoolListeBedienen(object fensterObjekt, object listeObjekt, Func<object, PoolAuftrag?> auftragAus, object? statusZeile)
+        {
+            if (fensterObjekt is not Window fenster || listeObjekt is not DataGrid liste) return;
+            Aktiv(_fenster).PoolListeAnbinden(fenster, liste, x => x == null ? null : auftragAus(x), statusZeile as TextBlock ?? new TextBlock());
+        }
+
         public bool DarfPlanen => _fenster.Dispatcher.Invoke(() => !Aktiv(_fenster).Plan.IsReadOnly);
 
         public void PlanNeuLaden() => _fenster.Dispatcher.BeginInvoke(() =>
