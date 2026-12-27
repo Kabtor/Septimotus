@@ -105,6 +105,18 @@ public static class Symbole
         ("Grunddaten", "Zahnrad"), ("Urlaub", "Pikto_Urlaub"), ("Abwesenheit", "Pikto_Urlaub"), ("Suchen", "search"), ("Sperr", "lock"),
     };
 
+    /// <summary>
+    /// Symbole im Zahnrad-Menü (Anwender 27.12.2026, Vorschlag B mit Zahnrad bei Grunddaten): erscheinen in
+    /// JEDEM Design, nicht nur bei Rahmen mit Icons. Mit Firma-Designpaket kommen vorhandene Formen aus dem Paket
+    /// (Zahnrad, calender, lock, Diagramm, Rueckmeldung, search), sonst die eigenen Linien-Piktogramme.
+    /// </summary>
+    private static readonly (string Anfang, string Icon)[] ZahnradMenue =
+    {
+        ("Grunddaten", "Zahnrad"), ("Designs", "Palette"), ("Abwesenheitsplaner", "calender"), ("Urlaubssperren", "lock"),
+        ("Report", "Diagramm"), ("Auftragspool", "Ordner"), ("Aufmaß", "Rueckmeldung"), ("Material", "Paket"),
+        ("Zoom", "search"), ("Größe und Kontrast", "Schrift"), ("Hilfe", "Hilfe"),
+    };
+
     /// <summary>Einmal beim Start: Knöpfe und Menüs melden sich, sobald sie erscheinen.</summary>
     public static void Anmelden()
     {
@@ -113,7 +125,8 @@ public static class Symbole
         EventManager.RegisterClassHandler(typeof(Button), FrameworkElement.LoadedEvent,
                                           new RoutedEventHandler((s, _) => Pruefen((Button)s)));
         EventManager.RegisterClassHandler(typeof(ContextMenu), ContextMenu.OpenedEvent,
-                                          new RoutedEventHandler((s, _) => MenueSetzen(((ContextMenu)s).Items)));
+                                          new RoutedEventHandler((s, _) => MenueSetzen(((ContextMenu)s).Items,
+                                              zahnrad: ((ContextMenu)s).PlacementTarget is FrameworkElement { Name: "KnopfEinstellungen" })));
     }
 
     /// <summary>
@@ -494,11 +507,19 @@ public static class Symbole
     }
 
     /// <summary>Menüpunkte (auch Untermenüs) mit Icons versehen oder sie wegnehmen.</summary>
-    private static void MenueSetzen(ItemCollection punkte)
+    private static void MenueSetzen(ItemCollection punkte, bool zahnrad = false)
     {
         foreach (var o in punkte)
         {
             if (o is not MenuItem m) continue;
+            // Zahnrad-Menü: feste Symbole in jedem Design (nur die oberste Ebene, Untermenüs wie sonst)
+            if (zahnrad && m.Header is string z && ZahnradMenue.FirstOrDefault(p => z.StartsWith(p.Anfang, StringComparison.OrdinalIgnoreCase)).Icon is { } zIcon
+                && Bild(zIcon, 14) is { } zBild)
+            {
+                m.Icon = zBild;
+                if (m.Items.Count > 0) MenueSetzen(m.Items);
+                continue;
+            }
             if (m.Header is string h)
             {
                 string? icon = null;

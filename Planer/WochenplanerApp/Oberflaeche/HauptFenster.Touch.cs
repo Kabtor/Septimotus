@@ -216,6 +216,22 @@ public partial class HauptFenster
             if (neu != _blindStufe) { BlindfischSetzen(neu); AnsichtSpeichern(); }
             e.Handled = true;
         };
+        // 1.744 (Anwender 27.12.2026): Bei offenem Menü (Zahnrad, Rechtsklick) kam Strg + Mausrad nie im
+        // Fenster an, weil das Menü die Maus festhält. Jetzt: Menü zu und so zoomen, als wäre es nicht da.
+        // VBA-Vergleich: wie ein Klick neben ein offenes Kontextmenü, nur dass der Zoom gleich mitkommt.
+        if (!_menueZoomAngemeldet)
+        {
+            _menueZoomAngemeldet = true;
+            EventManager.RegisterClassHandler(typeof(ContextMenu), PreviewMouseWheelEvent,
+                new MouseWheelEventHandler((s, e) =>
+                {
+                    if (!Keyboard.Modifiers.HasFlag(ModifierKeys.Control) || s is not ContextMenu menue) return;
+                    if (menue.PlacementTarget is not DependencyObject ziel || Window.GetWindow(ziel) is not HauptFenster fenster) return;
+                    e.Handled = true;
+                    menue.IsOpen = false;
+                    fenster.MenueZoom(e.Delta);
+                }));
+        }
         PreviewMouseDown += (_, e) =>
         {
             if (e.ChangedButton != MouseButton.Middle || !Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) return;
@@ -261,6 +277,20 @@ public partial class HauptFenster
     // Hintergrund, die Maus "traf" dort die Sicht-Ebene dahinter und das zählte als Plan. Jetzt entscheidet
     // zusätzlich die Lage der Maus: nur wenn sie wirklich über der Planfläche und nicht über der Knopfleiste steht,
     // wird der Plan gezoomt (auch wenn gerade etwas die Maus festhält). VBA-Vergleich: X/Y gegen den Rahmen prüfen.
+    private static bool _menueZoomAngemeldet;
+
+    /// <summary>Strg + Mausrad kam in einem offenen Menü an: über dem Plan zoomen, sonst Blindfischstufe.</summary>
+    private void MenueZoom(int delta)
+    {
+        var stelle = Mouse.GetPosition(this);
+        if (PunktImPlan(stelle) && InputHitTest(stelle) is DependencyObject unter && UeberPlan(unter)) Zoomen(delta > 0 ? +10 : -10);
+        else
+        {
+            int neu = Math.Clamp(_blindStufe + (delta > 0 ? 1 : -1), 0, 3);
+            if (neu != _blindStufe) { BlindfischSetzen(neu); AnsichtSpeichern(); }
+        }
+    }
+
     private bool UeberPlan(MouseEventArgs e)
     {
         var stelle = e.GetPosition(this);

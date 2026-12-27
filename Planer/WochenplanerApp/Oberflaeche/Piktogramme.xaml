@@ -63,4 +63,17 @@
   <PathGeometry x:Key="Pikto_invisible" Figures="M2.5 12 C5 7 8.5 5 12 5 C15.5 5 19 7 21.5 12 C19 17 15.5 19 12 19 C8.5 19 5 17 2.5 12 Z M12 9 A3 3 0 1 1 12 15 A3 3 0 1 1 12 9 M4 4 L20 20"/>
   <PathGeometry x:Key="Pikto_menu" Figures="M4 7 H20 M4 12 H20 M4 17 H20"/>
   <PathGeometry x:Key="Pikto_error" Figures="M12 3 A9 9 0 1 1 12 21 A9 9 0 1 1 12 3 M12 7.5 V13 M12 16.5 V16.6"/>
+  <!-- Zahnrad-Menü (27.12.2026): Symbole, die in jedem Design erscheinen -->
+  <!-- Designs (Farbpalette) -->
+  <PathGeometry x:Key="Pikto_Palette" Figures="M12 3 C7 3 3 7 3 12 C3 17 7 21 12 21 C13.5 21 14 20 14 19 C14 18 13 17.5 13 16.5 C13 15.5 14 15 15 15 H17 C19.5 15 21 13.5 21 11 C21 6.5 17 3 12 3 Z M8.0 12.5 A0.5 0.5 0 1 1 7.0 12.5 A0.5 0.5 0 1 1 8.0 12.5 M9.0 8 A0.5 0.5 0 1 1 8.0 8 A0.5 0.5 0 1 1 9.0 8 M13.0 6.5 A0.5 0.5 0 1 1 12.0 6.5 A0.5 0.5 0 1 1 13.0 6.5 M17.0 8.5 A0.5 0.5 0 1 1 16.0 8.5 A0.5 0.5 0 1 1 17.0 8.5"/>
+  <!-- Report (Säulen) -->
+  <PathGeometry x:Key="Pikto_Diagramm" Figures="M3 20 H21 M6.5 17 V12 M10.5 17 V6 M14.5 17 V9 M18.5 17 V13"/>
+  <!-- Auftragspool -->
+  <PathGeometry x:Key="Pikto_Ordner" Figures="M3 6.5 H9 L11 8.5 H21 V19 H3 Z"/>
+  <!-- Material (Karton) -->
+  <PathGeometry x:Key="Pikto_Paket" Figures="M12 3 L20 7.5 V16.5 L12 21 L4 16.5 V7.5 Z M4 7.5 L12 12 L20 7.5 M12 12 V21"/>
+  <!-- Größe und Kontrast (Aa) -->
+  <PathGeometry x:Key="Pikto_Schrift" Figures="M2.5 19 L7 6 L11.5 19 M4.2 15 H9.8 M14 19 L17.5 11 L21 19 M15.2 16.2 H19.8"/>
+  <!-- Hilfe (Fragezeichen im Kreis) -->
+  <PathGeometry x:Key="Pikto_Hilfe" Figures="M12 3 A9 9 0 1 1 12 21 A9 9 0 1 1 12 3 M9.5 9.5 A2.5 2.5 0 1 1 13.2 11.7 C12.4 12.2 12 12.8 12 13.8 V14.2 M12 17 V17.1"/>
 </ResourceDictionary>
