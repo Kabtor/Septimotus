@@ -87,7 +87,7 @@ public static class Rueckmeldung
         if (schonGemeldet || heute <= datum) return 0;
         int tage = 0;
         for (var t = datum.AddDays(1); t <= heute && tage < 3; t = t.AddDays(1))
-            if (t.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday)) tage++;
+            if (IstArbeitstag(t)) tage++;
         return tage;   // z. B. Freitag eingetragen, heute Samstag = 0 (noch nichts fällig)
     }
 
@@ -100,7 +100,22 @@ public static class Rueckmeldung
     {
         int n = 0;
         for (var t = heute; ; t = t.AddDays(-1))
-            if (t.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday) && ++n > tage) return t.AddDays(-1);
+            if (IstArbeitstag(t) && ++n > tage) return t.AddDays(-1);
+    }
+
+    /// <summary>
+    /// Freie Feiertage (setzt das Hauptfenster aus der Tabelle Feiertage, z. B. 25./26.12.). Ohne Angabe zählen nur
+    /// Sa/So als frei. Live-Test 27.12.2026: Der 21.12. war schon rot, obwohl die Feiertage dazwischen lagen.
+    /// VBA-Vergleich: wie NETWORKDAYS mit der Liste der Feiertage als drittem Argument.
+    /// </summary>
+    public static Func<DateOnly, bool>? FreierFeiertag { get; set; }
+
+    /// <summary>Mo–Fr und kein freier Feiertag.</summary>
+    public static bool IstArbeitstag(DateOnly t)
+    {
+        if (t.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) return false;
+        try { return FreierFeiertag?.Invoke(t) != true; }
+        catch (Exception) { return true; }   // Datenbank gerade nicht da: wie bisher nur Sa/So
     }
 
     /// <summary>Blinktakt der Stufe (halbe Periode = so lange an, so lange aus).</summary>

@@ -227,4 +227,24 @@ public class RueckmeldungTests
         Assert.IsTrue(Rueckmeldung.GleicherAuftrag(" 123 ", "123"));
         Assert.IsFalse(Rueckmeldung.GleicherAuftrag("", ""));
     }
+
+    [TestMethod]
+    public void Feiertage_zaehlen_nicht_als_Arbeitstag()
+    {
+        var frei = new HashSet<DateOnly> { new(2026, 12, 24), new(2026, 12, 25) };
+        var vorher = Rueckmeldung.FreierFeiertag;
+        try
+        {
+            var heute = new DateOnly(2026, 12, 28);   // Montag
+            Rueckmeldung.FreierFeiertag = null;
+            // ohne Feiertage: Mo 28. -> Fr 25., Do 24., Mi 23. = 3 Arbeitstage -> überfällig bis Di 22.
+            Assert.AreEqual(new DateOnly(2026, 12, 22), Rueckmeldung.UeberfaelligBis(heute));
+            Rueckmeldung.FreierFeiertag = frei.Contains;
+            // mit 24./25. frei: Mo 28., Mi 23., Di 22. = 3 Arbeitstage -> erst Mo 21. ist überfällig (Ergebnis: Tag davor)
+            Assert.AreEqual(new DateOnly(2026, 12, 20), Rueckmeldung.UeberfaelligBis(heute));
+            // Stufe: eingetragen Mi 23., heute Mo 28. -> nur Mo 28. zählt = 1
+            Assert.AreEqual(1, Rueckmeldung.Stufe(new DateOnly(2026, 12, 23), heute, false));
+        }
+        finally { Rueckmeldung.FreierFeiertag = vorher; }
+    }
 }

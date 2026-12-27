@@ -38,13 +38,18 @@
         <SolidColorBrush x:Key="GriffZiehen"       Color="#A8A8B0"/>
         <SolidColorBrush x:Key="KastenRand"        Color="#8A8A90"/>
         <SolidColorBrush x:Key="FokusFarbe"        Color="#4FA3E0"/>
+        <SolidColorBrush x:Key="FokusInnen"        Color="#000000"/>
         <!-- Tastatur-Rahmen für Knöpfe, Haken, Listen und Reiter (Oberflaeche/FokusRahmen.cs) -->
         <Style x:Key="FokusRahmen">
             <Setter Property="Control.Template">
                 <Setter.Value>
                     <ControlTemplate>
-                        <Rectangle Margin="-2" Stroke="{DynamicResource FokusFarbe}" StrokeThickness="2"
-                                   RadiusX="3" RadiusY="3" SnapsToDevicePixels="True"/>
+                        <Grid Margin="-3" SnapsToDevicePixels="True">
+                            <!-- außen Akzentfarbe, innen ein dünner heller oder dunkler Strich, damit der Rahmen
+                                 auch auf einem Knopf in Akzentfarbe (Hauptknopf) zu sehen ist -->
+                            <Rectangle Stroke="{DynamicResource FokusFarbe}" StrokeThickness="2" RadiusX="4" RadiusY="4"/>
+                            <Rectangle Margin="2" Stroke="{DynamicResource FokusInnen}" StrokeThickness="1" RadiusX="3" RadiusY="3"/>
+                        </Grid>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>

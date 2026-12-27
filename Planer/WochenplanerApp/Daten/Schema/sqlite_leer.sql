@@ -23,11 +23,11 @@ INSERT INTO einstellung (schluessel, wert, beschreibung) VALUES
     ('live_mitlesen',        'ja', 'Mehrnutzer: Text, den andere gerade tippen, live grau in ihrer Zelle zeigen (ja/nein).'),
     ('gleichzeitig_fragen',  'ja', 'Mehrnutzer: Hat ein Kollege gleichzeitig in dieselbe leere Zeile eingetragen, vor dem Anlegen eines zweiten Eintrags fragen (ja/nein).'),
     ('farbe_montag',         '#7030A0', 'Farbe des Wochentags im Tageskopf.'),
-    ('farbe_dienstag',       '#C55A11', 'Farbe des Wochentags im Tageskopf.'),
+    ('farbe_dienstag',       '#BF5710', 'Farbe des Wochentags im Tageskopf.'),
     ('farbe_mittwoch',       '#348460', 'Farbe des Wochentags im Tageskopf.'),
     ('farbe_donnerstag',     '#088386', 'Farbe des Wochentags im Tageskopf.'),
     ('farbe_freitag',        '#D426A3', 'Farbe des Wochentags im Tageskopf.'),
-    ('farbe_samstag',        '#8B7F4D', 'Farbe des Wochentags im Tageskopf.'),
+    ('farbe_samstag',        '#817648', 'Farbe des Wochentags im Tageskopf.'),
     ('farbe_sonntag',        '#404040', 'Farbe des Wochentags im Tageskopf.'),
     ('farbe_doppelbelegung', '#FF8A8A', 'Hintergrund des Fahrzeugs, wenn es am selben Tag doppelt belegt ist.'),
     -- Feste Grunddaten älterer Fassungen NICHT nachtragen (PlanerDatenbank.Grunddaten.cs)

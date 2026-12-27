@@ -271,6 +271,14 @@ public static class KomplettDesigns
             new TonRegel { Toene = new double[] { 25, 205, 160, 0 }, Faktor = 0.5 }),
     };
 
+    /// <summary>Spaltenbreiten der Maulwurf-Designs: die große Schrift braucht breitere Spalten (Org passt sich selbst an).</summary>
+    private static Dictionary<string, double> MaulwurfBreiten() => new()
+    {
+        ["Bereitschaft"] = 26, ["Name"] = 185, ["IdNummer"] = 44, ["Gruppe"] = 82, ["Fahrzeug"] = 190,
+        ["Taetigkeit"] = 360, ["Ort"] = 180, ["Hinweis"] = 220, ["Zeit"] = 78, ["Auftrag"] = 130,
+        ["Produkt"] = 92, ["EingetragenVon"] = 152, ["Erledigt"] = 104, ["Gruende"] = 200
+    };
+
     // =================================================================
     private static readonly List<string> AlleFelder = new()
     {
@@ -388,6 +396,7 @@ public static class KomplettDesigns
             {
                 Rahmen = "Maulwurf", Grunddesign = "Standard", Schrift = "Verdana", Groesse = 17,
                 ZeilenMindesthoehe = 30, KopfHoehe = 38, KopfGroesse = 16, TagKopfGroesse = 30,
+                Spaltenbreiten = MaulwurfBreiten(), OrgPassend = true,
                 PlanHintergrund = new() { "#FFFFFF" },
                 Kopf = "#26323D", KopfSchrift = "#FFFFFF", Linie = "#6B6B6B",
                 Markierung = "#FFE066", MeStrich = "#0050B3", MeBreite = 2, AktiveZeile = "#0050B3", AktiveBreite = 2, OhneAv = "#C25E00",
@@ -501,7 +510,7 @@ public static class KomplettDesigns
                 PlanHintergrund = new() { "#0A0F22" }, DunkleZeilen = "#111934", PlanSchrift = "#E6F0FF",
                 Kopf = "#0B1633", KopfSchrift = "#5BE7FF", Linie = "#1C2647", OhneLinieRechts = AlleFelder,
                 Markierung = "#1B3A7A", MeStrich = "#FFC94A", MeBreite = 2, AktiveZeile = "#5BE7FF", AktiveBreite = 2, OhneAv = "#FF8A3D",
-                TagBlockRahmen = 2, TagBlockFarbe = "#5BE7FF", TagBlockRundung = 10, TagAbstand = 10, TagKopfLeuchten = "#5BE7FF",
+                TagBlockRahmen = 2, TagBlockFarbe = "#5BE7FF", TagAbstand = 0, TagKopfLeuchten = "#5BE7FF",
                 Farben = new(Tage("#13285A", "#13285A", "#13285A", "#13285A", "#13285A", "#2B1B5A", "#2B1B5A", "#FFC94A", "#5A2B3B"))
                          { ["farbe_tag_schrift"] = "#E6F0FF" }
             },
@@ -516,7 +525,7 @@ public static class KomplettDesigns
                 OhneLinieRechts = new() { "IdNummer", "Org", "Gruppe", "Fahrzeug" },
                 ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRundung = 12, OrgPassend = true,
                 Markierung = "#D3ECE9", MeStrich = "#D9894A", MeBreite = 3, AktiveZeile = "#0F2A33", AktiveBreite = 2, OhneAv = "#E8A96B",
-                TagBlockRundung = 14, TagAbstand = 8,
+                TagAbstand = 0,
                 Farben = new(Tage("#1C4E5A", "#1C4E5A", "#1C4E5A", "#1C4E5A", "#1C4E5A", "#C9773B", "#C9773B", "#D9894A", "#F7D9C4"))
                          { ["farbe_tag_schrift"] = "#FFFFFF" }
             },
@@ -530,7 +539,7 @@ public static class KomplettDesigns
                 Kopf = "#23264A", KopfSchrift = "#FFC56B", Linie = "#EDE3DA", OhneLinieRechts = AlleFelder,
                 ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRundung = 8, OrgPassend = true,
                 Markierung = "#FBE3D3", MeStrich = "#E07A4F", MeBreite = 3, AktiveZeile = "#23264A", AktiveBreite = 2, OhneAv = "#F2A33A",
-                TagBlockRahmen = 2, TagBlockFarbe = "#FFC56B", TagBlockRundung = 8, TagAbstand = 10,
+                TagBlockRahmen = 2, TagBlockFarbe = "#FFC56B", TagAbstand = 0,
                 Farben = new(Tage("#5B3A66", "#5B3A66", "#5B3A66", "#5B3A66", "#5B3A66", "#C9623A", "#C9623A", "#E07A4F", "#F9D3C3"))
                          { ["farbe_tag_schrift"] = "#FFFFFF" }
             },
@@ -544,7 +553,7 @@ public static class KomplettDesigns
                 Kopf = "#1B2B45", KopfSchrift = "#FFD58A", Linie = "#DFE4EC", OhneLinieRechts = AlleFelder,
                 ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRundung = 6, OrgPassend = true,
                 Markierung = "#DCE4F2", MeStrich = "#E0A458", MeBreite = 3, AktiveZeile = "#1B2B45", AktiveBreite = 2, OhneAv = "#F2A33A",
-                TagBlockRahmen = 2, TagBlockFarbe = "#FFD58A", TagBlockRundung = 6, TagAbstand = 8,
+                TagBlockRahmen = 2, TagBlockFarbe = "#FFD58A", TagAbstand = 0,
                 Farben = new(Tage("#2E4468", "#2E4468", "#2E4468", "#2E4468", "#2E4468", "#7A5A78", "#7A5A78", "#E0A458", "#F6DCC0"))
                          { ["farbe_tag_schrift"] = "#FFFFFF" }
             },
@@ -558,7 +567,7 @@ public static class KomplettDesigns
                 Kopf = "#16283C", KopfSchrift = "#FFC66B", Linie = "#DCE3EA", OhneLinieRechts = AlleFelder,
                 ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRundung = 6, OrgPassend = true,
                 Markierung = "#D8E8F4", MeStrich = "#FFB347", MeBreite = 3, AktiveZeile = "#16283C", AktiveBreite = 2, OhneAv = "#F2A33A",
-                TagBlockRahmen = 2, TagBlockFarbe = "#3FD0FF", TagBlockRundung = 6, TagAbstand = 8,
+                TagBlockRahmen = 2, TagBlockFarbe = "#3FD0FF", TagAbstand = 0,
                 Farben = new(Tage("#16283C", "#16283C", "#16283C", "#16283C", "#16283C", "#2F4C6B", "#2F4C6B", "#FFB347", "#F6DCC0"))
                          { ["farbe_tag_schrift"] = "#FFFFFF" }
             },
@@ -571,7 +580,7 @@ public static class KomplettDesigns
                 Kopf = "#1E3236", KopfSchrift = "#FFD200", Linie = "#DDE2E2", OhneLinieRechts = AlleFelder,
                 ZellKnoepfe = new() { "Org", "Fahrzeug" }, ZellKnopfRundung = 3, OrgPassend = true,
                 Markierung = "#E4EAE6", MeStrich = "#FFD200", MeBreite = 3, AktiveZeile = "#1E3236", AktiveBreite = 2, OhneAv = "#F2A33A",
-                TagBlockRahmen = 2, TagBlockFarbe = "#FFD200", TagBlockRundung = 3, TagAbstand = 8,
+                TagBlockRahmen = 2, TagBlockFarbe = "#FFD200", TagAbstand = 0,
                 Farben = new(Tage("#4C5658", "#4C5658", "#4C5658", "#4C5658", "#4C5658", "#2F4A3A", "#2F4A3A", "#FFD200", "#F6DCC0"))
                          { ["farbe_tag_schrift"] = "#FFFFFF" }
             },
@@ -825,6 +834,7 @@ public static class KomplettDesigns
             {
                 Rahmen = "Maulwurf dunkel", Grunddesign = "Standard", Schrift = "Verdana", Groesse = 17,
                 ZeilenMindesthoehe = 30, KopfHoehe = 38, KopfGroesse = 16, TagKopfGroesse = 30,
+                Spaltenbreiten = MaulwurfBreiten(), OrgPassend = true,
                 PlanHintergrund = new() { "#121212" }, DunkleZeilen = "#1C1C1C", PlanSchrift = "#F2F2F2",
                 Kopf = "#000000", KopfSchrift = "#FFFFFF", Linie = "#5A5A5A",
                 Markierung = "#5C4A00", MeStrich = "#FFD600", MeBreite = 2, AktiveZeile = "#66B3FF", AktiveBreite = 2, OhneAv = "#FF9E40",

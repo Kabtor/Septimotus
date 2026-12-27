@@ -97,6 +97,12 @@ public partial class HauptFenster
 
         /// <summary>Spalte (Feld, z. B. "Taetigkeit") -> Breite. Nur was vom Standard abweicht.</summary>
         public Dictionary<string, double> Spaltenbreiten { get; set; } = new();
+        /// <summary>
+        /// 1.728: selbst gezogene Breiten je Design-Breitensatz (Schlüssel wie _designBreiten, "-" = ohne eigene
+        /// Breiten). Beim Wechsel zu einem Design mit anderen Breiten (Old Robert, Maulwurf) und zurück kommen
+        /// die eigenen Breiten wieder. VBA-Vergleich: je Blatt-Vorlage ein eigener Satz Spaltenbreiten.
+        /// </summary>
+        public Dictionary<string, Dictionary<string, double>> BreitenJeDesign { get; set; } = new();
 
         public int Zoom { get; set; } = 100;
 
@@ -582,6 +588,7 @@ public partial class HauptFenster
             Nummer = nummer,
             Ausgeblendet = new(vorlage.Ausgeblendet),
             Spaltenbreiten = new(vorlage.Spaltenbreiten),
+            BreitenJeDesign = vorlage.BreitenJeDesign.ToDictionary(p => p.Key, p => new Dictionary<string, double>(p.Value)),
             Zoom = vorlage.Zoom,
             Sortierung = vorlage.Sortierung,
             AbcAbwaerts = vorlage.AbcAbwaerts,

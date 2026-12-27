@@ -145,4 +145,21 @@ public static class Vorlesen
             catch (Exception) { /* nur eine Hilfe */ }
         });
     }
+
+    /// <summary>
+    /// Ein Element, das keine Tastatur bekommt (z. B. per Tastatur markierter Termin im My-Planer), einmal ansagen:
+    /// Name setzen und dem Bildschirmleser „hat sich geändert“ melden.
+    /// </summary>
+    public static void Sagen(FrameworkElement element, string text)
+    {
+        try
+        {
+            AutomationProperties.SetName(element, text);
+            AutomationProperties.SetLiveSetting(element, AutomationLiveSetting.Assertive);
+            if (!AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged)) return;
+            (UIElementAutomationPeer.FromElement(element) ?? UIElementAutomationPeer.CreatePeerForElement(element))
+                ?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        }
+        catch (Exception) { /* nur eine Hilfe */ }
+    }
 }

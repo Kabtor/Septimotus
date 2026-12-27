@@ -176,15 +176,35 @@ public partial class HauptFenster
     /// </summary>
     private static void TooltipsUnterLeiste(FrameworkElement leiste)
     {
+        // Schon beim Laden fest einstellen (gilt dann auch für Tooltips per Tastatur); das Ereignis unten fängt
+        // Knöpfe ab, die später dazukommen. Live-Test 1.725: nur über das Ereignis lagen „Heute“ und „Serie“
+        // weiter auf den Spaltenköpfen.
+        void Fest()
+        {
+            var offen = new Stack<DependencyObject>();
+            offen.Push(leiste);
+            while (offen.Count > 0)
+            {
+                var d = offen.Pop();
+                if (d is FrameworkElement fe && fe.ToolTip != null)
+                {
+                    ToolTipService.SetPlacement(fe, System.Windows.Controls.Primitives.PlacementMode.Right);
+                    ToolTipService.SetHorizontalOffset(fe, 4);
+                    ToolTipService.SetVerticalOffset(fe, 0);
+                    if (fe.ToolTip is ToolTip tt) { tt.Placement = System.Windows.Controls.Primitives.PlacementMode.Right; tt.HorizontalOffset = 4; }
+                }
+                foreach (var k in LogicalTreeHelper.GetChildren(d)) if (k is DependencyObject kd) offen.Push(kd);
+            }
+        }
+        if (leiste.IsLoaded) Fest(); else leiste.Loaded += (_, _) => Fest();
         leiste.AddHandler(ToolTipOpeningEvent, new ToolTipEventHandler((_, e) =>
         {
             if (e.Source is not FrameworkElement el || !leiste.IsVisible || !el.IsDescendantOf(leiste)) return;
             try
             {
-                double oben = leiste.TranslatePoint(new Point(0, 0), el).Y;   // Oberkante der Leiste, vom Knopf aus
                 ToolTipService.SetPlacement(el, System.Windows.Controls.Primitives.PlacementMode.Right);
                 ToolTipService.SetHorizontalOffset(el, 4);
-                ToolTipService.SetVerticalOffset(el, Math.Min(0, oben) + 2);
+                ToolTipService.SetVerticalOffset(el, 0);
             }
             catch (InvalidOperationException) { /* nicht im selben Fenster: wie bisher */ }
         }), handledEventsToo: true);

@@ -141,6 +141,20 @@ public partial class HauptFenster : Window
 
         // Der Kalender holt sich die Feiertage selbst aus der Datenbank
         Kalender.FeiertageLaden = (von, bis) => _db.LadeFeiertage(von, bis);
+        // Rückmeldung zählt Arbeitstage ohne freie Feiertage. Je Jahr einmal geladen und gemerkt (Tempo: die
+        // Prüfung läuft für jede Zeile im Plan). VBA-Vergleich: Feiertagsliste einmal in ein Dictionary lesen.
+        var freiJeJahr = new Dictionary<int, HashSet<DateOnly>>();
+        Rueckmeldung.FreierFeiertag = t =>
+        {
+            if (_db == null) return false;
+            if (!freiJeJahr.TryGetValue(t.Year, out var frei))
+            {
+                frei = _db.LadeFeiertage(new DateOnly(t.Year, 1, 1), new DateOnly(t.Year, 12, 31)).Values
+                          .Where(f => f.IstFrei).Select(f => f.Datum).ToHashSet();
+                freiJeJahr[t.Year] = frei;
+            }
+            return frei.Contains(t);
+        };
         Kalender.TagGewaehlt += tag =>
         {
             KalenderPopup.IsOpen = false;

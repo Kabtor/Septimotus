@@ -56,11 +56,11 @@ public static class Wochenplan
     private static readonly Dictionary<DayOfWeek, (string Schluessel, string Farbe)> Wochentagsfarben = new()
     {
         [DayOfWeek.Monday]    = ("farbe_montag",     "#7030A0"),
-        [DayOfWeek.Tuesday]   = ("farbe_dienstag",   "#C55A11"),
+        [DayOfWeek.Tuesday]   = ("farbe_dienstag",   "#BF5710"),
         [DayOfWeek.Wednesday] = ("farbe_mittwoch",   "#348460"),
         [DayOfWeek.Thursday]  = ("farbe_donnerstag", "#088386"),
         [DayOfWeek.Friday]    = ("farbe_freitag",    "#D426A3"),
-        [DayOfWeek.Saturday]  = ("farbe_samstag",    "#8B7F4D"),
+        [DayOfWeek.Saturday]  = ("farbe_samstag",    "#817648"),
         [DayOfWeek.Sunday]    = ("farbe_sonntag",    "#404040"),
     };
     private static readonly string[] TagKurzNamen = { "So", "Mo", "Di", "Mi", "Do", "Fr", "Sa" };

@@ -1070,18 +1070,36 @@ public partial class MyPlaner : DockPanel
     private bool TastaturImGitter(Key taste)
     {
         if (_gewaehlt is not DateOnly tag) return false;
-        var karten = _tagPlatz.TryGetValue(tag, out var platz)
-            ? platz.Children.OfType<Border>().Where(k => _karteZeile.TryGetValue(k, out _)).ToList() : new List<Border>();
-        int pos = _tastenKarte != null ? karten.IndexOf(_tastenKarte) : -1;
+        var stapel = _tagPlatz.TryGetValue(tag, out var platz) ? platz as KartenStapel : null;
+        // Nur sichtbare Termine; versteckte erreicht man über „+ n weitere“ (eigener Tab-Halt am Ende).
+        var karten = platz == null ? new List<Border>()
+            : (stapel != null ? stapel.SichtbareKarten.OfType<Border>() : platz.Children.OfType<Border>())
+              .Where(k => _karteZeile.TryGetValue(k, out _)).ToList();
+        bool mehrHalt = stapel is { Versteckt: > 0 };
+        int halte = karten.Count + (mehrHalt ? 1 : 0);
+        int pos = stapel is { MehrMarkiert: true } ? karten.Count : _tastenKarte != null ? karten.IndexOf(_tastenKarte) : -1;
         switch (taste)
         {
-            case Key.Tab when karten.Count > 0:
+            case Key.Tab when halte > 0:
                 bool zurueck = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
-                TastenKarteSetzen(karten[((pos < 0 ? (zurueck ? 0 : -1) : pos) + (zurueck ? -1 : 1) + karten.Count) % karten.Count]);
+                int naechst = ((pos < 0 ? (zurueck ? 0 : -1) : pos) + (zurueck ? -1 : 1) + halte) % halte;
+                if (naechst == karten.Count) { TastenKarteSetzen(null); stapel!.MehrMarkieren(true); }
+                else TastenKarteSetzen(karten[naechst]);
+                return true;
+            case Key.Enter when stapel is { MehrMarkiert: true }:
+                stapel.MehrMarkieren(false);
+                stapel.MehrOeffnen();
+                return true;
+            case Key.Escape when stapel is { MehrMarkiert: true }:
+                stapel.MehrMarkieren(false);
+                return true;
+            case Key.Up or Key.Down when pos >= karten.Count:
+                if (taste == Key.Up && karten.Count > 0) TastenKarteSetzen(karten[^1]);
                 return true;
             case Key.Up or Key.Down when pos >= 0:
                 int neu = pos + (taste == Key.Down ? 1 : -1);
                 if (neu >= 0 && neu < karten.Count) TastenKarteSetzen(karten[neu]);
+                else if (neu == karten.Count && mehrHalt) { TastenKarteSetzen(null); stapel!.MehrMarkieren(true); }
                 return true;   // am Rand bleibt der Termin gewählt
             case Key.Enter when pos >= 0 && _karteZeile.TryGetValue(karten[pos], out var z):
                 if (z.IstOutlook) Bearbeiten(z.Datum, null, z.Taetigkeit, z.Zeit);
@@ -1107,6 +1125,7 @@ public partial class MyPlaner : DockPanel
     /// <summary>Termin per Tastatur markieren (dicker Rand in der Auswahlfarbe), null = keiner.</summary>
     private void TastenKarteSetzen(Border? karte)
     {
+        foreach (var s in _tagPlatz.Values.OfType<KartenStapel>()) s.MehrMarkieren(false);
         if (_tastenKarte != null)
         {
             _tastenKarte.BorderBrush = _tastenKarteVorher.Rand;
@@ -1118,6 +1137,8 @@ public partial class MyPlaner : DockPanel
         karte.BorderBrush = Rahmenfarben.Pinsel("AktivFarbe");
         karte.BorderThickness = new Thickness(2);
         karte.BringIntoView();
+        if (_karteZeile.TryGetValue(karte, out var z))   // Bildschirmleser: welcher Termin markiert ist
+            Vorlesen.Sagen(karte, $"{z.Datum:dddd, dd.MM.}, {z.Zeit} {z.Taetigkeit}".Replace("  ", " ").Trim());
     }
 
     /// <summary>Tag gewählt und losgetippt: kleines Eingabefeld im Tag, Enter öffnet das Terminfenster.</summary>

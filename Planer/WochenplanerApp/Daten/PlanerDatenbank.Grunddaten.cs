@@ -23,7 +23,7 @@ namespace Wochenplaner.Daten;
 public partial class PlanerDatenbank
 {
     /// <summary>Höher zählen, wenn neue feste Grunddaten dazukommen (dann eine neue Stufe unten anfügen).</summary>
-    private const int GrunddatenStand = 7;
+    private const int GrunddatenStand = 8;
 
     /// <summary>Läuft in SchemaErgaenzen (beim Start), in derselben Transaktion.</summary>
     private static void GrunddatenNachtragen(Schreiber s)
@@ -148,6 +148,20 @@ public partial class PlanerDatenbank
             s.Ausfuehren("""
                 UPDATE org SET name_farbe_schrift = '#576474'
                 WHERE UPPER(TRIM(name_farbe_schrift)) = '#8497B0'
+                """);
+        }
+
+        if (stand < 8)
+        {
+            // Dienstag und Samstag eine Spur dunkler (27.12.2026, gleiche Regel wie Stufe 7: weiße Schrift
+            // braucht Kontrast 4,5; Samstag hatte 4,0, Dienstag 4,33). Nur bei alter Werksfarbe.
+            s.Ausfuehren("""
+                UPDATE einstellung SET wert = '#BF5710'
+                WHERE schluessel = 'farbe_dienstag' AND UPPER(TRIM(wert)) = '#C55A11'
+                """);
+            s.Ausfuehren("""
+                UPDATE einstellung SET wert = '#817648'
+                WHERE schluessel = 'farbe_samstag' AND UPPER(TRIM(wert)) = '#8B7F4D'
                 """);
         }
 

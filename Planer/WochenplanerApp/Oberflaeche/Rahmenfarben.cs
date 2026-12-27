@@ -477,7 +477,10 @@ public static class Rahmenfarben
         // Rand der Haken-Kästchen: eigener Wert, damit die Knopfränder bleiben, wie sie sind
         Setze("KastenRand", Mindestens(s.KnopfRand, 3, s.Leiste, feld));
         // Tastatur-Rahmen (FokusRahmen in App.xaml) in der Akzentfarbe, sichtbar auf Leiste und Karten
-        Setze("FokusFarbe", Mindestens(s.Akzent, 3, s.Leiste, flaeche));
+        string fokus = Mindestens(s.Akzent, 3, s.Leiste, flaeche);
+        Setze("FokusFarbe", fokus);
+        // innerer Strich des Tastatur-Rahmens: Schwarz oder Weiß, was sich von der Akzentfarbe besser abhebt
+        Setze("FokusInnen", Kontrast(fokus, "#000000") >= Kontrast(fokus, "#FFFFFF") ? "#000000" : "#FFFFFF");
         // Karten in Fenstern und Eingabefelder zeigen die Leistenschrift auf dieser Farbe: ist sie zu
         // schwach (helle Fläche bei heller Schrift), lieber eine Fläche nahe der Leiste nehmen
         Setze("FeldHintergrund", feld);

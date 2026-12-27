@@ -66,7 +66,7 @@ public sealed class EigenesDesignFenster : Window
         liste.AddRange(installiert.Where(n => !liste.Contains(n)));
         return liste;
     }
-    private static readonly double[] Groessen = { 10, 11, 12, 13, 14, 15, 16 };
+    private static readonly double[] Groessen = { 10, 11, 12, 13, 14, 15, 16, 17, 18, 20 };
     private static readonly string[] Breiten = { "schmal", "mittel", "breit" };
 
     public EigenesDesignFenster(EigenesDesign start, IReadOnlyDictionary<string, string> standard,
@@ -225,6 +225,16 @@ public sealed class EigenesDesignFenster : Window
                     }
                 }
             };
+            // Das Komplett-Design, das gerade gilt: Rahmen in der Aktiv-Farbe, fett, und beim Öffnen sichtbar
+            // gerollt (die Liste zeigt nur zwei Reihen). Wie bei den Rahmen-Kacheln.
+            if (kd.Name == _d.Vorlage && !_wechselWaehlen)
+            {
+                k.BorderBrush = Rahmenfarben.Pinsel("AktivFarbe");
+                k.BorderThickness = new Thickness(3);
+                if (((StackPanel)k.Content).Children[0] is TextBlock name) name.FontWeight = FontWeights.Bold;
+                k.ToolTip = "Gerade aktiv: " + kd.Name + "\n\n" + k.ToolTip;
+                k.Loaded += (_, _) => k.BringIntoView();
+            }
             bool imWechsel = _wechsel.Contains(kd.Name);
             if (imWechsel)
             {
@@ -256,7 +266,7 @@ public sealed class EigenesDesignFenster : Window
         }
         return komplett;
         }
-        Karte("Komplett-Designs", MitAlleKnopf("Komplett", Begrenzt(KomplettKacheln(KomplettDesigns.Alle.Where(x => x.Gruppe == null)), 2 * 62), WechselKnoepfe()), breit: true);
+        Karte(_d.Vorlage is { } aktivesDesign && KomplettDesigns.Alle.Any(x => x.Name == aktivesDesign) ? $"Komplett-Designs – aktiv: {aktivesDesign}" : "Komplett-Designs", MitAlleKnopf("Komplett", Begrenzt(KomplettKacheln(KomplettDesigns.Alle.Where(x => x.Gruppe == null)), 2 * 62), WechselKnoepfe()), breit: true);
 
         // ---- Tabelle ----
         var tabelle = new StackPanel();

@@ -421,12 +421,44 @@ public partial class HauptFenster
         {
             _designBreitenBekannt = true;
             _designBreiten = schluessel;
+            _designBreitenWerte = breiten == null ? null : new Dictionary<string, double>(breiten);
+            _designBreitenOrgPassend = Wirksam?.OrgPassend == true;
             return;
         }
         if (schluessel == _designBreiten) return;
+        // 1.728: Was jemand im bisherigen Design selbst gezogen hat, je Design merken
+        // (Vergleich mit den Breiten des BISHERIGEN Designs, Wirksam ist schon das neue)
+        var bisher = new Dictionary<string, double>();
+        foreach (var spalte in Plan.Columns.OfType<PlanSpalte>())
+        {
+            double breite = Math.Round(spalte.ActualWidth > 0 ? spalte.ActualWidth : spalte.Width.Value);
+            double vorgabe = spalte.Feld == "Org" && _designBreitenOrgPassend ? OrgBreitePassend()
+                           : _designBreitenWerte != null && _designBreitenWerte.TryGetValue(spalte.Feld, out double b) && b >= 15 ? b
+                           : _standardBreiten.TryGetValue(spalte.Feld, out double s) ? s : breite;
+            if (Math.Abs(breite - vorgabe) >= 1) bisher[spalte.Feld] = breite;
+        }
+        if (_meineDaten is { } daten)
+        {
+            if (bisher.Count > 0) daten.BreitenJeDesign[_designBreiten ?? "-"] = bisher;
+            else daten.BreitenJeDesign.Remove(_designBreiten ?? "-");
+        }
         _designBreiten = schluessel;
+        _designBreitenWerte = breiten == null ? null : new Dictionary<string, double>(breiten);
+        _designBreitenOrgPassend = Wirksam?.OrgPassend == true;
         SpaltenbreitenZuruecksetzen();
+        // ... und die eigenen Breiten des neuen Designs wieder einsetzen, wenn es welche gibt
+        if (_meineDaten?.BreitenJeDesign.TryGetValue(schluessel ?? "-", out var eigene) == true)
+        {
+            foreach (var spalte in Plan.Columns.OfType<PlanSpalte>())
+                if (eigene!.TryGetValue(spalte.Feld, out double breite) && breite is >= 15 and <= 3000)
+                    spalte.Width = new DataGridLength(breite);
+            AnsichtSpeichern();
+        }
     }
+
+    /// <summary>1.728: Breiten und OrgPassend des Designs, das zuletzt galt (Maßstab für "selbst gezogen").</summary>
+    private Dictionary<string, double>? _designBreitenWerte;
+    private bool _designBreitenOrgPassend;
 
     /// <summary>
     /// Die leere Füllspalte ganz rechts genau so breit machen, dass sie bis zum

@@ -608,7 +608,14 @@ public partial class HauptFenster
             Text = "Doppelklick oder Enter: zum Eintrag springen und zurückmelden." + (alle ? " Du siehst alle Mitarbeiter." : ""), Foreground = leise,
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6)
         });
-        var box = new ListBox { FontSize = 14 };
+        // Die Liste bekommt den Hintergrund der Leiste, weil die Schrift auch von dort kommt (LeisteSchrift).
+        // Ohne eigenen Hintergrund stand helle Schrift auf weißer Liste (Live-Test 27.12.2026: 1,1:1).
+        var box = new ListBox
+        {
+            FontSize = 14, Foreground = schrift,
+            Background = Application.Current.TryFindResource("LeisteHintergrund") as Brush ?? Brushes.White,
+            BorderBrush = Application.Current.TryFindResource("KastenRand") as Brush ?? leise,
+        };
         ScrollViewer.SetHorizontalScrollBarVisibility(box, ScrollBarVisibility.Disabled);   // 1.723: lange Zeilen umbrechen statt abschneiden
         Grid.SetRow(box, 1);
         // 1.712: drei Gruppen mit Überschrift (nur wenn etwas drin ist)
@@ -681,8 +688,9 @@ public partial class HauptFenster
             {
                 Content = new TextBlock { Text = p.Text, TextWrapping = TextWrapping.Wrap }, ToolTip = p.Tipp, Tag = p, MinHeight = 32, Padding = new Thickness(6, 4, 6, 4),
                 Background = p.Warnung ? new SolidColorBrush(Color.FromRgb(0xFF, 0xC0, 0x66)) : null,
+                Foreground = p.Warnung ? Brushes.Black : schrift,
             });
-        if (box.Items.Count == 0) box.Items.Add(new ListBoxItem { Content = "Nichts offen.", IsEnabled = false });
+        if (box.Items.Count == 0) box.Items.Add(new ListBoxItem { Content = "Nichts offen.", IsEnabled = false, Foreground = schrift });
         raster.Children.Add(box);
 
         void Oeffnen()
