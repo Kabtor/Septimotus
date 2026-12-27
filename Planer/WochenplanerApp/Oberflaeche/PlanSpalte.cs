@@ -523,8 +523,16 @@ public class PlanSpalte : DataGridTextColumn
                 text.Inlines.Add(new Run(" " + anzahl) { Foreground = WarnRot, FontWeight = FontWeights.Bold });
                 break;
         }
-        if (Feld != null && Erweiterungen.Rueckmeldungen.ZellZusatz(Feld, z) is { } zusatz)
-            text.Inlines.Add(new Run(zusatz) { Foreground = ZusatzGruen, FontWeight = FontWeights.Bold });
+        if (Feld != null && Erweiterungen.Rueckmeldungen.HatZellZusatz(Feld))
+        {
+            if (Erweiterungen.Rueckmeldungen.ZellZusatz(Feld, z, normal: true) is { } normal)
+            {
+                if (text.Inlines.Count == 0 && text.Text.Length > 0) { string t = text.Text; text.Inlines.Add(new Run(t)); }
+                text.Inlines.Add(new Run(normal));
+            }
+            if (Erweiterungen.Rueckmeldungen.ZellZusatz(Feld, z) is { } zusatz)
+                text.Inlines.Add(new Run(zusatz) { Foreground = ZusatzGruen, FontWeight = FontWeights.Bold });
+        }
 
         // Größe und Unterstrichen (Hervorhebung oder Link)
         // 1.187: ohne eigene Größe gilt die Schrift des Plans (Design, z. B. Old Robert 14 wie im Excel),

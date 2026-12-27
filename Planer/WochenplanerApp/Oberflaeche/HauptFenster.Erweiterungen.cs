@@ -356,6 +356,12 @@ public partial class HauptFenster
         // ---- Version 21 (1.720) ----------
         public void ZellZusatz(string spalte, Func<PlanZeile, string?> zusatz) => Rueckmeldungen.ZellZusatzHinzufuegen(spalte, zusatz);
 
+        // ---- Version 22 (1.721) ----------
+        public void ZellZusatzText(string spalte, Func<PlanZeile, string?> zusatz) => Rueckmeldungen.ZellZusatzHinzufuegen(spalte, zusatz, normal: true);
+
+        public void PoolUntermenue(string text, Func<PoolAuftrag, IReadOnlyList<(string Text, string? Tipp, Action Aktion)>?> punkte) =>
+            Auftraege.PoolUntermenueHinzufuegen(text, punkte);
+
         public bool DarfPlanen => _fenster.Dispatcher.Invoke(() => !Aktiv(_fenster).Plan.IsReadOnly);
 
         public void PlanNeuLaden() => _fenster.Dispatcher.BeginInvoke(() =>

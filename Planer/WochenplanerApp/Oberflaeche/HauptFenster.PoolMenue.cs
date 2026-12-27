@@ -87,6 +87,26 @@ public partial class HauptFenster
                 };
                 m.Items.Add(punkt);
             }
+            // ---- 1.721: Untermenüs von Plugins (z. B. „Störung zuweisen ▸“) ----
+            foreach (var (text, punkte) in Erweiterungen.Auftraege.PoolUntermenues)
+            {
+                IReadOnlyList<(string Text, string? Tipp, Action Aktion)>? liste;
+                try { liste = punkte(a); }
+                catch (Exception f) { Fehlerprotokoll.Schreiben("Pool-Rechtsklick: " + text, f); liste = null; }
+                if (liste is not { Count: > 0 }) continue;
+                var oben = new MenuItem { Header = text };
+                foreach (var (t, tipp, aktion) in liste)
+                {
+                    var p = new MenuItem { Header = t, ToolTip = tipp };
+                    p.Click += (_, _) =>
+                    {
+                        try { aktion(); }
+                        catch (Exception f) { Fehlerprotokoll.Schreiben("Pool-Rechtsklick: " + text, f); status.Text = text + ": " + Fehlerprotokoll.VerstaendlichKurz(f); }
+                    };
+                    oben.Items.Add(p);
+                }
+                m.Items.Add(oben);
+            }
 
             // ---- Eingeplant am ▸ ----
             List<PlanerDatenbank.PoolPlanTag> tage;

@@ -63,6 +63,15 @@ public static class Auftraege
     }
     public static IReadOnlyList<(string Text, Func<PoolAuftrag, bool> Sichtbar, Action<PoolAuftrag> Aktion)> PoolMenuePunkte => _menuePunkte;
 
+    /// <summary>1.721: Untermenüs von Plugins im Pool-Rechtsklick (Text, Punkte je Auftrag).</summary>
+    private static readonly List<(string Text, Func<PoolAuftrag, IReadOnlyList<(string Text, string? Tipp, Action Aktion)>?> Punkte)> _untermenues = new();
+    public static void PoolUntermenueHinzufuegen(string text, Func<PoolAuftrag, IReadOnlyList<(string Text, string? Tipp, Action Aktion)>?> punkte)
+    {
+        _untermenues.RemoveAll(p => p.Text == text);
+        _untermenues.Add((text, punkte));
+    }
+    public static IReadOnlyList<(string Text, Func<PoolAuftrag, IReadOnlyList<(string Text, string? Tipp, Action Aktion)>?> Punkte)> PoolUntermenues => _untermenues;
+
     // ---- vom Plugin (über den Kontext) ---------------------------------
 
     public static void OrdnermusterSetzen(Func<string, PoolAuftrag?> zerlegen) => _ordnermuster = zerlegen;

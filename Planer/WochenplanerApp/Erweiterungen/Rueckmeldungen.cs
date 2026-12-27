@@ -36,16 +36,18 @@ public static class Rueckmeldungen
     public static void OffeneHinzufuegen(Func<IReadOnlyList<OffenerPunkt>> liste) => _offene.Add(liste);
 
     // 1.720: Zusätze hinter dem Zellentext (nur Anzeige), je Spalte von Plugins geliefert
-    private static readonly List<(string Spalte, Func<PlanZeile, string?> Zusatz)> _zellZusatz = new();
-    public static void ZellZusatzHinzufuegen(string spalte, Func<PlanZeile, string?> zusatz) => _zellZusatz.Add((spalte, zusatz));
+    // 1.721: normal = in der Schrift der Zelle (sonst grün und fett)
+    private static readonly List<(string Spalte, Func<PlanZeile, string?> Zusatz, bool Normal)> _zellZusatz = new();
+    public static void ZellZusatzHinzufuegen(string spalte, Func<PlanZeile, string?> zusatz, bool normal = false) => _zellZusatz.Add((spalte, zusatz, normal));
+    public static bool HatZellZusatz(string spalte) => _zellZusatz.Any(z => z.Spalte == spalte);
 
-    /// <summary>Alle Zusätze für diese Zelle hintereinander, oder null. Fehler zählen als „kein Zusatz“.</summary>
-    public static string? ZellZusatz(string spalte, PlanZeile z)
+    /// <summary>Alle Zusätze einer Art für diese Zelle hintereinander, oder null. Fehler zählen als „kein Zusatz“.</summary>
+    public static string? ZellZusatz(string spalte, PlanZeile z, bool normal = false)
     {
         string? ergebnis = null;
-        foreach (var (s, f) in _zellZusatz)
+        foreach (var (s, f, n) in _zellZusatz)
         {
-            if (s != spalte) continue;
+            if (s != spalte || n != normal) continue;
             try { if (f(z) is { Length: > 0 } t) ergebnis += t; }
             catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben("Zellzusatz", stillerFehler); }
         }
