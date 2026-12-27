@@ -64,7 +64,8 @@ public partial class HauptFenster
 
         // 1.132 (Wunsch): Umschalter unter dem Zeitraum, je Team-Org eine Karte und die Karte "Fahrzeuge"
         var teamOrgs = _teamOrgs.ToList();
-        var karten = teamOrgs.Select(o => (Name: o, Inhalt: new StackPanel())).ToList();
+        // 1.742 (Anwender 27.12.2026): eine Karte je Grund-Org, Varianten (Team2, Team3) zählen dort mit
+        var karten = TeamOrgGruppe.NurGrund(teamOrgs).Select(o => (Name: o, Inhalt: new StackPanel())).ToList();
         karten.Add(("Fahrzeuge", new StackPanel()));
         var ergebnis = new Border { Margin = new Thickness(0, 12, 0, 0), Child = karten[0].Inhalt };
         ReportErgebnis? letztes = null;

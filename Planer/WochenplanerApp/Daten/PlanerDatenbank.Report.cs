@@ -28,6 +28,25 @@ using Wochenplaner.Erweiterungen;
 namespace Wochenplaner.Daten;
 
 /// <summary>Ergebnis des Reports für einen Zeitraum.</summary>
+/// <summary>
+/// 1.742 (Wunsch 27.12.2026): Varianten einer Team-Org (Kürzel + Ziffer, z. B. „Team2“, „Team3“) zählen zur Grund-Org „Team“,
+/// wenn es die Grund-Org gibt. Gleiche Regel wie bei den Haken in „Anzeigen“.
+/// VBA-Vergleich: Left(Kürzel, Len(Kürzel) - Anzahl Ziffern am Ende) nachschlagen.
+/// </summary>
+public static class TeamOrgGruppe
+{
+    public static string Grund(string kuerzel, IEnumerable<string> alle)
+    {
+        string ohne = kuerzel.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9');
+        if (ohne.Length == 0 || ohne.Length == kuerzel.Length) return kuerzel;
+        return alle.FirstOrDefault(t => t.Equals(ohne, StringComparison.OrdinalIgnoreCase)) ?? kuerzel;
+    }
+
+    /// <summary>Nur die Grund-Orgs (ohne Varianten), Reihenfolge bleibt.</summary>
+    public static List<string> NurGrund(IReadOnlyCollection<string> alle) =>
+        alle.Where(o => Grund(o, alle).Equals(o, StringComparison.OrdinalIgnoreCase)).ToList();
+}
+
 public record ReportErgebnis(
     DateOnly Von, DateOnly Bis,
     int Werktage,                             // Mo–Fr ohne Feiertage im Zeitraum
@@ -129,6 +148,7 @@ public partial class PlanerDatenbank
                 var tag = Datum(r, "datum");
                 string sym = (Text(r, "symbol") ?? "").Trim();
                 string? org = Text(r, "team_org")?.Trim() is { } k ? orgs.FirstOrDefault(o => o.Equals(k, StringComparison.OrdinalIgnoreCase)) : null;
+                if (org != null) org = TeamOrgGruppe.Grund(org, orgs);   // 1.742: „Team2“/„Team3“ zählen bei „Team“
                 if (!ZaehltAlsGearbeitet(sym, JaNein(r, "ist_neu_planen"), Text(r, "grund")))
                 {
                     if (org != null)
@@ -167,7 +187,7 @@ public partial class PlanerDatenbank
             werktageListe.Add(t);
         }
 
-        var teams = orgs.Select(org =>
+        var teams = TeamOrgGruppe.NurGrund(orgs).Select(org =>
         {
             var ohne = werktageListe.Where(t => !tage[org].Contains(t)).ToList();
             var pruefen = ohne.Select(t =>
