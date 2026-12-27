@@ -523,6 +523,9 @@ public partial class HauptFenster
                 return (f.Rueckmeldung.Count + f.Aufmass.Count + plugin,
                         teile.Count > 0 ? string.Join(", ", teile) + (alle ? " (alle Mitarbeiter)" : "") + ". Klick zeigt die Liste." : null);
             });
+            // 1.739 (Anwender 27.12.2026: nach Benutzerwechsel stand die Zahl des Monteurs da): Ergebnis nur zeigen,
+            // wenn Person und Rechte noch dieselben sind wie beim Zählen, sonst zählt der Nachlauf neu
+            if (_db == db && (_benutzer?.Id != ich || Plan.IsReadOnly == alle)) { _offeneNochmal = true; return; }
             if (_db == db) OffeneKnopfSetzen(zahl, tipp ?? (alle ? "Fehlende Rückmeldungen und Aufmaße: zurzeit keine. Klick zeigt die Liste." : null), alle);
         }
         catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
