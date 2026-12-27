@@ -374,51 +374,21 @@
                     <Setter Property="BorderBrush" Value="#E00000"/>
                     <Setter Property="BorderThickness" Value="2"/>
                 </DataTrigger>
-                <!-- 1.738: RemoveStoryboard statt StopStoryboard (Blinken hörte nach „fertig“ nicht auf) -->
+                <!-- 1.741: Blinken über den gemeinsamen Takt (Oberflaeche/Blinker.cs) statt Animation je Zelle; endet der Trigger, ist die Zelle sofort wieder normal -->
                 <DataTrigger Binding="{Binding RueckmeldungBlink}" Value="1">
                     <Setter Property="BorderBrush" Value="#E00000"/>
                     <Setter Property="BorderThickness" Value="2"/>
-                    <DataTrigger.EnterActions>
-                        <BeginStoryboard x:Name="Blinken1">
-                            <Storyboard>
-                                <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1" To="0.2" Duration="0:0:1"
-                                                 AutoReverse="True" RepeatBehavior="Forever"/>
-                            </Storyboard>
-                        </BeginStoryboard>
-                    </DataTrigger.EnterActions>
-                    <DataTrigger.ExitActions>
-                        <RemoveStoryboard BeginStoryboardName="Blinken1"/>
-                    </DataTrigger.ExitActions>
+                    <Setter Property="Opacity" Value="{Binding Stufe1, Source={x:Static o:Blinker.Instanz}}"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding RueckmeldungBlink}" Value="2">
                     <Setter Property="BorderBrush" Value="#E00000"/>
                     <Setter Property="BorderThickness" Value="2"/>
-                    <DataTrigger.EnterActions>
-                        <BeginStoryboard x:Name="Blinken2">
-                            <Storyboard>
-                                <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1" To="0.2" Duration="0:0:0.5"
-                                                 AutoReverse="True" RepeatBehavior="Forever"/>
-                            </Storyboard>
-                        </BeginStoryboard>
-                    </DataTrigger.EnterActions>
-                    <DataTrigger.ExitActions>
-                        <RemoveStoryboard BeginStoryboardName="Blinken2"/>
-                    </DataTrigger.ExitActions>
+                    <Setter Property="Opacity" Value="{Binding Stufe2, Source={x:Static o:Blinker.Instanz}}"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding RueckmeldungBlink}" Value="3">
                     <Setter Property="BorderBrush" Value="#E00000"/>
                     <Setter Property="BorderThickness" Value="2"/>
-                    <DataTrigger.EnterActions>
-                        <BeginStoryboard x:Name="Blinken3">
-                            <Storyboard>
-                                <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1" To="0.2" Duration="0:0:0.2"
-                                                 AutoReverse="True" RepeatBehavior="Forever"/>
-                            </Storyboard>
-                        </BeginStoryboard>
-                    </DataTrigger.EnterActions>
-                    <DataTrigger.ExitActions>
-                        <RemoveStoryboard BeginStoryboardName="Blinken3"/>
-                    </DataTrigger.ExitActions>
+                    <Setter Property="Opacity" Value="{Binding Stufe3, Source={x:Static o:Blinker.Instanz}}"/>
                 </DataTrigger>
             </Style.Triggers>
         </Style>

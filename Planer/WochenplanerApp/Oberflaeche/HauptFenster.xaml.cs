@@ -117,6 +117,7 @@ public partial class HauptFenster : Window
         Loaded += (_, _) => PoolVorratEinrichten();   // 1.480: Auftragspool im Hintergrund vorladen (HauptFenster.PoolVorrat.cs)
         Loaded += (_, _) => WachhundEinrichten();   // 1.522: hängenden Fensteraufbau erkennen (HauptFenster.Wachhund.cs)
         Loaded += (_, _) => UrlaubSignalPruefen(sofort: true);
+        Blinker.Instanz.Starten();   // 1.741: gemeinsamer Takt fürs Blinken in Erledigt (Oberflaeche/Blinker.cs)
         Loaded += (_, _) => OffeneAuftraegeZaehlen(sofort: true);   // 1.671 (HauptFenster.Rueckmeldung.cs)   // 1.499: Knopf "Urlaub !" (HauptFenster.UrlaubSignal.cs)
         Loaded += (_, _) => VerteilungAutomatikStarten();   // 1.525: faire Verteilung, nur wenn eingeschaltet (HauptFenster.Verteilung.cs)
         // 1.723 (Punkt 14): Windows-Kontrastmodus an? Einmal „Maulwurf dunkel“ anbieten (HauptFenster.Kontrast.cs)
