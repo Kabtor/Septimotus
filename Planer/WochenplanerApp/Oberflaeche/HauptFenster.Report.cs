@@ -37,7 +37,8 @@ public partial class HauptFenster
 
         var fenster = new Window
         {
-            Title = "Report", Width = 640, Height = 680, MinWidth = 460, MinHeight = 360,
+            // Anwender 27.12.2026: von Haus aus höher, damit man mehr sieht (höchstens so hoch wie der Bildschirm)
+            Title = "Report", Width = 640, Height = Math.Max(680, Math.Min(1000, SystemParameters.WorkArea.Height - 60)), MinWidth = 460, MinHeight = 360,
             ShowInTaskbar = false, Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Background = (Brush)Application.Current.FindResource("LeisteHintergrund")
         };
