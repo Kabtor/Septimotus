@@ -126,10 +126,22 @@ public partial class HauptFenster
         // aus, egal in welcher Plangruppe sie stehen. Gemerkt wird das als "Org:" + Kürzel.
         try { _teamOrgs = _db.LadeTeamOrgs(); } catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
         OrgMitHaken.Clear();
-        foreach (var teamOrg in _teamOrgs)
+        // 1.736 (Wunsch 27.12.2026): Varianten einer Team-Org (gleiches Kürzel mit Ziffer dahinter, z. B. „Team2“,
+        // „Team3“ zu „Team“) bekommen keinen eigenen Haken, der Haken der Grund-Org blendet sie mit ein und aus.
+        // VBA-Vergleich: Left(Kürzel, Len(Kürzel) - Ziffern) nachschlagen und in dieselbe Gruppe stecken.
+        string Grund(string k)
         {
-            OrgMitHaken.Add(teamOrg);
-            haken.Add((teamOrg, new[] { OrgPrefix + teamOrg }));
+            string ohne = k.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9');
+            return ohne.Length > 0 && ohne.Length < k.Length && _teamOrgs.Contains(ohne, StringComparer.OrdinalIgnoreCase)
+                ? _teamOrgs.First(t => t.Equals(ohne, StringComparison.OrdinalIgnoreCase)) : k;
+        }
+        foreach (var gruppe in _teamOrgs.GroupBy(Grund, StringComparer.OrdinalIgnoreCase))
+        {
+            foreach (var teamOrg in gruppe) OrgMitHaken.Add(teamOrg);
+            var teile = gruppe.Select(t => OrgPrefix + t).ToArray();
+            // früher einzeln ausgeblendet: eine Haken-Gruppe ist ganz an oder ganz aus (so wie der Haken aussieht)
+            if (!teile.All(_ausgeblendet.Contains)) foreach (var t in teile) _ausgeblendet.Remove(t);
+            haken.Add((gruppe.Key, teile));
         }
 
         GruppenFilter.Children.Clear();
