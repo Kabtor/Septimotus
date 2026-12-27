@@ -172,6 +172,10 @@ public sealed class PoolAuftrag
     public bool ListeErledigt { get; set; }
     /// <summary>Status für Anzeige und Filter: offen, aber in der Liste erledigt = "fertig".</summary>
     public string AnzeigeStatus => Status == "offen" && ListeErledigt ? "fertig" : Status;
+
+    /// <summary>1.734: Hinweis eines Plugins (z. B. „Nummer steht im Archiv“); dann steht die Ablage rot. Nur Anzeige, nicht gespeichert.</summary>
+    public string? AblageHinweis { get; set; }
+    public bool AblageRot => !string.IsNullOrEmpty(AblageHinweis);
     /// <summary>1.201: "neu" = offen und noch nie im Plan.</summary>
     public string StatusText => AnzeigeStatus == "offen" && Eingeplant == 0 ? "neu" : AnzeigeStatus;
     /// <summary>Masten und Stationen für die Spalte "Anlage".</summary>

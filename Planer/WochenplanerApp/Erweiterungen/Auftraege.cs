@@ -53,6 +53,19 @@ public static class Auftraege
     public static IReadOnlyList<(string Kopf, Func<PoolAuftrag, string?> Wert, double Breite)> PoolSpalten => _spalten;
     public static void PoolSpalteHinzufuegen(string kopf, Func<PoolAuftrag, string?> wert, double breite) => _spalten.Add((kopf, wert, breite));
 
+    /// <summary>1.734 (Schnittstelle 25): Hinweise je Auftrag; der erste Text, den ein Plugin liefert, gilt.</summary>
+    private static readonly List<Func<PoolAuftrag, string?>> _ablageHinweise = new();
+    public static void AblageHinweisHinzufuegen(Func<PoolAuftrag, string?> hinweis) => _ablageHinweise.Add(hinweis);
+    public static string? AblageHinweis(PoolAuftrag a)
+    {
+        foreach (var h in _ablageHinweise)
+        {
+            try { if (h(a) is { Length: > 0 } text) return text; }
+            catch (Exception f) { Daten.Fehlerprotokoll.Schreiben("Pool-Hinweis eines Plugins", f); }
+        }
+        return null;
+    }
+
     /// <summary>1.628 (Schnittstelle 14): Tooltip je Plugin-Spalte (Schlüssel = Wert-Funktion der Spalte).</summary>
     private static readonly Dictionary<Func<PoolAuftrag, string?>, Func<PoolAuftrag, string?>> _tipps = new();
     public static void PoolSpaltenTippSetzen(Func<PoolAuftrag, string?> wert, Func<PoolAuftrag, string?> tipp) => _tipps[wert] = tipp;

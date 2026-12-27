@@ -20,7 +20,7 @@ namespace Wochenplaner.Erweiterungen;
 /// <summary>Versionsnummer des Vertrags. Steigt, wenn IPlanerKontext neue Möglichkeiten bekommt.</summary>
 public static class PlanerSchnittstelle
 {
-    public const int Version = 24;   // 2 (1.260): Datenbank, Frage, Tagesmarkierung "Dienst"; 3 (1.262): Auswahl, ZumTag, Nachschlagen, Report-Abschnitt; 4 (1.263): Aufträge und Pool; 5 (1.439): WortWahl; 6 (1.475): Tastenkürzel; 7 (1.488): externe Pool-Quelle, Pool neu zeigen; 8 (1.489): Einplanen, Auftrag bearbeiten, Doppelklick, Eintrag ändern; 9 (1.495): F5; 10 (1.551): Rechtsklick am Eintrag, Pool-Knopf neben „Ordner öffnen“, Einstellung, Pool-Bereiche; 11 (1.564): Liste bedienen wie im Pool, zum Eintrag im Plan springen; 12 (1.567): Zahnrad-Punkt beim Auftragspool; 13 (1.589): eigene Spalte im Pool; 14 (1.628): Pool-Spalte mit Tooltip; 15 (1.633): eigener Punkt im Pool-Rechtsklick; 16 (1.637): eigene Tabellen für Plugins (PlanerDatenbank.Plugins.cs); 17 (1.671): Spalten-Menü, Status gesetzt, Rückmeldung, offene Aufträge; 18 (1.672): DarfPlanen; 19 (1.680): Nachweis fehlt (Tag erledigt ohne Aufmaß); 20 (1.692): Knopf im Strg + X-Fenster; 21 (1.720): Zusatz in einer Zelle, Org-Variante anlegen; 22 (1.721): Zusatz als normaler Text, Untermenü im Pool-Rechtsklick; 23 (1.723): Zeilen und Handbuch-Knopf im Hilfe-Fenster (F1); 24 (1.733): Org nur in eine Zeile ohne Org (EintragsWerte.OrgNurWennLeer, NachschlagErgebnis.OrgWennLeer)
+    public const int Version = 25;   // 2 (1.260): Datenbank, Frage, Tagesmarkierung "Dienst"; 3 (1.262): Auswahl, ZumTag, Nachschlagen, Report-Abschnitt; 4 (1.263): Aufträge und Pool; 5 (1.439): WortWahl; 6 (1.475): Tastenkürzel; 7 (1.488): externe Pool-Quelle, Pool neu zeigen; 8 (1.489): Einplanen, Auftrag bearbeiten, Doppelklick, Eintrag ändern; 9 (1.495): F5; 10 (1.551): Rechtsklick am Eintrag, Pool-Knopf neben „Ordner öffnen“, Einstellung, Pool-Bereiche; 11 (1.564): Liste bedienen wie im Pool, zum Eintrag im Plan springen; 12 (1.567): Zahnrad-Punkt beim Auftragspool; 13 (1.589): eigene Spalte im Pool; 14 (1.628): Pool-Spalte mit Tooltip; 15 (1.633): eigener Punkt im Pool-Rechtsklick; 16 (1.637): eigene Tabellen für Plugins (PlanerDatenbank.Plugins.cs); 17 (1.671): Spalten-Menü, Status gesetzt, Rückmeldung, offene Aufträge; 18 (1.672): DarfPlanen; 19 (1.680): Nachweis fehlt (Tag erledigt ohne Aufmaß); 20 (1.692): Knopf im Strg + X-Fenster; 21 (1.720): Zusatz in einer Zelle, Org-Variante anlegen; 22 (1.721): Zusatz als normaler Text, Untermenü im Pool-Rechtsklick; 23 (1.723): Zeilen und Handbuch-Knopf im Hilfe-Fenster (F1); 24 (1.733): Org nur in eine Zeile ohne Org (EintragsWerte.OrgNurWennLeer, NachschlagErgebnis.OrgWennLeer); 25 (1.734): rote Ablage mit Hinweis im Pool
 }
 
 /// <summary>
@@ -352,4 +352,12 @@ public interface IPlanerKontext
 
     /// <summary>1.723: Knopf unten im Hilfe-Fenster, z. B. „Handbuch öffnen“. Ohne Aufruf gibt es keinen solchen Knopf.</summary>
     void HilfeHandbuch(string text, Action oeffnen);
+
+    // ---- ab Version 25 -------------------------------------------------
+
+    /// <summary>
+    /// 1.734: Hinweis je Pool-Auftrag. Liefert die Funktion einen Text, steht die Ablage rot und fett
+    /// da, der Text ist der Tooltip. Wird beim Filtern je Zeile gefragt, muss also schnell sein. null = kein Hinweis.
+    /// </summary>
+    void PoolAblageHinweis(Func<Daten.PoolAuftrag, string?> hinweis);
 }

@@ -262,6 +262,15 @@ public partial class HauptFenster
             spaltenName[sp] = kopf;
         }
         Spalte("Ablage", nameof(PoolAuftrag.Bereich), 58);
+        // 1.734 (Anwender 27.12.2026): Hinweis eines Plugins (z. B. Nummer schon im Archiv) = Ablage rot und fett, Text als Tooltip
+        if (liste.Columns[^1] is DataGridTextColumn ablageSpalte && ablageSpalte.ElementStyle is { } ablageStil)
+        {
+            var rot = new DataTrigger { Binding = new System.Windows.Data.Binding(nameof(PoolAuftrag.AblageRot)), Value = true };
+            rot.Setters.Add(new Setter(TextBlock.ForegroundProperty, new SolidColorBrush(Color.FromRgb(0xE5, 0x39, 0x35))));
+            rot.Setters.Add(new Setter(TextBlock.FontWeightProperty, FontWeights.Bold));
+            rot.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, new System.Windows.Data.Binding(nameof(PoolAuftrag.AblageHinweis))));
+            ablageStil.Triggers.Add(rot);
+        }
         Spalte("Status", nameof(PoolAuftrag.StatusText), 50);
         Spalte("Ordner", nameof(PoolAuftrag.OrdnerText), 68);   // 1.488: Klick öffnet den OneDrive-Ordner
         // 1.488 (Anwender): Auftragsnummer und Listen-Nummer in eigenen Spalten
@@ -447,6 +456,7 @@ public partial class HauptFenster
                     && woerter.All(w => Suchtext(a).Contains(w, StringComparison.OrdinalIgnoreCase)))
                 .OrderByDescending(a => a.OrdnerDatum ?? a.AusfuehrungVon ?? DateOnly.MinValue)
                 .ThenByDescending(a => a.Id).ToList();
+            foreach (var t in treffer) t.AblageHinweis = Erweiterungen.Auftraege.AblageHinweis(t);   // 1.734
             var vorher = liste.SelectedItem as PoolAuftrag;
             liste.ItemsSource = treffer;
             PluginSortierungAnwenden();   // 1.622
