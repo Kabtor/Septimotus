@@ -567,8 +567,13 @@ public class PlanSpalte : DataGridTextColumn
         }
         // 1.723 (Bericht Bedienbarkeit, Punkt 12): kleines ⚠ vor dem Fahrzeug, wenn es doppelt verplant ist oder der
         // Führerschein fehlt (dann ist FahrzeugSchrift gesetzt). Nicht nur an der Farbe erkennbar. Nur Anzeige.
-        if (Feld == "Fahrzeug" && z.FahrzeugSchrift != null && text.Inlines.FirstInline is { } erstes)
-            text.Inlines.InsertBefore(erstes, new Run("⚠ "));
+        // 1.740 (Anwender 27.12.2026): ⚠ HINTER dem Fahrzeug (Ende der ersten Zeile), dazu roter Rahmen (HauptFenster.xaml)
+        if (Feld == "Fahrzeug" && z.FahrzeugSchrift != null && text.Inlines.FirstInline != null)
+        {
+            if (text.Inlines.FirstOrDefault(i => i is LineBreak) is { } umbruchStelle)
+                text.Inlines.InsertBefore(umbruchStelle, new Run(" ⚠") { FontWeight = FontWeights.Bold });
+            else text.Inlines.Add(new Run(" ⚠") { FontWeight = FontWeights.Bold });
+        }
 
         // Größe und Unterstrichen (Hervorhebung oder Link)
         // 1.187: ohne eigene Größe gilt die Schrift des Plans (Design, z. B. Old Robert 14 wie im Excel),
@@ -768,6 +773,10 @@ public class PlanSpalte : DataGridTextColumn
                 if (sichtbar.Any(w => !w.Kopf && w.Text.Equals(t, StringComparison.OrdinalIgnoreCase))) return;
                 var versteckt = alle.FirstOrDefault(w => !w.Kopf && w.Text.Equals(t, StringComparison.OrdinalIgnoreCase));
                 if (versteckt == null) return;
+                // 1.740 (Anwender 27.12.2026: „AuS“ gewählt + „2“ angehängt ging immer noch nicht): Bei offener Liste
+                // übernimmt die ComboBox bei Enter den markierten Eintrag („AuS“) und überschreibt die Variante.
+                // Darum erst zuklappen, dann die Variante wählen (zugeklappt nimmt Enter nichts mehr aus der Liste).
+                liste.IsDropDownOpen = false;
                 liste.ItemsSource = sichtbar.Append(versteckt).ToList();
                 liste.SelectedItem = versteckt;
             }

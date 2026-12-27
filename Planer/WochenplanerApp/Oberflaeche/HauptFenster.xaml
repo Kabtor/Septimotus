@@ -294,6 +294,16 @@
         <Style x:Key="ZelleFahrzeug" TargetType="DataGridCell" BasedOn="{StaticResource Zelle}">
             <Setter Property="Background" Value="{Binding FahrzeugFarbe, Converter={StaticResource Farbe}}"/>
             <Style.Triggers>
+                <!-- 1.740: Warnung (doppelt verplant oder Berechtigung fehlt) zusätzlich mit rotem Rahmen;
+                     steht vor dem Excel-Verlauf, damit dort der gelbe Rand bleibt -->
+                <DataTrigger Binding="{Binding FahrzeugWarnung}" Value="True">
+                    <Setter Property="BorderBrush" Value="#E00000"/>
+                    <Setter Property="BorderThickness" Value="2"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding FahrzeugDoppelt}" Value="True">
+                    <Setter Property="BorderBrush" Value="#E00000"/>
+                    <Setter Property="BorderThickness" Value="2"/>
+                </DataTrigger>
                 <!-- 1.114: Doppelbelegung wie im Excel (Old Robert): oben und unten kräftig rot,
                      zur Mitte hell, an den Seiten ebenfalls dunkler, gelber Rand.
                      Excel-Vergleich: Fülleffekt "Verlauf von der Mitte" mit gelbem Zellrahmen. -->
