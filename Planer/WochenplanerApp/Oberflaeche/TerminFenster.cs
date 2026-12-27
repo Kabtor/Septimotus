@@ -41,6 +41,7 @@ public class TerminFenster : Window
     private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-DE");
     private static readonly Auswahlwert Leer = new(0, "");
     private readonly PlanZeile? _zeile;
+    private readonly bool _nurLesen;
     private readonly ComboBox _org, _gruppe, _fahrzeug, _status;
     private readonly Auswahlwert _statusVorher;
     private readonly TextBox _betreff, _ort, _hinweis, _zeit, _auftrag, _von, _bis, _produkt;
@@ -139,10 +140,10 @@ public class TerminFenster : Window
         _personId = personId;
         _teamVon = teamVon;
         Title = (zeile == null ? "Neuer Termin – " : "Termin – ") + name;
-        Width = 620;
+        Width = 700;   // 1.723 (Bericht Bedienbarkeit, Punkt 29): breiter, der Knopf „Tag“ war abgeschnitten
         SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.CanResizeWithGrip;
-        MinWidth = 480;
+        MinWidth = 540;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         SetResourceReference(BackgroundProperty, "LeisteHintergrund");
         SetResourceReference(ForegroundProperty, "LeisteSchrift");
@@ -154,16 +155,18 @@ public class TerminFenster : Window
         _kopf = new Border { Padding = new Thickness(18, 10, 18, 10) };
         var kopfText = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         var nameText = new TextBlock { Text = name, FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White };
-        var datumText = new TextBlock { Text = tag.ToString("dddd, d. MMMM yyyy", De), FontSize = 12, Foreground = Brushes.White, Opacity = 0.85 };
+        // Barrierefreiheit (Anwender 27.12.2026): Datum, Team und Fahrzeuge halbfett, eine Stufe größer und ohne
+        // Durchsichtigkeit, damit die weiße Schrift auf hellen Org-Farben lesbar bleibt (vorher 12 px, 85 % deckend).
+        var datumText = new TextBlock { Text = tag.ToString("dddd, d. MMMM yyyy", De), FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White };
         kopfText.Children.Add(nameText);
         kopfText.Children.Add(datumText);
         // 1.371 (Wunsch 05.12.2026): rechts daneben "Team: A, B, C" und "Fahrzeuge: X, Y" (bei vielen umbrochen,
         // höchstens zwei Zeilen je Angabe; alles steht im Tooltip). VBA-Vergleich: zwei Labels, deren Caption
         // bei jeder Änderung der Team-Liste neu zusammengesetzt wird.
-        _teamZeile = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Right,
-                                     TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = 34 };
-        _fahrzeugZeile = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Right,
-                                         TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = 34, Opacity = 0.85 };
+        _teamZeile = new TextBlock { FontSize = 13, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Right,
+                                     TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = 37 };
+        _fahrzeugZeile = new TextBlock { FontSize = 13, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Right,
+                                         TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = 37 };
         _teamFeld = new StackPanel { Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
                                      HorizontalAlignment = HorizontalAlignment.Right };
         _teamFeld.Children.Add(_teamZeile);
@@ -268,7 +271,7 @@ public class TerminFenster : Window
         _von.LostKeyboardFocus += (_, _) => FelderInZeit();
         _bis.LostKeyboardFocus += (_, _) => FelderInZeit();
         ZeitInFelder();
-        // 1.452 (Wunsch 06.12.2026): Doppelklick auf Uhrzeit (von/bis) oder "Zeit (Text)" = Zeit-Balken wie im Plan
+        // 1.452 (Wunsch 06.12.2026): Doppelklick auf Uhrzeit (von/bis) oder "Zeit im Plan" = Zeit-Balken wie im Plan
         if (!nurLesen)
             foreach (var feld in new[] { _von, _bis, _zeit })
                 feld.PreviewMouseDoubleClick += (_, e) =>
@@ -357,7 +360,7 @@ public class TerminFenster : Window
 
         _auftrag = Textfeld(zeile?.Auftrag, 13);
         Zeile("📄", "Auftrag", MitLink(_auftrag, "Auftrag", zeile?.AuftragLink, knopfStil));
-        Zeile("✎", "Zeit (Text)", _zeit);
+        Zeile("✎", "Zeit im Plan", _zeit);
         _zeit.ToolTip = "So steht es im Plan in der Spalte „Zeit“. „von“ und „bis“ schreiben die Uhrzeit hier hinein.";
         inhalt.Children.Add(gitter);
 
@@ -387,6 +390,9 @@ public class TerminFenster : Window
         KopfTeamZeigen();
         if (nurLesen) foreach (var t in new[] { _betreff, _ort, _hinweis, _zeit, _auftrag, _von, _bis, _produkt }) t.IsReadOnly = true;
         if (nurLesen) { _org.IsEnabled = _gruppe.IsEnabled = _fahrzeug.IsEnabled = _status.IsEnabled = false; }
+        _nurLesen = nurLesen;
+        ContentRendered += (_, _) => _stand ??= Stand();   // Ausgangsstand, nachdem alles gefüllt ist
+        Closing += (_, e) => SchliessenPruefen(e);
 
         PreviewKeyDown += (_, e) =>
         {
@@ -494,12 +500,15 @@ public class TerminFenster : Window
         ItemsSource = eintraege, SelectedItem = gewaehlt, FontSize = 13, IsEditable = false, Padding = new Thickness(5, 3, 5, 3)
     };
 
+    /// <summary>Grau des Platzhalters: auf dem weißen Feld Kontrast 4,5 (Anwender 27.12.2026, vorher Grau zu 50 % = 1,8).</summary>
+    private static readonly Brush PlatzhalterGrau = Farbumwandler.Pinsel("#767676") ?? Brushes.DimGray;
+
     /// <summary>Grauer Platzhalter-Text im leeren Feld ("Tätigkeit (Betreff)").</summary>
     private static Grid MitPlatzhalter(TextBox feld, string platzhalter)
     {
         var g = new Grid();
-        var p = new TextBlock { Text = platzhalter, FontSize = feld.FontSize, Margin = new Thickness(8, 4, 0, 0), IsHitTestVisible = false, Opacity = 0.5,
-                                FontStyle = FontStyles.Italic, Foreground = Brushes.Gray };
+        var p = new TextBlock { Text = platzhalter, FontSize = feld.FontSize, Margin = new Thickness(8, 4, 0, 0), IsHitTestVisible = false,
+                                FontStyle = FontStyles.Italic, Foreground = PlatzhalterGrau };
         void Zeigen() => p.Visibility = feld.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         feld.TextChanged += (_, _) => Zeigen();
         Zeigen();
@@ -737,8 +746,36 @@ public class TerminFenster : Window
 
     private void Melden()
     {
+        _ohneFrage = true;
         Fertig?.Invoke(this);
         Close();
+    }
+
+    // ---- 1.723 (Bericht Bedienbarkeit, Punkt 1): Esc/Abbrechen nicht still verwerfen ----------
+    private bool _ohneFrage;
+    private string? _stand;
+
+    /// <summary>Alles, was man eingeben kann, außer Datum und Uhrzeit (die zählen nicht als „eingegeben“).</summary>
+    private string Stand() => string.Join("\u001f", new[]
+    {
+        _betreff.Text, _ort.Text, _hinweis.Text, Zeittext.Entfernen(_zeit.Text), _auftrag.Text, _produkt.Text,
+        (_org.SelectedItem as Auswahlwert)?.Id.ToString() ?? _org.Text, (_gruppe.SelectedItem as Auswahlwert)?.Id.ToString() ?? _gruppe.Text,
+        (_fahrzeug.SelectedItem as Auswahlwert)?.Id.ToString() ?? _fahrzeug.Text, (_status.SelectedItem as Auswahlwert)?.Id.ToString() ?? _status.Text,
+        string.Join("|", _links.Select(l => l.Key + "=" + l.Value)),
+    });
+
+    /// <summary>
+    /// Beim Schließen ohne Speichern: wurde außer Datum/Uhrzeit etwas eingegeben, fragen (Speichern, Verwerfen, Abbrechen).
+    /// VBA-Vergleich: UserForm_QueryClose mit MsgBox vbYesNoCancel und Cancel = True.
+    /// </summary>
+    private void SchliessenPruefen(System.ComponentModel.CancelEventArgs e)
+    {
+        if (_ohneFrage || _stand == null || _nurLesen || Stand() == _stand) return;
+        var wahl = Meldung.Show(this, "Im Termin wurde etwas eingegeben. Was soll damit passieren?", "Termin schließen",
+                                MessageBoxButton.YesNoCancel, MessageBoxImage.Question, new[] { "Speichern", "Verwerfen", "Abbrechen" });
+        if (wahl == MessageBoxResult.No) return;          // verwerfen: schließen
+        e.Cancel = true;
+        if (wahl == MessageBoxResult.Yes) Dispatcher.BeginInvoke(Uebernehmen);   // speichern (schließt selbst, wenn es klappt)
     }
 
     /// <summary>

@@ -57,7 +57,7 @@ public class TastenkuerzelTests
         Assert.AreEqual(Tastenkuerzel.Eingebaut.Count, Tastenkuerzel.Eingebaut.Select(Tastenkuerzel.Lesen).OfType<TastenKuerzel>().Distinct().Count());
 
     [TestMethod]
-    public void Schnittstelle_ist_Version_22() => Assert.AreEqual(22, PlanerSchnittstelle.Version);   // 1.495: F5; 1.551: Rechtsklick am Eintrag, Pool-Knopf rechts; 11: Liste bedienen, EintragZeigen; 13 (1.589): Pool-Spalte; 14 (1.628): Pool-Spalte mit Tooltip; 15 (1.633): Pool-Rechtsklick; 16 (1.637): Plugin-Tabellen; 17 (1.671): Rückmeldung in Erledigt; 18 (1.672): DarfPlanen; 19 (1.680): Nachweis fehlt; 20 (1.692): Test-Knopf im Strg + X-Fenster
+    public void Schnittstelle_ist_Version_23() => Assert.AreEqual(23, PlanerSchnittstelle.Version);   // 23 (1.723): Hilfe F1; 1.495: F5; 1.551: Rechtsklick am Eintrag, Pool-Knopf rechts; 11: Liste bedienen, EintragZeigen; 13 (1.589): Pool-Spalte; 14 (1.628): Pool-Spalte mit Tooltip; 15 (1.633): Pool-Rechtsklick; 16 (1.637): Plugin-Tabellen; 17 (1.671): Rückmeldung in Erledigt; 18 (1.672): DarfPlanen; 19 (1.680): Nachweis fehlt; 20 (1.692): Test-Knopf im Strg + X-Fenster
 
     [TestMethod]
     public void F5_fuehrt_alle_Plugin_Aktionen_aus_auch_wenn_eine_scheitert()

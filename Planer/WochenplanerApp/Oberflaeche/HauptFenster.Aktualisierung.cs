@@ -63,7 +63,7 @@ public partial class HauptFenster
                 Statuszeile.Text = punkt.IsChecked ? "Der Planer sucht beim nächsten Start nach neuen Versionen."
                                                    : "Der Planer sucht nicht mehr nach neuen Versionen.";
             }
-            catch (Exception f) { Fehlerprotokoll.Schreiben("Update-Haken", f); Statuszeile.Text = "Konnte nicht gespeichert werden: " + f.Message; }
+            catch (Exception f) { StatusFehler("Der Haken wurde nicht gespeichert. " + Fehlertext.Grund(f), f, "Update-Haken"); }
         };
         menue.Items.Add(punkt);
 
@@ -82,7 +82,7 @@ public partial class HauptFenster
                 Statuszeile.Text = auto.IsChecked ? "Neue Versionen werden automatisch installiert (beim Schließen des Planers)."
                                                   : "Vor jeder neuen Version wird wieder gefragt.";
             }
-            catch (Exception f) { Fehlerprotokoll.Schreiben("Update-Automatik", f); Statuszeile.Text = "Konnte nicht gespeichert werden: " + f.Message; }
+            catch (Exception f) { StatusFehler("Der Haken wurde nicht gespeichert. " + Fehlertext.Grund(f), f, "Update-Automatik"); }
         };
         menue.Items.Add(auto);
 

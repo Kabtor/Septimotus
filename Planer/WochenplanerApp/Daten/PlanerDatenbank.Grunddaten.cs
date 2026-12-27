@@ -23,7 +23,7 @@ namespace Wochenplaner.Daten;
 public partial class PlanerDatenbank
 {
     /// <summary>Höher zählen, wenn neue feste Grunddaten dazukommen (dann eine neue Stufe unten anfügen).</summary>
-    private const int GrunddatenStand = 6;
+    private const int GrunddatenStand = 7;
 
     /// <summary>Läuft in SchemaErgaenzen (beim Start), in derselben Transaktion.</summary>
     private static void GrunddatenNachtragen(Schreiber s)
@@ -117,6 +117,38 @@ public partial class PlanerDatenbank
                       AND EXISTS (SELECT 1 FROM recht WHERE code = @recht)
                       AND NOT EXISTS (SELECT 1 FROM rolle_recht x WHERE x.rolle_id = r.id AND x.recht_code = @recht)
                     """, ("@recht", recht));
+        }
+
+        if (stand < 7)
+        {
+            // Tagesfarben Mittwoch und Donnerstag dunkler (Anwender 27.12.2026, Barrierefreiheit):
+            // weiße Schrift auf dem alten Grün/Türkis war schwer zu lesen (Kontrast unter 4,5).
+            // Wie Stufe 4: nur ersetzen, wenn noch die alte Werksfarbe drinsteht, eigene Farben bleiben.
+            // VBA-Vergleich: If Range("Mittwoch").Interior.Color = alteFarbe Then ... = neueFarbe
+            s.Ausfuehren("""
+                UPDATE einstellung SET wert = '#348460'
+                WHERE schluessel = 'farbe_mittwoch' AND UPPER(TRIM(wert)) = '#4BBD89'
+                """);
+            s.Ausfuehren("""
+                UPDATE einstellung SET wert = '#088386'
+                WHERE schluessel = 'farbe_donnerstag' AND UPPER(TRIM(wert)) IN ('#0CD0D5', '#2DEEF3')
+                """);
+            // Nachtrag (Anwender 27.12.2026): Freitag-Pink dunkler (weiß bleibt, Kontrast 4,5), Grün hinter dem
+            // weißen Erledigt-Haken eine Spur dunkler (Kontrast 3), Namen von Abwesenden dunkleres Blaugrau (4,5,
+            // bleibt blasser als Schwarz). Wieder nur, wo noch die alte Werksfarbe steht. Die Org-Farbe AV
+            // (Grün mit schwarzer Schrift) steht in einer anderen Tabelle und bleibt.
+            s.Ausfuehren("""
+                UPDATE einstellung SET wert = '#D426A3'
+                WHERE schluessel = 'farbe_freitag' AND UPPER(TRIM(wert)) = '#F42CBB'
+                """);
+            s.Ausfuehren("""
+                UPDATE erledigt_status SET farbe_hintergrund = '#00AB4E'
+                WHERE UPPER(TRIM(farbe_hintergrund)) = '#00B050' AND UPPER(TRIM(farbe_schrift)) = '#FFFFFF'
+                """);
+            s.Ausfuehren("""
+                UPDATE org SET name_farbe_schrift = '#576474'
+                WHERE UPPER(TRIM(name_farbe_schrift)) = '#8497B0'
+                """);
         }
 
  // Stufe 5 (Lagernummern bestimmter Standorte) gibt es seit 1.269 nicht mehr: Lagernummern

@@ -16,6 +16,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using Wochenplaner.Daten;
 
 namespace Wochenplaner.Oberflaeche;
 
@@ -49,7 +50,7 @@ public static class Meldung
         Startbild.Schliessen();   // 1.346: eine Frage beim Start nicht hinter dem Startbild verstecken
         try
         {
-            return Zeigen(besitzer, text, titel, knoepfe, bild, beschriftungen);
+            return Zeigen(besitzer, text, titel, knoepfe, bild, beschriftungen, null);
         }
         catch
         {
@@ -58,8 +59,22 @@ public static class Meldung
         }
     }
 
+    /// <summary>
+    /// 1.723 (Bericht Bedienbarkeit, Punkt 11): Fehlermeldung mit verständlichem Satz. Der Originaltext (oft Englisch,
+    /// von Windows oder der Datenbank) steht darunter hinter „Einzelheiten“ zum Aufklappen und Kopieren und kommt ins
+    /// Fehlerprotokoll. VBA-Vergleich: MsgBox "Speichern ging nicht." statt MsgBox Err.Description.
+    /// </summary>
+    public static void Fehler(Window? besitzer, string satz, Exception fehler, string titel = "Wochenplaner")
+    {
+        Fehlerprotokoll.Schreiben(titel, fehler);
+        Startbild.Schliessen();
+        string einzelheiten = Fehlertext.Original(fehler);
+        try { Zeigen(besitzer, satz, titel, MessageBoxButton.OK, MessageBoxImage.Warning, null, einzelheiten); }
+        catch { MessageBox.Show(satz + "\n\n" + einzelheiten, titel, MessageBoxButton.OK, MessageBoxImage.Warning); }
+    }
+
     private static MessageBoxResult Zeigen(Window? besitzer, string text, string titel,
-                                           MessageBoxButton knoepfe, MessageBoxImage bild, string[]? beschriftungen)
+                                           MessageBoxButton knoepfe, MessageBoxImage bild, string[]? beschriftungen, string? einzelheiten)
     {
         var app = Application.Current;
         besitzer ??= app?.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive) ?? app?.MainWindow;
@@ -185,6 +200,20 @@ public static class Meldung
 
         var inhalt = new StackPanel { Margin = new Thickness(18, 16, 18, 14) };
         inhalt.Children.Add(zeile);
+        if (einzelheiten != null)
+        {
+            // Aufklappen mit dem Originaltext; markieren und kopieren geht im Feld (oder Strg + C fürs Ganze)
+            var feld = new TextBox
+            {
+                Text = einzelheiten, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 160, FontSize = 12,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 4, 0, 0),
+            };
+            inhalt.Children.Add(new Expander
+            {
+                Header = "Einzelheiten", Content = feld, Margin = new Thickness(44, 10, 0, 0),
+                Foreground = Farbe("LeisteSchrift", "#F0F0F0"),
+            });
+        }
         inhalt.Children.Add(leiste);
         fenster.Content = inhalt;
 
@@ -192,7 +221,7 @@ public static class Meldung
         fenster.KeyDown += (_, e) =>
         {
             if (e.Key == Key.C && Keyboard.Modifiers == ModifierKeys.Control)
-                try { Clipboard.SetText(titel + "\n\n" + text); } catch { /* Zwischenablage belegt */ }
+                try { Clipboard.SetText(titel + "\n\n" + text + (einzelheiten != null ? "\n\nEinzelheiten: " + einzelheiten : "")); } catch { /* Zwischenablage belegt */ }
         };
         fenster.Loaded += (_, _) => erster?.Focus();
 

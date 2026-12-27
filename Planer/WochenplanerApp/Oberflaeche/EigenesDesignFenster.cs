@@ -799,7 +799,7 @@ public sealed class EigenesDesignFenster : Window
     private void VorlageSpeichern()
     {
         string? name = Eingabe.Frage(this, "Name der Vorlage (z. B. „Hell mit großen Markierungen“):", "Vorlage speichern",
-                                     _vorlagen.SelectedItem as string ?? "", 60);
+                                     _vorlagen.SelectedItem as string ?? "", 60, "Speichern");
         if (string.IsNullOrWhiteSpace(name)) return;
         name = string.Concat(name.Trim().Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
         try
@@ -830,7 +830,7 @@ public sealed class EigenesDesignFenster : Window
     private void DesignExportieren()
     {
         string vorschlag = _vorlagen.SelectedItem as string ?? (Environment.UserName + "s Design");
-        string? name = Eingabe.Frage(this, "Name des Designs (so steht es beim Kollegen in der Liste):", "Design exportieren", vorschlag, 40);
+        string? name = Eingabe.Frage(this, "Name des Designs (so steht es beim Kollegen in der Liste):", "Design exportieren", vorschlag, 40, "Exportieren");
         if (string.IsNullOrWhiteSpace(name)) return;
         name = name.Trim();
         var dlg = new Microsoft.Win32.SaveFileDialog

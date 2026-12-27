@@ -343,7 +343,7 @@ public partial class HauptFenster
         int? neu = null;
         if (mit)
         {
-            var wahl = ErinnerungFenster(null, _meineErinnerung, mitVorgewaehlt: true, knopf: "OK");
+            var wahl = ErinnerungFenster(null, _meineErinnerung, mitVorgewaehlt: true, knopf: "Übernehmen");   // 1.723 (Punkt 11)
             if (!wahl.Ok) { ErinnerungHakenSetzen(); return; }   // abgebrochen: alles bleibt
             neu = wahl.Minuten;
         }

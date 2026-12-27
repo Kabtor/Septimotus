@@ -417,7 +417,7 @@ public partial class HauptFenster
         var frisch = _zeilen.FirstOrDefault(x => x.EinsatzId == eid) ?? z with { EinsatzId = eid, Version = null };
         string frage = symbol == "✕" ? "Warum war es nicht möglich?" : "Was war das Problem?";
         string? text = Eingabe.Frage(this, $"{frage}\n(kommt in die Spalte Gründe{(string.IsNullOrWhiteSpace(frisch.Gruende) ? "" : ", wird ergänzt")})",
-                                     "Grund", "", 1000);
+                                     "Grund", "", 1000, "Grund speichern");
         if (!string.IsNullOrWhiteSpace(text))
             Speichern(frisch, new (string, object?)[] { ("gruende", Rueckmeldung.GrundErgaenzen(frisch.Gruende, text)) }, $"Grund bei {frisch.Name}");
     }
@@ -476,7 +476,7 @@ public partial class HauptFenster
     private void GrundEingeben(PlanZeile z)
     {
         string? text = Eingabe.Frage(this, $"Grund für {z.Name} am {Datumshilfe.Anzeige(z.Datum)} (kurzer Freitext):", "Grund",
-                                     z.Gruende ?? "", 1000);
+                                     z.Gruende ?? "", 1000, "Grund speichern");
         if (text == null) return;
         Speichern(z, new (string, object?)[] { ("gruende", string.IsNullOrWhiteSpace(text) ? null : text.Trim()) }, $"Grund bei {z.Name}");
     }
@@ -594,7 +594,7 @@ public partial class HauptFenster
         var knopfStil = (Style)Application.Current.FindResource("DunklerKnopf");
         var fenster = new Window
         {
-            Title = "Fehlende Rückmeldung", Width = 620, Height = 460, MinWidth = 360, MinHeight = 240, Owner = this,
+            Title = "Fehlende Rückmeldung", Width = 860, Height = 480, MinWidth = 360, MinHeight = 240, Owner = this,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false,
             Background = (Brush)Application.Current.FindResource("LeisteHintergrund"),
         };
@@ -609,6 +609,7 @@ public partial class HauptFenster
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6)
         });
         var box = new ListBox { FontSize = 14 };
+        ScrollViewer.SetHorizontalScrollBarVisibility(box, ScrollBarVisibility.Disabled);   // 1.723: lange Zeilen umbrechen statt abschneiden
         Grid.SetRow(box, 1);
         // 1.712: drei Gruppen mit Überschrift (nur wenn etwas drin ist)
         void Ueberschrift(string text, int anzahl)
@@ -622,18 +623,51 @@ public partial class HauptFenster
         }
         var fehlt = new SolidColorBrush((Color)ColorConverter.ConvertFromString(Rueckmeldung.FarbeFehlt));
         var fehltSchrift = new SolidColorBrush((Color)ColorConverter.ConvertFromString(Rueckmeldung.SchriftFehlt));
+        box.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        // 1.723 (Bericht Bedienbarkeit, Punkt 24): Spalten Datum, Name, Auftrag, Tätigkeit, Ort; lange Texte umbrechen.
+        // Rot nur, was mehr als 3 Arbeitstage offen ist (wie das „!“ hinter dem Namen).
+        // VBA-Vergleich: eine ListBox mit ColumnCount und ColumnWidths statt eines zusammengeklebten Texts.
+        Grid Spalten(string datum, string name, string auftrag, string taetigkeit, string ort, bool fett)
+        {
+            var g = new Grid();
+            double[] breiten = { 110, alle ? 130 : 0, 120 };
+            foreach (var b in breiten) g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(b) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            string[] texte = { datum, name, auftrag, taetigkeit, ort };
+            for (int i = 0; i < texte.Length; i++)
+            {
+                if (i == 1 && !alle) continue;
+                var t = new TextBlock { Text = texte[i], TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 10, 0),
+                                        FontWeight = fett ? FontWeights.SemiBold : FontWeights.Normal };
+                Grid.SetColumn(t, i);
+                g.Children.Add(t);
+            }
+            return g;
+        }
+        var ueberfaelligBis = Rueckmeldung.UeberfaelligBis(Datumshilfe.Heute);
+        bool kopfDa = false;
         void Eintraege(List<PlanerDatenbank.FehlenderEintrag> eintraege, bool aufmass)
         {
+            if (eintraege.Count > 0 && !kopfDa)
+            {
+                kopfDa = true;
+                box.Items.Insert(0, new ListBoxItem
+                {
+                    Content = Spalten("Datum", "Name", "Auftrag", "Tätigkeit", "Ort", fett: true), IsEnabled = false, Foreground = leise,
+                    Padding = new Thickness(6, 0, 6, 2),
+                });
+            }
             foreach (var o in eintraege)
             {
                 int stufe = Rueckmeldung.Stufe(o.Datum, Datumshilfe.Heute, false);
-                string wer = alle ? $"{o.Name}   " : "";
-                string text = $"{Datumshilfe.AnzeigeMitWochentag(o.Datum)}   {wer}{(aufmass ? o.Symbol + "   " : "")}{o.Auftrag}   {o.Taetigkeit}   {o.Ort}".Trim();
+                bool rot = o.Datum <= ueberfaelligBis;
                 box.Items.Add(new ListBoxItem
                 {
-                    Content = text, Tag = o, MinHeight = 32, Padding = new Thickness(6, 4, 6, 4),
+                    Content = Spalten(Datumshilfe.AnzeigeMitWochentag(o.Datum), o.Name, (aufmass ? o.Symbol + " " : "") + o.Auftrag, o.Taetigkeit, o.Ort, fett: false),
+                    Tag = o, MinHeight = 32, Padding = new Thickness(6, 4, 6, 4),
                     ToolTip = aufmass ? "Tag erledigt, aber das Aufmaß fehlt noch." : Rueckmeldung.Hinweis(stufe, true),
-                    Background = fehlt, Foreground = fehltSchrift,
+                    Background = rot ? fehlt : null, Foreground = rot ? fehltSchrift : schrift,
                 });
             }
         }
@@ -645,7 +679,7 @@ public partial class HauptFenster
         foreach (var p in plugin)
             box.Items.Add(new ListBoxItem
             {
-                Content = p.Text, ToolTip = p.Tipp, Tag = p, MinHeight = 32, Padding = new Thickness(6, 4, 6, 4),
+                Content = new TextBlock { Text = p.Text, TextWrapping = TextWrapping.Wrap }, ToolTip = p.Tipp, Tag = p, MinHeight = 32, Padding = new Thickness(6, 4, 6, 4),
                 Background = p.Warnung ? new SolidColorBrush(Color.FromRgb(0xFF, 0xC0, 0x66)) : null,
             });
         if (box.Items.Count == 0) box.Items.Add(new ListBoxItem { Content = "Nichts offen.", IsEnabled = false });
@@ -687,7 +721,13 @@ public partial class HauptFenster
         fenster.PreviewKeyDown += (_, ev) => { if (ev.Key == Key.Escape) { fenster.Close(); ev.Handled = true; } };
         fenster.Content = new Border { Child = raster };
         FensterGroesse.Anpassen(fenster, BlindFaktor);
-        fenster.Loaded += (_, _) => { if (box.Items.Count > 0) { box.SelectedIndex = 0; box.Focus(); } };
+        // 1.723 (Bericht Bedienbarkeit, Punkt 23): nur die Liste rollt, Erklärung oben und Knöpfe unten bleiben stehen
+        if (fenster.Content is ScrollViewer rahmen) rahmen.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
+        fenster.Loaded += (_, _) =>
+        {
+            int erster = box.Items.Cast<ListBoxItem>().ToList().FindIndex(i => i.IsEnabled);
+            if (erster >= 0) { box.SelectedIndex = erster; box.Focus(); }
+        };
         fenster.Show();
     }
 }

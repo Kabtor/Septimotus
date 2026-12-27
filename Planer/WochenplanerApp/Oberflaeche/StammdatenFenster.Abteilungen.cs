@@ -46,7 +46,7 @@ public partial class StammdatenFenster
                                                  VerticalAlignment = VerticalAlignment.Center, ToolTip = "Umbenennen" };
                 umbenennen.MouseLeftButtonUp += (_, _) =>
                 {
-                    var neu = Eingabe.Frage(this, "Neuer Name der Abteilung:", "Abteilung umbenennen", a.Name);
+                    var neu = Eingabe.Frage(this, "Neuer Name der Abteilung:", "Abteilung umbenennen", a.Name, 0, "Umbenennen");
                     if (string.IsNullOrWhiteSpace(neu) || neu.Trim() == a.Name) return;
                     if (Sicher(() => _db.AbteilungUmbenennen(a.Id, neu))) Gespeichert();
                     Fuellen();

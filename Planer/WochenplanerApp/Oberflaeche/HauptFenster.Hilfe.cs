@@ -1,0 +1,211 @@
+// =====================================================================
+//  HauptFenster.Hilfe.cs – F1: Hilfe-Fenster mit Suche
+//
+//  Oben steht, was in der markierten Spalte geht (Doppelklick,
+//  Rechtsklick, Tasten), darunter alle Tasten. Das Suchfeld filtert
+//  beide Listen. Den Knopf fürs Handbuch gibt es nur, wenn ein Plugin
+//  eines anmeldet (Erweiterungen/Hilfe.cs).
+//
+//  VBA-Vergleich: ein UserForm mit Suchfeld und zwei ListBoxen, das
+//  über Application.OnKey "{F1}" aufgeht.
+// =====================================================================
+
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using Wochenplaner.Daten;
+using Wochenplaner.Erweiterungen;
+
+namespace Wochenplaner.Oberflaeche;
+
+public partial class HauptFenster
+{
+    private Window? _hilfeFenster;
+
+    /// <summary>F1 oder Zahnrad › „Hilfe (F1)“.</summary>
+    private void HilfeZeigen()
+    {
+        // Schon offen? Dann nach vorn holen statt ein zweites Fenster.
+        if (_hilfeFenster is { IsLoaded: true })
+        {
+            _hilfeFenster.Activate();
+            return;
+        }
+
+        // Welche Spalte ist markiert? (im My-Planer gibt es keine Spalte, dann gelten die My-Planer-Zeilen)
+        string? feld = _sicht == "MyPlaner" ? null : (Plan.CurrentCell.Column as PlanSpalte)?.Feld;
+        string SpaltenName(string f) => Plan.Columns.OfType<PlanSpalte>().FirstOrDefault(s => s.Feld == f)?.Header as string ?? f;
+        var oben = _sicht == "MyPlaner"
+            ? Hilfe.AlleTasten(SpaltenName).Where(z => z.Wo is "My-Planer" or "Terminfenster").ToList()
+            : Hilfe.ZurSpalte(feld).ToList();
+        string obenTitel = _sicht == "MyPlaner" ? "Im My-Planer"
+                         : feld != null ? $"In der Spalte „{SpaltenName(feld)}“" : "In jeder Zelle";
+        var alle = Hilfe.AlleTasten(SpaltenName);
+
+        var schrift = (Brush)Application.Current.FindResource("LeisteSchrift");
+        var leise = Application.Current.TryFindResource("LeisteSchriftLeise") as Brush ?? schrift;
+        var knopfStil = (Style)Application.Current.FindResource("DunklerKnopf");
+        var fenster = new Window
+        {
+            Title = "Hilfe", Width = 760, Height = 620, MinWidth = 420, MinHeight = 300, Owner = this,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false,
+            Background = (Brush)Application.Current.FindResource("LeisteHintergrund"),
+        };
+        fenster.SourceInitialized += (_, _) => DunkleTitelleiste.Anwenden(fenster);
+
+        var raster = new Grid { Margin = new Thickness(12) };
+        raster.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                    // Suche
+        raster.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) }); // Listen
+        raster.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                    // Knöpfe
+
+        var suchZeile = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+        var suchText = new TextBlock { Text = "Suchen:", Foreground = schrift, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+        DockPanel.SetDock(suchText, Dock.Left);
+        var suche = new TextBox { FontSize = 14, MinHeight = 28, VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "Ein oder mehrere Wörter, z. B. „Woche“ oder „Link“" };
+        System.Windows.Automation.AutomationProperties.SetName(suche, "Hilfe durchsuchen");
+        suchZeile.Children.Add(suchText);
+        suchZeile.Children.Add(suche);
+        raster.Children.Add(suchZeile);
+
+        // Beide Listen untereinander in einem Rollbereich: Überschrift, dann je Zeile „Bedienung | Wirkung“
+        var inhalt = new StackPanel();
+        var rollen = new ScrollViewer { Content = inhalt, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
+        Grid.SetRow(rollen, 1);
+        raster.Children.Add(rollen);
+
+        void Abschnitt(string titel, IEnumerable<HilfeZeile> zeilen, bool mitBereich)
+        {
+            var liste = zeilen.Where(z => Hilfe.Passt(z, suche.Text)).ToList();
+            inhalt.Children.Add(new TextBlock
+            {
+                Text = titel, FontWeight = FontWeights.Bold, FontSize = 15, Foreground = schrift,
+                Margin = new Thickness(0, inhalt.Children.Count == 0 ? 0 : 14, 0, 4),
+            });
+            if (liste.Count == 0)
+            {
+                inhalt.Children.Add(new TextBlock { Text = "Nichts gefunden.", Foreground = leise });
+                return;
+            }
+            var tabelle = new Grid();
+            tabelle.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(mitBereich ? 1.1 : 0, GridUnitType.Star) });
+            tabelle.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.4, GridUnitType.Star) });
+            tabelle.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2.5, GridUnitType.Star) });
+            string? letzterBereich = null;
+            for (int i = 0; i < liste.Count; i++)
+            {
+                var z = liste[i];
+                tabelle.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                TextBlock Zelle(string text, int spalte, bool fett = false)
+                {
+                    var t = new TextBlock
+                    {
+                        Text = text, TextWrapping = TextWrapping.Wrap, Foreground = spalte == 0 ? leise : schrift,
+                        FontWeight = fett ? FontWeights.SemiBold : FontWeights.Normal, Margin = new Thickness(0, 2, 10, 2),
+                    };
+                    Grid.SetRow(t, i);
+                    Grid.SetColumn(t, spalte);
+                    tabelle.Children.Add(t);
+                    return t;
+                }
+                // Den Bereich nur beim ersten Mal schreiben, darunter bleibt er leer (liest sich wie eine Gliederung)
+                if (mitBereich && z.Wo != letzterBereich) Zelle(z.Wo, 0);
+                letzterBereich = z.Wo;
+                Zelle(z.Bedienung, 1, fett: true);
+                Zelle(z.Wirkung + (z.Plugin != null && !mitBereich ? $"  ({z.Plugin})" : ""), 2);
+            }
+            inhalt.Children.Add(tabelle);
+        }
+
+        void Fuellen()
+        {
+            inhalt.Children.Clear();
+            Abschnitt(obenTitel, oben, mitBereich: false);
+            Abschnitt("Alle Tasten", alle, mitBereich: true);
+        }
+        Fuellen();
+        suche.TextChanged += (_, _) => Fuellen();
+
+        var knoepfe = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };
+        Grid.SetRow(knoepfe, 2);
+        if (Hilfe.Handbuch is { } handbuch)
+        {
+            var hb = new Button { Content = handbuch.Text, Style = knopfStil, MinWidth = 120, MinHeight = 36 };
+            Knoepfe.Haupt(hb);
+            hb.Click += (_, _) =>
+            {
+                try { handbuch.Oeffnen(); }
+                catch (Exception f) { Meldung.Fehler(fenster, "Das Handbuch ließ sich nicht öffnen. " + Fehlertext.Grund(f), f, "Hilfe"); }
+            };
+            knoepfe.Children.Add(hb);
+        }
+        var zu = new Button { Content = "Schließen", Style = knopfStil, MinWidth = 90, MinHeight = 36, Margin = new Thickness(8, 0, 0, 0) };
+        Knoepfe.Normal(zu);
+        zu.Click += (_, _) => fenster.Close();
+        knoepfe.Children.Add(zu);
+        raster.Children.Add(knoepfe);
+
+        fenster.PreviewKeyDown += (_, ev) =>
+        {
+            if (ev.Key == Key.Escape)
+            {
+                // Erst die Suche leeren, beim zweiten Esc schließen
+                if (suche.Text.Length > 0) suche.Clear(); else fenster.Close();
+                ev.Handled = true;
+            }
+            else if (ev.Key is Key.PageDown or Key.PageUp)
+            {
+                if (ev.Key == Key.PageDown) rollen.PageDown(); else rollen.PageUp();
+                ev.Handled = true;
+            }
+        };
+        fenster.Content = new Border { Child = raster };
+        FensterGroesse.Anpassen(fenster, BlindFaktor);
+        // Nur die Listen rollen, Suchfeld und Knöpfe bleiben stehen
+        if (fenster.Content is ScrollViewer rahmen) rahmen.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
+        fenster.Loaded += (_, _) => suche.Focus();
+        fenster.Closed += (_, _) => _hilfeFenster = null;
+        _hilfeFenster = fenster;
+        fenster.Show();
+    }
+    /// <summary>
+    /// 1.723 (Bericht Bedienbarkeit, Punkt 33): Tooltips der Knöpfe in einer Leiste oben erscheinen unter der
+    /// ganzen Leiste statt am Mauszeiger, damit sie bei großer Ansicht nicht Leiste und Spaltenköpfe verdecken.
+    /// Gerechnet wird beim Öffnen (die Leiste kann je nach Größe ein- oder zweizeilig sein).
+    /// </summary>
+    private static void TooltipsUnterLeiste(FrameworkElement leiste)
+    {
+        leiste.AddHandler(ToolTipOpeningEvent, new ToolTipEventHandler((_, e) =>
+        {
+            if (e.Source is not FrameworkElement el || !leiste.IsVisible || !el.IsDescendantOf(leiste)) return;
+            try
+            {
+                double unten = leiste.TranslatePoint(new Point(0, leiste.ActualHeight), el).Y;   // Unterkante der Leiste, vom Knopf aus
+                ToolTipService.SetPlacement(el, System.Windows.Controls.Primitives.PlacementMode.Bottom);
+                ToolTipService.SetVerticalOffset(el, Math.Max(0, unten - el.ActualHeight) + 2);
+            }
+            catch (InvalidOperationException) { /* nicht im selben Fenster: wie bisher */ }
+        }), handledEventsToo: true);
+    }
+    /// <summary>
+    /// 1.723 (Bericht Bedienbarkeit, Punkt 11): Fehler in der Statuszeile: verständlicher Satz, der Originaltext als
+    /// Tooltip (verschwindet mit der nächsten Meldung) und im Fehlerprotokoll.
+    /// </summary>
+    private void StatusFehler(string satz, Exception fehler, string wo = "Statuszeile", bool protokoll = true)
+    {
+        if (protokoll) Fehlerprotokoll.Schreiben(wo, fehler);
+        Statuszeile.Text = satz;
+        Statuszeile.ToolTip = "Einzelheiten: " + Fehlertext.Original(fehler);
+        _statusFehlerSatz = satz;
+        if (!_statusTippWeg)
+        {
+            _statusTippWeg = true;
+            System.ComponentModel.DependencyPropertyDescriptor.FromProperty(TextBlock.TextProperty, typeof(TextBlock))?.AddValueChanged(Statuszeile, (_, _) =>
+            {
+                if (Statuszeile.Text != _statusFehlerSatz) Statuszeile.ClearValue(ToolTipProperty);
+            });
+        }
+    }
+    private string? _statusFehlerSatz;
+    private bool _statusTippWeg;
+}

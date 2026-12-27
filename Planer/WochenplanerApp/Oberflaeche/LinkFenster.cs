@@ -95,7 +95,7 @@ public class LinkFenster : Window
             };
         }
 
-        var ok = new Button { Content = "OK", IsDefault = true, Style = knopfStil };
+        var ok = new Button { Content = "Link speichern", IsDefault = true, Style = knopfStil };   // 1.723 (Punkt 11): Knopf sagt, was passiert
         Knoepfe.Haupt(ok);
         var abbrechen = new Button { Content = "Abbrechen", IsCancel = true, Style = knopfStil, Margin = new Thickness(8, 0, 0, 0) };
         Knoepfe.Normal(abbrechen);

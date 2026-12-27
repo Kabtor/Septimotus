@@ -173,4 +173,57 @@ public partial class HauptFenster
             else { k.ClearValue(BorderBrushProperty); k.ClearValue(BorderThicknessProperty); }
         }
     }
+    /// <summary>
+    /// Zahnrad › „Größe und Kontrast“ (Bericht Bedienbarkeit Punkt 6): dieselben Stufen wie die Knöpfe im
+    /// Rechtsklick, hier als Haken-Punkte, damit man sie auch ohne markierte Zelle findet.
+    /// </summary>
+    private MenuItem GroesseKontrastMenue()
+    {
+        var haupt = new MenuItem { Header = "Größe und Kontrast" };
+        string[] groessen = { "Normale Größe", "Große Ansicht 1 (120 %)", "Große Ansicht 2 (140 %)", "Große Ansicht 3 (165 %)" };
+        string[] kontraste = { "Kontrast normal", "Kontrast 1: Linien dunkler", "Kontrast 2: Linien dunkler und fetter", "Kontrast 3: dazu Hintergründe heller" };
+        for (int i = 0; i < groessen.Length; i++)
+        {
+            int stufe = i;
+            var p = new MenuItem { Header = groessen[i], IsCheckable = true, IsChecked = _blindStufe == i };
+            p.Click += (_, _) => { BlindfischSetzen(stufe); AnsichtSpeichern(); };
+            haupt.Items.Add(p);
+        }
+        haupt.Items.Add(new Separator());
+        for (int i = 0; i < kontraste.Length; i++)
+        {
+            int stufe = i;
+            var p = new MenuItem { Header = kontraste[i], IsCheckable = true, IsChecked = _kontrast == i };
+            p.Click += (_, _) => { KontrastSetzen(stufe); AnsichtSpeichern(); };
+            haupt.Items.Add(p);
+        }
+        return haupt;
+    }
+    /// <summary>
+    /// 1.723 (Bericht Bedienbarkeit, Punkt 14): Ist beim Start der Windows-Kontrastmodus an, einmal fragen, ob das
+    /// Design „Maulwurf dunkel“ (große, klare Schrift, hell auf dunkel) passt. Gemerkt wird je PC in einer kleinen Datei,
+    /// damit die Frage nicht bei jedem Start kommt. VBA-Vergleich: If Application.HighContrast Then MsgBox … (einmalig per Registry-Flag).
+    /// </summary>
+    private void KontrastmodusAnbieten()
+    {
+        if (!IstHauptfenster || !SystemParameters.HighContrast || _design == "Maulwurf dunkel") return;
+        string merk = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Wochenplaner", "kontrastmodus_gefragt.txt");
+        try
+        {
+            if (System.IO.File.Exists(merk)) return;
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(merk)!);
+            System.IO.File.WriteAllText(merk, DateTime.Now.ToString("dd.MM.yyyy HH:mm"));
+        }
+        catch (Exception) { return; }   // lieber nicht fragen als bei jedem Start
+        var wahl = Meldung.Show(this, "In Windows ist der Kontrastmodus an. Soll der Planer das Design „Maulwurf dunkel“ nehmen?\n\n" +
+                                      "Große, klare Schrift, hell auf dunkel. Zurück geht es jederzeit über Zahnrad › Designs.",
+                                "Kontrastmodus", MessageBoxButton.YesNo, MessageBoxImage.Question, new[] { "Maulwurf dunkel nehmen", "So lassen" });
+        if (wahl != MessageBoxResult.Yes || KomplettDesigns.Finde("Maulwurf dunkel") is not { } kd) return;
+        _eigen = null;
+        DesignAnwenden(kd.Name);
+        KontrastSetzen(_kontrast);
+        NeuLaden(weitersagen: false);
+        RahmenSetzen(kd.Werte.Rahmen ?? _rahmen, speichern: true);
+        AnsichtSpeichern();
+    }
 }

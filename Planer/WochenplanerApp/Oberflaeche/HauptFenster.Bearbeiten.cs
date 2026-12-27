@@ -1073,6 +1073,15 @@ public partial class HauptFenster
             StatusEntfernen(ez);
             return;
         }
+        // 1.723 (Bericht Bedienbarkeit, Punkt 7): Strg + Enter = Doppelklick auf die markierte Zelle (Dienst umschalten,
+        // mich eintragen, Ordner öffnen, Urlaub genehmigen …). Beim Tippen in der Zelle bleibt Strg + Enter, wie es ist.
+        if (!_bearbeitetGerade && e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control
+            && Plan.CurrentCell is { Column: { } dkSpalte, Item: PlanZeile dkZeile } && dkSpalte.GetCellContent(dkZeile) is FrameworkElement dkInhalt)
+        {
+            e.Handled = true;
+            if (!Doppelklick(dkInhalt)) Statuszeile.Text = "Strg + Enter (wie Doppelklick): in dieser Zelle gibt es dafür nichts.";
+            return;
+        }
         if (_bearbeitetGerade || Plan.IsReadOnly) return;   // im Eingabefeld gehören die Tasten dem Feld
         bool strg = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
 
@@ -1495,6 +1504,15 @@ public partial class HauptFenster
     /// <summary>Plan.ContextMenuOpening (HauptFenster.Fenster.cs)</summary>
     private void Plan_MenueOeffnet(object sender, ContextMenuEventArgs e)
     {
+        // 1.723 (Bericht Bedienbarkeit, Punkt 3): per Tastatur geöffnet (Umschalt + F10, Menütaste; dann steht der
+        // Mauszeiger auf -1): das Menü für die markierte Zelle vorbereiten, nicht den Stand vom letzten Rechtsklick lassen
+        if (e.CursorLeft < 0 && e.CursorTop < 0 && !_menueUnterdruecken
+            && Plan.CurrentCell is { Column: { } spalte, Item: PlanZeile zeile }
+            && spalte.GetCellContent(zeile) is FrameworkElement inhalt)
+        {
+            MenueVorbereiten(inhalt);
+            return;
+        }
         if (!_menueUnterdruecken) return;
         _menueUnterdruecken = false;
         e.Handled = true;

@@ -839,7 +839,7 @@
                 <!-- links: Modus (Liste, Gruppen, ABC, Me, Blindfisch), HauptFenster.Modus.cs -->
                 <Button x:Name="KnopfModus" DockPanel.Dock="Left" Content="Liste ▾" Margin="0,0,10,0"
                         Padding="8,3" Style="{StaticResource DunklerKnopf}" Click="KnopfModus_Click"
-                        ToolTip="Modus: Liste, Gruppen, ABC, nur meine Gruppe (Me), Blindfisch"/>
+                        ToolTip="Modus: Liste, Gruppen, ABC, nur meine Gruppe (Me), Große Ansicht"/>
                 <!-- KW-Knöpfe: kein Bildlauf; was nicht passt, wird ausgeblendet (KwKnoepfeKuerzen) -->
                 <Border x:Name="KwBereich" ClipToBounds="True" SizeChanged="KwBereich_SizeChanged">
                     <StackPanel x:Name="KwLeiste" Orientation="Horizontal" HorizontalAlignment="Left"/>
@@ -1022,10 +1022,10 @@
                                         </Style>
                                     </StackPanel.Resources>
                                     <!-- Knöpfe wachsen mit dem A, so sieht man die Stufen auf einen Blick -->
-                                    <Button Tag="0" Content="A" FontSize="10" Width="20" Height="20" ToolTip="Normale Größe (Blindfisch aus)"/>
-                                    <Button Tag="1" Content="A" FontSize="13" Width="24" Height="24" ToolTip="Blindfisch Stufe 1 (120 %)"/>
-                                    <Button Tag="2" Content="A" FontSize="16.5" Width="28" Height="28" ToolTip="Blindfisch Stufe 2 (140 %)"/>
-                                    <Button Tag="3" Content="A" FontSize="20" Width="32" Height="32" ToolTip="Blindfisch Stufe 3 (165 %)"/>
+                                    <Button Tag="0" Content="A" FontSize="10" Width="20" Height="20" ToolTip="Normale Größe"/>
+                                    <Button Tag="1" Content="A" FontSize="13" Width="24" Height="24" ToolTip="Große Ansicht 1 (120 %)"/>
+                                    <Button Tag="2" Content="A" FontSize="16.5" Width="28" Height="28" ToolTip="Große Ansicht 2 (140 %)"/>
+                                    <Button Tag="3" Content="A" FontSize="20" Width="32" Height="32" ToolTip="Große Ansicht 3 (165 %)"/>
                                 </StackPanel>
                                 <!-- Kontrast-Knöpfe: Bildchen einer Zelle, Linie dunkler, dann fetter, zuletzt heller Hintergrund -->
                                 <StackPanel x:Name="KontrastKnoepfe" Grid.Row="1" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Bottom">

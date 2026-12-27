@@ -469,7 +469,7 @@ public partial class HauptFenster
                 pool = PoolVorratFuer(db) ?? await Task.Run(db.PoolLaden);
                 ListeZeigen(meldung);
             }
-            catch (Exception fehler) { Fehlerprotokoll.Schreiben(fehler); zeile.Text = "Der Pool konnte nicht geladen werden: " + fehler.Message; }
+            catch (Exception fehler) { Fehlerprotokoll.Schreiben(fehler); zeile.Text = "Der Pool konnte nicht geladen werden. " + Fehlertext.Grund(fehler); zeile.ToolTip = Fehlertext.Original(fehler); }
             finally { Beschaeftigt(false); }
             KnoepfeBeschriften();
         }
@@ -606,7 +606,7 @@ public partial class HauptFenster
                 a.Planungsnotiz = neu; a.PlanungsnotizHtml = html;
                 zeile.Text = "Notiz gespeichert.";
             }
-            catch (Exception fehler) { Fehlerprotokoll.Schreiben(fehler); zeile.Text = "Die Notiz konnte nicht gespeichert werden: " + fehler.Message; }
+            catch (Exception fehler) { Fehlerprotokoll.Schreiben(fehler); zeile.Text = "Die Notiz wurde nicht gespeichert. " + Fehlertext.Grund(fehler); zeile.ToolTip = Fehlertext.Original(fehler); }
         }
         async void Zeigen()
         {
@@ -624,7 +624,7 @@ public partial class HauptFenster
                 var h = await Task.Run(() => db.PoolHistorie(g));
                 if (nr == historieNr) PoolHistorieZeigen(historie, g, h.Tage, h.Verschoben);
             }
-            catch (Exception fehler) { Fehlerprotokoll.Schreiben(fehler); if (nr == historieNr) historie.Text = "Historie nicht lesbar: " + fehler.Message; }
+            catch (Exception fehler) { Fehlerprotokoll.Schreiben(fehler); if (nr == historieNr) historie.Text = "Die Historie ließ sich nicht lesen. " + Fehlertext.Grund(fehler); }
         }
         liste.SelectionChanged += (_, _) => Zeigen();
         notiz.LostKeyboardFocus += (_, _) => NotizSpeichern();
@@ -653,7 +653,7 @@ public partial class HauptFenster
                     }
                     if (a == gezeigt) { details.Text = PoolDetails(a); RichText.Fuellen(notiz, a.Planungsnotiz, a.PlanungsnotizHtml); }
                 }
-                catch (Exception fehler) { Fehlerprotokoll.Schreiben(fehler); Hinweis("Die Änderung konnte nicht gespeichert werden:\n\n" + fehler.Message); }
+                catch (Exception fehler) { Meldung.Fehler(fenster, "Die Änderung wurde nicht gespeichert. " + Fehlertext.Grund(fehler), fehler, "Auftragspool"); }
             }, System.Windows.Threading.DispatcherPriority.Background);
         };
         static string? Leer(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
@@ -791,7 +791,7 @@ public partial class HauptFenster
                 pool = PoolVorratFuer(db) ?? pool;
                 ListeZeigen(meldung);
             }
-            catch (Exception fehler) { Fehlerprotokoll.Schreiben(fehler); zeile.Text = "Einlesen hat nicht geklappt: " + fehler.Message; }
+            catch (Exception fehler) { Fehlerprotokoll.Schreiben(fehler); zeile.Text = "Die Liste wurde nicht eingelesen. " + Fehlertext.Grund(fehler); zeile.ToolTip = Fehlertext.Original(fehler); }
             finally { laeuft = false; Beschaeftigt(false); }
             KnoepfeBeschriften();
         }

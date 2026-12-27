@@ -539,7 +539,7 @@ public class SuchFenster : Window
         };
         AlleStand();
 
-        var ok = new Button { Content = "OK", IsDefault = true, Margin = new Thickness(0, 0, 6, 0) };
+        var ok = new Button { Content = "Filtern", IsDefault = true, Margin = new Thickness(0, 0, 6, 0) };   // 1.723 (Punkt 11)
         var weg = new Button { Content = "Filter entfernen", Margin = new Thickness(0, 0, 6, 0) };
         var abbrechen = new Button { Content = "Abbrechen", IsCancel = true };
         ok.Style = stil; weg.Style = stil; abbrechen.Style = stil;

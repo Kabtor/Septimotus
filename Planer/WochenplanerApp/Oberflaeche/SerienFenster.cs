@@ -246,16 +246,21 @@ public class SerienFenster : Window
         // =============================================================
         _vorschau = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 13, Foreground = Schrift,
                                     Margin = new Thickness(2, 12, 2, 0) };
-        var abbrechen = new Button { Content = "Abbrechen", IsCancel = true, Style = knopfStil };
+        var abbrechen = new Button { Content = "Abbrechen", IsCancel = true, Style = knopfStil, Margin = new Thickness(8, 0, 0, 0) };
         Knoepfe.Normal(abbrechen);
         abbrechen.Click += (_, _) => Close();   // nicht modal: IsCancel allein schließt nicht (Esc löst diesen Klick aus)
-        _ok = new Button { Content = "Termine eintragen", IsDefault = true, Style = knopfStil, Margin = new Thickness(14, 0, 0, 0) };
+        _ok = new Button { Content = "Termine eintragen", IsDefault = true, Style = knopfStil };
         Knoepfe.Haupt(_ok);
         _ok.Click += (_, _) => Uebernehmen();
         var knoepfe = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
                                        Margin = new Thickness(0, 14, 0, 0) };
-        knoepfe.Children.Add(abbrechen);
+        // 1.723 (Bericht Bedienbarkeit, Punkt 28): Handlung links, „Abbrechen“ rechts wie in allen Fenstern
         knoepfe.Children.Add(_ok);
+        knoepfe.Children.Add(abbrechen);
+        // 1.723 (Punkt 30): Der Hinweis „Bitte einen Namen auswählen“ kommt erst nach der ersten Eingabe,
+        // nicht schon beim Öffnen als Warnung. VBA-Vergleich: eine Modulvariable "SchonGetippt" im UserForm.
+        PreviewKeyDown += (_, _) => ErsteEingabe();
+        PreviewMouseLeftButtonDown += (_, _) => ErsteEingabe();
 
         // Hinweis nur bei "Serie ändern" (siehe Vorbelegen)
         _hinweis = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = SchriftLeise,
@@ -413,6 +418,16 @@ public class SerienFenster : Window
             FeiertageAuslassen: _feiertage.IsChecked == true);
     }
 
+    private bool _eingegeben;
+
+    private void ErsteEingabe()
+    {
+        if (_eingegeben) return;
+        _eingegeben = true;
+        // erst nach dem Klick/der Taste prüfen, sonst stünde die Warnung schon während des Klicks da
+        Dispatcher.BeginInvoke(Aktualisieren, System.Windows.Threading.DispatcherPriority.Background);
+    }
+
     private void Aktualisieren()
     {
         if (!IsLoaded) return;   // noch im Aufbau
@@ -438,6 +453,7 @@ public class SerienFenster : Window
 
         if (fehler != null || Tage.Count == 0)
         {
+            if (!_eingegeben) { _vorschau.Text = ""; _ok.IsEnabled = false; return; }
             _vorschau.Text = "⚠ " + (fehler ?? "Kein passender Tag.");
             _vorschau.Foreground = Rahmenfarben.Pinsel("AktivFarbe");
             _ok.IsEnabled = false;

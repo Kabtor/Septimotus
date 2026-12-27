@@ -46,6 +46,9 @@ public partial class App : Application
         try { SetCurrentProcessExplicitAppUserModelID(TaskleistenKennung); }
         catch (Exception f) { Wochenplaner.Daten.Fehlerprotokoll.Schreiben("Taskleisten-Kennung", f); }
 
+        // 1.723 (Bericht Bedienbarkeit, Punkt 20): Namen für Bildschirmleser zentral (Oberflaeche/Vorlesen.cs)
+        Wochenplaner.Oberflaeche.Vorlesen.Einrichten();
+
         // Jedes Fenster (Hauptfenster, Serie, Link, Meldungen ...) bekommt beim Öffnen unser
         // Symbol. Sonst zeigt Windows das .NET-Logo, weil das Programm über "dotnet" läuft.
         // RegisterClassHandler = "bei JEDEM Fenster, das geladen wird, das hier ausführen".

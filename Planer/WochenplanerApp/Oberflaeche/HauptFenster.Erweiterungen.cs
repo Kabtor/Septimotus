@@ -362,6 +362,10 @@ public partial class HauptFenster
         public void PoolUntermenue(string text, Func<PoolAuftrag, IReadOnlyList<(string Text, string? Tipp, Action Aktion)>?> punkte) =>
             Auftraege.PoolUntermenueHinzufuegen(text, punkte);
 
+        public void HilfeZeile(string wo, string bedienung, string wirkung) => Erweiterungen.Hilfe.ZeileHinzufuegen(PluginLader.StartetGerade ?? "Plugin", wo, bedienung, wirkung);
+
+        public void HilfeHandbuch(string text, Action oeffnen) => Erweiterungen.Hilfe.HandbuchSetzen(text, oeffnen);
+
         public bool DarfPlanen => _fenster.Dispatcher.Invoke(() => !Aktiv(_fenster).Plan.IsReadOnly);
 
         public void PlanNeuLaden() => _fenster.Dispatcher.BeginInvoke(() =>

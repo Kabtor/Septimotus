@@ -620,15 +620,32 @@ public partial class MyPlaner : DockPanel
                 // drei Wochen weiter (eine Seite), von der Woche aus, die gerade oben steht
                 _anker = ObersterMonatsTag().AddDays(21 * richtung);
                 Zeigen(zuAnker: true);
+                _plan.MyZeigeWoche(_anker);   // 1.723 (Punkt 26): KW-Leiste oben blättert mit
                 return;
             case Art.Monat:
                 // einen Monat weiter: der Monat, der gerade oben steht, plus/minus eins
                 _anker = new DateOnly(MonatImBild().Year, MonatImBild().Month, 1).AddMonths(richtung);
                 Zeigen(zuAnker: true);
+                _plan.MyZeigeWoche(_anker);   // 1.723 (Punkt 26)
                 return;
         }
         _plan.MyZeigeWoche(_anker);
         Zeigen(zuAnker: true);
+    }
+
+    // 1.723 (Bericht Bedienbarkeit, Punkt 26): Rollt man im Monat/3 Wochen, zeigt die KW-Leiste oben (und der
+    // Plan dahinter) kurz danach die oberste Woche im Bild. Erst nach einer kleinen Pause, damit beim Rollen
+    // nicht jede überflogene Woche geladen wird. VBA-Vergleich: Application.OnTime Now + 0,4 s, neu gestellt bei jeder Bewegung.
+    private DispatcherTimer? _kwNachziehen;
+    private void KwLeisteNachziehen()
+    {
+        _kwNachziehen ??= new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, (_, _) =>
+        {
+            _kwNachziehen!.Stop();
+            if (Gitter && _roller != null && _zug == null) _plan.MyZeigeWoche(ObersterMonatsTag());
+        }, Dispatcher);
+        _kwNachziehen.Stop();
+        _kwNachziehen.Start();
     }
 
     private void Merken()
@@ -987,6 +1004,9 @@ public partial class MyPlaner : DockPanel
             else { _streckung = 1; Merken(); Zeigen(zuAnker: true); }
             e.Handled = true;
         }
+        // 1.723 (Bericht Bedienbarkeit, Punkt 16): Monat/3 Wochen mit gewähltem Tag: Pfeile wählen den Tag
+        // (hoch/runter = Woche), Tab den Termin im Tag, dann Pfeil hoch/runter den nächsten Termin; Enter öffnet.
+        else if (!imText && !strg && Gitter && TastaturImGitter(e.Key)) e.Handled = true;
         // 1.328: Monat/3 Wochen: Pfeil hoch/runter = eine Woche, Bild auf/ab = ein ganzes Bild weiter.
         // Selbst gerollt (statt der Bildlaufleiste zu überlassen), damit Titel und Tage immer mitkommen.
         else if (!imText && Gitter && _roller != null && e.Key is Key.Up or Key.Down or Key.PageUp or Key.PageDown)
@@ -1037,6 +1057,66 @@ public partial class MyPlaner : DockPanel
         else if (!imText && strg && e.Key == Key.Right) { Strecken(1.1); e.Handled = true; }
         else if (!imText && strg && e.Key == Key.Left) { Strecken(1 / 1.1); e.Handled = true; }
         else if (!imText && e.Key == Key.Enter && _gewaehlt is DateOnly tag) { Bearbeiten(tag, null, null, null); e.Handled = true; }
+    }
+
+    // ---- 1.723 (Bericht Bedienbarkeit, Punkt 16): Tag und Termin mit der Tastatur -------------------
+    // VBA-Vergleich: wie ActiveCell.Offset(0, 1).Select im Kalenderblatt, Tab springt durch die Termine der Zelle.
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Border, PlanZeile> _karteZeile = new();
+    private Border? _tastenKarte;
+    private (Brush? Rand, Thickness Dicke) _tastenKarteVorher;
+
+    /// <summary>Taste im Monat/3 Wochen auswerten. true = erledigt.</summary>
+    private bool TastaturImGitter(Key taste)
+    {
+        if (_gewaehlt is not DateOnly tag) return false;
+        var karten = _tagPlatz.TryGetValue(tag, out var platz)
+            ? platz.Children.OfType<Border>().Where(k => _karteZeile.TryGetValue(k, out _)).ToList() : new List<Border>();
+        int pos = _tastenKarte != null ? karten.IndexOf(_tastenKarte) : -1;
+        switch (taste)
+        {
+            case Key.Tab when karten.Count > 0:
+                bool zurueck = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
+                TastenKarteSetzen(karten[((pos < 0 ? (zurueck ? 0 : -1) : pos) + (zurueck ? -1 : 1) + karten.Count) % karten.Count]);
+                return true;
+            case Key.Up or Key.Down when pos >= 0:
+                int neu = pos + (taste == Key.Down ? 1 : -1);
+                if (neu >= 0 && neu < karten.Count) TastenKarteSetzen(karten[neu]);
+                return true;   // am Rand bleibt der Termin gewählt
+            case Key.Enter when pos >= 0 && _karteZeile.TryGetValue(karten[pos], out var z):
+                if (z.IstOutlook) Bearbeiten(z.Datum, null, z.Taetigkeit, z.Zeit);
+                else Bearbeiten(z.Datum, z.EinsatzId, null, null);
+                return true;
+            case Key.Escape when pos >= 0:
+                TastenKarteSetzen(null);
+                return true;
+            case Key.Left or Key.Right or Key.Up or Key.Down:
+                int schritt = taste switch { Key.Left => -1, Key.Right => 1, Key.Up => -7, _ => 7 };
+                var ziel = tag.AddDays(schritt);
+                if (_nurArbeitstage)   // Sa/So sind dann nicht zu sehen: überspringen
+                    while (ziel.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) ziel = ziel.AddDays(schritt > 0 ? 1 : -1);
+                if (!_tagRahmen.TryGetValue(ziel, out var rahmen)) return false;   // noch nicht gebaut: wie bisher rollen
+                TastenKarteSetzen(null);
+                TagWaehlen(ziel);
+                rahmen.BringIntoView();
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>Termin per Tastatur markieren (dicker Rand in der Auswahlfarbe), null = keiner.</summary>
+    private void TastenKarteSetzen(Border? karte)
+    {
+        if (_tastenKarte != null)
+        {
+            _tastenKarte.BorderBrush = _tastenKarteVorher.Rand;
+            _tastenKarte.BorderThickness = _tastenKarteVorher.Dicke;
+        }
+        _tastenKarte = karte;
+        if (karte == null) return;
+        _tastenKarteVorher = (karte.BorderBrush, karte.BorderThickness);
+        karte.BorderBrush = Rahmenfarben.Pinsel("AktivFarbe");
+        karte.BorderThickness = new Thickness(2);
+        karte.BringIntoView();
     }
 
     /// <summary>Tag gewählt und losgetippt: kleines Eingabefeld im Tag, Enter öffnet das Terminfenster.</summary>
@@ -1415,6 +1495,7 @@ public partial class MyPlaner : DockPanel
         _monatKopf = null;
         _kartenJeEintrag.Clear();
         _umrandet.Clear();
+        _tastenKarte = null;
         _ganzNeu = null;   // 1.377: gehört zur alten Tag-/Wochenansicht
         ArtKnoepfeMarkieren();
         switch (_art)
@@ -2288,6 +2369,7 @@ public partial class MyPlaner : DockPanel
         RahmenNormal(rand, tag);
         var dock = new DockPanel();
         string nummer = tag.Day == 1 ? tag.ToString("d. MMM", De) : tag.Day.ToString();
+        if (tag == Heute) nummer += "  Heute";   // 1.723 (Bericht Bedienbarkeit, Punkt 27): nicht nur am Rahmen erkennbar
         // Wochentagsfarbe nur klein in der Ecke (LastChildFill = false, sonst füllt das Schild die Breite)
         var titel = new DockPanel { Margin = new Thickness(0, 0, 0, 1), LastChildFill = false };
         var zahl = new Border
@@ -2306,8 +2388,14 @@ public partial class MyPlaner : DockPanel
         }
         SetDock(titel, Dock.Top);
         dock.Children.Add(titel);
-        var stapel = new StackPanel();
-        foreach (var z in Termine(tag)) stapel.Children.Add(Karte(z, klein: true));
+        // 1.723 (Bericht Bedienbarkeit, Punkt 25): passt nicht alles, „+ n weitere“ statt still abzuschneiden
+        var stapel = new KartenStapel(() => { _gewaehlt = tag; ArtSetzen(Art.Tag); });
+        foreach (var z in Termine(tag))
+        {
+            var karte = Karte(z, klein: true);
+            _karteZeile.AddOrUpdate(karte, z);   // für die Tastatur (Punkt 16)
+            stapel.Children.Add(karte);
+        }
         dock.Children.Add(stapel);
         rand.Child = dock;
         _tagPlatz[tag] = stapel;
@@ -2324,6 +2412,7 @@ public partial class MyPlaner : DockPanel
     {
         MonatTitel();
         if (_bautGerade || _roller == null) return;
+        if (e.VerticalChange != 0) KwLeisteNachziehen();
         if (e.VerticalChange != 0) Sicherstellen(SichtbareWochen(), vorne: true);
         // 1.365: Während ein Termin gezogen wird (Mitrollen am Rand), nicht umbauen, sonst wäre der gezogene
         // Termin weg. Weitere Wochen kommen beim nächsten Rollen nach dem Loslassen dazu.
@@ -2466,7 +2555,7 @@ public partial class MyPlaner : DockPanel
                 Background = Pinsel(k?.TagFarbe, "#808080"), Margin = new Thickness(1, 0, 1, 1), Padding = new Thickness(6, 3, 6, 3),
                 Child = new TextBlock
                 {
-                    Text = tag.ToString("ddd dd.MM.", De) + (k?.Feiertag is { Length: > 0 } f ? "  " + f : ""),
+                    Text = tag.ToString("ddd dd.MM.", De) + (tag == Heute ? "  Heute" : "") + (k?.Feiertag is { Length: > 0 } f ? "  " + f : ""),
                     Foreground = Pinsel(k?.TagSchrift, "#FFFFFF"), FontWeight = tag == Heute ? FontWeights.Bold : FontWeights.SemiBold,
                     TextTrimming = TextTrimming.CharacterEllipsis
                 }

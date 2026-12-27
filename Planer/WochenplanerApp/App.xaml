@@ -36,6 +36,19 @@
         <SolidColorBrush x:Key="GriffFarbe"        Color="#686870"/>
         <SolidColorBrush x:Key="GriffHover"        Color="#8A8A92"/>
         <SolidColorBrush x:Key="GriffZiehen"       Color="#A8A8B0"/>
+        <SolidColorBrush x:Key="KastenRand"        Color="#8A8A90"/>
+        <SolidColorBrush x:Key="FokusFarbe"        Color="#4FA3E0"/>
+        <!-- Tastatur-Rahmen für Knöpfe, Haken, Listen und Reiter (Oberflaeche/FokusRahmen.cs) -->
+        <Style x:Key="FokusRahmen">
+            <Setter Property="Control.Template">
+                <Setter.Value>
+                    <ControlTemplate>
+                        <Rectangle Margin="-2" Stroke="{DynamicResource FokusFarbe}" StrokeThickness="2"
+                                   RadiusX="3" RadiusY="3" SnapsToDevicePixels="True"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <SolidColorBrush x:Key="FeldHintergrund"   Color="#252526"/>
         <SolidColorBrush x:Key="AktivFarbe"        Color="#F4B084"/>
         <!-- 1.84: eigene Werte für Menüs, Knopfschrift, zweite Fläche und Rundung
@@ -80,7 +93,7 @@
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 Ecke="{DynamicResource KnopfSchraeg}" Effect="{DynamicResource KnopfLeuchten}"
                                 CornerRadius="{DynamicResource KnopfRundung}" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="{DynamicResource KnopfTextH}" VerticalAlignment="{DynamicResource KnopfTextV}"/>
+                            <ContentPresenter x:Name="Inhalt" HorizontalAlignment="{DynamicResource KnopfTextH}" VerticalAlignment="{DynamicResource KnopfTextV}"/>
                         </o:SchraegRahmen>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -90,9 +103,11 @@
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="Rahmen" Property="Opacity" Value="0.7"/>
                             </Trigger>
-                            <!-- Gesperrt (z. B. nichts zum Zurücknehmen): blass -->
+                            <!-- Gesperrt (z. B. nichts zum Zurücknehmen): blass, dazu hellere Schrift auch beim Hauptknopf
+                                 (Bericht Bedienbarkeit Punkt 30: sah sonst noch klickbar aus) -->
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Rahmen" Property="Opacity" Value="0.35"/>
+                                <Setter TargetName="Inhalt" Property="TextElement.Foreground" Value="{DynamicResource SchriftGesperrt}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -201,7 +216,7 @@
                     <ControlTemplate TargetType="CheckBox">
                         <StackPanel Orientation="Horizontal" Background="Transparent">
                             <Border x:Name="Kasten" Width="15" Height="15" CornerRadius="2" BorderThickness="1"
-                                    Background="{DynamicResource FeldHintergrund}" BorderBrush="{DynamicResource KnopfRand}"
+                                    Background="{DynamicResource FeldHintergrund}" BorderBrush="{DynamicResource KastenRand}"
                                     VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
                                 <Grid>
                                     <Path x:Name="Haken" Data="M 2.5,7 L 5.5,10 L 11.5,3.5" Stroke="{DynamicResource Akzent}"
@@ -297,6 +312,12 @@
         <ScaleTransform x:Key="HinweisZoom" ScaleX="1" ScaleY="1"/>
         <Style TargetType="ToolTip">
             <Setter Property="LayoutTransform" Value="{DynamicResource HinweisZoom}"/>
+            <!-- Lange Texte umbrechen statt quer über den Bildschirm (Bericht Bedienbarkeit Punkt 33) -->
+            <Style.Resources>
+                <DataTemplate DataType="{x:Type sys:String}">
+                    <TextBlock Text="{Binding}" TextWrapping="Wrap" MaxWidth="460"/>
+                </DataTemplate>
+            </Style.Resources>
         </Style>
 
         <Style TargetType="ContextMenu">
@@ -317,7 +338,10 @@
                     <ControlTemplate TargetType="ContextMenu">
                         <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}" Padding="3">
-                            <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                            <!-- Höher als der Bildschirm: Bildlauf statt abgeschnitten (Bericht Bedienbarkeit Punkt 8) -->
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" CanContentScroll="False">
+                                <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                            </ScrollViewer>
                         </Border>
                     </ControlTemplate>
                 </Setter.Value>
@@ -367,7 +391,9 @@
                                        IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}"
                                        AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
                                     <Border Background="{DynamicResource MenueHintergrund}" BorderBrush="{DynamicResource MenueRand}" BorderThickness="1" Padding="3">
-                                        <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" CanContentScroll="False">
+                                            <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                                        </ScrollViewer>
                                     </Border>
                                 </Popup>
                             </Grid>

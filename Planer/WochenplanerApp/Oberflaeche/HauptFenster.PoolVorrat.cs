@@ -109,7 +109,7 @@ public partial class HauptFenster
                 }
                 if (fehlen.Count > 0) meldungen.Add("Ordner nicht gefunden: " + string.Join(", ", fehlen) + " (Einstellung auftragspool_bereiche).");
             }
-            catch (Exception fehler) { Fehlerprotokoll.Schreiben("Auftragspool Ordner einlesen", fehler); meldungen.Add("Einlesen hat nicht geklappt: " + fehler.Message); }
+            catch (Exception fehler) { Fehlerprotokoll.Schreiben("Auftragspool Ordner einlesen", fehler); meldungen.Add("Die Ordner wurden nicht eingelesen. " + Fehlertext.Grund(fehler)); }
         }
         foreach (var q in quellen)   // 1.263: z. B. eine Excel-Liste aus einem Plugin
         {

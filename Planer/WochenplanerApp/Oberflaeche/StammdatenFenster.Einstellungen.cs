@@ -414,7 +414,7 @@ public partial class StammdatenFenster
         }
         void QualiUmbenennen(Stammwahl q)
         {
-            var name = Eingabe.Frage(this, $"Neuer Name für „{q.Text}“:", "Qualifikation umbenennen", q.Text, 100);
+            var name = Eingabe.Frage(this, $"Neuer Name für „{q.Text}“:", "Qualifikation umbenennen", q.Text, 100, "Umbenennen");
             if (string.IsNullOrWhiteSpace(name) || name.Trim() == q.Text) return;
             if (!Sicher(() => _db.QualifikationUmbenennen(q.Id, name))) return;
             // Team-Qualifikation zieht in der Datenbank mit; das Feld oben ebenfalls, sonst stünde dort noch der alte Name
@@ -443,7 +443,7 @@ public partial class StammdatenFenster
         QualisFuellen();
         var neueQuali = Knopf("Neue Qualifikation …", () =>
         {
-            var name = Eingabe.Frage(this, "Name der neuen Qualifikation, z. B. „Motorsäge“:", "Neue Qualifikation", "", 60);
+            var name = Eingabe.Frage(this, "Name der neuen Qualifikation, z. B. „Motorsäge“:", "Neue Qualifikation", "", 60, "Anlegen");
             if (string.IsNullOrWhiteSpace(name)) return;
             if (Sicher(() => _db.QualifikationAnlegen(name))) { Gespeichert(); QualisFuellen(); }
         });

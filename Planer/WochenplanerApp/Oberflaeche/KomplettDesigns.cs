@@ -121,7 +121,7 @@ public static class KomplettDesigns
                 // Donnerstag im alten hellen Türkis wie im Excel, Wochentage immer weiß beschriftet (29.11.2026)
                 Farben = new()
                 {
-                    ["farbe_donnerstag"] = "#2DEEF3", ["farbe_tag_schrift"] = "#FFFFFF",
+                    ["farbe_donnerstag"] = "#1FA4A8", ["farbe_tag_schrift"] = "#FFFFFF",
                     ["fahrzeug:#D6C1B5"] = "#DBD1CB", ["farbe_doppelbelegung"] = "#FF6A6A",
                     ["rolle:#FFE699"] = "#FFF2CC"
                 },

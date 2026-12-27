@@ -217,7 +217,7 @@ public partial class HauptFenster
         k.Click += (_, _) =>
         {
             try { aktion(); }
-            catch (Exception fehler) { Fehlerprotokoll.Schreiben(fehler); Statuszeile.Text = "Fehler: " + fehler.Message; }
+            catch (Exception fehler) { StatusFehler("Das hat nicht geklappt. " + Fehlertext.Grund(fehler), fehler, "Menüband"); }   // 1.723 (Punkt 11)
             BandAktualisieren();   // Umschalter zeigen den echten Zustand (nicht nur "angeklickt")
         };
         return k;
@@ -390,7 +390,7 @@ public partial class HauptFenster
         // Größe (Blindfisch) und Kontrast, wie im Rechtsklickmenü
         var groesse = Reihe();
         double[] a = { 10, 13, 16.5, 20 };
-        string[] blindTipp = { "Normale Größe (Blindfisch aus)", "Blindfisch Stufe 1 (120 %)", "Blindfisch Stufe 2 (140 %)", "Blindfisch Stufe 3 (165 %)" };
+        string[] blindTipp = { "Normale Größe", "Große Ansicht 1 (120 %)", "Große Ansicht 2 (140 %)", "Große Ansicht 3 (165 %)" };
         for (int i = 0; i < 4; i++)
         {
             int stufe = i;

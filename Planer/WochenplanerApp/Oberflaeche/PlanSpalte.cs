@@ -399,11 +399,21 @@ public class PlanSpalte : DataGridTextColumn
         // Früher hatte jede Zelle rund 15 Bindings; bei ~600 sichtbaren Zellen kostete das
         // beim Wochenwechsel spürbar Zeit.
         // VBA-Vergleich: statt Formeln in jeder Zelle ein Makro, das die Werte einmal hineinschreibt.
-        text.DataContextChanged += (_, e) => { Fuellen(text, e.NewValue as PlanZeile); Fuellfarbe(cell, e.NewValue as PlanZeile); ZuBreitPruefen(text); };
+        text.DataContextChanged += (_, e) => { Fuellen(text, e.NewValue as PlanZeile); Fuellfarbe(cell, e.NewValue as PlanZeile); ZuBreitPruefen(text); MarkiertSchrift(cell, text); };
+        // 1.723 (Bericht Bedienbarkeit, Punkt 4): auf der hellblauen Markierung weiße Schrift/Haken dunkel zeigen
+        cell.Selected += (_, _) => MarkiertSchrift(cell, text);
+        cell.Unselected += (_, _) => { if (text.DataContext is PlanZeile z) Fuellen(text, z); };
         if (LinksWennZuBreit && !Umbruch) cell.SizeChanged += (_, _) => ZuBreitPruefen(text);   // Spaltenbreite geändert
         // 1.289: Tooltip erst beim Öffnen aus der Datenbank holen (Fuellen setzt nur einen Platzhalter)
         text.ToolTipOpening += (_, e) =>
         {
+            if (ReferenceEquals(text.ToolTip, AbgeschnittenMarke))
+            {
+                string voll = Klartext(text);
+                if (voll.Length == 0 || !IstAbgeschnitten(text, cell, voll)) { e.Handled = true; return; }
+                text.ToolTip = new TextBlock { Text = voll, TextWrapping = TextWrapping.Wrap, MaxWidth = 520, Tag = AbgeschnittenMarke };
+                return;
+            }
             if (QrLiefern != null && text.DataContext is PlanZeile qz)
             {
                 (string titel, string? qrLink) = ("", null);
@@ -426,6 +436,8 @@ public class PlanSpalte : DataGridTextColumn
             if (Tipp(tipp) is { } inhalt) text.ToolTip = inhalt;
             else e.Handled = true;   // nichts zu zeigen
         };
+        // Nach dem Zeigen wieder die Marke einsetzen, damit beim nächsten Mal neu gemessen wird (Breite kann sich ändern)
+        text.ToolTipClosing += (_, _) => { if (text.ToolTip is TextBlock { Tag: var m } && ReferenceEquals(m, AbgeschnittenMarke)) text.ToolTip = AbgeschnittenMarke; };
         Fuellen(text, dataItem as PlanZeile);
         Fuellfarbe(cell, dataItem as PlanZeile);
         return text;
@@ -477,6 +489,18 @@ public class PlanSpalte : DataGridTextColumn
         name == null ? null : typeof(PlanZeile).GetProperty(name);
 
     /// <summary>Schreibt Text und Aussehen einer Zeile in die Zelle (Ersatz für die früheren Bindings).</summary>
+    /// <summary>
+    /// Zelle markiert und die Schrift hebt sich von der Markierfarbe kaum ab (Kontrast unter 3, z. B. weißer Haken):
+    /// solange dunkle Schrift. Die Markierung selbst bleibt, wie sie ist. Beim Abwählen stellt Fuellen die Farbe zurück.
+    /// </summary>
+    private static void MarkiertSchrift(DataGridCell cell, TextBlock text)
+    {
+        if (!cell.IsSelected || Markierung.GetAus(cell)) return;
+        if (cell.TryFindResource("MarkierFarbe") is not SolidColorBrush mark || text.Foreground is not SolidColorBrush schrift) return;
+        if (Farben.Kontrast(Farben.Leuchtdichte(schrift.Color), Farben.Leuchtdichte(mark.Color)) < 3)
+            text.Foreground = Farben.Leuchtdichte(mark.Color) > 0.18 ? Brushes.Black : Brushes.White;
+    }
+
     private void Fuellen(TextBlock text, PlanZeile? z)
     {
         if (z == null) return;   // z. B. Platzhalter von WPF beim Wiederverwenden
@@ -533,6 +557,10 @@ public class PlanSpalte : DataGridTextColumn
             if (Erweiterungen.Rueckmeldungen.ZellZusatz(Feld, z) is { } zusatz)
                 text.Inlines.Add(new Run(zusatz) { Foreground = ZusatzGruen, FontWeight = FontWeights.Bold });
         }
+        // 1.723 (Bericht Bedienbarkeit, Punkt 12): kleines ⚠ vor dem Fahrzeug, wenn es doppelt verplant ist oder der
+        // Führerschein fehlt (dann ist FahrzeugSchrift gesetzt). Nicht nur an der Farbe erkennbar. Nur Anzeige.
+        if (Feld == "Fahrzeug" && z.FahrzeugSchrift != null && text.Inlines.FirstInline is { } erstes)
+            text.Inlines.InsertBefore(erstes, new Run("⚠ "));
 
         // Größe und Unterstrichen (Hervorhebung oder Link)
         // 1.187: ohne eigene Größe gilt die Schrift des Plans (Design, z. B. Old Robert 14 wie im Excel),
@@ -599,6 +627,40 @@ public class PlanSpalte : DataGridTextColumn
         else if (TippLiefern != null) text.ToolTip = z.EinsatzId != null ? "…" : null;   // Inhalt kommt beim Öffnen (1.681: auch mit TippFeld)
         else if (QrLiefern != null) text.ToolTip = !string.IsNullOrWhiteSpace(z.AuftragLink) ? "…" : null;
         else if (LinkFeld != null) text.ToolTip = hatLink ? LinkTipp.Bauen(Tipp("Klicken öffnet:\n" + link)!, link) : null;
+        if (text.ToolTip == null) text.ToolTip = AbgeschnittenMarke;   // geprüft wird erst beim Zeigen (Punkt 9)
+    }
+
+    // ---- 1.723 (Bericht Bedienbarkeit, Punkt 9): abgeschnittener Text als Tooltip ------------------
+    // Die Spaltenbreiten bleiben, wie jeder sie sich zieht. Passt der Text nicht hinein, zeigt die Maus
+    // darüber den ganzen Text. Gemessen wird erst, wenn der Tooltip aufgehen will (kostet beim Blättern nichts).
+    // VBA-Vergleich: wie ein Kommentar, der nur erscheint, wenn "####" in der Zelle stünde.
+    private static readonly string AbgeschnittenMarke = new('\u2026', 1);   // eigene Instanz, nicht der Text „…“ der anderen Platzhalter
+
+    /// <summary>Der ganze Text der Zelle (alle Stücke, Zeilenumbrüche als \n).</summary>
+    private static string Klartext(TextBlock text)
+    {
+        var sb = new System.Text.StringBuilder();
+        foreach (var teil in Alle(text.Inlines))
+        {
+            if (teil is LineBreak) sb.Append('\n');
+            else if (teil is Run r) sb.Append(r.Text);
+        }
+        return sb.ToString().Trim();
+    }
+
+    /// <summary>Passt der Text nicht in die sichtbare Zelle (zu breit oder, mit Umbruch, zu hoch)?</summary>
+    private static bool IstAbgeschnitten(TextBlock text, DataGridCell cell, string voll)
+    {
+        double breite = Math.Min(text.ActualWidth, cell.ActualWidth) - text.Padding.Left - text.Padding.Right - 1;
+        double hoehe = Math.Min(text.ActualHeight, cell.ActualHeight) - text.Padding.Top - text.Padding.Bottom;
+        if (breite <= 0 || hoehe <= 0) return false;
+        var schrift = new Typeface(text.FontFamily, text.FontStyle, text.FontWeight, text.FontStretch);
+        var ft = new FormattedText(voll, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, schrift, text.FontSize, Brushes.Black,
+                                   VisualTreeHelper.GetDpi(text).PixelsPerDip);
+        if (text.TextWrapping == TextWrapping.NoWrap)
+            return ft.WidthIncludingTrailingWhitespace > breite + 1;
+        ft.MaxTextWidth = breite + 1;
+        return ft.Height > hoehe + 2;
     }
 
     // -----------------------------------------------------------------

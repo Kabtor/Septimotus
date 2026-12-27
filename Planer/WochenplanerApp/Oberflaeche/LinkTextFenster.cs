@@ -59,7 +59,7 @@ public class LinkTextFenster : Window
         _adresse = new TextBox { Text = vorschlag, FontSize = 13, Padding = new Thickness(3) };
         alles.Children.Add(_adresse);
 
-        var ok = new Button { Content = "OK", IsDefault = true, Style = knopfStil };
+        var ok = new Button { Content = linkVorhanden ? "Link speichern" : "Link einfügen", IsDefault = true, Style = knopfStil };   // 1.723 (Punkt 11)
         Knoepfe.Haupt(ok);
         var abbrechen = new Button { Content = "Abbrechen", IsCancel = true, Style = knopfStil, Margin = new Thickness(8, 0, 0, 0) };
         Knoepfe.Normal(abbrechen);

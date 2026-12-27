@@ -57,9 +57,9 @@ public static class Wochenplan
     {
         [DayOfWeek.Monday]    = ("farbe_montag",     "#7030A0"),
         [DayOfWeek.Tuesday]   = ("farbe_dienstag",   "#C55A11"),
-        [DayOfWeek.Wednesday] = ("farbe_mittwoch",   "#4BBD89"),
-        [DayOfWeek.Thursday]  = ("farbe_donnerstag", "#0CD0D5"),   // bis 1.89 #2DEEF3 (zu hell für weiße Schrift)
-        [DayOfWeek.Friday]    = ("farbe_freitag",    "#F42CBB"),
+        [DayOfWeek.Wednesday] = ("farbe_mittwoch",   "#348460"),
+        [DayOfWeek.Thursday]  = ("farbe_donnerstag", "#088386"),
+        [DayOfWeek.Friday]    = ("farbe_freitag",    "#D426A3"),
         [DayOfWeek.Saturday]  = ("farbe_samstag",    "#8B7F4D"),
         [DayOfWeek.Sunday]    = ("farbe_sonntag",    "#404040"),
     };
@@ -511,8 +511,10 @@ public static class Wochenplan
                 EingetragenVon = e == null ? null : EingetragenText(e),
                 Erledigt = e?.Erledigt,
                 ErledigtFarbe = e?.ErledigtFarbe,
-                ErledigtSchrift = e?.ErledigtSchrift,
-                ErledigtFett = e?.ErledigtFett ?? false,
+                // 1.723 (Bericht Bedienbarkeit, Punkt 12): alte Zeichen lesbar (x weiß auf Rot, i/o schwarz, fett);
+                // nur die Anzeige, die Tabelle erledigt_status bleibt, wie sie ist
+                ErledigtSchrift = e == null ? null : ErledigtLesbar(e.Erledigt, e.ErledigtFarbe, e.ErledigtSchrift),
+                ErledigtFett = (e?.ErledigtFett ?? false) || e?.Erledigt is "x" or "i" or "o",
                 ErledigtTipp = e?.NeuPlanenGrund is not { } grund ? null
                              : e.ErledigtNeuPlanen ? $"Neu planen: {grund}" : $"Vorher: neu planen ({grund})",
                 Gruende = e?.Gruende,
@@ -753,6 +755,31 @@ public static class Wochenplan
     }
 
     /// <summary>Fahrzeug und darunter die Anhänger/Geräte, je in einer eigenen Zeile.</summary>
+    /// <summary>
+    /// 1.723 (Bericht Bedienbarkeit, Punkt 12): Schriftfarbe der Spalte Erledigt so wählen, dass sie auf dem
+    /// Hintergrund lesbar ist. „x“ immer weiß (auf Rot), „i“ und „o“ schwarz; sonst die eingestellte Farbe, außer
+    /// sie hebt sich kaum ab (Kontrast unter 3), dann schwarz oder weiß, je nachdem, was besser passt.
+    /// VBA-Vergleich: If Font.Color = Interior.Color Then Font.Color = vbBlack.
+    /// </summary>
+    internal static string? ErledigtLesbar(string? symbol, string? hintergrund, string? schrift)
+    {
+        if (symbol == "x") return "#FFFFFF";
+        if (symbol is "i" or "o") return "#000000";
+        if (Leuchte(hintergrund) is not double lh) return schrift;
+        double ls = Leuchte(schrift) ?? 0;   // keine Farbe = schwarz
+        double kontrast = (Math.Max(lh, ls) + 0.05) / (Math.Min(lh, ls) + 0.05);
+        if (kontrast >= 3) return schrift;
+        return (lh + 0.05) / 0.05 >= 1.05 / (lh + 0.05) ? "#000000" : "#FFFFFF";
+    }
+
+    /// <summary>Relative Leuchtdichte einer Farbe „#RRGGBB“ (wie in den Barrierefreiheits-Regeln), null = keine Farbe.</summary>
+    private static double? Leuchte(string? farbe)
+    {
+        if (farbe is not { Length: 7 } || farbe[0] != '#' || !int.TryParse(farbe.AsSpan(1), System.Globalization.NumberStyles.HexNumber, null, out int w)) return null;
+        static double K(int v) { double x = v / 255.0; return x <= 0.03928 ? x / 12.92 : Math.Pow((x + 0.055) / 1.055, 2.4); }
+        return 0.2126 * K((w >> 16) & 255) + 0.7152 * K((w >> 8) & 255) + 0.0722 * K(w & 255);
+    }
+
     private static string? FahrzeugText(Einsatz e, Dictionary<int, List<string>> ausruestung)
     {
         var teile = new List<string>();

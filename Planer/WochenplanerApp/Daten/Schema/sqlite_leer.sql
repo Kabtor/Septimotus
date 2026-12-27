@@ -24,9 +24,9 @@ INSERT INTO einstellung (schluessel, wert, beschreibung) VALUES
     ('gleichzeitig_fragen',  'ja', 'Mehrnutzer: Hat ein Kollege gleichzeitig in dieselbe leere Zeile eingetragen, vor dem Anlegen eines zweiten Eintrags fragen (ja/nein).'),
     ('farbe_montag',         '#7030A0', 'Farbe des Wochentags im Tageskopf.'),
     ('farbe_dienstag',       '#C55A11', 'Farbe des Wochentags im Tageskopf.'),
-    ('farbe_mittwoch',       '#4BBD89', 'Farbe des Wochentags im Tageskopf.'),
-    ('farbe_donnerstag',     '#0CD0D5', 'Farbe des Wochentags im Tageskopf.'),
-    ('farbe_freitag',        '#F42CBB', 'Farbe des Wochentags im Tageskopf.'),
+    ('farbe_mittwoch',       '#348460', 'Farbe des Wochentags im Tageskopf.'),
+    ('farbe_donnerstag',     '#088386', 'Farbe des Wochentags im Tageskopf.'),
+    ('farbe_freitag',        '#D426A3', 'Farbe des Wochentags im Tageskopf.'),
     ('farbe_samstag',        '#8B7F4D', 'Farbe des Wochentags im Tageskopf.'),
     ('farbe_sonntag',        '#404040', 'Farbe des Wochentags im Tageskopf.'),
     ('farbe_doppelbelegung', '#FF8A8A', 'Hintergrund des Fahrzeugs, wenn es am selben Tag doppelt belegt ist.'),
@@ -86,15 +86,15 @@ INSERT INTO org (kuerzel, beschreibung, farbe_hintergrund, farbe_schrift, fett, 
                  name_farbe_schrift, name_farbe_hintergrund, name_fett, nur_steuerer) VALUES
     ('AV',          'Arbeitsverantwortlicher',                            '#00B050', NULL,      0, 0, 1, 10, NULL,      NULL, 1, 0),
     ('Mitarbeit',   'Mitarbeit',                                          '#92D050', NULL,      0, 0, 0, 20, NULL,      NULL, 0, 0),
-    ('Abwesend',    'Abwesend (Urlaub, krank, frei …)',                   '#305496', '#FFFFFF', 0, 1, 0, 30, '#8497B0', NULL, 0, 0),
-    ('Urlaub',      'Urlaub (sehen nur Steuerer, alle anderen: Abwesend)', '#305496', '#FFFFFF', 0, 1, 0, 31, '#8497B0', NULL, 0, 1),
-    ('Krank',       'Krank (sehen nur Steuerer, alle anderen: Abwesend)',  '#305496', '#FFFFFF', 0, 1, 0, 32, '#8497B0', NULL, 0, 1),
+    ('Abwesend',    'Abwesend (Urlaub, krank, frei …)',                   '#305496', '#FFFFFF', 0, 1, 0, 30, '#576474', NULL, 0, 0),
+    ('Urlaub',      'Urlaub (sehen nur Steuerer, alle anderen: Abwesend)', '#305496', '#FFFFFF', 0, 1, 0, 31, '#576474', NULL, 0, 1),
+    ('Krank',       'Krank (sehen nur Steuerer, alle anderen: Abwesend)',  '#305496', '#FFFFFF', 0, 1, 0, 32, '#576474', NULL, 0, 1),
     ('Schulung',    'Schulung, Kurs',                                     '#FFFF00', '#000000', 0, 0, 0, 50, NULL,      NULL, 0, 0),
     ('Besprechung', 'Besprechung',                                        '#D5FF01', '#000000', 0, 0, 0, 60, NULL,      NULL, 0, 0),
     ('HomeOffice',  'Arbeit im HomeOffice',                               '#FF9900', '#000000', 0, 0, 0, 70, NULL,      NULL, 0, 0);
 
 INSERT INTO erledigt_status (symbol, beschreibung, farbe_hintergrund, farbe_schrift, fett, ist_neu_planen, sortierung) VALUES
-    ('✓',          'erledigt',          '#00B050', '#FFFFFF', 1, 0, 10),
+    ('✓',          'erledigt',          '#00AB4E', '#FFFFFF', 1, 0, 10),
     ('o',          'offen',             '#FFFF00', '#000000', 0, 0, 20),
     ('x',          'nicht erledigt',    '#FF0000', '#FFFFFF', 0, 0, 30),
     ('neu planen', 'neu planen',        '#990000', '#FFFFFF', 0, 1, 40);

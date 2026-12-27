@@ -229,11 +229,14 @@ public partial class HauptFenster
             _outlookSpeicher[montag] = (DateTime.Now, liste);
             _outlookFehler = ergebnis.fehler != null;
             _outlookStand = ergebnis.fehler != null
-                ? "Outlook-Termine konnten nicht gelesen werden:\n\n" + ergebnis.fehler
+                ? "Outlook antwortet gerade nicht. Bitte Outlook öffnen und noch einmal versuchen.\n\nEinzelheiten: " + ergebnis.fehler
                 : $"Aus Outlook gelesen: {liste.Count} Termin(e) in der Woche ab {Datumshilfe.Anzeige(montag)}."
                   + (liste.Count == 0 ? "\n\nIn deinem Standard-Kalender steht in dieser Woche nichts." : "");
             // 1.168 (Wunsch): die Statuszeile zeigt beim Blättern die Ladezeit, Outlook schreibt nur bei Fehler hinein
-            if (ergebnis.fehler != null) Statuszeile.Text = _outlookStand.Replace("\n\n", " ");
+            // 1.723 (Bericht Bedienbarkeit, Punkt 11): verständlicher Satz, der Originaltext als Tooltip
+            if (ergebnis.fehler != null)
+                StatusFehler("Outlook antwortet gerade nicht. Bitte Outlook öffnen und noch einmal versuchen.",
+                             new InvalidOperationException(ergebnis.fehler), "Outlook-Termine laden", protokoll: false);
             bool eigeneNeu = alt.Termine == null ? liste.Count > 0 : !alt.Termine.SequenceEqual(liste);
             var geraeteTermine = ergebnis.geraeteTermine;
             bool dbGeaendert = geraeteTermine.Count > 0 && await Task.Run(() => GeraeteEinarbeiten(montag, geraeteTermine));   // 1.250: im Hintergrund

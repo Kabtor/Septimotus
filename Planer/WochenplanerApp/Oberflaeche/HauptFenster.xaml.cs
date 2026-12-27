@@ -119,6 +119,8 @@ public partial class HauptFenster : Window
         Loaded += (_, _) => UrlaubSignalPruefen(sofort: true);
         Loaded += (_, _) => OffeneAuftraegeZaehlen(sofort: true);   // 1.671 (HauptFenster.Rueckmeldung.cs)   // 1.499: Knopf "Urlaub !" (HauptFenster.UrlaubSignal.cs)
         Loaded += (_, _) => VerteilungAutomatikStarten();   // 1.525: faire Verteilung, nur wenn eingeschaltet (HauptFenster.Verteilung.cs)
+        // 1.723 (Punkt 14): Windows-Kontrastmodus an? Einmal „Maulwurf dunkel“ anbieten (HauptFenster.Kontrast.cs)
+        Loaded += (_, _) => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, KontrastmodusAnbieten);
         Loaded += (_, _) => NetzLageEinrichten();   // 1.592: Netz weg -> Offline-Kopie (HauptFenster.NetzWeg.cs)
         Loaded += (_, _) => OfflineEinrichten();   // 1.327: Offline-Kopie schreiben bzw. rote Warnung (HauptFenster.Offline.cs)
         Loaded += (_, _) =>
@@ -1305,6 +1307,14 @@ public partial class HauptFenster : Window
             && Keyboard.FocusedElement is not (System.Windows.Controls.Primitives.TextBoxBase or ComboBox))
         {
             ZeigeWoche(_angezeigterMontag.AddDays(e.Key == Key.Left ? -7 : 7), imHintergrund: true);
+            e.Handled = true;
+            return;
+        }
+
+        // F1 = Hilfe-Fenster (HauptFenster.Hilfe.cs), auch beim Tippen in einer Zelle
+        if (e.Key == Key.F1 && Keyboard.Modifiers == ModifierKeys.None)
+        {
+            HilfeZeigen();
             e.Handled = true;
             return;
         }

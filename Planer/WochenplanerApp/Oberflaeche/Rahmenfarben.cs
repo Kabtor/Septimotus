@@ -436,6 +436,7 @@ public static class Rahmenfarben
     public static void Anwenden(string? name, bool alleNeu = true)
     {
         Symbole.Anmelden();   // Knöpfe und Menüs bekommen beim Erscheinen ihre Icons (1.84)
+        FokusRahmen.Anmelden();   // deutlicher Tastatur-Rahmen in der Akzentfarbe
         var s = Finde(name);
         Aktuell = s;
         var r = Application.Current?.Resources;
@@ -451,12 +452,17 @@ public static class Rahmenfarben
     public static void Schreiben(Rahmenstil s, ResourceDictionary r)
     {
         void Setze(string schluessel, string farbe) => r[schluessel] = Farbumwandler.Pinsel(farbe);
+        // Blasse Teile nur so weit kräftiger, bis sie die Grenze erreichen (3 Bedienelemente, 4,5 Text);
+        // was schon reicht, bleibt unverändert. Flächen zuerst, weil die Prüfungen auf ihnen rechnen.
+        string feld = Lesbare(s.Feld, s.Schrift, s.Leiste);
+        string flaeche = Lesbare(s.Flaeche ?? s.Knopf, s.Schrift, s.Leiste);
+        string menue = s.Menue ?? s.Leiste;
         Setze("LeisteHintergrund", s.Leiste);
         Setze("LeisteRand", s.Rand);
         Setze("StatusHintergrund", s.Status ?? s.Rand);
-        Setze("StatusSchrift", s.StatusSchrift ?? s.SchriftLeise);
+        Setze("StatusSchrift", Mindestens(s.StatusSchrift ?? s.SchriftLeise, 4.5, s.Status ?? s.Rand));
         Setze("LeisteSchrift", s.Schrift);
-        Setze("LeisteSchriftLeise", s.SchriftLeise);
+        Setze("LeisteSchriftLeise", Mindestens(s.SchriftLeise, 4.5, s.Leiste, feld, flaeche));
         Setze("KnopfHintergrund", s.Knopf);
         Setze("KnopfRand", s.KnopfRand);
         Setze("KnopfRandHover", s.KnopfRandHover);
@@ -464,20 +470,25 @@ public static class Rahmenfarben
         Setze("MenueRand", s.MenueRand);
         Setze("MenueHover", s.MenueHover);
         Setze("SchriftGesperrt", s.Gesperrt);
-        Setze("GriffFarbe", s.Griff);
-        Setze("GriffHover", s.GriffHover);
-        Setze("GriffZiehen", s.GriffZiehen);
+        // Griff der Bildlaufleiste liegt auf der Leistenfarbe (ScrollBar-Stil in App.xaml)
+        Setze("GriffFarbe", Mindestens(s.Griff, 3, s.Leiste));
+        Setze("GriffHover", Mindestens(s.GriffHover, 3, s.Leiste));
+        Setze("GriffZiehen", Mindestens(s.GriffZiehen, 3, s.Leiste));
+        // Rand der Haken-Kästchen: eigener Wert, damit die Knopfränder bleiben, wie sie sind
+        Setze("KastenRand", Mindestens(s.KnopfRand, 3, s.Leiste, feld));
+        // Tastatur-Rahmen (FokusRahmen in App.xaml) in der Akzentfarbe, sichtbar auf Leiste und Karten
+        Setze("FokusFarbe", Mindestens(s.Akzent, 3, s.Leiste, flaeche));
         // Karten in Fenstern und Eingabefelder zeigen die Leistenschrift auf dieser Farbe: ist sie zu
         // schwach (helle Fläche bei heller Schrift), lieber eine Fläche nahe der Leiste nehmen
-        Setze("FeldHintergrund", Lesbare(s.Feld, s.Schrift, s.Leiste));
+        Setze("FeldHintergrund", feld);
         Setze("AktivFarbe", s.Aktiv);
         Setze("AktivKnopfSchrift", AktivAufKnopf(s));
         Setze("MenueHintergrund", s.Menue ?? s.Leiste);
         Setze("MenueSchrift", s.MenueSchrift ?? (s.Menue == null ? s.Schrift : Lesbar(s.Menue)));
-        Setze("MenueSchriftLeise", s.MenueSchriftLeise ?? (s.Menue == null ? s.SchriftLeise : Lesbar(s.Menue, leise: true)));
+        Setze("MenueSchriftLeise", Mindestens(s.MenueSchriftLeise ?? (s.Menue == null ? s.SchriftLeise : Lesbar(s.Menue, leise: true)), 4.5, menue));
         Setze("MenueAkzent", s.MenueAkzent ?? s.Akzent);
         Setze("KnopfSchrift", s.KnopfSchrift ?? s.Schrift);
-        Setze("FlaecheHintergrund", Lesbare(s.Flaeche ?? s.Knopf, s.Schrift, s.Leiste));
+        Setze("FlaecheHintergrund", flaeche);
         Setze("ReiterAktivSchrift", Lesbar(s.Akzent));
         Setze("ReiterHoverSchrift", Lesbar(s.MenueHover));
         r["KnopfRundung"] = s.Ecken ?? new CornerRadius(s.Rundung);
@@ -486,8 +497,12 @@ public static class Rahmenfarben
         r["FensterKnopfPolster"] = s.FensterKnopfPolster ?? new Thickness(12, 5, 12, 5);
         r["FensterKnopfKleinPolster"] = new Thickness(8, 3, 8, 3);
         r["FensterKnopfGroesse"] = 13.0;
-        Setze("HauptKnopfHintergrund", s.HauptKnopf ?? s.Akzent);
-        Setze("HauptKnopfSchrift", Lesbar(s.HauptKnopf ?? s.Akzent));
+        // Hauptknopf: die Schrift bleibt, wie das Design sie bisher hatte (meist weiß); reicht der Kontrast
+        // nicht, wird der Knopf dunkler (bzw. bei dunkler Schrift heller), bis 4,5 erreicht sind.
+        string haupt = s.HauptKnopf ?? s.Akzent;
+        string hauptSchrift = NachHelligkeit(haupt);
+        Setze("HauptKnopfHintergrund", Mindestens(haupt, 4.5, hauptSchrift));
+        Setze("HauptKnopfSchrift", hauptSchrift);
         Setze("GefahrHintergrund", s.GefahrKnopf ?? "#C00000");
         Setze("GefahrSchrift", Lesbar(s.GefahrKnopf ?? "#C00000"));
         r["KnopfTextH"] = s.KnopfTextH;
@@ -528,13 +543,49 @@ public static class Rahmenfarben
     /// <summary>Welche Fenster die "andere" Titelleiste haben (vergisst geschlossene Fenster von selbst).</summary>
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Window, object> Zusatzfenster = new();
 
-    /// <summary>Schrift, die auf diesem Hintergrund gut lesbar ist (für Menüs mit eigenem Hintergrund).</summary>
+    /// <summary>
+    /// Schrift, die auf diesem Hintergrund gut lesbar ist (für Menüs mit eigenem Hintergrund): dunkel oder hell,
+    /// je nachdem, was den besseren Kontrast ergibt (Anwender 27.12.2026, vorher nach Helligkeit &gt; 140).
+    /// </summary>
     private static string Lesbar(string hintergrund, bool leise = false)
     {
-        var c = (Farbumwandler.Pinsel(hintergrund) as SolidColorBrush)?.Color ?? Colors.White;
-        bool hell = 0.299 * c.R + 0.587 * c.G + 0.114 * c.B > 140;
-        return hell ? (leise ? "#5A5A5A" : "#1E1E1E") : (leise ? "#B0B0B0" : "#F0F0F0");
+        bool dunkleSchrift = Kontrast(hintergrund, "#1E1E1E") >= Kontrast(hintergrund, "#F0F0F0");
+        return dunkleSchrift ? (leise ? "#5A5A5A" : "#1E1E1E") : (leise ? "#B0B0B0" : "#F0F0F0");
     }
+
+    /// <summary>Schrift nach der alten Helligkeitsgrenze 140 (nur noch für den Hauptknopf, dort bleibt die Schrift).</summary>
+    private static string NachHelligkeit(string hintergrund) =>
+        Farben.Helligkeit(Farben.Aus(hintergrund, Colors.White)) > 140 ? "#1E1E1E" : "#F0F0F0";
+
+    /// <summary>
+    /// Farbe so wenig wie nötig heller oder dunkler machen, bis sie auf allen Gründen mindestens den Kontrast
+    /// soll erreicht. Reicht sie schon, kommt sie unverändert zurück. Geht es nicht ganz (z. B. ein heller und
+    /// ein dunkler Grund), wird die Mischung mit dem besten schwächsten Kontrast genommen, nie eine schlechtere.
+    /// VBA-Vergleich: Do While Kontrast &lt; soll: Farbe = Farbe ein Stück Richtung Schwarz/Weiß: Loop
+    /// </summary>
+    internal static string Mindestens(string farbe, double soll, params string[] gruende)
+    {
+        var c = Farben.Aus(farbe, Colors.Gray);
+        double Schwaechster(Color x) => gruende.Min(g => Farben.Kontrast(Farben.Leuchtdichte(x), Farben.Leuchtdichte(Farben.Aus(g, Colors.Gray))));
+        double start = Schwaechster(c);
+        if (start >= soll) return farbe;
+        Color? beste = null;
+        double besterWert = start;
+        for (int schritt = 1; schritt <= 50; schritt++)
+        {
+            foreach (var ziel in new[] { Colors.Black, Colors.White })
+            {
+                var m = Farben.Mischen(c, ziel, schritt / 50.0, runden: true);
+                double w = Schwaechster(m);
+                if (w >= soll) return MitDeckkraft(m, c.A);
+                if (w > besterWert + 0.01) { besterWert = w; beste = m; }
+            }
+        }
+        return beste is Color b ? MitDeckkraft(b, c.A) : farbe;
+    }
+
+    private static string MitDeckkraft(Color c, byte a) =>
+        a == 255 ? Farben.Hex(c) : $"#{a:X2}{c.R:X2}{c.G:X2}{c.B:X2}";
 
     /// <summary>
     /// Hintergrund, auf dem die Schrift gut lesbar ist (Kontrast nach WCAG mindestens 3 : 1). Reicht der

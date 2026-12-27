@@ -60,8 +60,11 @@ public partial class HauptFenster
         PluginPunkteAnhaengen(menue, _pluginPoolPunkte, _db != null);   // 1.567: z. B. „Aufmaße …“ direkt darunter
         menue.Items.Add(new Separator());
         Punkt("Zoom auf 100 %", () => SetzeZoom(100));
+        menue.Items.Add(GroesseKontrastMenue());   // Bericht Bedienbarkeit Punkt 6: auch hier, nicht nur im Rechtsklick
         UpdatePunktAnhaengen(menue);   // 1.284: Haken „nach neuen Versionen suchen“ (HauptFenster.Aktualisierung.cs)
         PluginPunkteAnhaengen(menue);   // 1.256: Punkte aus Plugins (HauptFenster.Erweiterungen.cs)
+        menue.Items.Add(new Separator());
+        Punkt("Hilfe (F1)", HilfeZeigen);   // HauptFenster.Hilfe.cs
 
         menue.IsOpen = true;
     }

@@ -102,7 +102,7 @@ public static class Tastenkuerzel
     /// </summary>
     public static readonly IReadOnlyList<string> Eingebaut = new[]
     {
-        "Strg+Bild auf", "Strg+Bild ab", "Alt+Links", "Alt+Rechts", "Strg+H", "Strg+Pos1", "F5", "F2", "F3", "Umschalt+F3",
+        "F1", "Strg+Bild auf", "Strg+Bild ab", "Alt+Links", "Alt+Rechts", "Strg+H", "Strg+Pos1", "F5", "F2", "F3", "Umschalt+F3",
         "Enter", "Alt+Enter", "Strg+Enter", "Esc", "Entf", "Tab", "Umschalt+Tab",
         "Strg+Z", "Strg+Y", "Strg+C", "Strg+V", "Strg+X", "Strg+A", "Strg+K", "Strg+S", "Strg+F",
         "Strg+Umschalt+F", "Strg+Umschalt+K", "Strg+Umschalt+U", "Strg+Umschalt+.", "Strg+Umschalt+,",

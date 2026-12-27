@@ -157,7 +157,7 @@ public class FarbAuswahl : Window
         rechts.Children.Add(unterteil);
 
         // ---- unten: OK / Abbrechen ---------------------------------------
-        var ok = new Button { Content = "OK", IsDefault = true, Style = knopfStil };
+        var ok = new Button { Content = "Farbe übernehmen", IsDefault = true, Style = knopfStil };   // 1.723 (Punkt 11)
         Knoepfe.Haupt(ok);
         ok.Click += (_, _) => { Ergebnis = Hex(); DialogResult = true; };
         var abbrechen = new Button { Content = "Abbrechen", IsCancel = true, Style = knopfStil,

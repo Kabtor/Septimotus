@@ -32,7 +32,7 @@ public static class Rueckmeldung
     public const string FarbeFehlt = "#FFC7CE";
 
     /// <summary>1.680: Farben der neuen Auswahl und der vorgegebene Starttermin (Anwender 24.12.2026).</summary>
-    public const string Gruen = "#00B050";
+    public const string Gruen = "#00AB4E";   // 1.722: eine Spur dunkler, weißer Haken braucht Kontrast 3
     public const string Dunkelgruen = "#00602B";
     public const string SchriftFehlt = "#9C0006";
 

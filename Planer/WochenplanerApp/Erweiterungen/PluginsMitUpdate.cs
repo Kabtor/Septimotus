@@ -99,7 +99,7 @@ public static class PluginsMitUpdate
                 catch (Exception f)
                 {
                     Fehlerprotokoll.Schreiben(new InvalidDataException($"Plugin aus dem Update „{datei}“: {f.Message}", f));
-                    fehlerHinweis = $"Plugin {datei} aus dem Update nicht eingespielt: {f.Message}";   // 1.626: in die Statuszeile
+                    fehlerHinweis = $"Das Plugin {datei} konnte nicht erneuert werden. Es läuft die bisherige Version weiter.";   // 1.723 (Punkt 11): Original steht im Fehlerprotokoll   // 1.626: in die Statuszeile
                 }
             }
             eingespielt.AddRange(neu.Values);
@@ -107,7 +107,7 @@ public static class PluginsMitUpdate
         catch (Exception f)
         {
             Fehlerprotokoll.Schreiben("Plugins aus dem Update einspielen", f);
-            fehlerHinweis = "Plugins aus dem Update nicht eingespielt: " + f.Message;
+            fehlerHinweis = "Die Plugins konnten nicht erneuert werden. Es läuft die bisherige Version weiter.";
         }
         return (eingespielt, eingespielt.Count == 0 ? fehlerHinweis : null);
     }

@@ -171,7 +171,7 @@ public partial class HauptFenster
             var alle = _db.LadeAbteilungen();
             if (alle.Count == 1 && _abteilung.Length > 0 && alle[0].Name != _abteilung)
                 _db.AbteilungUmbenennen(alle[0].Id, _abteilung);
-            var name = Eingabe.Frage(this, "Name der neuen Abteilung:", "Neue Abteilung", "", 100);
+            var name = Eingabe.Frage(this, "Name der neuen Abteilung:", "Neue Abteilung", "", 100, "Anlegen");
             if (string.IsNullOrWhiteSpace(name)) return;
             var standort = Eingabe.Frage(this, "Erster Standort der neuen Abteilung (optional, legt Standort und Plangruppe mit Infozeile an):",
                                          "Neue Abteilung", "", 50);

@@ -201,6 +201,10 @@ public partial class HauptFenster
             WocheImHintergrundAuffrischen(_angezeigterMontag);
         };
         Plan.ContextMenuOpening += Plan_MenueOeffnet;   // 1.77: Rechtsklick Name beim Steuerer = Grunddaten
+        MenueTastaturEinrichten();
+        Vorlesen.Ansagen(Statuszeile);
+        TooltipsUnterLeiste(Menueband);          // 1.723 (Punkt 33): Tooltips der Leisten oben erscheinen darunter (HauptFenster.Hilfe.cs)
+        TooltipsUnterLeiste(LeisteObenRahmen);   // 1.723 (Punkt 21): Bildschirmleser sagt neue Statusmeldungen an   // 1.723: Knopfzeilen im Rechtsklickmenü auch mit den Pfeiltasten (HauptFenster.Tastatur.cs)
         Activated += (_, _) => SkillTreeSchliessen();
         Activated += (_, _) => HinweisZoomSetzen();   // Hinweise in der Blindfisch-Stufe dieses Fensters   // 1.69: Klick in den Planer schließt den Skill Tree
         // Zoom erst setzen, wenn die Tabelle steht (die Bildlaufleisten gibt es vorher noch nicht)

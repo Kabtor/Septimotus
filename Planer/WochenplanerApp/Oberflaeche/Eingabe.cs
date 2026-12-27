@@ -17,7 +17,11 @@ namespace Wochenplaner.Oberflaeche;
 public static class Eingabe
 {
     /// <summary>Wie InputBox: liefert den Text oder null (Abbrechen).</summary>
-    public static string? Frage(Window? besitzer, string text, string titel, string vorgabe = "", int maxLaenge = 0)
+    public static string? Frage(Window? besitzer, string text, string titel, string vorgabe = "", int maxLaenge = 0) =>
+        Frage(besitzer, text, titel, vorgabe, maxLaenge, "OK");
+
+    /// <summary>1.723 (Bericht Bedienbarkeit, Punkt 11): wie oben, der Knopf sagt, was passiert (z. B. „Umbenennen“).</summary>
+    public static string? Frage(Window? besitzer, string text, string titel, string vorgabe, int maxLaenge, string knopf)
     {
         var schrift = (Brush)Application.Current.FindResource("LeisteSchrift");
         var knopfStil = (Style)Application.Current.FindResource("DunklerKnopf");
@@ -34,7 +38,7 @@ public static class Eingabe
         var feld = new TextBox { Text = vorgabe, FontSize = 13, Padding = new Thickness(3) };
         if (maxLaenge > 0) feld.MaxLength = maxLaenge;
 
-        var ok = new Button { Content = "OK", IsDefault = true, Style = knopfStil };
+        var ok = new Button { Content = knopf, IsDefault = true, Style = knopfStil };
         Knoepfe.Haupt(ok);
         var abbrechen = new Button { Content = "Abbrechen", IsCancel = true, Style = knopfStil, Margin = new Thickness(8, 0, 0, 0) };
         Knoepfe.Normal(abbrechen);
