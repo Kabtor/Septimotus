@@ -145,7 +145,7 @@ public static class Symbole
     }
 
     /// <summary>Ein Icon als Bild, in der Schriftfarbe des Knopfs/Menüpunkts darum herum.</summary>
-    public static FrameworkElement? Bild(string name, double groesse = 15)
+    public static FrameworkElement? Bild(string name, double groesse = 15, double strich = 1)
     {
         if (name == "Farbig_Win311") return Win311Bild(groesse);
         if (name == "Farbig_Palme311") return Pixelbild(Palme311, groesse);   // 1.229
@@ -162,7 +162,7 @@ public static class Symbole
         {
             // Linien-Piktogramm: Kontur statt Füllung, 2 px auf 24 px gerechnet, runde Enden
             p.SetBinding(Shape.StrokeProperty, farbe);
-            p.StrokeThickness = Math.Max(1.2, 2.0 * groesse / 24);
+            p.StrokeThickness = Math.Max(1.2, 2.0 * groesse / 24) * strich;
             p.StrokeLineJoin = PenLineJoin.Round;
             p.StrokeStartLineCap = PenLineCap.Round;
             p.StrokeEndLineCap = PenLineCap.Round;
@@ -237,6 +237,148 @@ public static class Symbole
         "................",
     };
 
+    /// <summary>
+    /// Pixel-Symbole fürs Zahnrad-Menü der Retro-Designs (Anwender 28.12.2026): 16 x 16 Kästchen,
+    /// Buchstabe = Farbe der alten 16-Farben-Palette (K schwarz, N dunkelblau, S hellgrau, D grau, W weiß,
+    /// Y gelb, O oliv, R rot, M dunkelrot, G grün, L hellgrün, B blau, C türkis, F pink), "." = leer.
+    /// Win 3.11 zeigt sie farbig, DOS und Matrix nur die dunklen Umrisse in der Schriftfarbe,
+    /// TeleText in groben 2 x 2-Blöcken wie die Videotext-Grafik.
+    /// </summary>
+    private static readonly Dictionary<string, string[]> PixelSymbole = new()
+    {
+        ["Zahnrad"] = new[]
+        {
+            "......KK........", "...KK.KSK.KK....", "..KSSKSSSKSSK...", "..KSSSSSSSSSK...",
+            "...KSSDDDSSK....", ".KKSSDKKKDSSKK..", "KSSSSDK..KDSSSK.", "KSSSDK....KDSSK.",
+            "KSSSDK....KDSSK.", ".KKSSDK..KDSKK..", "...KSSDKKDSSK...", "...KSSDDDDSSK...",
+            "..KSSSSSSSSSSK..", "..KSSK.KSK.KSK..", "...KK..KSK..K...", "........K.......",
+        },
+        ["Palette"] = new[]
+        {
+            "................", "....KKKKKK......", "..KKWWWWWWKK....", ".KWWRRWWLLWWK...",
+            ".KWWRRWWLLWWWK..", "KWWWWWWWWWWWWK..", "KWBBWWWWWWYYWK..", "KWBBWWKKWWYYWK..",
+            "KWWWWK..KWWWWK..", "KWWWWK..KWWWK...", ".KWWWWKKWWWK....", ".KWFFWWWWWK.....",
+            "..KFFWWWWK......", "...KKWWKK.......", ".....KK.........", "................",
+        },
+        ["calender"] = new[]
+        {
+            "..K..K..K..K....", "KKKKKKKKKKKKKK..", "KRRRRRRRRRRRRK..", "KRRRRRRRRRRRRK..",
+            "KKKKKKKKKKKKKK..", "KWWWWWWWWWWWWK..", "KWDWWDWWDWWDWK..", "KWWWWWWWWWWWWK..",
+            "KWDWWDWWNNNDWK..", "KWWWWWWWNNNWWK..", "KWDWWDWWNNNDWK..", "KWWWWWWWWWWWWK..",
+            "KWDWWDWWDWWDWK..", "KWWWWWWWWWWWWK..", "KKKKKKKKKKKKKK..", "................",
+        },
+        ["lock"] = new[]
+        {
+            "................", ".....KKKKK......", "....KDSSSDK.....", "...KD.....DK....",
+            "...KS.....SK....", "...KS.....SK....", "..KKKKKKKKKKK...", "..KYYYYYYYYYK...",
+            "..KYWYYYYYYOK...", "..KYYYYKYYYOK...", "..KYYYKKKYYOK...", "..KYYYYKYYYOK...",
+            "..KYYYYKYYYOK...", "..KYOOOOOOOOK...", "..KKKKKKKKKKK...", "................",
+        },
+        ["Diagramm"] = new[]
+        {
+            "................", "K...............", "K...........KK..", "K...........KRK.",
+            "K.......KK..KRK.", "K.......KBK.KRK.", "K.......KBK.KRK.", "K...KK..KBK.KRK.",
+            "K...KLK.KBK.KRK.", "K...KLK.KBK.KRK.", "K...KLK.KBK.KRK.", "KKK.KLK.KBK.KRK.",
+            "KYK.KLK.KBK.KRK.", "KYK.KLK.KBK.KRK.", "KKKKKKKKKKKKKKKK", "................",
+        },
+        ["Ordner"] = new[]
+        {
+            "................", "................", ".KKKKK..........", "KYYYYYK.........",
+            "KYWWWWYKKKKKKK..", "KYWYYYYYYYYYYOK.", "KYYYYYYYYYYYYOK.", "KYYYYYYYYYYYYOK.",
+            "KYYYYYYYYYYYYOK.", "KYYYYYYYYYYYYOK.", "KYYYYYYYYYYYYOK.", "KYYYYYYYYYYYYOK.",
+            "KOOOOOOOOOOOOOK.", ".KKKKKKKKKKKKK..", "................", "................",
+        },
+        ["Rueckmeldung"] = new[]
+        {
+            "......KKKK......", "..KKKKDSSDKKKK..", "..KOOKKKKKKOOK..", "..KOWWWWWWWWOK..",
+            "..KOWWWWWWWGOK..", "..KOWWWWWWGGOK..", "..KOWWWWWGGWOK..", "..KOWGWWGGWWOK..",
+            "..KOWGGGGWWWOK..", "..KOWWGGWWWWOK..", "..KOWWWWWWWWOK..", "..KOWDDDDDDWOK..",
+            "..KOWWWWWWWWOK..", "..KOWDDDDWWWOK..", "..KOOOOOOOOOOK..", "..KKKKKKKKKKKK..",
+        },
+        ["Paket"] = new[]
+        {
+            "................", "......KKKK......", "....KKOYYOKK....", "..KKOYYYYYYOKK..",
+            ".KOYYYYOOYYYYOK.", ".KKKOYYYYYYOKKK.", ".KOOKKKOOKKKMMK.", ".KOOOOOKKMMMMMK.",
+            ".KOOOOOKKMMMMMK.", ".KOWOOOKKMMMMMK.", ".KOWOOOKKMMMMMK.", ".KOOOOOKKMMMMMK.",
+            "..KKOOOKKMMMKK..", "....KKOKKMKK....", "......KKKK......", "................",
+        },
+        ["search"] = new[]
+        {
+            "................", "....KKKKK.......", "...KCCCCCK......", "..KCWWCCCCK.....",
+            ".KCWWCCCCCCK....", ".KCWCCCCCCCK....", ".KCCCCCCCCCK....", ".KCCCCCCCCCK....",
+            ".KCCCCCCCCCK....", "..KCCCCCCCK.....", "...KCCCCCKK.....", "....KKKKKKMK....",
+            "..........KMMK..", "...........KMMK.", "............KMK.", ".............K..",
+        },
+        ["Schrift"] = new[]
+        {
+            "................", "....KK..........", "...KNNK.........", "...KNNK.........",
+            "..KNKKNK........", "..KNKKNK........", ".KNNKKNNK.......", ".KNNNNNNK.......",
+            ".KNNKKNNK.......", "KNNK..KNNK..KK..", "KNNK..KNNK.KRRK.", "KKKK..KKKK.KRRK.",
+            "...........KRKRK", "...........KRKRK", "..........KRRRRK", "..........KKKKKK",
+        },
+        ["Hilfe"] = new[]
+        {
+            "................", "....KKKKKKK.....", "...KNNNNNNNK....", "..KNNWWWWWNNK...",
+            "..KNWWKKKWWNK...", "..KNNKK.KWWNK...", "...KK..KWWNK....", ".....KKWWNK.....",
+            "....KNWWNK......", "....KNWWNK......", ".....KKKK.......", "................",
+            "....KKKKK.......", "....KNWWK.......", "....KNNNK.......", ".....KKK........",
+        },
+    };
+
+
+    private static readonly Dictionary<char, string> Palette16 = new()
+    {
+        ['K'] = "#000000", ['N'] = "#000080", ['B'] = "#0000FF", ['T'] = "#008080", ['C'] = "#00FFFF", ['G'] = "#008000",
+        ['L'] = "#00FF00", ['R'] = "#FF0000", ['M'] = "#800000", ['Y'] = "#FFFF00", ['O'] = "#808000", ['W'] = "#FFFFFF",
+        ['S'] = "#C0C0C0", ['D'] = "#808080", ['P'] = "#800080", ['F'] = "#FF00FF"
+    };
+    /// <summary>Diese Kästchen bilden die Umrisse (einfarbig, TeleText).</summary>
+    private const string UmrissPixel = "KNDG";
+    /// <summary>Videotext-Farben, je Menüpunkt die nächste.</summary>
+    private static readonly string[] TeletextFarben = { "#FFFF00", "#00FFFF", "#00FF00", "#FF00FF", "#FFFFFF", "#FF0000" };
+
+    /// <summary>
+    /// Ein Pixel-Symbol in der Art des Designs ("farbig", "einfarbig", "teletext"); null, wenn es keins gibt.
+    /// nr = Nummer des Menüpunkts (TeleText wechselt damit die Farbe).
+    /// VBA-Vergleich: wie ein Bild aus lauter kleinen Zellen mit Füllfarbe.
+    /// </summary>
+    public static FrameworkElement? PixelSymbol(string name, string art, double groesse, int nr = 0)
+    {
+        if (!PixelSymbole.TryGetValue(name, out var bild)) return null;
+        if (art == "farbig")
+        {
+            var g = new DrawingGroup();
+            g.Children.Add(new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(new Rect(0, 0, 16, 16))));
+            for (int y = 0; y < 16; y++)
+                for (int x = 0; x < 16; x++)
+                    if (Palette16.TryGetValue(bild[y][x], out var f))
+                        g.Children.Add(new GeometryDrawing(Farbumwandler.Pinsel(f), null, new RectangleGeometry(new Rect(x, y, 1, 1))));
+            var img = new Image { Source = new DrawingImage(g), Width = groesse, Height = groesse, Stretch = Stretch.Uniform,
+                                  VerticalAlignment = VerticalAlignment.Center, SnapsToDevicePixels = true };
+            RenderOptions.SetEdgeMode(img, EdgeMode.Aliased);
+            return img;
+        }
+        bool tele = art == "teletext";
+        int schritt = tele ? 2 : 1;
+        var form = new GeometryGroup();
+        for (int y = 0; y < 16; y += schritt)
+            for (int x = 0; x < 16; x += schritt)
+            {
+                // TeleText: ein Block, wenn mindestens 2 seiner 4 Kästchen Umriss sind (sonst wird alles zu dick)
+                int zahl = 0;
+                for (int dy = 0; dy < schritt; dy++)
+                    for (int dx = 0; dx < schritt; dx++)
+                        if (UmrissPixel.Contains(bild[y + dy][x + dx])) zahl++;
+                if (zahl >= (tele ? 2 : 1)) form.Children.Add(new RectangleGeometry(new Rect(x, y, schritt, schritt)));
+            }
+        var p = new Path { Data = form, Width = 16, Height = 16, Stretch = Stretch.None, SnapsToDevicePixels = true };
+        RenderOptions.SetEdgeMode(p, EdgeMode.Aliased);
+        if (tele) p.Fill = Farbumwandler.Pinsel(TeletextFarben[nr % TeletextFarben.Length]);
+        else p.SetBinding(Shape.FillProperty, new Binding("Foreground")
+             { RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(Control), 1) });
+        return new Viewbox { Child = p, Width = groesse, Height = groesse, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Center };
+    }
+
     private static FrameworkElement Pixelbild(string[] bild, double groesse)
     {
         var farben = new Dictionary<char, string>
@@ -286,7 +428,10 @@ public static class Symbole
     {
         // Knopf mit eigenem Inhalt (z. B. Symbol + rote Zahl): nur den Platzhalter darin füllen.
         // Tag "Symbolplatz:<Icon>|<Ersatztext>": Icon aus Designpaket/Piktogrammen, wenn der Stil Icons zeigt, sonst der Ersatztext.
-        if (k.Content is Panel feld)
+        // Anwender 28.12.2026: das Symbol, das wir selbst eingesetzt haben (Tag "Symbol"), ist auch ein Panel.
+        // Das darf hier nicht hängen bleiben, sonst behält der Knopf nach einem Designwechsel das alte Symbol
+        // (z. B. das Win-3.11-Zahnrad). Es wird unten wie Text behandelt und neu gesetzt.
+        if (k.Content is Panel { Tag: not "Symbol" } feld)
         {
             foreach (var platz in feld.Children.OfType<ContentControl>())
                 if (platz.Tag is string t && t.StartsWith("Symbolplatz:"))
@@ -363,8 +508,14 @@ public static class Symbole
                 if (anzeige != text) t.FontSize = 12;
                 // 1.127: feste Zeilenhöhe, sonst machen Zeichen aus einer Ersatzschrift (◀ ▶) die Zeile höher
                 // und der Text sitzt je nach Stil mal unten, mal in der Mitte
-                t.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
-                t.LineHeight = (anzeige != text ? 12 : k.FontSize) * 1.2;
+                // Zeichen aus der Symbolschrift (Zahnrad, Lupe) ohne feste Zeilenhöhe, sonst sitzen sie
+                // je nach Schrift zu tief (Anwender 28.12.2026, DOS)
+                if (zeichen) { t.VerticalAlignment = VerticalAlignment.Center; t.HorizontalAlignment = HorizontalAlignment.Center; }
+                else
+                {
+                    t.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+                    t.LineHeight = (anzeige != text ? 12 : k.FontSize) * 1.2;
+                }
                 k.Content = t;
             }
             else if (k.Content is FrameworkElement { Tag: "Symbol" }) k.Content = text;
@@ -509,12 +660,18 @@ public static class Symbole
     /// <summary>Menüpunkte (auch Untermenüs) mit Icons versehen oder sie wegnehmen.</summary>
     private static void MenueSetzen(ItemCollection punkte, bool zahnrad = false)
     {
+        var stil = Rahmenfarben.Aktuell;
+        double groesse = (stil.MenueSymbolGroesse ?? 16) - 2;
+        double strich = stil.SymbolStrich ?? 1;
+        int nr = 0;
         foreach (var o in punkte)
         {
             if (o is not MenuItem m) continue;
+            nr++;
             // Zahnrad-Menü: feste Symbole in jedem Design (nur die oberste Ebene, Untermenüs wie sonst)
             if (zahnrad && m.Header is string z && ZahnradMenue.FirstOrDefault(p => z.StartsWith(p.Anfang, StringComparison.OrdinalIgnoreCase)).Icon is { } zIcon
-                && Bild(zIcon, 14) is { } zBild)
+                && ((stil.MenueSymbole != null ? PixelSymbol(zIcon, stil.MenueSymbole, groesse + 2, nr - 1) : null)
+                    ?? Bild(zIcon, groesse, strich)) is { } zBild)
             {
                 m.Icon = zBild;
                 if (m.Items.Count > 0) MenueSetzen(m.Items);
@@ -530,7 +687,7 @@ public static class Symbole
                 if (nurPiktos && icon != null && !icon.StartsWith("Pikto_")) icon = null;
                 if (nurPiktos) icon = Win311Ersatz(icon);   // 1.229
                 if (icon != null && icon.StartsWith("Pikto_") && Rahmenfarben.Aktuell.OhnePiktos) icon = null;   // 1.227 Robert
-                if (icon != null) m.Icon = Bild(icon, 14);
+                if (icon != null) m.Icon = Bild(icon, groesse, strich);
                 else if (m.Icon is Path) m.Icon = null;
             }
             if (m.Items.Count > 0) MenueSetzen(m.Items);

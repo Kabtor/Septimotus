@@ -116,6 +116,13 @@ Aufbau**: ein JSON-Objekt. Groß-/Kleinschreibung der Feldnamen ist egal, Farben
 | `KnopfTextH`, `KnopfTextV` | Textlage im Knopf: `"Left"`, `"Center"`, `"Right"` bzw. `"Top"`, `"Center"`, `"Bottom"` |
 | `Gross` | Knopftexte in GROSSBUCHSTABEN |
 | `KnopfSchriftart` | Schriftart der Knöpfe, z. B. `"Bahnschrift"` |
+| `MenueSchriftart` | Schriftart der Menüs, z. B. `"Consolas"` (leer = Segoe UI) |
+| `MenueSchriftGroesse` | Schriftgröße der Menüs (leer = 12) |
+| `MenueHoverSchrift` | Schriftfarbe des Menüpunkts unter der Maus (leer = wie `MenueSchrift`) |
+| `MenueRundung` | Rundung des Menüpunkts unter der Maus in Pixel (leer = 3, 0 = eckig) |
+| `MenueSymbole` | Pixel-Symbole im Zahnrad-Menü: `"farbig"`, `"einfarbig"` (in der Schriftfarbe) oder `"teletext"` (grobe Blöcke). Leer = Linien-Symbole |
+| `MenueSymbolGroesse` | Größe der Symbole im Menü in Pixel (leer = 16) |
+| `SymbolStrich` | Strichstärke der Linien-Symbole als Faktor, z. B. `1.4` für kräftiger (leer = 1) |
 | `Icons` | Symbole auf Knöpfen und in Menüs (`true`/`false`) |
 | `KwAktiv`, `KwHeute` | Kalenderwochen-Leiste: angezeigte Woche / aktuelle Woche |
 | `KnopfSchraeg` | abgeschrägte Knopfecken in Pixel (0 = keine) |

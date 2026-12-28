@@ -48,6 +48,8 @@ public partial class App : Application
 
         // 1.723 (Bericht Bedienbarkeit, Punkt 20): Namen für Bildschirmleser zentral (Oberflaeche/Vorlesen.cs)
         Wochenplaner.Oberflaeche.Vorlesen.Einrichten();
+        // 1.764: Kopieren aus Tabellen nur als Text (Excel verweigerte sonst das Einfügen, Oberflaeche/TabellenKopieren.cs)
+        Wochenplaner.Oberflaeche.TabellenKopieren.Einrichten();
 
         // Jedes Fenster (Hauptfenster, Serie, Link, Meldungen ...) bekommt beim Öffnen unser
         // Symbol. Sonst zeigt Windows das .NET-Logo, weil das Programm über "dotnet" läuft.

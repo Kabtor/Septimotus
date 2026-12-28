@@ -60,6 +60,12 @@
              (z. B. weiße Menüs, Pillen-Knöpfe). Ohne eigenen Wert wie die Leiste. -->
         <SolidColorBrush x:Key="MenueHintergrund"  Color="#2D2D30"/>
         <SolidColorBrush x:Key="MenueSchrift"      Color="#F0F0F0"/>
+        <SolidColorBrush x:Key="MenueHoverSchrift" Color="#F0F0F0"/>
+        <FontFamily x:Key="MenueSchriftart">Segoe UI</FontFamily>
+        <sys:Double x:Key="MenueSchriftGroesse">12</sys:Double>
+        <sys:Double x:Key="MenueSymbolGroesse">16</sys:Double>
+        <CornerRadius x:Key="MenueRundung">3</CornerRadius>
+        <GridLength x:Key="MenueSymbolSpalte">22</GridLength>
         <SolidColorBrush x:Key="MenueSchriftLeise" Color="#B0B0B0"/>
         <SolidColorBrush x:Key="MenueAkzent"       Color="#4FA3E0"/>
         <SolidColorBrush x:Key="KnopfSchrift"      Color="#F0F0F0"/>
@@ -328,8 +334,8 @@
         <Style TargetType="ContextMenu">
             <!-- Schrift fest setzen: sonst erbt das Menü die Schrift des Knopfs, an dem es hängt
                  (beim Zahnrad die Symbolschrift, dann stehen nur Kästchen da) -->
-            <Setter Property="FontFamily" Value="Segoe UI"/>
-            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontFamily" Value="{DynamicResource MenueSchriftart}"/>
+            <Setter Property="FontSize" Value="{DynamicResource MenueSchriftGroesse}"/>
             <Setter Property="FontWeight" Value="Normal"/>
             <Setter Property="FontStyle" Value="Normal"/>
             <Setter Property="Background" Value="{DynamicResource MenueHintergrund}"/>
@@ -372,10 +378,10 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="MenuItem">
-                        <Border x:Name="Rand" Background="{TemplateBinding Background}" CornerRadius="3" Padding="4,5,8,5">
+                        <Border x:Name="Rand" Background="{TemplateBinding Background}" CornerRadius="{DynamicResource MenueRundung}" Padding="4,5,8,5">
                             <Grid>
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="22"/>
+                                    <ColumnDefinition Width="{DynamicResource MenueSymbolSpalte}"/>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="14"/>
@@ -383,13 +389,13 @@
                                 <TextBlock x:Name="Haken" Text="✓" FontWeight="Bold" HorizontalAlignment="Center"
                                            VerticalAlignment="Center" Foreground="{DynamicResource MenueAkzent}" Visibility="Hidden"/>
                                 <!-- 1.84: Symbol (nur bei Stilen mit Symbolen, Symbole.cs), an der Stelle des Hakens -->
-                                <ContentPresenter x:Name="Bild" ContentSource="Icon" Width="16" Height="16"
+                                <ContentPresenter x:Name="Bild" ContentSource="Icon" Width="{DynamicResource MenueSymbolGroesse}" Height="{DynamicResource MenueSymbolGroesse}"
                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                 <ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True"
                                                   VerticalAlignment="Center"/>
                                 <TextBlock Grid.Column="2" Text="{TemplateBinding InputGestureText}" Margin="24,0,0,0"
                                            Foreground="{DynamicResource MenueSchriftLeise}" VerticalAlignment="Center"/>
-                                <Path x:Name="Pfeil" Grid.Column="3" Data="M0,0 L4,4 L0,8 Z" Fill="{DynamicResource MenueSchrift}"
+                                <Path x:Name="Pfeil" Grid.Column="3" Data="M0,0 L4,4 L0,8 Z" Fill="{TemplateBinding Foreground}"
                                       HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed"/>
                                 <!-- Untermenü (z. B. Designs, Blindfisch, Name der Infozeile) -->
                                 <Popup x:Name="PART_Popup" Placement="Right" HorizontalOffset="6" VerticalOffset="-4"
@@ -413,6 +419,7 @@
                             </Trigger>
                             <Trigger Property="IsHighlighted" Value="True">
                                 <Setter TargetName="Rand" Property="Background" Value="{DynamicResource MenueHover}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource MenueHoverSchrift}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Foreground" Value="{DynamicResource SchriftGesperrt}"/>

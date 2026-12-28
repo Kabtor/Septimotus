@@ -107,6 +107,20 @@ public sealed record Rahmenstil(
     /// <summary>Banner höchstens so viel breiter als das Bild selbst (1,5 = oben/unten höchstens ein Drittel weg),
     /// mittig im freien Platz und an den Rändern weich ausgeblendet. null = ganzer freier Platz.</summary>
     public double? BannerStreckung { get; init; }
+    /// <summary>Schriftart der Menüs (null = Segoe UI).</summary>
+    public string? MenueSchriftart { get; init; }
+    /// <summary>Schriftgröße der Menüs (null = 12).</summary>
+    public double? MenueSchriftGroesse { get; init; }
+    /// <summary>Schrift des Menüpunkts unter der Maus (null = MenueSchrift).</summary>
+    public string? MenueHoverSchrift { get; init; }
+    /// <summary>Rundung des Menüpunkts unter der Maus (null = 3).</summary>
+    public double? MenueRundung { get; init; }
+    /// <summary>Pixel-Symbole im Zahnrad-Menü: "farbig" (16 Farben), "einfarbig" (in der Schriftfarbe), "teletext" (grobe Blöcke). null = Linien-Symbole.</summary>
+    public string? MenueSymbole { get; init; }
+    /// <summary>Größe der Symbole im Menü (null = 16).</summary>
+    public double? MenueSymbolGroesse { get; init; }
+    /// <summary>Strichstärke der Linien-Symbole als Faktor (null = 1).</summary>
+    public double? SymbolStrich { get; init; }
     /// <summary>Abgeschrägte Ecken der Knöpfe (oben links und unten rechts) in Pixel. 0 = keine.</summary>
     public double KnopfSchraeg { get; init; }
     /// <summary>Leuchten um die Knöpfe (Farbe). null = keins.</summary>
@@ -248,11 +262,13 @@ public static class Rahmenfarben
         new("Maulwurf",          false, "#F2F2F2", "#8A8A8A", "#111111", "#3D3D3D", "#FFFFFF", "#5A5A5A", "#0050B3", "#0050B3", "#5A5A5A", "#FFE066", "#8A8A8A", "#9A9A9A", "#5A5A5A", "#0050B3", "#FFFFFF", "#0050B3")
             { KnopfSchrift = "#111111", Menue = "#FFFFFF", MenueSchrift = "#111111", MenueSchriftLeise = "#3D3D3D", MenueAkzent = "#0050B3",
               Flaeche = "#E4E4E4", Titel = "#F2F2F2", TitelSchrift = "#111111", TitelDunkel = false, Rundung = 4,
-              KnopfRandDicke = new Thickness(2), KnopfSchriftart = "Verdana", KwAktiv = "#0050B3", KwHeute = "#C25E00" },
+              KnopfRandDicke = new Thickness(2), KnopfSchriftart = "Verdana", KwAktiv = "#0050B3", KwHeute = "#C25E00",
+              MenueSchriftart = "Verdana", MenueSchriftGroesse = 15, MenueSymbolGroesse = 22, SymbolStrich = 1.4 },
         new("Maulwurf dunkel",   true,  "#1A1A1A", "#5A5A5A", "#F2F2F2", "#C8C8C8", "#2A2A2A", "#BDBDBD", "#66B3FF", "#66B3FF", "#8A8A8A", "#3A4A5A", "#7A7A7A", "#6A6A6A", "#9A9A9A", "#66B3FF", "#121212", "#66B3FF")
             { KnopfSchrift = "#F2F2F2", Menue = "#1A1A1A", MenueSchrift = "#F2F2F2", MenueSchriftLeise = "#C8C8C8", MenueAkzent = "#66B3FF",
               Flaeche = "#2A2A2A", Titel = "#1A1A1A", TitelSchrift = "#F2F2F2", TitelDunkel = true, Rundung = 4,
-              KnopfRandDicke = new Thickness(2), KnopfSchriftart = "Verdana", KwAktiv = "#1F5FA8", KwHeute = "#FF9E40" },
+              KnopfRandDicke = new Thickness(2), KnopfSchriftart = "Verdana", KwAktiv = "#1F5FA8", KwHeute = "#FF9E40",
+              MenueSchriftart = "Verdana", MenueSchriftGroesse = 15, MenueSymbolGroesse = 22, SymbolStrich = 1.4 },
         new("Netzplan",          true,  "#1F3A5F", "#16304F", "#FFFFFF", "#C9D6E6", "#1F3A5F", "#FFFFFF", "#9FC3EA", "#5B8FC7", "#2C4A70", "#2C4A70", "#7A8BA0", "#5B7393", "#7D95B5", "#9FC3EA", "#16304F", "#F5B041")
             { Menue = "#FFFFFF", MenueSchrift = "#1F3A5F", MenueSchriftLeise = "#5B7393", MenueAkzent = "#C0392B", KnopfSchrift = "#FFFFFF",
               Flaeche = "#2C4A70", Titel = "#1F3A5F", TitelSchrift = "#FFFFFF", Rundung = 2, KnopfRandDicke = new Thickness(1.5),
@@ -398,7 +414,8 @@ public static class Rahmenfarben
             { KnopfSchrift = "#FFFF00", Menue = "#000000", MenueSchrift = "#FFFFFF", MenueSchriftLeise = "#00FFFF", MenueAkzent = "#FF0000",
               Flaeche = "#0000FF", Titel = "#000000", TitelSchrift = "#FFFF00", Status = "#0000FF", StatusSchrift = "#FFFF00", Rundung = 0,
               KnopfRandDicke = new Thickness(0), KnopfSchriftart = "Consolas, Lucida Console", OhneSymbole = true,
-              KwAktiv = "#FF0000", KwHeute = "#00FF00", Logo = "#FFFFFF" },
+              KwAktiv = "#FF0000", KwHeute = "#00FF00", Logo = "#FFFFFF" ,
+              MenueSchriftart = "Consolas", MenueHoverSchrift = "#FFFF00", MenueRundung = 0, MenueSymbole = "teletext" },
     };
 
     /// <summary>Alte Namen (bis 1.83) auf die neuen abbilden.</summary>
@@ -490,6 +507,12 @@ public static class Rahmenfarben
         Setze("MenueSchrift", s.MenueSchrift ?? (s.Menue == null ? s.Schrift : Lesbar(s.Menue)));
         Setze("MenueSchriftLeise", Mindestens(s.MenueSchriftLeise ?? (s.Menue == null ? s.SchriftLeise : Lesbar(s.Menue, leise: true)), 4.5, menue));
         Setze("MenueAkzent", s.MenueAkzent ?? s.Akzent);
+        Setze("MenueHoverSchrift", s.MenueHoverSchrift ?? s.MenueSchrift ?? (s.Menue == null ? s.Schrift : Lesbar(s.Menue)));
+        r["MenueSchriftart"] = new FontFamily((s.MenueSchriftart ?? "Segoe UI") + ", Segoe UI");
+        r["MenueSchriftGroesse"] = s.MenueSchriftGroesse ?? 12.0;
+        r["MenueRundung"] = new CornerRadius(s.MenueRundung ?? 3);
+        r["MenueSymbolGroesse"] = s.MenueSymbolGroesse ?? 16.0;
+        r["MenueSymbolSpalte"] = new GridLength((s.MenueSymbolGroesse ?? 16.0) + 6);
         Setze("KnopfSchrift", s.KnopfSchrift ?? s.Schrift);
         Setze("FlaecheHintergrund", flaeche);
         Setze("ReiterAktivSchrift", Lesbar(s.Akzent));
