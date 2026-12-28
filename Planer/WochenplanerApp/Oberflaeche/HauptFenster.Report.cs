@@ -120,7 +120,10 @@ public partial class HauptFenster
         // Schnellwahl (in der Zeile mit Von/Bis)
         // Anwender 28.12.2026: die vier Knöpfe bleiben immer nebeneinander; reicht die Breite nicht, rutschen sie
         // nur gemeinsam unter Von/Bis (ein Block in der WrapPanel-Zeile statt vier einzelne Knöpfe).
-        var schnell = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Bottom };
+        // Anwender 28.12.2026: oben etwas Luft, damit der gerutschte Block nicht am Datumsfeld klebt
+        // (in einer Zeile mit Von/Bis ändert der Rand nichts, die Zeile ist durch Beschriftung + Feld höher).
+        var schnell = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Bottom,
+                                       Margin = new Thickness(0, 10, 0, 0) };
         zeitraum.Children.Add(schnell);
         void Schnell(string text, DateOnly a, DateOnly b)
         {
