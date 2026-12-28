@@ -44,7 +44,9 @@ public static class Taskleiste
                 Setzen(speicher, 2, Startbefehl());
                 Setzen(speicher, 4, _markenDatei != null ? "Wochenplaner" : "Septimotus");
                 if (symbol != null) Setzen(speicher, 3, symbol + ",0");
-                Setzen(speicher, 5, kennung);
+                // 1.769: mit Plugin-Logo eine eigene Kennung. Windows merkt sich das Symbol je Kennung sehr hartnäckig
+                // (Symbol-Zwischenspeicher); unter der alten Kennung blieb deshalb das Programmsymbol stehen.
+                Setzen(speicher, 5, _markenDatei != null ? MarkenKennung : kennung);
                 speicher.Commit();
             }
             finally { Marshal.ReleaseComObject(speicher); }
@@ -54,6 +56,9 @@ public static class Taskleiste
 
     private static string? _symbolDatei;
     private static string? _markenDatei;
+
+    /// <summary>1.769: Taskleisten-Kennung, wenn ein Plugin ein Logo mitbringt (eigene Gruppe mit eigenem Symbol).</summary>
+    public const string MarkenKennung = "Wochenplaner.Marke";
 
     /// <summary>
     /// 1.768: Fenstersymbol aus dem Logo eines Plugins (null = keins, dann das Programmsymbol).

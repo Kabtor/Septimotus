@@ -40,6 +40,13 @@ public static class Startbild
     private static string Datei => Path.Combine(
         Fehlerprotokoll.Ordner, "startbild.txt");
 
+    /// <summary>1.769: Logo vom letzten Start (null = keins gemerkt).</summary>
+    public static string? GemerkteMarke()
+    {
+        try { return File.Exists(Datei) && File.ReadAllText(Datei).Trim() is { Length: > 0 } t ? t : null; }
+        catch { return null; }
+    }
+
     /// <summary>Startbild zeigen (kehrt sofort zurück, das Bild läuft nebenher).</summary>
     public static void Zeigen()
     {

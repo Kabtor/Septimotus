@@ -43,7 +43,8 @@ public partial class App : Application
                 e.ExceptionObject as Exception ?? new Exception(e.ExceptionObject?.ToString()), vonHand: true);
         // Muss vor dem ersten Fenster passieren, sonst merkt sich die Taskleiste die alte Gruppe.
         // VBA-Vergleich: wie ein "Declare Function ... Lib "shell32"" – wir rufen Windows direkt auf.
-        try { SetCurrentProcessExplicitAppUserModelID(TaskleistenKennung); }
+        // 1.769: Hatte der letzte Start ein Logo aus einem Plugin, gleich die eigene Kennung dafür (Oberflaeche/Taskleiste.cs)
+        try { SetCurrentProcessExplicitAppUserModelID(Startbild.GemerkteMarke() != null ? Taskleiste.MarkenKennung : TaskleistenKennung); }
         catch (Exception f) { Wochenplaner.Daten.Fehlerprotokoll.Schreiben("Taskleisten-Kennung", f); }
 
         // 1.723 (Bericht Bedienbarkeit, Punkt 20): Namen für Bildschirmleser zentral (Oberflaeche/Vorlesen.cs)
