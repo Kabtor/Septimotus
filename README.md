@@ -6,7 +6,8 @@ richtigen Datenbank im Hintergrund, mehreren gleichzeitigen Nutzern und
 Warnungen, bevor etwas schiefgeht (Fahrzeug doppelt belegt, Führerschein oder
 Qualifikation fehlt, Person abwesend).
 
-**Website:** https://septimotus.de/ · Projektseite auf GitHub: https://kabtor.github.io/Septimotus/
+**Website:** https://septimotus.de/ · Projektseite auf GitHub: https://kabtor.github.io/Septimotus/ ·
+**Eigene Plugins schreiben:** [Plugin-Dokumentation](docs/plugins/README.md)
 
 Desktop-Programm für Windows (WPF, .NET 9), Oberfläche auf Deutsch.
 
@@ -103,6 +104,11 @@ ohne `Database=`) laufen sie zusätzlich gegen einen SQL Server.
 Ein Plugin ist eine DLL mit einer Klasse, die `IPlanerPlugin` umsetzt
 (`Planer/WochenplanerApp/Erweiterungen/PluginSchnittstelle.cs`). Das kleinste
 Beispiel steht in `Planer/Plugins/TestPlugin`.
+
+**Dokumentation:** [Plugins für Septimotus](docs/plugins/README.md) mit
+[Plugin selbst erstellen](docs/plugins/plugin-erstellen.md) (Schritt für Schritt)
+und [Funktionen nach Thema](docs/plugins/funktionen.md) (alles, was ein Plugin
+kann, mit Beispielen).
 
 - Für alle einspielen: Grunddaten › Erweiterungen (nur Rolle Administrator).
 - Nur für sich selbst: Zahnrad › Designs …, ganz unten „Nur für mich“.
