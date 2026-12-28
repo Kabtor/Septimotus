@@ -407,8 +407,10 @@ public partial class HauptFenster
                 }
             }
             catch { /* einzelner kaputter Termin: überspringen */ }
+            ComFreigeben(termin);   // 1.765: sofort zurückgeben, sonst gehen Outlook die Ressourcen aus
             t = gefunden.GetNext();
         }
+        ComFreigeben(gefunden); ComFreigeben(eintraege);
         return liste;
     }
 }

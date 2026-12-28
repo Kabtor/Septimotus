@@ -146,6 +146,14 @@ public static class Symbole
 
     /// <summary>Ein Icon als Bild, in der Schriftfarbe des Knopfs/Menüpunkts darum herum.</summary>
     public static FrameworkElement? Bild(string name, double groesse = 15, double strich = 1)
+        => BildMitStrich(name, groesse, strich);
+
+    /// <summary>
+    /// Alte Form mit zwei Werten, unverändert für fertige Plugins (sonst MissingMethodException, Lehre aus 1.618).
+    /// </summary>
+    public static FrameworkElement? Bild(string name, double groesse) => BildMitStrich(name, groesse, 1);
+
+    private static FrameworkElement? BildMitStrich(string name, double groesse, double strich)
     {
         if (name == "Farbig_Win311") return Win311Bild(groesse);
         if (name == "Farbig_Palme311") return Pixelbild(Palme311, groesse);   // 1.229

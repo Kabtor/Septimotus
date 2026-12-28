@@ -191,21 +191,38 @@ public partial class HauptFenster
         {
             try
             {
-                if (endeSelbst && (DateTime)t.End <= DateTime.Today) continue;
+                if (endeSelbst && (DateTime)t.End <= DateTime.Today) { ComFreigeben(t); continue; }
                 int? id = int.TryParse(Eigenschaft(t, "WochenplanerId"), out int n) ? n : null;
                 liste.Add((new KalenderIst((string)t.EntryID, id, Eigenschaft(t, "WochenplanerStand"), (DateTime)t.Start, (DateTime)t.End,
                                            (bool)t.AllDayEvent, ((string?)t.Subject ?? "").Trim(), ((string?)t.Location ?? "").Trim()), t));
             }
-            catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
+            catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); ComFreigeben(t); }
             if (liste.Count > 2000) break;
         }
+        ComFreigeben(gefunden); ComFreigeben(eintraege);
         return liste;
     }
 
     private static string? Eigenschaft(dynamic termin, string name)
     {
-        dynamic? e = termin.UserProperties.Find(name);
-        return e == null ? null : Convert.ToString(e.Value);
+        dynamic felder = termin.UserProperties;
+        dynamic? e = felder.Find(name);
+        try { return e == null ? null : Convert.ToString(e.Value); }
+        finally { ComFreigeben(e); ComFreigeben(felder); }
+    }
+
+    /// <summary>
+    /// 1.765 (Anwender 28.12.2026: Outlook meldete „Outlook hat alle freigegebenen Ressourcen verbraucht“):
+    /// Jedes Outlook-Objekt, das der Planer anfasst (Termin, Feld, Liste), bleibt offen, bis .NET irgendwann
+    /// aufräumt. Bei Exchange darf ein Programm aber nur eine begrenzte Zahl (etwa 250) gleichzeitig offen
+    /// haben. Darum jedes Objekt gleich nach Gebrauch zurückgeben.
+    /// VBA-Vergleich: Set t = Nothing in jeder Schleifenrunde – in VBA passiert das beim Verlassen von selbst,
+    /// in C# muss man es mit Marshal.ReleaseComObject ausdrücklich tun.
+    /// </summary>
+    internal static void ComFreigeben(object? o)
+    {
+        try { if (o != null && System.Runtime.InteropServices.Marshal.IsComObject(o)) System.Runtime.InteropServices.Marshal.ReleaseComObject(o); }
+        catch (Exception) { /* schon freigegeben */ }
     }
 
     /// <summary>Ein Kalender: lesen, vergleichen, neu/ändern/löschen. Ergebnis: Anzahl je Art.</summary>
@@ -214,25 +231,36 @@ public partial class HauptFenster
         List<(KalenderIst Ist, dynamic Termin)> gelesen = KalenderLesen(ordner);
         var termine = new Dictionary<string, dynamic>();
         foreach (var (ist, t) in gelesen) termine[ist.EntryId] = t;
-        var schritte = OutlookKalender.Abgleichen(soll, gelesen.Select(g => g.Ist).ToList());
         int neu = 0, geaendert = 0, weg = 0;
-        foreach (var s in schritte)
+        try
         {
-            switch (s.Art)
+            var schritte = OutlookKalender.Abgleichen(soll, gelesen.Select(g => g.Ist).ToList());
+            foreach (var s in schritte)
             {
-                case KalenderArt.Neu:
-                    TerminFuellen(ordner.Items.Add(1), s.Soll!);   // 1 = olAppointmentItem
-                    neu++;
-                    break;
-                case KalenderArt.Aendern:
-                    TerminFuellen(termine[s.EntryId!], s.Soll!);
-                    geaendert++;
-                    break;
-                case KalenderArt.Loeschen:
-                    termine[s.EntryId!].Delete();
-                    weg++;
-                    break;
+                switch (s.Art)
+                {
+                    case KalenderArt.Neu:
+                        dynamic liste = ordner.Items;
+                        dynamic neuer = liste.Add(1);   // 1 = olAppointmentItem
+                        try { TerminFuellen(neuer, s.Soll!); }
+                        finally { ComFreigeben(neuer); ComFreigeben(liste); }
+                        neu++;
+                        break;
+                    case KalenderArt.Aendern:
+                        TerminFuellen(termine[s.EntryId!], s.Soll!);
+                        geaendert++;
+                        break;
+                    case KalenderArt.Loeschen:
+                        termine[s.EntryId!].Delete();
+                        weg++;
+                        break;
+                }
             }
+        }
+        finally
+        {
+            // 1.765: alle gelesenen Termine zurückgeben (siehe ComFreigeben)
+            foreach (var (_, t) in gelesen) ComFreigeben(t);
         }
         return (neu, geaendert, weg);
     }
