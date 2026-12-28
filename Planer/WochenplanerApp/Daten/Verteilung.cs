@@ -40,7 +40,7 @@ public sealed class VerteilungsEinstellung
     public int Teamgroesse { get; set; } = 3;
     public int Planungsfenster { get; set; } = 20;
     public int FesteWochen { get; set; } = 6;
-    /// <summary>Regionen, z. B. "West=MM; Ost=SMÜ,BIE" (Kurznamen der Standorte).</summary>
+    /// <summary>Regionen, z. B. "West=NOR; Ost=SÜD,HAF" (Kurznamen der Standorte).</summary>
     public string Regionen { get; set; } = "";
     /// <summary>Dienst: Tage eines Blocks (Mo = 1 … So = 7).</summary>
     public HashSet<int> Blocktage { get; set; } = new() { 5, 6, 7 };

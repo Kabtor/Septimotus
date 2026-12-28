@@ -245,7 +245,7 @@ public partial class PlanerDatenbank
         return (org ?? "", null);
     }
 
-    /// <summary>Regionen aus den Standorten (Spalte set_region), z. B. "Ost=BIE,SMÜ; West=MM".</summary>
+    /// <summary>Regionen aus den Standorten (Spalte set_region), z. B. "Ost=HAF,SÜD; West=NOR".</summary>
     private string RegionenVorgabe()
     {
         var regionen = new SortedDictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);

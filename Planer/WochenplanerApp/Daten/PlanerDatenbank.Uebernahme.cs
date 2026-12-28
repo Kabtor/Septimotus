@@ -40,7 +40,7 @@ public sealed class UebernahmeStand
     /// <summary>Erledigt-Symbol -> id (genau).</summary>
     public Dictionary<string, int> Status { get; } = new();
     public List<UebernahmeFahrzeugInfo> Fahrzeuge { get; } = new();
-    /// <summary>Fahrzeuggruppe: Kürzel ("BIE") -> (id, Name).</summary>
+    /// <summary>Fahrzeuggruppe: Kürzel ("HAF") -> (id, Name).</summary>
     public Dictionary<string, (int Id, string? Name)> Fahrzeuggruppen { get; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, int> Qualifikationen { get; } = new(StringComparer.OrdinalIgnoreCase);
     public HashSet<string> Fuehrerscheine { get; } = new(StringComparer.OrdinalIgnoreCase);

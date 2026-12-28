@@ -405,7 +405,7 @@ public class VerteilungFenster : Window
             personen = Zeile("Personen je Block", Feld(e.PersonenJeBlock.ToString()), "So viele haben gleichzeitig Dienst", 60);
         var fenster = Zeile("Vorschau (Wochen)", Feld(e.Planungsfenster.ToString()), "So viele Wochen rechnet die Vorschau voraus", 60);
         if (art != VerteilungsArt.Team)
-            regionen = Zeile("Regionen", Feld(e.Regionen), "Name=Standorte, getrennt mit Strichpunkt, z. B. West=MM; Ost=SMÜ,BIE", 300);
+            regionen = Zeile("Regionen", Feld(e.Regionen), "Name=Standorte, getrennt mit Strichpunkt, z. B. West=NOR; Ost=SÜD,HAF", 300);
 
         var tage = new List<CheckBox>();
         CheckBox? mo = null, don = null, andere = null, bevorzugen = null;

@@ -60,6 +60,43 @@ public class AuftraegeTests
     }
 
     [TestMethod]
+    public void Platzhalter_verbindet_nichts_Listennummer_im_Text_zaehlt()
+    {
+        // 28.12.2026: Einträge mit Platzhalter statt Nummer zählten bei jedem Auftrag mit demselben Platzhalter.
+        // Jetzt zählt bei Aufträgen mit Listen-Nummer die Nummer in Tätigkeit/Hinweis, auch nach der echten Nummer.
+        Assert.IsTrue(PoolAuftrag.IstPlatzhalter("folgt"));
+        Assert.IsTrue(PoolAuftrag.IstPlatzhalter("6no"));
+        Assert.IsFalse(PoolAuftrag.IstPlatzhalter("64100426"));
+        using var t = new Testdatenbank();
+        var db = t.Db;
+        if (!db.HatAuftragspool) Assert.Inconclusive("Testdatenbank ohne Auftragspool");
+        db.PoolListeAbgleichen("liste", new()
+        {
+            new() { ListenNr = "901-24X", AuftragNr = "folgt", Bereich = "Liste" },
+            new() { ListenNr = "902-24X", AuftragNr = "folgt", Bereich = "Liste" },
+            new() { ListenNr = "903-24X", AuftragNr = "77770001", Bereich = "Liste" },
+        }, a => a.ListenNr);
+        int m = Convert.ToInt32(t.Wert("SELECT MIN(id) FROM mitarbeiter"));
+        void E(string datum, string? nr, string taet) =>
+            t.Sql("INSERT INTO einsatz (abteilung_id, datum, mitarbeiter_id, auftrag_nr, taetigkeit) VALUES (1, @d, @m, @n, @t)",
+                  ("@d", datum), ("@m", m), ("@n", (object?)nr ?? DBNull.Value), ("@t", taet));
+        E("2031-03-03", "folgt", "Arbeit 901-24X Ort");
+        E("2031-03-04", "folgt", "Arbeit 901-24X Ort");
+        E("2031-03-05", "folgt", "andere Arbeit ohne Nummer");
+        E("2031-03-06", "folgt", "Arbeit 903-24X vor der Nummer");
+        E("2031-03-07", "77770001", "Arbeit 903-24X mit Nummer");   // zählt einmal, nicht doppelt
+        E("2031-03-08", null, "Arbeit 1901-24X");                    // anderes Wort
+        var pool = db.PoolLaden().Where(a => a.Quelle == "liste").ToDictionary(a => a.ListenNr!);
+        Assert.AreEqual(2, pool["901-24X"].Eingeplant);
+        Assert.AreEqual(new DateOnly(2031, 3, 4), pool["901-24X"].LetzterTag);
+        Assert.AreEqual(0, pool["902-24X"].Eingeplant);
+        Assert.AreEqual(2, pool["903-24X"].Eingeplant);
+        Assert.AreEqual(2, db.PoolHistorie(pool["901-24X"]).Tage.Count);
+        Assert.AreEqual(0, db.PoolHistorie(pool["902-24X"]).Tage.Count);
+        Assert.AreEqual(2, db.PoolHistorie(pool["903-24X"]).Tage.Count);
+    }
+
+    [TestMethod]
     public void Ordner_abgleichen_zieht_Ablage_nach_und_setzt_Fremde_auf_weg()
     {
         using var t = new Testdatenbank();

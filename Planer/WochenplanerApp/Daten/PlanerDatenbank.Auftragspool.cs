@@ -184,16 +184,18 @@ public partial class PlanerDatenbank
                 if (nr.Length > 0)
                     imPlan[nr] = (Convert.ToInt32(r["n"]), AlsDatum(r["erster"]), AlsDatum(r["letzter"]));
             });
-        foreach (var a in liste)
+        void Dazu(PoolAuftrag a, int n, DateOnly erster, DateOnly letzter)
         {
-            foreach (var nr in new[] { a.AuftragNr, a.BestellNr })
-                if (nr != null && imPlan.TryGetValue(nr, out var p))
-                {
-                    a.Eingeplant += p.N;
-                    a.ErsterTag = a.ErsterTag is { } e && e < p.Erster ? e : p.Erster;
-                    a.LetzterTag = a.LetzterTag is { } l && l > p.Letzter ? l : p.Letzter;
-                }
+            a.Eingeplant += n;
+            a.ErsterTag = a.ErsterTag is { } e && e < erster ? e : erster;
+            a.LetzterTag = a.LetzterTag is { } l && l > letzter ? l : letzter;
         }
+        foreach (var a in liste)
+            foreach (var nr in new[] { a.AuftragNr, a.BestellNr })
+                // 28.12.2026: Platzhalter (z. B. „folgt“) verbinden nichts – sonst bekam jeder Auftrag mit demselben
+                // Platzhalter alle Einträge aller anderen (Beispiel: 147× bei vielen Aufträgen ohne Nummer).
+                if (!PoolAuftrag.IstPlatzhalter(nr) && imPlan.TryGetValue(nr!.Trim(), out var p)) Dazu(a, p.N, p.Erster, p.Letzter);
+        ListenNummerImPlan(liste, Dazu);
         return liste;
     }
 
@@ -545,37 +547,90 @@ public partial class PlanerDatenbank
     /// <summary>Eine Verschiebung (Eintrag mit der Maus an einen anderen Tag/zu jemand anderem gezogen).</summary>
     public sealed record PoolVerschiebung(DateTime? Am, DateOnly? VonDatum, DateOnly? NachDatum, string? VonWem, string? NachWem);
 
-    /// <summary>Alle Plan-Einträge mit dieser Auftrags- oder Bestellnummer und alle gemerkten Verschiebungen.</summary>
+    /// <summary>
+    /// 28.12.2026: Aufträge mit Listen-Nummer zählen auch Plan-Einträge, in deren Tätigkeit oder Hinweis die Listen-Nummer
+    /// steht – nötig, solange es noch keine echte Auftragsnummer gab (dann steht im Eintrag nur ein Platzhalter) und
+    /// danach, damit diese alten Einträge bei der echten Nummer mitzählen. Einträge, die schon über die echte Nummer
+    /// zählen, nicht doppelt. VBA-Vergleich: zusätzlich ZÄHLENWENN(Tätigkeit; "*" &amp; Listennummer &amp; "*").
+    /// </summary>
+    private void ListenNummerImPlan(List<PoolAuftrag> liste, Action<PoolAuftrag, int, DateOnly, DateOnly> dazu)
+    {
+        var jeNr = liste.Where(a => !string.IsNullOrWhiteSpace(a.ListenNr) && a.ListenNr!.Trim().Length >= 3)
+                        .GroupBy(a => a.ListenNr!.Trim(), StringComparer.OrdinalIgnoreCase)
+                        .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+        if (jeNr.Count == 0) return;
+        // Nur Einträge lesen, die so eine Nummer überhaupt enthalten können (haben alle Nummern einen Bindestrich:
+        // nur Texte mit Bindestrich) – spart auf entfernten Datenbanken viel Lesen.
+        string filter = jeNr.Keys.All(k => k.Contains('-')) ? "(taetigkeit LIKE '%-%' OR hinweis LIKE '%-%')" : "(taetigkeit IS NOT NULL OR hinweis IS NOT NULL)";
+        var treffer = new Dictionary<PoolAuftrag, (int N, DateOnly Erster, DateOnly Letzter)>();
+        Abfrage($"SELECT auftrag_nr, datum, taetigkeit, hinweis FROM einsatz WHERE datum IS NOT NULL AND {filter}", r =>
+        {
+            var woerter = PoolAuftrag.NummernWoerter((Text(r, "taetigkeit") ?? "") + " " + (Text(r, "hinweis") ?? "")).ToList();
+            if (woerter.Count == 0) return;
+            string? eigene = Text(r, "auftrag_nr")?.Trim();
+            var tag = AlsDatum(r["datum"]);
+            foreach (var w in woerter)
+                if (jeNr.TryGetValue(w, out var auftraege))
+                    foreach (var a in auftraege)
+                    {
+                        // zählt schon über die echte Auftrags-/Bestellnummer
+                        if (!PoolAuftrag.IstPlatzhalter(eigene) && (string.Equals(eigene, a.AuftragNr?.Trim(), StringComparison.OrdinalIgnoreCase)
+                                                                   || string.Equals(eigene, a.BestellNr?.Trim(), StringComparison.OrdinalIgnoreCase))) continue;
+                        var t = treffer.TryGetValue(a, out var alt) ? alt : (N: 0, Erster: tag, Letzter: tag);
+                        treffer[a] = (t.N + 1, t.Erster < tag ? t.Erster : tag, t.Letzter > tag ? t.Letzter : tag);
+                    }
+        });
+        foreach (var (a, t) in treffer) dazu(a, t.N, t.Erster, t.Letzter);
+    }
+
+    /// <summary>Alle Plan-Einträge mit dieser Auftrags- oder Bestellnummer (oder der Listen-Nummer im Text) und alle gemerkten Verschiebungen.</summary>
     public (List<PoolPlanTag> Tage, List<PoolVerschiebung> Verschoben) PoolHistorie(PoolAuftrag a)
     {
         var tage = new List<PoolPlanTag>();
         var verschoben = new List<PoolVerschiebung>();
-        var nummern = new[] { a.AuftragNr, a.BestellNr }.Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n!.Trim()).Distinct().ToList();
-        if (nummern.Count == 0) return (tage, verschoben);
-        var par = nummern.Select((n, i) => ($"@n{i}", (object?)n)).ToArray();
-        string liste = string.Join(", ", par.Select(p => p.Item1));
+        // 28.12.2026: Platzhalter statt Nummer verbinden nichts; dafür zählt die Listen-Nummer in Tätigkeit/Hinweis
+        var nummern = new[] { a.AuftragNr, a.BestellNr }.Where(n => !PoolAuftrag.IstPlatzhalter(n)).Select(n => n!.Trim()).Distinct().ToList();
+        string? listenNr = a.ListenNr?.Trim() is { Length: >= 3 } ln ? ln : null;
+        if (nummern.Count == 0 && listenNr == null) return (tage, verschoben);
+        var par = nummern.Select((n, i) => ($"@n{i}", (object?)n)).ToList();
+        string liste = par.Count > 0 ? string.Join(", ", par.Select(p => p.Item1)) : "NULL";
+        string bedingung = $"e.auftrag_nr IN ({liste})";
+        if (listenNr != null)
+        {
+            bedingung = $"({bedingung} OR e.taetigkeit LIKE @l OR e.hinweis LIKE @l)";
+            par.Add(("@l", "%" + listenNr + "%"));   // grob vorfiltern, genau prüft unten NummernWoerter
+        }
+        var gesehen = new HashSet<int>();
         Abfrage($"""
-            SELECT e.id, e.datum, e.taetigkeit, e.neu_planen_grund, e.info_titel,
+            SELECT e.id, e.datum, e.auftrag_nr, e.taetigkeit, e.hinweis, e.neu_planen_grund, e.info_titel,
                    m.anzeigename, m.vorname, m.nachname, s.name AS standort, es.symbol, es.beschreibung
             FROM einsatz e
             LEFT JOIN mitarbeiter m ON m.id = e.mitarbeiter_id
             LEFT JOIN standort s ON s.id = e.standort_id
             LEFT JOIN erledigt_status es ON es.id = e.status_id
-            WHERE e.auftrag_nr IN ({liste}) AND e.datum IS NOT NULL   -- 1.281: ohne TRIM, sonst hilft der Index nicht
+            WHERE {bedingung} AND e.datum IS NOT NULL   -- 1.281: ohne TRIM, sonst hilft der Index nicht
             ORDER BY e.datum, e.id
             """, r =>
             {
+                int id = Convert.ToInt32(r["id"]);
+                if (!gesehen.Add(id)) return;
+                // Treffer nur über die Listen-Nummer: sie muss als eigenes Wort im Text stehen (nicht „1257-24G“)
+                if (listenNr != null && !nummern.Contains((Text(r, "auftrag_nr") ?? "").Trim(), StringComparer.OrdinalIgnoreCase)
+                    && !PoolAuftrag.NummernWoerter((Text(r, "taetigkeit") ?? "") + " " + (Text(r, "hinweis") ?? ""))
+                                   .Contains(listenNr, StringComparer.OrdinalIgnoreCase)) return;
                 string wer = Text(r, "anzeigename") ?? string.Join(" ", new[] { Text(r, "vorname"), Text(r, "nachname") }.Where(x => x != null));
                 if (string.IsNullOrWhiteSpace(wer)) wer = "Info " + (Text(r, "info_titel") ?? Text(r, "standort") ?? "");
-                tage.Add(new PoolPlanTag(Convert.ToInt32(r["id"]), AlsDatum(r["datum"]), wer.Trim(), Text(r, "taetigkeit"),
+                tage.Add(new PoolPlanTag(id, AlsDatum(r["datum"]), wer.Trim(), Text(r, "taetigkeit"),
                                          Text(r, "beschreibung") ?? Text(r, "symbol"), Text(r, "neu_planen_grund")));
-            }, par);
+            }, par.ToArray());
+        if (par.Count == 0 || nummern.Count == 0) return (tage, verschoben);
+        var nurNummern = par.Where(p => p.Item1 != "@l").ToArray();
         try
         {
             Abfrage($"SELECT am, von_datum, nach_datum, von_wem, nach_wem FROM auftrag_verlauf WHERE auftrag_nr IN ({liste}) ORDER BY am", r =>
                 verschoben.Add(new PoolVerschiebung(
                     DateTime.TryParse(T(r["am"]), CultureInfo.InvariantCulture, DateTimeStyles.None, out var z) ? z : null,
-                    AlsDatumOderNull(r["von_datum"]), AlsDatumOderNull(r["nach_datum"]), T(r["von_wem"]), T(r["nach_wem"]))), par);
+                    AlsDatumOderNull(r["von_datum"]), AlsDatumOderNull(r["nach_datum"]), T(r["von_wem"]), T(r["nach_wem"]))), nurNummern);
         }
         catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); /* ältere Datenbank ohne Tabelle: nur keine Verschiebungen */ }
         return (tage, verschoben);

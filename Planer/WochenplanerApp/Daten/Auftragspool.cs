@@ -160,6 +160,17 @@ public sealed class PoolAuftrag
     public bool HatNummer(string? nr) => !string.IsNullOrWhiteSpace(nr)
         && new[] { AuftragNr, BestellNr, ListenNr }.Any(n => string.Equals(n?.Trim(), nr.Trim(), StringComparison.OrdinalIgnoreCase));
     public string DatumText => OrdnerDatum is { } d ? d.ToString("dd.MM.yy") : "";
+
+    /// <summary>
+    /// Platzhalter statt einer echten Nummer (z. B. „folgt“ oder ein Kürzel für „noch keine Nummer“): keine Folge von
+    /// mindestens 4 Ziffern. Platzhalter verbinden keine Plan-Einträge mit dem Auftrag, sonst zählten alle Einträge
+    /// mit demselben Platzhalter bei jedem Auftrag mit. VBA-Vergleich: Not (Text Like "*####*").
+    /// </summary>
+    public static bool IstPlatzhalter(string? nr) => string.IsNullOrWhiteSpace(nr) || !Regex.IsMatch(nr, @"\d{4}");
+
+    /// <summary>Wörter eines Textes, wie eine Listen-Nummer darin stehen kann (Buchstaben, Ziffern, Bindestrich).</summary>
+    public static IEnumerable<string> NummernWoerter(string? text) =>
+        string.IsNullOrEmpty(text) ? Array.Empty<string>() : Regex.Split(text, @"[^\w-]+").Where(w => w.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase);
     public string MarkierungText => Markiert ? MarkierungName : "";
 
     /// <summary>

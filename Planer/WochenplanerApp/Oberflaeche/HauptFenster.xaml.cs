@@ -1337,7 +1337,7 @@ public partial class HauptFenster : Window
         // F5 = Woche neu laden (z. B. wenn jemand anderes etwas geändert hat)
         if (e.Key == Key.F5)
         {
-            Erweiterungen.NeuLaden.Ausfuehren();   // 1.495: Plugins dürfen mitmachen (z. B. Excel-Übergang sofort abgleichen)
+            Erweiterungen.NeuLaden.Ausfuehren();   // 1.495: Plugins dürfen mitmachen (z. B. sofort abgleichen)
             ZeigeWoche(_angezeigterMontag);
             e.Handled = true;
             return;

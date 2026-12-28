@@ -2,7 +2,7 @@
 //  PlanerDatenbank.InfoGruppen.cs – Infos auch für Gruppen ohne Standort (1.534)
 // =====================================================================
 //  Wunsch Anwender 13.12.2026: Serientermine (und Infos) nicht nur in den
-//  Infozeilen von MM, BIE, SMÜ, sondern auch bei Rollen-Gruppen wie
+//  Infozeilen der Standorte, sondern auch bei Rollen-Gruppen wie
 //  Ausbildung, Steuerung, SB – zeitlich begrenzt, ohne feste Infozeile.
 //
 //  Infos hängen im Planer an einem Standort (einsatz.standort_id). Darum
