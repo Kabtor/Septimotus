@@ -58,7 +58,8 @@ public partial class App : Application
             new RoutedEventHandler((fenster, _) =>
             {
                 if (fenster is not Window w) return;
-                if (w.Icon == null && Symbol.Value is { } symbol) w.Icon = symbol;
+                // 1.768: Logo vom Plugin (Taskleiste.MarkenSymbol) hat Vorrang vor dem Programmsymbol
+                if (w.Icon == null && (Taskleiste.MarkenSymbol ?? Symbol.Value) is { } symbol) w.Icon = symbol;
                 // 1.403: Symbol, Name und Kennung auch fest am Fenster für die Taskleisten-Gruppe
                 // (Oberflaeche/Taskleiste.cs). Die Kennung allein reichte nicht: dann zeigte Windows
                 // ein leeres Fenster-Symbol, weil es keine passende Verknüpfung fand.
@@ -126,6 +127,7 @@ public partial class App : Application
         ShutdownMode = ShutdownMode.OnMainWindowClose;
         haupt.Show();
         haupt.PluginsStarten();   // Plugins laden und starten (Oberflaeche/HauptFenster.Erweiterungen.cs)
+        Taskleiste.MarkeSetzen(DesignPakete.LogoVonPlugin);   // 1.768: Symbol aus dem Plugin-Logo (auch für offene Fenster)
         Startbild.MarkeMerken(DesignPakete.LogoVonPlugin);   // Logo fürs nächste Startbild (ohne Plugin: Septimotus)
         haupt.GemerkteFensterOeffnen();   // Oberflaeche/HauptFenster.Fenster.cs
         haupt.UpdatePruefen();   // neue Version? automatisch oder mit Rückfrage (Oberflaeche/HauptFenster.Aktualisierung.cs)

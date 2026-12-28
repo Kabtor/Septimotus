@@ -47,6 +47,9 @@ public static class Startbild
         string? logo = null;
         try { if (File.Exists(Datei)) logo = File.ReadAllText(Datei).Trim(); } catch { /* dann neutral */ }
         if (string.IsNullOrWhiteSpace(logo)) logo = null;
+        // 1.768: Logo vom letzten Start gleich als Fenster- und Taskleistensymbol (sonst stand bis zum Laden der Plugins
+        // kurz das Programmsymbol in der Taskleiste)
+        Taskleiste.MarkeSetzen(logo);
         string version = "";
         try { version = Programmversion.Text; } catch { }
 
@@ -151,7 +154,7 @@ public static class Startbild
                                    Effect = new DropShadowEffect { BlurRadius = 18, ShadowDepth = 3, Opacity = 0.45 } }
         };
         flaeche.Clip = new RectangleGeometry(new Rect(0, 0, B, H), 14, 14);
-        try { w.Icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri("pack://application:,,,/Bilder/wochenplaner.ico", UriKind.Absolute)); } catch { }
+        try { w.Icon = Taskleiste.MarkenSymbol ?? System.Windows.Media.Imaging.BitmapFrame.Create(new Uri("pack://application:,,,/Bilder/wochenplaner.ico", UriKind.Absolute)); } catch { }
         // Hängt der Start ganz, verschwindet das Bild spätestens nach einer Minute von selbst
         var notaus = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
         notaus.Tick += (_, _) => { notaus.Stop(); Schliessen(); };
