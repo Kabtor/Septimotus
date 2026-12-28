@@ -175,12 +175,23 @@ public partial class HauptFenster
         var liste = new List<(KalenderIst, dynamic)>();
         dynamic eintraege = ordner.Items;
         string ab = DateTime.Today.ToString("g");
-        dynamic gefunden = eintraege.Restrict($"[Categories] = '{OutlookKalender.Kategorie}' AND [End] > '{ab}'");
+        // 1.761 (fehler.log eines Kollegen, 28.12.2026): bei manchen freigegebenen Kalendern meldet Outlook beim Filter
+        // „Die End-Eigenschaft ist unbekannt“. Dann nur nach der Kategorie filtern und das Ende hier selbst prüfen.
+        // VBA-Vergleich: On Error Resume Next um Items.Restrict, danach einfacherer Filter + If im Schleifenrumpf.
+        bool endeSelbst = false;
+        dynamic gefunden;
+        try { gefunden = eintraege.Restrict($"[Categories] = '{OutlookKalender.Kategorie}' AND [End] > '{ab}'"); }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            gefunden = eintraege.Restrict($"[Categories] = '{OutlookKalender.Kategorie}'");
+            endeSelbst = true;
+        }
         dynamic? t = gefunden.GetFirst();
         for (; t != null; t = gefunden.GetNext())
         {
             try
             {
+                if (endeSelbst && (DateTime)t.End <= DateTime.Today) continue;
                 int? id = int.TryParse(Eigenschaft(t, "WochenplanerId"), out int n) ? n : null;
                 liste.Add((new KalenderIst((string)t.EntryID, id, Eigenschaft(t, "WochenplanerStand"), (DateTime)t.Start, (DateTime)t.End,
                                            (bool)t.AllDayEvent, ((string?)t.Subject ?? "").Trim(), ((string?)t.Location ?? "").Trim()), t));
