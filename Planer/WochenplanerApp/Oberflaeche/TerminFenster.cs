@@ -55,7 +55,7 @@ public class TerminFenster : Window
     private readonly Func<int, IList<TeamMitglied>>? _teamVon;
 
     /// <summary>
-    /// 1.487 (Wunsch 08.12.2026): Team über eine Team-Org (z. B. AuS): Org-Text -> die anderen mit dieser Org am Tag
+    /// 1.487 (Wunsch 08.12.2026): Team über eine Team-Org (z. B. Spezialteam): Org-Text -> die anderen mit dieser Org am Tag
     /// (null = keine Team-Org). Wird nach dem Anlegen gesetzt und zeigt dann gleich die Kopfleiste neu.
     /// </summary>
     private Func<string, IList<TeamMitglied>?>? _teamOrgVon;
@@ -553,7 +553,7 @@ public class TerminFenster : Window
     }
 
     /// <summary>
-    /// 1.445: Steht in "feld" eine Nummer, die der Planer kennt (AuS-MS-Nummer, Auftrags- oder Bestellnummer,
+    /// 1.445: Steht in "feld" eine Nummer, die der Planer kennt (Nummer eines Plugins, Auftrags- oder Bestellnummer,
     /// auch nur ein Teil), die gefundenen Werte in die Felder schreiben (wie im Plan). Gespeichert wird erst mit
     /// "Speichern". true = gefunden (oder in der Tätigkeit: Enter nicht als neue Zeile nehmen).
     /// VBA-Vergleich: wie Worksheet_Change, das nach der Eingabe die Nachbarzellen füllt, nur hier in der UserForm.
@@ -661,7 +661,7 @@ public class TerminFenster : Window
             }
         }
 
-        // 1.487: kein AV-Team, aber eine Team-Org (z. B. AuS): alle mit dieser Org am Tag
+        // 1.487: kein AV-Team, aber eine Team-Org (z. B. Spezialteam): alle mit dieser Org am Tag
         string teamTitel = "Team";
         if (mitglieder.Count == 0 && _teamOrgVon != null && (_org.SelectedItem as Auswahlwert)?.Text is { Length: > 0 } orgText)
         {

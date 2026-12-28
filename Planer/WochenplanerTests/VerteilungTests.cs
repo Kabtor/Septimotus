@@ -1,4 +1,4 @@
-// Faire Verteilung AuS / SET / Bereitschaft (Daten/Verteilung.cs, Daten/PlanerDatenbank.Verteilung.cs)
+// Faire Verteilung Spezialteam / Sonderdienst / Bereitschaft (Daten/Verteilung.cs, Daten/PlanerDatenbank.Verteilung.cs)
 // Regeln: Regeln/ROTATION_REGELN.md
 using Wochenplaner.Daten;
 
@@ -7,7 +7,7 @@ namespace Wochenplaner.Tests;
 [TestClass]
 public class VerteilungTests
 {
-    // Tage ab Februar 2028: dort hat die Testdatenbank keine AuS-Einträge mehr
+    // Tage ab Februar 2028: dort hat die Testdatenbank keine Spezialteam-Einträge mehr
     private static readonly DateOnly Heute = new(2028, 2, 2);
     private Testdatenbank _t = null!;
     [TestInitialize] public void Start() => _t = new Testdatenbank();
@@ -27,7 +27,7 @@ public class VerteilungTests
         Testdatenbank.NurMitEchtenDaten();
         _t.Db.VerteilungEinschalten(VerteilungsArt.Team, Heute);
         var d = _t.Db.LadeVerteilung(VerteilungsArt.Team, Heute);
-        Assert.IsTrue(d.Mitglieder.Count >= 3, "AuS-Team gefunden");
+        Assert.IsTrue(d.Mitglieder.Count >= 3, "Spezialteam gefunden");
         var (plan, _) = VerteilungsRechner.Planen(d);
         Assert.AreEqual(20, plan.Count);
         Assert.AreEqual(6, plan.Count(w => w.Fest));

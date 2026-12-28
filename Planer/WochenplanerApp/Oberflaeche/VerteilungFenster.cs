@@ -5,13 +5,13 @@
 //  Aufgerufen über VerteilungFenster.Oeffnen (Grunddaten › Einstellungen,
 //  nur Steuerer).
 //
-//  Aussehen wie die Grunddaten: oben ein Reiter je Art (AuS MS, SET,
+//  Aussehen wie die Grunddaten: oben ein Reiter je Art (Spezialteam, Sonderdienst,
 //  Bereitschaft). Jeder Reiter ist EINE Seite zum Durchrollen
 //  (Anwender 13.12.: als Liste schneller und mit kompletter Übersicht):
 //    * Ein/Aus, Eintragen, Zurücksetzen, Rückgängig
 //    * Personen als Liste: Haken „In Rotation“, Wunschfaktor, Konto;
 //      „Konto …“ öffnet ein kleines Fenster für Pause, Korrektur, Konto auf 0
-//    * Teamregeln (nur AuS), Einstellungen, die nächsten Wochen
+//    * Teamregeln (nur Spezialteam), Einstellungen, die nächsten Wochen
 //  „Wochen voraus“ (feste Wochen) stellt man in Grunddaten › Einstellungen ›
 //  Planen und Anzeigen ein, dort sitzt auch der Knopf „Regeln für Automatik …“.
 //  Gerechnet wird in Daten/Verteilung.cs, gelesen/geschrieben in
@@ -397,7 +397,7 @@ public class VerteilungFenster : Window
 
         TextBox? org = null, teamgroesse = null, personen = null, regionen = null;
         if (art != VerteilungsArt.Dienst)
-            org = Zeile("Org, die eingetragen wird", Feld(e.Org), "Kürzel der Org, z. B. AuS oder SET", 100);
+            org = Zeile("Org, die eingetragen wird", Feld(e.Org), "Kürzel der Org, z. B. ST oder SD", 100);
         var faehigkeit = Zeile("Fähigkeit nötig", Feld(e.Faehigkeit), "Wer diese Fähigkeit hat, ist in der Verteilung (Grunddaten › Mitarbeiter)", 220);
         if (art == VerteilungsArt.Team)
             teamgroesse = Zeile("Leute pro Woche", Feld(e.Teamgroesse.ToString()), "Teamgröße", 60);
@@ -476,7 +476,7 @@ public class VerteilungFenster : Window
     }
 
     // =================================================================
-    //  Teamregeln (nur AuS)
+    //  Teamregeln (nur Spezialteam)
     // =================================================================
     private void TeamregelTeil(Seite s, StackPanel inhalt)
     {

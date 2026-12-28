@@ -401,7 +401,7 @@ public class AbwesenheitsPlaner : Window
         try
         {
             zeilen = Abwesenheit.PlanerLaden(_db, _montag, bis, _sicht);
-            // 1.525 (Regeln 2.5): Zeile „AuS-Rotation“ ganz oben, nur wenn die faire Verteilung dafür an ist
+            // 1.525 (Regeln 2.5): Zeile „Team-Rotation“ ganz oben, nur wenn die faire Verteilung dafür an ist
             _rotation = null;
             try { _rotation = _db.TeamVerfuegbarkeit(_montag, bis, Datumshilfe.Heute); }
             catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
@@ -569,7 +569,7 @@ public class AbwesenheitsPlaner : Window
         }
     }
 
-    /// <summary>1.525: Kennung der Zeile „AuS-Rotation“ (keine echte Plangruppe).</summary>
+    /// <summary>1.525: Kennung der Zeile „Team-Rotation“ (keine echte Plangruppe).</summary>
     private const int RotationsZeile = int.MinValue;
     private (string Name, int Soll, int Mitglieder, Dictionary<DateOnly, int> Verfuegbar)? _rotation;
 

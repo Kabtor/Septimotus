@@ -649,7 +649,7 @@ public partial class HauptFenster
     /// <summary>
     /// Fenster für einen Eintrag öffnen (bestehend oder neu) und speichern.
     /// 1.518 (Anwender 10.12.2026): dasselbe Terminfenster wie im My-Planer (HauptFenster.MyPlaner.cs, MyBearbeiten):
-    /// Zeit mit von/bis, Nummer + Enter füllt wie im Plan (AuS-MS-Nummer, 5 Ziffern, Teil einer Nummer, Plugins),
+    /// Zeit mit von/bis, Nummer + Enter füllt wie im Plan (Nummer eines Plugins, 5 Ziffern, Teil einer Nummer, Plugins),
     /// Team oben, Anhänger/Geräte, Produkt/Auftragsordner, Zellsperre. Vorher ein eigenes, kleineres Fenster.
     /// Mehrere freie Personen: erst ein kleines Menü an der Maus, wer es sein soll.
     /// VBA-Vergleich: ein UserForm für alle Blätter statt je Blatt ein eigenes.
@@ -684,7 +684,7 @@ public partial class HauptFenster
     //  1.518 Rechtsklick auf einen Mitarbeiter: Org zuweisen
     // -----------------------------------------------------------------
     //  Wunsch Anwender 10.12.2026 (Horizontal): Rechtsklick auf einen Mitarbeiter, Org wählen. "AV" macht ihn
-    //  zum eigenen Team (eigene Zeile, andere lassen sich hineinziehen), eine Team-Org (z. B. AuS) steckt ihn in
+    //  zum eigenen Team (eigene Zeile, andere lassen sich hineinziehen), eine Team-Org (z. B. Spezialteam) steckt ihn in
     //  diese Team-Zeile, "Abwesend" usw. wie im Plan. Hat er an dem Tag noch keinen Eintrag, wird einer angelegt.
     //  Urlaub/Krank nur mit Recht "urlaub" (die Liste _orgs ist schon danach gefiltert).
     //  VBA-Vergleich: Rechtsklickmenü mit den Werten der Gültigkeitsliste von Spalte "Org".

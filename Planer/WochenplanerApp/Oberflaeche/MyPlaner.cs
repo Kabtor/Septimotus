@@ -1740,7 +1740,7 @@ public partial class MyPlaner : DockPanel
             new[] { z.Taetigkeit?.Trim() }.Concat(TeamTaetigkeiten(z)).Where(t => !string.IsNullOrWhiteSpace(t)));
         if (!string.IsNullOrWhiteSpace(zeigeTaetigkeit)) mitte.Children.Add(taetigkeit = Text(zeigeTaetigkeit, true, klein ? 11.5 : 13));
         if (!string.IsNullOrWhiteSpace(z.Ort)) mitte.Children.Add(ort = Text(z.Ort, false, klein ? 10.5 : 12));
-        // 1.481 (Wunsch 08.12.2026): Team-Org (z. B. AuS): wer am Tag noch im Team ist, direkt auf der Karte
+        // 1.481 (Wunsch 08.12.2026): Team-Org (z. B. Spezialteam): wer am Tag noch im Team ist, direkt auf der Karte
         if (TeamKollegen(z) is { Length: > 0 } team) mitte.Children.Add(Text("mit " + team, false, klein ? 10.5 : 11.5, 0.85));
         if (!klein && !string.IsNullOrWhiteSpace(z.Hinweis)) mitte.Children.Add(hinweis = Text(z.Hinweis, false, 11, 0.75));
         if (ganz != null)
@@ -1913,7 +1913,7 @@ public partial class MyPlaner : DockPanel
     }
 
     /// <summary>
-    /// 1.481 (Wunsch 08.12.2026): Hat der Eintrag eine Team-Org (Haken "Team" in Grunddaten › Org, z. B. AuS),
+    /// 1.481 (Wunsch 08.12.2026): Hat der Eintrag eine Team-Org (Haken "Team" in Grunddaten › Org, z. B. Spezialteam),
     /// die Namen der anderen, die am selben Tag dieselbe Org haben ("Huber, Maier"). Sonst null.
     /// Gesucht wird in der geladenen Woche (alle Personen), es kommt keine Abfrage dazu.
     /// VBA-Vergleich: in der Wochentabelle alle Zeilen mit gleichem Datum und gleicher Org per Schleife sammeln.

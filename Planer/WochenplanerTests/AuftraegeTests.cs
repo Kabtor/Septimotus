@@ -151,7 +151,7 @@ public class AuftraegeTests
     [TestMethod]
     public void Erledigt_in_der_Liste_gilt_auch_fuer_den_Ordner()
     {
-        // 1.496 (Anwender): AuS-Liste "Erledigt" gefüllt -> derselbe Auftrag taucht unter "Offen" nicht mehr auf
+        // 1.496 (Anwender): Plugin-Liste "Erledigt" gefüllt -> derselbe Auftrag taucht unter "Offen" nicht mehr auf
         using var t = new Testdatenbank();
         var db = t.Db;
         if (!db.HatAuftragspool) Assert.Inconclusive("Testdatenbank ohne Auftragspool");

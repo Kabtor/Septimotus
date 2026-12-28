@@ -198,7 +198,7 @@ public partial class PlanerDatenbank
     }
 
     /// <summary>
-    /// 1.496 (Anwender: "wenn in der AuS-Liste Erledigt nicht leer ist, muss der Auftrag nicht mehr auftauchen"):
+    /// 1.496 (Anwender: "wenn in der Plugin-Liste Erledigt nicht leer ist, muss der Auftrag nicht mehr auftauchen"):
     /// Ist eine Listen-Zeile (mit Listen-Nummer) erledigt, gelten offene Zeilen mit derselben Auftragsnummer
     /// (Ordner, externe Liste) auch als erledigt. Ordner- und Listen-Zeile bleiben dabei zwei Zeilen.
     /// VBA-Vergleich: SVERWEIS auf die erledigten Nummern, Treffer ausblenden.
@@ -207,7 +207,7 @@ public partial class PlanerDatenbank
     {
         var erledigt = liste.Where(a => !string.IsNullOrWhiteSpace(a.ListenNr) && a.Status == "fertig" && AuftragKern(a.AuftragNr) != null)
                             .Select(a => AuftragKern(a.AuftragNr)!).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        // Offene Listen-Zeilen mit derselben Nummer halten den Auftrag offen (z. B. eine zweite AuS-Anfrage)
+        // Offene Listen-Zeilen mit derselben Nummer halten den Auftrag offen (z. B. eine zweite Anfrage)
         foreach (var a in liste.Where(a => !string.IsNullOrWhiteSpace(a.ListenNr) && a.Status == "offen" && AuftragKern(a.AuftragNr) != null))
             erledigt.Remove(AuftragKern(a.AuftragNr)!);
         foreach (var a in liste)

@@ -120,7 +120,7 @@ public partial class HauptFenster
     private sealed record NachschlagFund(List<(string Spalte, object? Wert)> Werte, string Quelle, bool WiePool);
 
     /// <summary>
-    /// 1.445: Nur nachschlagen, nicht speichern: Plugin (z. B. AuS-MS-Nummer), dann Auftragspool, dann Auftragsordner.
+    /// 1.445: Nur nachschlagen, nicht speichern: Plugin, dann Auftragspool, dann Auftragsordner.
     /// Mehrere Treffer: Auswahl. null = nichts gefunden oder abgebrochen (Meldung kam schon).
     /// Genutzt vom Plan (AuftragNachschlagen) und vom Terminfenster im My-Planer.
     /// VBA-Vergleich: eine Function, die die Werte zurückgibt, statt sie gleich in die Zellen zu schreiben.

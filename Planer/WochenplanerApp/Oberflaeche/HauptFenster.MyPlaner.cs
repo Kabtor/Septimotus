@@ -421,10 +421,10 @@ public partial class HauptFenster
                                         vorgabeTaetigkeit, vorgabeZeit, nurAnsehen, geraete, geraeteDran, p != null ? _erledigt : null,
                                         personId, av => MyTeamAm(woche, tag, av, termin),
                                         link => AuftragsordnerOeffnen(muster with { AuftragLink = link }),
-                                        // 1.445 (Wunsch 06.12.2026): Nummer + Enter füllt wie im Plan (AuS-MS-Nummer, Auftrag, Teil einer Nummer)
+                                        // 1.445 (Wunsch 06.12.2026): Nummer + Enter füllt wie im Plan (Nummer eines Plugins, Auftrag, Teil einer Nummer)
                                         (text, leise) => TerminNachschlagen(text, tag, muster.Name, muster.Art, leise, p?.Org),
                                         BelegteZeiten(woche, muster)) { Owner = this };
-        fenster.TeamOrgVon = org => MyTeamOrgAm(woche, tag, org, termin);   // 1.487: AuS-Team oben
+        fenster.TeamOrgVon = org => MyTeamOrgAm(woche, tag, org, termin);   // 1.487: Spezialteam oben
         fenster.OrdnerWebLink = link => AuftragsordnerWebLink(muster with { AuftragLink = link });   // 1.660: QR-Code neben dem Hinweis
         if (p == null && (vorgabeOrg != null || vorgabeAv != null)) fenster.Vorgeben(vorgabeOrg, vorgabeAv);   // 1.518: Sichten
         FensterGroesse.Anpassen(fenster, BlindFaktor);
@@ -484,7 +484,7 @@ public partial class HauptFenster
     /// VBA-Vergleich: AutoFilter auf Datum und Spalte "Gruppe", dann die sichtbaren Namen einsammeln.
     /// </summary>
     /// <summary>
-    /// 1.487 (Wunsch 08.12.2026): Wie MyTeamAm, aber für eine Team-Org (Haken "Team", z. B. AuS): alle mit dieser
+    /// 1.487 (Wunsch 08.12.2026): Wie MyTeamAm, aber für eine Team-Org (Haken "Team", z. B. Spezialteam): alle mit dieser
     /// Org am Tag. null, wenn die Org kein Team ist. Abwesende und Urlaubsanträge nicht (wie oben).
     /// </summary>
     private List<TeamMitglied>? MyTeamOrgAm(IEnumerable<PlanZeile> woche, DateOnly tag, string org, int ohneEinsatz)

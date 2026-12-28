@@ -238,12 +238,6 @@ public partial class HauptFenster
                 stress.Show();
             }
         }
-        // 1.614: Web-Mitschnitt in eigenem, nicht modalem Fenster (nur Administratoren)
-        if (fenster.MitschnittGewuenscht && _istAdmin)
-        {
-            // ohne FensterGroesse.Anpassen: der eingebaute Browser verträgt keinen Bildlauf um sich herum
-            new WebMitschnitt().Show();
-        }
         // 1.671: Testmodus starten / Datum ändern / beenden (HauptFenster.Testmodus.cs)
         // 1.706: auch Steuerer (Recht stresstest), Anwender 26.12.2026
         if (fenster.TestmodusStarten || fenster.TestmodusBeenden || fenster.TestHeuteGeaendert)
@@ -1778,7 +1772,7 @@ public partial class HauptFenster
             var neu = z with
             {
                 ZeilenFarbe = dunkel,
-                NameFarbe = dunkel, NameSchrift = Hell(z.NameSchrift) ?? Hell(z.NameFarbe ?? z.ZeilenFarbe),   // auch gedämpfte Namen (z. B. AuS) auf dunkel lesbar
+                NameFarbe = dunkel, NameSchrift = Hell(z.NameSchrift) ?? Hell(z.NameFarbe ?? z.ZeilenFarbe),   // auch gedämpfte Namen (z. B. Spezialteam) auf dunkel lesbar
                 OrgFarbe = null, OrgSchrift = Hell(z.OrgFarbe) ?? z.OrgSchrift,
                 FahrzeugFarbe = null, FahrzeugSchrift = Hell(z.FahrzeugSchrift) ?? Hell(z.FahrzeugFarbe),
                 ErledigtFarbe = null, ErledigtSchrift = Hell(z.ErledigtFarbe) ?? z.ErledigtSchrift

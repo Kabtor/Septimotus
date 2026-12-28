@@ -2,8 +2,8 @@
 //  Verteilung.cs – faire Verteilung (Team, Sonderdienst, Dienst): der Rechenkern
 // =====================================================================
 //  Regeln: Regeln/ROTATION_REGELN.md (Stand 14.12.2026). Bei uns heißt
-//    Team         = AuS MS (3 Leute pro Woche, "jeder mit jedem"),
-//    Sonderdienst = SET (je Region einer, ganze Woche),
+//    Team         = Spezialteam (3 Leute pro Woche, "jeder mit jedem"),
+//    Sonderdienst = eigene Org (je Region einer, ganze Woche),
 //    Dienst       = Bereitschaft (Blöcke Fr–So, 2 Personen).
 //  Der Kern bleibt neutral; die Namen kommen aus den Einstellungen.
 //
@@ -107,11 +107,11 @@ public sealed class Tagstatus
 {
     /// <summary>Abwesend (Urlaub, Krank, Abwesend, beantragter Urlaub).</summary>
     public bool Abwesend { get; set; }
-    /// <summary>Hat an dem Tag die Org dieser Verteilung (z. B. AuS).</summary>
+    /// <summary>Hat an dem Tag die Org dieser Verteilung (z. B. Spezialteam).</summary>
     public bool HatOrg { get; set; }
-    /// <summary>Hat an dem Tag eine andere Org, die selbst gezählt wird (z. B. SET, wenn wir AuS planen).</summary>
+    /// <summary>Hat an dem Tag eine andere Org, die selbst gezählt wird (z. B. Sonderdienst, wenn wir das Team planen).</summary>
     public bool AndereZaehlOrg { get; set; }
-    /// <summary>Hat an dem Tag die Team-Org (für Sonderdienst: wer AuS hat, bekommt kein SET).</summary>
+    /// <summary>Hat an dem Tag die Team-Org (für Sonderdienst: wer im Team ist, bekommt keinen Sonderdienst).</summary>
     public bool HatTeamOrg { get; set; }
     /// <summary>Hat an dem Tag einen Dienst (Bereitschaft).</summary>
     public bool HatDienst { get; set; }

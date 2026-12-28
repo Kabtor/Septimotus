@@ -48,8 +48,6 @@ public class BenutzerWechsel : Window
     /// <summary>1.240: Knopf "Stresstest …" gedrückt; das Hauptfenster öffnet ihn nach dem Schließen.</summary>
     public bool StresstestGewuenscht { get; private set; }
 
-    /// <summary>1.614: Knopf "Web-Mitschnitt …" gedrückt; das Hauptfenster öffnet ihn nach dem Schließen.</summary>
-    public bool MitschnittGewuenscht { get; private set; }
 
     /// <summary>1.175: true = Datenbank wurde umgestellt, der Planer muss neu starten.</summary>
     public bool DatenbankGewechselt { get; private set; }
@@ -123,7 +121,7 @@ public class BenutzerWechsel : Window
         _liste.MouseDoubleClick += (_, _) => Uebernehmen();
         _liste.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter) { Uebernehmen(); e.Handled = true; } };
         inhalt.Children.Add(_liste);
-        if (nurMessen) inhalt = nurAdmin;   // Mail, Datenbank, Mitschnitt usw. bleiben nur für Administratoren
+        if (nurMessen) inhalt = nurAdmin;   // Mail, Datenbank usw. bleiben nur für Administratoren
 
         // ---- Mails nach Urlaubsentscheidung (nur zum Testen) ------------
         inhalt.Children.Add(new TextBlock
@@ -151,8 +149,6 @@ public class BenutzerWechsel : Window
 
         // ---- 1.175: Datenbank Lokal / Testdatenbank ----------------------
         DatenbankBereich(inhalt, schrift, leise, knopfStil);
-        // ---- 1.614: Web-Mitschnitt (nur Administratoren, liegt deshalb im Admin-Teil) ----
-        MitschnittBereich(inhalt, schrift, leise, knopfStil);
         // ---- 1.692: Test-Knöpfe der Plugins (Erweiterungen/TestPunkte.cs) ----
         PluginTestBereich(inhalt, schrift, knopfStil);
         // ---- 1.658: Fehlerprotokolle zurücksetzen (nur Administratoren, gilt für alle PCs) ----
@@ -243,10 +239,6 @@ public class BenutzerWechsel : Window
         inhalt.Children.Add(zeile);
     }
 
-    /// <summary>
-    /// 1.614 (Anwender 18.12.2026): Webseite öffnen und mitschreiben, was sie mit dem Server austauscht
-    /// (Oberflaeche/WebMitschnitt.cs). Grundlage, um später ein Plugin für eine Webanwendung zu bauen.
-    /// </summary>
     /// <summary>1.692: Knöpfe, die Plugins zum Testen anmelden. Klick schließt das Fenster und führt danach aus.</summary>
     private void PluginTestBereich(StackPanel inhalt, Brush schrift, Style knopfStil)
     {
@@ -275,24 +267,6 @@ public class BenutzerWechsel : Window
         inhalt.Children.Add(reihe);
     }
 
-    private void MitschnittBereich(StackPanel inhalt, Brush schrift, Brush leise, Style knopfStil)
-    {
-        inhalt.Children.Add(new TextBlock
-        {
-            Text = "Web-Mitschnitt", Foreground = schrift, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 4)
-        });
-        inhalt.Children.Add(new TextBlock
-        {
-            Text = "Eine Webseite öffnen und mitschreiben, welche Daten sie mit dem Server austauscht " +
-                   "(ohne Kennwörter und Cookies). Grundlage für neue Plugins.",
-            Foreground = leise, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4)
-        });
-        var knopf = new Button { Content = "Web-Mitschnitt …", Style = knopfStil, MinWidth = 90, HorizontalAlignment = HorizontalAlignment.Left,
-                                 ToolTip = "Öffnet ein eigenes Fenster mit Browser. Liest nur mit, klickt und schickt nichts selbst." };
-        Knoepfe.Normal(knopf);
-        knopf.Click += (_, _) => { MitschnittGewuenscht = true; Close(); };
-        inhalt.Children.Add(knopf);
-    }
 
     /// <summary>
     /// 1.658 (Anwender 22.12.2026): Rücksetzdatum für die Fehlerprotokolle. Jeder Planer löscht beim

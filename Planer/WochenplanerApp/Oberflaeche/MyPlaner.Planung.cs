@@ -72,7 +72,7 @@ public partial class MyPlaner
 
     /// <summary>
     /// 1.483 (Wunsch 08.12.2026): Mit Strg markierte Termine (EinsatzIds). Strg + Klick auf einen Termin nimmt
-    /// seine Gruppe mit (AV und alle ihm Zugeteilten, bzw. alle derselben Team-Org wie AuS am Tag); Strg + Klick
+    /// seine Gruppe mit (AV und alle ihm Zugeteilten, bzw. alle derselben Team-Org wie Spezialteam am Tag); Strg + Klick
     /// auf einen markierten nimmt nur diesen wieder heraus. Zieht man einen davon, wandern alle mit.
     /// </summary>
     private readonly HashSet<int> _planMehr = new();
@@ -1045,7 +1045,7 @@ public partial class MyPlaner
     private PlanZeile? TerminMitId(int id) =>
         _wochen.Values.SelectMany(w => w).FirstOrDefault(x => x.EinsatzId == id && !x.IstOutlook);
 
-    /// <summary>Die Gruppe eines Termins am selben Tag: AV mit seinen Zugeteilten, Team-Org (z. B. AuS), sonst nur er.</summary>
+    /// <summary>Die Gruppe eines Termins am selben Tag: AV mit seinen Zugeteilten, Team-Org (z. B. Spezialteam), sonst nur er.</summary>
     private List<PlanZeile> TerminGruppe(PlanZeile z)
     {
         var gruppe = new List<PlanZeile> { z };

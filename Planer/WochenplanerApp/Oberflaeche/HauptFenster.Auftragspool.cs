@@ -1071,7 +1071,7 @@ public partial class HauptFenster
     private bool PoolUebernehmen(PoolAuftrag a, PlanZeile zeile, string? nummer = null, bool fragen = true, string quelle = "aus dem Pool", string? zeit = null)
     {
         if (_db == null || Plan.IsReadOnly) { Hinweis("Hier darfst du nichts eintragen."); return false; }
-        // 1.489: Plugins dürfen vorher prüfen (Firma: AuS-MS-Anfrage) und einen anderen Auftrag nehmen oder abbrechen
+        // 1.489: Plugins dürfen vorher prüfen (z. B. ob es schon eine Anfrage gibt) und einen anderen Auftrag nehmen oder abbrechen
         if (Erweiterungen.Auftraege.VorEinplanen(a, zeile) is not { } geprueft) return false;
         a = geprueft;
         // Steht da schon ein anderer Auftrag oder eine Tätigkeit? Dann erst fragen.

@@ -230,7 +230,7 @@ public partial class PlanerDatenbank
         // damit vergisst Schreiben() alles Gemerkte von selbst.
     }
 
-    /// <summary>Org mit Zähler, die nicht das Team ist (bei uns SET). Leer, wenn es keine gibt.</summary>
+    /// <summary>Org mit Zähler, die nicht das Team ist (Sonderdienst). Leer, wenn es keine gibt.</summary>
     private (string Org, string? Zaehler) SonderdienstVorgabe()
     {
         string team = TeamName;
@@ -689,7 +689,7 @@ public partial class PlanerDatenbank
 
     /// <summary>
     /// Für den Skill Tree (Regeln 1.6): je eingeschalteter Art, in der die Person dabei ist,
-    /// der Name (z. B. "AuS") und der Wunschfaktor in Prozent. Leer, wenn alles aus ist.
+    /// der Name (z. B. "Spezialteam") und der Wunschfaktor in Prozent. Leer, wenn alles aus ist.
     /// </summary>
     public List<(string Name, int FaktorProzent, bool Springer)> LadeVerteilungsWunsch(int mitarbeiterId, DateOnly heute)
     {
@@ -725,7 +725,7 @@ public partial class PlanerDatenbank
     }
 
     /// <summary>
-    /// Regel 2.5: Tage, an denen mit diesem Urlaub weniger feste Mitglieder der Team-Rotation (AuS)
+    /// Regel 2.5: Tage, an denen mit diesem Urlaub weniger feste Mitglieder der Team-Rotation
     /// verfügbar sind als die Teamgröße. Springer zählen nicht; abwesend ist, wer Urlaub, Krank,
     /// Abwesend oder beantragten Urlaub hat. Nur wenn die Team-Verteilung eingeschaltet ist und
     /// die Person fest in der Rotation ist. Leer = alles gut.
@@ -836,7 +836,7 @@ public partial class PlanerDatenbank
         return tage.Count == 1 ? T(tage[0]) : $"{T(tage.Min())} bis {T(tage.Max())}";
     }
 
-    /// <summary>Anzeigename einer Art: die Org (AuS, SET) bzw. der Name des Dienstes (Bereitschaft).</summary>
+    /// <summary>Anzeigename einer Art: die Org (Spezialteam, Sonderdienst) bzw. der Name des Dienstes (Bereitschaft).</summary>
     public string VerteilungsName(VerteilungsArt art)
     {
         var e = LadeVerteilungsEinstellung(art);

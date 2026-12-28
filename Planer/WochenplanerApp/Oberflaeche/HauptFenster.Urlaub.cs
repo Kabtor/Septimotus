@@ -120,7 +120,7 @@ public partial class HauptFenster
             NeuLaden();
             Statuszeile.Text = $"Urlaub beantragt: {tage.Count} Tag{(tage.Count == 1 ? "" : "e")} ({zeitraum}). " +
                                "Ein Steuerer muss ihn noch genehmigen.  Strg + Z nimmt den Antrag zurück.";
-            // 1.525 (Regeln 2.5): Engpass in der AuS-Rotation? Der Antrag bleibt trotzdem gestellt.
+            // 1.525 (Regeln 2.5): Engpass in der Team-Rotation? Der Antrag bleibt trotzdem gestellt.
             string engpass = _db.UrlaubVerteilungsHinweis(ich.Id, ich.Name, tage, Heute(), mitDienst: false);
             if (engpass.Length > 0)
                 Meldung.Show(this, "Dein Antrag ist gestellt. Bitte beachten:\n\n" + engpass, "Urlaub",
@@ -287,7 +287,7 @@ public partial class HauptFenster
         }
         catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); /* ohne Hinweis geht es auch */ }
 
-        // 1.525 (Regeln 2.5 und 4.5): AuS-Rotation zu dünn? Bereitschaft in der Urlaubszeit?
+        // 1.525 (Regeln 2.5 und 4.5): Team-Rotation zu dünn? Bereitschaft in der Urlaubszeit?
         string verteilung = _db.UrlaubVerteilungsHinweis(antrag.MitarbeiterId, antrag.Name, antrag.Tage.ToList(), Heute(), mitDienst: true);
         if (verteilung.Length > 0) verteilung = "\n\n" + verteilung;
 

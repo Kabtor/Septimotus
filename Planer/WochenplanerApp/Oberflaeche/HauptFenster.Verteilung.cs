@@ -4,7 +4,7 @@
 //  * Das Fenster selbst (Oberflaeche/VerteilungFenster.cs) öffnet man in
 //    Grunddaten › Einstellungen › „Faire Verteilung …“ (nur Recht 'urlaub').
 //  * Automatik: Beim Start eines Steuerer-Planers rechnet der Planer
-//    im Hintergrund jede EINGESCHALTETE Art (AuS MS, SET, Bereitschaft)
+//    im Hintergrund jede EINGESCHALTETE Art (Spezialteam, Sonderdienst, Bereitschaft)
 //    und trägt die festen Wochen ein, die noch fehlen (Regeln 1.2 in
 //    Regeln/ROTATION_REGELN.md). Ab Werk ist alles aus: dann passiert nichts.
 //    Gibt es Warnungen (z. B. kein Ersatz an einem Tag), kommt eine Meldung.

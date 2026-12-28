@@ -369,7 +369,7 @@ public partial class HauptFenster
                       ?? _alleZeilen.FirstOrDefault(z => z.Datum == tag && z.MitarbeiterId == avId && z.Art == Zeilenart.Person);
         if (avZeile == null) { Hinweis($"{avWahl.Text} steht am {Datumshilfe.Anzeige(tag)} nicht im Plan."); return null; }
 
-        // Plugins dürfen vorher prüfen (Firma: AuS-MS-Anfrage) und einen anderen Auftrag nehmen oder abbrechen
+        // Plugins dürfen vorher prüfen (z. B. ob es schon eine Anfrage gibt) und einen anderen Auftrag nehmen oder abbrechen
         if (Erweiterungen.Auftraege.VorEinplanen(a, avZeile) is not { } geprueft) return null;
         a = geprueft;
 

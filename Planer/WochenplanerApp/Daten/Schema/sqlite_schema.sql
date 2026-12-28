@@ -619,8 +619,8 @@ CREATE TABLE wochen_automatik (
 
 -- ---------------------------------------------------------------------
 -- verteilung_mitglied / verteilung_regel / verteilung_konto (1.525):
--- faire Verteilung AuS MS, SET, Bereitschaft (Regeln/ROTATION_REGELN.md).
--- art = 'team' (AuS MS), 'sonderdienst' (SET), 'dienst' (Bereitschaft).
+-- faire Verteilung Spezialteam, Sonderdienst, Bereitschaft (Regeln/ROTATION_REGELN.md).
+-- art = 'team', 'sonderdienst', 'dienst'.
 -- Die Einstellungen stehen in "einstellung" (Schlüssel verteilung_<Abteilung>_<art>_...).
 -- Das Programm legt die Tabellen auch selbst an (SchemaErgaenzen).
 -- ---------------------------------------------------------------------
@@ -634,7 +634,7 @@ CREATE TABLE verteilung_mitglied (
     PRIMARY KEY (abteilung_id, art, mitarbeiter_id)
 );
 
-CREATE TABLE verteilung_regel (                  -- Teamregeln (nur AuS MS)
+CREATE TABLE verteilung_regel (                  -- Teamregeln (nur Spezialteam)
     id INTEGER PRIMARY KEY,
     abteilung_id  INT NOT NULL,
     art           NVARCHAR(20) NOT NULL,

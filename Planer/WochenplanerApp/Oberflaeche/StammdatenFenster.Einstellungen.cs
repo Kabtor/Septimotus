@@ -146,14 +146,14 @@ public partial class StammdatenFenster
         || schluessel.StartsWith("verteilung_", StringComparison.OrdinalIgnoreCase)
         // 1.527: Reihenfolge der Designs/Rahmen hat ein eigenes Fenster (Einstellungen › Aussehen und Erweiterungen › „Reihenfolge …“)
         || schluessel.Contains("reihenfolge", StringComparison.OrdinalIgnoreCase)
-        // 1.527: Plugin-Fenster mit eigenem Menü (Excel-Übergang: nur Strg+Ü, AuS-Report: Zuordnung im Report)
+        // 1.527: Plugin-Fenster mit eigenem Menü (Excel-Übergang: nur Strg+Ü, eigener Report: Zuordnung im Report)
         || schluessel.StartsWith("excel_uebergang_", StringComparison.OrdinalIgnoreCase)
         || schluessel.Equals("report_sta_zuordnung", StringComparison.OrdinalIgnoreCase)
         || schluessel.Equals("schema_geprueft", StringComparison.OrdinalIgnoreCase)
         // 1.617: Liste der Merkwert-Anfänge pflegen die Plugins selbst (Daten/PlanerDatenbank.Merkwerte.cs)
         || schluessel.Equals(PlanerDatenbank.MerkwerteSchluessel, StringComparison.OrdinalIgnoreCase)
         // 1.531: alter Wert aus dem ersten Datenbankentwurf, wird nirgends gelesen; die Wochen voraus
-        // stehen je Art (AuS, SET, Bereitschaft) unter Planen und Anzeigen › Automatik
+        // stehen je Art (Spezialteam, Sonderdienst, Bereitschaft) unter Planen und Anzeigen › Automatik
         || schluessel.Equals("automatik_wochen_voraus", StringComparison.OrdinalIgnoreCase)
         // 1.533 (Anwender): Testdatum war nur in Excel für Tests nötig; wer es braucht, trägt es von Hand in die Tabelle ein
         || schluessel.Equals("test_datum", StringComparison.OrdinalIgnoreCase)
@@ -211,7 +211,7 @@ public partial class StammdatenFenster
             return b;
         }
 
-        // Faire Verteilung: feste Wochen voraus je Art (AuS, SET, Bereitschaft), Werte über die Verteilung
+        // Faire Verteilung: feste Wochen voraus je Art (Spezialteam, Sonderdienst, Bereitschaft), Werte über die Verteilung
         // laden/speichern (Schlüssel verteilung_<Abteilung>_<Art>_fest, je Abteilung)
         bool darfVerteilung = false;
         try { darfVerteilung = BenutzerId is int ichB && _db.HatRecht(ichB, "urlaub"); }
@@ -235,7 +235,7 @@ public partial class StammdatenFenster
             {
                 if (!gruppen.TryGetValue((bereich, gruppe), out var teil)) continue;
                 var ziel = Bereich(bereich);
-                // 1.533: neutral „Spezialteam“, dahinter der eigene Name (bei uns AuS, in Septimotus frei)
+                // 1.533: neutral „Spezialteam“, dahinter der eigene Name (frei wählbar)
                 string kopf = gruppe == GTeam && teil.FirstOrDefault(z => z.Schluessel.Equals("team_name", StringComparison.OrdinalIgnoreCase))?.Wert is { } tn
                               && !string.IsNullOrWhiteSpace(tn) ? $"{GTeam} „{tn.Trim()}“" : gruppe;
                 ziel.Children.Add(Ueberschrift(kopf));
@@ -283,7 +283,7 @@ public partial class StammdatenFenster
                     var regeln = Knopf("Regeln für Automatik …", () =>
                     {
                         if (VerteilungFenster.Oeffnen(_db, this, BenutzerId)) Geaendert = true;   // Hauptfenster lädt danach neu
-                    }, "Faire Verteilung von AuS, SET und Bereitschaft: einschalten, Mitglieder, Konten, Teamregeln");
+                    }, "Faire Verteilung von Spezialteam, Sonderdienst und Bereitschaft: einschalten, Mitglieder, Konten, Teamregeln");
                     regeln.HorizontalAlignment = HorizontalAlignment.Left;
                     regeln.Margin = new Thickness(0, 6, 0, 4);
                     ziel.Children.Add(regeln);
