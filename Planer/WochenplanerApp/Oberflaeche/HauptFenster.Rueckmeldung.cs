@@ -110,24 +110,31 @@ public partial class HauptFenster
     }
 
     // 1.710: wer hat eine Rückmeldung seit über 3 Arbeitstagen offen? (1 Minute gemerkt, NeuLaden kommt oft)
-    private Dictionary<int, int> _ueberfaellig = new();
-    private DateTime _ueberfaelligStand;
-    private DateOnly _ueberfaelligHeute;
+    // 1.757 (Tempo-Prüfung E7): gemerkt für alle Fenster zusammen (je Datenbank und Abteilung), vorher fragte jedes selbst
+    private sealed class UeberfaelligGemerkt
+    {
+        public DateTime Stand;
+        public DateOnly Heute, Ab;
+        public Dictionary<int, int> Wer = new();
+    }
+    private static readonly Dictionary<string, UeberfaelligGemerkt> _ueberfaelligAlle = new();   // nur im Fenster-Thread benutzt
 
     private Dictionary<int, int> Ueberfaellige(DateOnly ab, DateOnly heute)
     {
-        if (DateTime.Now - _ueberfaelligStand < TimeSpan.FromMinutes(1) && _ueberfaelligHeute == heute) return _ueberfaellig;
-        _ueberfaelligStand = DateTime.Now;
-        _ueberfaelligHeute = heute;
+        if (!_ueberfaelligAlle.TryGetValue(_db!.PoolSchluessel, out var g)) _ueberfaelligAlle[_db.PoolSchluessel] = g = new();
+        if (DateTime.Now - g.Stand < TimeSpan.FromMinutes(1) && g.Heute == heute && g.Ab == ab) return g.Wer;
+        g.Stand = DateTime.Now;
+        g.Heute = heute;
+        g.Ab = ab;
         try
         {
-            if (Verbindungslage.Weg && !OfflineKopie.Modus) return _ueberfaellig;   // nicht auf die tote Verbindung warten
+            if (Verbindungslage.Weg && !OfflineKopie.Modus) return g.Wer;   // nicht auf die tote Verbindung warten
             // 1.712 (Anwender 26.12.2026: „bei einem Kollegen sehe ich mindestens 3, es steht aber 1“): Das „!“ kommt weiter erst,
             // wenn eine Rückmeldung über 3 Arbeitstage offen ist. Die Zahl dahinter zählt aber ALLE fehlenden
             // (fällig ab dem nächsten Arbeitstag, also alles, was in der Spalte hellrot ist).
             // VBA-Vergleich: pro Person ein Zähler (Dictionary) und ein Merker „ist eine alte dabei?“.
             var bis = Rueckmeldung.UeberfaelligBis(heute);
-            _ueberfaellig = _db!.OffeneRueckmeldungenAlle(ab, heute.AddDays(-1))
+            g.Wer = _db!.OffeneRueckmeldungenAlle(ab, heute.AddDays(-1))
                                 .Where(d => Rueckmeldung.Pflicht(d, ab) && Rueckmeldung.Stufe(d.Datum, heute, false) > 0)
                                 .Select(d => (Wer: Rueckmeldung.Verantwortlich(d.MitarbeiterId, d.AvMitarbeiterId), Alt: d.Datum <= bis))
                                 .Where(x => x.Wer != null)
@@ -136,11 +143,14 @@ public partial class HauptFenster
                                 .ToDictionary(g => g.Key, g => g.Count());
         }
         catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben("Rückmeldung überfällig", stillerFehler); }
-        return _ueberfaellig;
+        return g.Wer;
     }
 
     /// <summary>Nach dem Setzen eines Status gleich neu zählen (sonst bliebe das „!“ bis zu einer Minute stehen).</summary>
-    private void UeberfaelligVergessen() => _ueberfaelligStand = DateTime.MinValue;
+    private static void UeberfaelligVergessen()
+    {
+        foreach (var g in _ueberfaelligAlle.Values) g.Stand = DateTime.MinValue;
+    }
 
     private static Rueckmeldung.PlanZeileDaten RueckDaten(PlanZeile z) =>
         new(z.Datum, z.MitarbeiterId, z.AvMitarbeiterId, z.Auftrag, z.Taetigkeit, z.Hinweis, z.Org);
@@ -518,13 +528,22 @@ public partial class HauptFenster
     private DateTime _offeneGeprueft = DateTime.MinValue;
     private bool _offeneLaeuft, _offeneNochmal;
 
-    /// <summary>Offene Rückmeldungen des Benutzers (im Hintergrund) zählen und den Knopf setzen.</summary>
-    internal async void OffeneAuftraegeZaehlen(bool sofort = false)
+    /// <summary>
+    /// Offene Rückmeldungen des Benutzers (im Hintergrund) zählen und den Knopf setzen.
+    /// gemeinsam (1.757, Tempo-Prüfung E7): Beim Minuten-Takt zählen Fenster mit gleicher Abteilung, Person und
+    /// gleichen Rechten nur einmal; das erste Fenster zählt, die anderen warten auf dasselbe Ergebnis.
+    /// VBA-Vergleich: einmal rechnen und das Ergebnis in alle offenen UserForms schreiben.
+    /// </summary>
+    internal async void OffeneAuftraegeZaehlen(bool sofort = false, Dictionary<string, Task<(int Zahl, string? Tipp)>>? gemeinsam = null)
     {
         if (_offeneTimer == null)
         {
             _offeneTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
-            _offeneTimer.Tick += (_, _) => { foreach (var f in AlleFenster.ToList()) if (f.IsVisible) f.OffeneAuftraegeZaehlen(sofort: true); };
+            _offeneTimer.Tick += (_, _) =>
+            {
+                var zusammen = new Dictionary<string, Task<(int Zahl, string? Tipp)>>();
+                foreach (var f in AlleFenster.ToList()) if (f.IsVisible) f.OffeneAuftraegeZaehlen(sofort: true, zusammen);
+            };
             _offeneTimer.Start();
         }
         var db = _db;
@@ -539,17 +558,13 @@ public partial class HauptFenster
         {
             int? ich = _benutzer?.Id;
             bool alle = !Plan.IsReadOnly;   // 1.712: Steuerer (wer planen darf) sehen alle, sonst nur die eigenen
-            var (zahl, tipp) = await Task.Run(() =>
+            string schluessel = $"{db.PoolSchluessel}|{ich}|{alle}";
+            if (gemeinsam == null || !gemeinsam.TryGetValue(schluessel, out var zaehlen))
             {
-                var f = OffeneLesen(db, ich, alle);
-                int plugin = Erweiterungen.Rueckmeldungen.Offene().Count;
-                var teile = new List<string>();
-                if (f.Rueckmeldung.Count > 0) teile.Add($"{f.Rueckmeldung.Count} Rückmeldung{(f.Rueckmeldung.Count == 1 ? "" : "en")} fehlen");
-                if (f.Aufmass.Count > 0) teile.Add($"{f.Aufmass.Count} Aufmaß{(f.Aufmass.Count == 1 ? "" : "e")} fehlen");
-                if (plugin > 0) teile.Add($"{plugin} weitere Punkte (z. B. noch nicht übertragen)");
-                return (f.Rueckmeldung.Count + f.Aufmass.Count + plugin,
-                        teile.Count > 0 ? string.Join(", ", teile) + (alle ? " (alle Mitarbeiter)" : "") + ". Klick zeigt die Liste." : null);
-            });
+                zaehlen = Task.Run(() => OffeneRechnen(db, ich, alle));
+                if (gemeinsam != null) gemeinsam[schluessel] = zaehlen;
+            }
+            var (zahl, tipp) = await zaehlen;
             // 1.739 (Anwender 27.12.2026: nach Benutzerwechsel stand die Zahl des Monteurs da): Ergebnis nur zeigen,
             // wenn Person und Rechte noch dieselben sind wie beim Zählen, sonst zählt der Nachlauf neu
             if (_db == db && (_benutzer?.Id != ich || Plan.IsReadOnly == alle)) { _offeneNochmal = true; return; }
@@ -561,6 +576,19 @@ public partial class HauptFenster
             _offeneLaeuft = false;
             if (_offeneNochmal) { _offeneNochmal = false; OffeneAuftraegeZaehlen(sofort: true); }
         }
+    }
+
+    /// <summary>Zahl und Text für den Knopf „Fehlende Rückmeldung“ (läuft im Hintergrund).</summary>
+    private static (int Zahl, string? Tipp) OffeneRechnen(PlanerDatenbank db, int? ich, bool alle)
+    {
+        var f = OffeneLesen(db, ich, alle);
+        int plugin = Erweiterungen.Rueckmeldungen.Offene().Count;
+        var teile = new List<string>();
+        if (f.Rueckmeldung.Count > 0) teile.Add($"{f.Rueckmeldung.Count} Rückmeldung{(f.Rueckmeldung.Count == 1 ? "" : "en")} fehlen");
+        if (f.Aufmass.Count > 0) teile.Add($"{f.Aufmass.Count} Aufmaß{(f.Aufmass.Count == 1 ? "" : "e")} fehlen");
+        if (plugin > 0) teile.Add($"{plugin} weitere Punkte (z. B. noch nicht übertragen)");
+        return (f.Rueckmeldung.Count + f.Aufmass.Count + plugin,
+                teile.Count > 0 ? string.Join(", ", teile) + (alle ? " (alle Mitarbeiter)" : "") + ". Klick zeigt die Liste." : null);
     }
 
     /// <summary>Offene Rückmeldungen, bei denen ich dran bin (nach den Regeln aus Daten/Rueckmeldung.cs).</summary>

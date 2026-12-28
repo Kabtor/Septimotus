@@ -776,15 +776,19 @@ public partial class PlanerDatenbank
     }
 
     /// <summary>Mehrere Einstellungen auf einmal speichern (eine Transaktion).</summary>
-    public void EinstellungenSpeichern(IEnumerable<(string Schluessel, string? Wert)> werte) => Schreiben(s =>
+    public void EinstellungenSpeichern(IEnumerable<(string Schluessel, string? Wert)> werte)
     {
-        foreach (var (schluessel, wert) in werte)
+        Schreiben(s =>
         {
-            int n = s.Ausfuehren("UPDATE einstellung SET wert = @w WHERE schluessel = @s", ("@w", Leer(wert)), ("@s", schluessel));
-            if (n == 0) s.Ausfuehren("INSERT INTO einstellung (schluessel, wert) VALUES (@s, @w)", ("@s", schluessel), ("@w", Leer(wert)));
-        }
-        return 0;
-    });
+            foreach (var (schluessel, wert) in werte)
+            {
+                int n = s.Ausfuehren("UPDATE einstellung SET wert = @w WHERE schluessel = @s", ("@w", Leer(wert)), ("@s", schluessel));
+                if (n == 0) s.Ausfuehren("INSERT INTO einstellung (schluessel, wert) VALUES (@s, @w)", ("@s", schluessel), ("@w", Leer(wert)));
+            }
+            return 0;
+        });
+        EinstellungswerteVergessen();   // 1.757: das eigene Programm sieht den neuen Wert sofort
+    }
 
     // =================================================================
     //  Qualifikationen (Liste der Fähigkeiten)

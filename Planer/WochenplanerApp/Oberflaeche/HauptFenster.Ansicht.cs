@@ -163,7 +163,7 @@ public partial class HauptFenster
         }
         catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
         // 1.521 (Anwender): Infozeilen eines Standorts bleiben zu sehen, wenn ein anderer Haken an ist
-        // (Einstellung haken_infozeilen, z. B. "Spezialteam=MM": nur Spezialteam an -> Infozeilen von MM trotzdem da).
+        // (Einstellung haken_infozeilen, z. B. "Team=Nord": nur Team an -> Infozeilen von Nord trotzdem da).
         // VBA-Vergleich: eine kleine Nachschlagetabelle "wenn Haken X an, dann Infozeilen von Y zeigen".
         _infoMit.Clear();
         try

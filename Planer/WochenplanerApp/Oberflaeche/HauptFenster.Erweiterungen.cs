@@ -384,7 +384,10 @@ public partial class HauptFenster
 
         public void PlanNeuLaden() => _fenster.Dispatcher.BeginInvoke(() =>
         {
-            foreach (var f in AlleFenster.ToList()) f.NeuLaden(weitersagen: false);
+            // 1.757: wird in einem Fenster gerade getippt, dort erst danach (Plugins melden sich auch aus dem Hintergrund)
+            foreach (var f in AlleFenster.ToList())
+                if (f.TipptGerade) f._auffrischenOffen = true;
+                else f.NeuLaden(weitersagen: false);
             Aktiv(_fenster).OffeneAuftraegeZaehlen();
         });
 

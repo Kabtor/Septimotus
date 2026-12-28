@@ -34,6 +34,27 @@ public class PluginTabellenTests
         Assert.IsNotNull(db.PluginSchemaAnlegen(new[] { "CREATE TABL kaputt" }), "Fehler als Text, kein Absturz");
     }
     
+    // 1.757 (E7): Ein „ja“ wird gemerkt (keine Abfrage mehr), ein „nein“ nicht; nach einem Fehler wird neu gefragt
+    [TestMethod]
+    public void Tabelle_da_wird_gemerkt_und_nach_einem_Fehler_neu_gefragt()
+    {
+        using var t = new Testdatenbank();
+        var db = t.Db;
+        Assert.IsFalse(db.PluginTabelleDa("plugin_test_merk"));
+        Assert.IsNull(t.Oeffnen().PluginSchemaAnlegen(new[] { "CREATE TABLE plugin_test_merk (a INT NULL)" }));
+        Assert.IsTrue(db.PluginTabelleDa("plugin_test_merk"), "„nein“ war nicht gemerkt");
+        PlanerDatenbank.AbfragenSeitLetztem();
+        Assert.IsTrue(db.PluginTabelleDa("plugin_test_merk"));
+        Assert.IsTrue(t.Oeffnen().PluginTabelleDa("PLUGIN_TEST_MERK"), "auch im zweiten Fenster");
+        Assert.AreEqual(0L, PlanerDatenbank.AbfragenSeitLetztem(), "ohne Abfrage");
+
+        t.Sql("DROP TABLE plugin_test_merk");
+        bool geworfen = false;
+        try { db.PluginLesen("SELECT a FROM plugin_test_merk"); } catch (Exception) { geworfen = true; }
+        Assert.IsTrue(geworfen, "Fehler kommt beim Plugin an");
+        Assert.IsFalse(db.PluginTabelleDa("plugin_test_merk"), "nach dem Fehler neu gefragt");
+    }
+
     [TestMethod]
     public void Nach_Tabelle_anlegen_laedt_die_Woche_weiter()
     {

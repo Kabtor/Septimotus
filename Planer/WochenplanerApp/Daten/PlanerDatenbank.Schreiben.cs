@@ -950,6 +950,7 @@ public partial class PlanerDatenbank
                     """, ("@schluessel", schluessel), ("@wert", wert), ("@beschreibung", beschreibung));
             return 0;
         });
+        EinstellungswerteVergessen();   // 1.757
         return fehlen.Count;
     }
 
@@ -1004,9 +1005,18 @@ public partial class PlanerDatenbank
         // Nach jedem Update prüft der erste Start einmal alles und setzt den neuen Stempel.
         // VBA-Vergleich: If Range("GeprueftMitVersion") = AktuelleVersion Then Exit Sub
         string stempel = Programmversion.Nummer + " " + typeof(PlanerDatenbank).Assembly.ManifestModule.ModuleVersionId.ToString("N");
-        string? da = null;
-        try { Abfrage("SELECT wert FROM einstellung WHERE schluessel = 'schema_geprueft'", r => da = r.IsDBNull(0) ? null : r.GetString(0)); }
+        // 1.757: In derselben Abfrage lesen, was Plugins angemeldet haben (plugin_tabellen usw.). Ist etwas Neues dabei,
+        // ändert sich der Stempel, und dieser Start prüft einmal alles.
+        var werte = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            Abfrage("SELECT schluessel, wert FROM einstellung WHERE schluessel IN " +
+                    $"('schema_geprueft', '{PluginTabellenSchluessel}', '{MerkwerteSchluessel}', '{MerkwerteStillSchluessel}')",
+                    r => werte[r.GetString(0)] = r.IsDBNull(1) ? null : r.GetString(1));
+            stempel += AusnahmenKennung(PluginZaehlerAusnahmen(werte));
+        }
         catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
+        string? da = werte.GetValueOrDefault("schema_geprueft");
         if (nurEinmal && da == stempel)
         {
             lock (SchemaGeprueft) SchemaGeprueft.Add(schluessel);

@@ -172,6 +172,8 @@ public partial class PlanerDatenbank
     /// 1.712 (Anwender 26.12.2026: „beim Knopf alle fehlenden Rückmeldungen und fehlenden Aufmaße sehen“): Einträge vor heute
     /// ohne Status ODER mit „Tag erledigt“ (✔/✔!, dort fehlt evtl. das Aufmaß). verantwortlich = null: alle (Steuerer),
     /// sonst nur, wo diese Person dran ist (AV, sonst die Person selbst). Die Feinprüfung macht der Aufrufer.
+    /// 1.757 (E8): „alle“ heißt alle der gezeigten Abteilung, wie im Plan. Wer nur seine eigenen sieht, sieht sie
+    /// weiter aus jeder Abteilung (z. B. wenn man in eine andere ausgeliehen war).
     /// VBA-Vergleich: ein Recordset mit WHERE Erledigt = "" OR Erledigt IN ("✔","✔!").
     /// </summary>
     public List<FehlenderEintrag> FehlendeEintraege(int? verantwortlich, DateOnly ab, DateOnly heute)
@@ -188,20 +190,22 @@ public partial class PlanerDatenbank
             WHERE e.datum >= @ab AND e.datum < @heute
               AND (e.status_id IS NULL OR s.symbol IN (@s1, @s2))
               AND (o.id IS NULL OR o.ist_abwesend = 0)
-              {(verantwortlich == null ? "" : "AND COALESCE(e.av_mitarbeiter_id, e.mitarbeiter_id) = @wer")}
+              {(verantwortlich == null ? "AND e.abteilung_id = @abteilung" : "AND COALESCE(e.av_mitarbeiter_id, e.mitarbeiter_id) = @wer")}
             ORDER BY e.datum, m.anzeigename, e.id
             """;
         Abfrage(sql, r => liste.Add(new FehlenderEintrag(
                     Zahl(r, "id")!.Value, Datumshilfe.AusDatenbank(r["datum"]), Zahl(r, "mitarbeiter_id")!.Value, Zahl(r, "av_mitarbeiter_id"),
                     Text(r, "name") ?? "", Text(r, "auftrag_nr"), Text(r, "taetigkeit"), Text(r, "ort"), Text(r, "hinweis"), Text(r, "org"),
                     Text(r, "symbol"))),
-                ("@ab", Datumshilfe.FuerDatenbank(ab)), ("@heute", Datumshilfe.FuerDatenbank(heute)), ("@wer", verantwortlich ?? 0), ("@s1", "✔"), ("@s2", "✔!"));
+                ("@ab", Datumshilfe.FuerDatenbank(ab)), ("@heute", Datumshilfe.FuerDatenbank(heute)), ("@wer", verantwortlich ?? 0), ("@s1", "✔"), ("@s2", "✔!"),
+                ("@abteilung", _einstellungen.AbteilungId));
         return liste;
     }
 
     /// <summary>
     /// 1.710 (Anwender 26.12.2026): alle Einträge von „ab“ bis „bis“ mit leerer Spalte Erledigt (ohne Abwesend),
     /// für das rote Ausrufezeichen hinter dem Namen. Die Feinprüfung macht <see cref="Rueckmeldung.Pflicht"/>.
+    /// 1.757 (E8): nur die gezeigte Abteilung, damit die Zahl zu den hellroten Feldern im Plan passt.
     /// </summary>
     public List<Rueckmeldung.PlanZeileDaten> OffeneRueckmeldungenAlle(DateOnly ab, DateOnly bis)
     {
@@ -211,12 +215,13 @@ public partial class PlanerDatenbank
             SELECT e.datum, e.mitarbeiter_id, e.av_mitarbeiter_id, e.auftrag_nr, e.taetigkeit, e.hinweis, o.kuerzel AS org
             FROM einsatz e
             LEFT JOIN org o ON o.id = e.org_id
-            WHERE e.datum >= @ab AND e.datum <= @bis AND e.status_id IS NULL AND e.mitarbeiter_id IS NOT NULL
+            WHERE e.abteilung_id = @abteilung
+              AND e.datum >= @ab AND e.datum <= @bis AND e.status_id IS NULL AND e.mitarbeiter_id IS NOT NULL
               AND (o.id IS NULL OR o.ist_abwesend = 0)
             """;
         Abfrage(sql, r => liste.Add(new Rueckmeldung.PlanZeileDaten(Datumshilfe.AusDatenbank(r["datum"]), Zahl(r, "mitarbeiter_id"),
                     Zahl(r, "av_mitarbeiter_id"), Text(r, "auftrag_nr"), Text(r, "taetigkeit"), Text(r, "hinweis"), Text(r, "org"))),
-                ("@ab", Datumshilfe.FuerDatenbank(ab)), ("@bis", Datumshilfe.FuerDatenbank(bis)));
+                ("@ab", Datumshilfe.FuerDatenbank(ab)), ("@bis", Datumshilfe.FuerDatenbank(bis)), ("@abteilung", _einstellungen.AbteilungId));
         return liste;
     }
 }

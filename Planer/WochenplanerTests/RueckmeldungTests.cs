@@ -121,6 +121,30 @@ public class RueckmeldungTests
         Assert.IsFalse(t.Db.FehlendeEintraege(Testdatenbank.Steuerer, tag, tag.AddDays(1)).Any(o => o.EinsatzId == offen), "fremde nicht");
     }
 
+    // 1.757 (E8): Der Steuerer sieht unter „Fehlende Rückmeldung“ und beim „!“ nur seine Abteilung.
+    // Wer nur seine eigenen Einträge sieht, sieht sie aus jeder Abteilung (ausgeliehen).
+    [TestMethod]
+    public void Fehlende_Eintraege_nur_aus_der_gezeigten_Abteilung()
+    {
+        using var t = new Testdatenbank();
+        var tag = new DateOnly(2031, 3, 3);   // Montag
+        int b = t.Db.AbteilungAnlegen("Test B", "Ort B");
+        var dort = t.Oeffnen();
+        dort.AbteilungWechseln(b);
+        int Neu(PlanerDatenbank db, string nr) =>
+            db.Handeln(Testdatenbank.Steuerer, h => h.Neu(tag, Testdatenbank.Monteur, null, ("auftrag_nr", nr), ("taetigkeit", "Test"))).NeueId!.Value;
+        int hierId = Neu(t.Db, "900000000021"), dortId = Neu(dort, "900000000022");
+
+        bool Hat(PlanerDatenbank db, int id) => db.FehlendeEintraege(null, tag, tag.AddDays(1)).Any(o => o.EinsatzId == id);
+        Assert.IsTrue(Hat(t.Db, hierId)); Assert.IsFalse(Hat(t.Db, dortId), "Eintrag der anderen Abteilung");
+        Assert.IsTrue(Hat(dort, dortId)); Assert.IsFalse(Hat(dort, hierId));
+        Assert.AreEqual(1, t.Db.OffeneRueckmeldungenAlle(tag, tag).Count(o => o.Auftrag is "900000000021" or "900000000022"), "Zahl beim „!“");
+        Assert.AreEqual("900000000022", dort.OffeneRueckmeldungenAlle(tag, tag).Single(o => o.Auftrag is "900000000021" or "900000000022").Auftrag);
+
+        var eigene = t.Db.FehlendeEintraege(Testdatenbank.Monteur, tag, tag.AddDays(1)).Select(o => o.EinsatzId).ToList();
+        CollectionAssert.IsSubsetOf(new[] { hierId, dortId }, eigene, "eigene aus beiden Abteilungen");
+    }
+
     [TestMethod]
     public void Testkopie_ist_beschreibbar_mit_Triggern()
     {
@@ -189,8 +213,8 @@ public class RueckmeldungTests
         t.Db.EinstellungenSpeichern(new (string, string?)[] { (Rueckmeldung.StichtagSchluessel, "03.03.2031") });
         // nur anlegen, wenn die Testdatenbank „Termin✓“ noch nicht hat (die interne hat es schon, Spalte symbol ist UNIQUE)
         t.Sql("INSERT INTO erledigt_status (symbol, beschreibung, farbe_hintergrund, farbe_schrift, fett, ist_neu_planen, sortierung, aktiv) " +
-              "SELECT 'Termin✓', 'Termin vereinbart', '#FFFFFF', '#000000', 0, 0, 50, 1 " +
-              "WHERE NOT EXISTS (SELECT 1 FROM erledigt_status WHERE symbol = 'Termin✓')");
+              "SELECT @t, 'Termin vereinbart', '#FFFFFF', '#000000', 0, 0, 50, 1 " +
+              "WHERE NOT EXISTS (SELECT 1 FROM erledigt_status WHERE symbol = @t)", ("@t", "Termin✓"));   // als Parameter: SQL Server macht aus '✓' im Text sonst „?“
         int Status(string sym) => t.Db.LadeErledigtAuswahl().First(w => w.Text == sym || w.Text.StartsWith(sym + " (")).Id;
         var alt = t.Db.Handeln(Testdatenbank.Steuerer, h => h.Neu(ab.AddDays(1), Testdatenbank.Monteur, null,
                                                                   ("auftrag_nr", "900000000002"), ("status_id", Status("neu planen")))).NeueId!.Value;

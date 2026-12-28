@@ -60,6 +60,8 @@ public partial class PlanerDatenbank
     /// "wer steht wo", die Zähler und der Auftragspool (spielt für die Woche keine Rolle).
     /// Alle anderen Tabellen bekommen automatisch einen Trigger. Lieber eine Tabelle zu viel zählen
     /// (dann wird nur öfter neu geladen) als eine zu wenig (dann sähe man alte Daten).
+    /// 1.757: Tabellen eines Plugins zählen nicht, wenn das Plugin sie in plugin_tabellen anmeldet
+    /// (Daten/PlanerDatenbank.Merkwerte.cs).
     /// </summary>
     private static readonly HashSet<string> OhneGrunddatenZaehler = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -131,6 +133,8 @@ public partial class PlanerDatenbank
         public readonly Dictionary<string, (long Stand, object Wert)> GdMerk = new();
         /// <summary>1.444: Grunddaten-Stand nach dem eigenen Schreiben, solange noch keine Woche neu geladen ist.</summary>
         public long? StandOhneDaten;
+        /// <summary>1.757: wann die Einstellungswerte zuletzt frisch gelesen wurden (LadeEinstellungswerte).</summary>
+        public DateTime EinstellungUm;
     }
     private static readonly Dictionary<string, GemeinsamerSpeicher> AlleSpeicher = new();
     private GemeinsamerSpeicher? _speicher;
@@ -211,8 +215,11 @@ public partial class PlanerDatenbank
         if (stand != null)
             lock (_gdMerk)
                 if (_gdMerk.TryGetValue(schluessel, out var g) && g.Stand == stand) return kopie((T)g.Wert);
+        int lauf = Volatile.Read(ref _einstellungLauf);
         var wert = lesen();
-        if (stand != null)
+        // 1.757: Hat dieses Programm währenddessen Einstellungen geschrieben, ist das Gelesene vielleicht schon alt:
+        // zurückgeben ja, merken nein.
+        if (stand != null && lauf == Volatile.Read(ref _einstellungLauf))
             lock (_gdMerk)
             {
                 if (_gdMerk.Count > 200) _gdMerk.Clear();   // z. B. viele Feiertags-Zeiträume aus Kalendern
@@ -220,6 +227,26 @@ public partial class PlanerDatenbank
             }
         return wert;
     }
+
+    /// <summary>1.757: zählt, wie oft dieses Programm Einstellungen geschrieben hat (siehe EinstellungswerteVergessen).</summary>
+    private static int _einstellungLauf;
+
+    /// <summary>
+    /// 1.757 (E5): Nach dem eigenen Schreiben die gemerkten Einstellungswerte vergessen, in allen Abteilungen.
+    /// Bisher erledigte das der Grunddaten-Zähler; bei stillen Merkwerten steigt er nicht, und das eigene
+    /// Programm würde sonst weiter den alten Wert zeigen.
+    /// </summary>
+    private static void EinstellungswerteVergessen()
+    {
+        Interlocked.Increment(ref _einstellungLauf);
+        List<GemeinsamerSpeicher> alle;
+        lock (AlleSpeicher) alle = AlleSpeicher.Values.ToList();
+        foreach (var sp in alle)
+            lock (sp.GdMerk) sp.GdMerk.Remove(EinstellungMerk);
+    }
+
+    /// <summary>Unter diesem Namen merkt sich GrunddatenGemerkt die Einstellungswerte.</summary>
+    private const string EinstellungMerk = "einstellung";
 
     // -----------------------------------------------------------------
     //  1.444: auch Rechte, Benutzer und Heimatabteilung merken
@@ -700,12 +727,16 @@ public partial class PlanerDatenbank
         Abfrage(IstSqlite ? "SELECT name FROM sqlite_master WHERE type = 'trigger'" : "SELECT name FROM sys.triggers",
                 r => trigger.Add(Convert.ToString(r.GetValue(0)) ?? ""));
 
-        foreach (var t in tabellen.Where(t => t.Length > 0 && !OhneGrunddatenZaehler.Contains(t)))
+        // 1.757 (E1, E5): Was Plugins speichern, soll keine Woche neu laden (Daten/PlanerDatenbank.Merkwerte.cs)
+        var (pluginTabellen, stilleMerkwerte) = PluginZaehlerAusnahmen(EinstellungswerteLesen());
+        bool IstPluginTabelle(string t) => pluginTabellen.Any(a => t.StartsWith(a, StringComparison.OrdinalIgnoreCase));
+
+        foreach (var t in tabellen.Where(t => t.Length > 0 && !OhneGrunddatenZaehler.Contains(t) && !IstPluginTabelle(t)))
             befehle.AddRange(t.Equals("einstellung", StringComparison.OrdinalIgnoreCase)
-                ? EinstellungTrigger(trigger) : GrunddatenTrigger(t, trigger));
+                ? EinstellungTrigger(trigger, stilleMerkwerte) : GrunddatenTrigger(t, trigger));
         // 1.423: alte Trigger auf Tabellen, die nicht mehr zählen sollen, wieder entfernen
         // (SQLite: trg_gd_<tabelle>_ins/_upd/_del, SQL Server: trg_gd_<tabelle>)
-        foreach (var t in GrunddatenTriggerEntfernen)
+        foreach (var t in GrunddatenTriggerEntfernen.Concat(tabellen.Where(t => SichererName(t) && IstPluginTabelle(t))))
             foreach (var name in new[] { $"trg_gd_{t}_ins", $"trg_gd_{t}_upd", $"trg_gd_{t}_del", $"trg_gd_{t}" })
                 if (trigger.Contains(name)) befehle.Add($"DROP TRIGGER {name}");
         if (tabellen.Contains("einsatz", StringComparer.OrdinalIgnoreCase))
@@ -838,11 +869,15 @@ public partial class PlanerDatenbank
     /// 1.605: Grunddaten-Trigger für einstellung, der die Schlüssel aus EinstellungOhneZaehler überspringt.
     /// Das Kürzel der Muster hängt am Namen: Ändert sich die Liste, wird der Trigger beim Start neu gebaut
     /// und der alte (auch der allgemeine trg_gd_einstellung aus GrunddatenTrigger) gelöscht.
+    /// 1.757 (E5): dazu die stillen Merkwerte der Plugins. Bei ihnen ist "_" ein echter Unterstrich
+    /// (ESCAPE), sonst stünde er bei LIKE für irgendein Zeichen.
     /// </summary>
-    private IEnumerable<string> EinstellungTrigger(HashSet<string> vorhanden)
+    private IEnumerable<string> EinstellungTrigger(HashSet<string> vorhanden, IReadOnlyList<string> still)
     {
-        string kennung = Kuerzel(string.Join("|", EinstellungOhneZaehler));
-        string Zaehlt(string zeile) => string.Join(" AND ", EinstellungOhneZaehler.Select(m => $"{zeile}.schluessel NOT LIKE '{m.Replace("'", "''")}'"));
+        var muster = EinstellungOhneZaehler.Select(m => $"'{m.Replace("'", "''")}'")
+                     .Concat(still.Select(a => $"'{a.Replace("_", "!_")}%' ESCAPE '!'")).ToList();
+        string kennung = Kuerzel(string.Join("|", EinstellungOhneZaehler.Concat(still.Select(a => a.ToLowerInvariant()))));
+        string Zaehlt(string zeile) => string.Join(" AND ", muster.Select(m => $"{zeile}.schluessel NOT LIKE {m}"));
         const string hoch = "UPDATE grunddaten_stand SET zaehler = zaehler + 1 WHERE id = 1";
 
         foreach (var alt in vorhanden.Where(n => n.StartsWith("trg_gd_einstellung", StringComparison.OrdinalIgnoreCase)

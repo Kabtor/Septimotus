@@ -806,9 +806,19 @@ public partial class PlanerDatenbank
     //  4c) Werte aus der Tabelle einstellung (z. B. Farben der Wochentage).
     //      Ergebnis: Schlüssel -> Wert. VBA-Vergleich: benannte Zellen.
     // =================================================================
-    public Dictionary<string, string?> LadeEinstellungswerte() =>
-        GrunddatenGemerkt("einstellung", EinstellungswerteLesen,
-                          d => new Dictionary<string, string?>(d, StringComparer.OrdinalIgnoreCase));   // 1.251
+    public Dictionary<string, string?> LadeEinstellungswerte()
+    {
+        // 1.757 (E5): Stille Merkwerte eines Plugins ändern den Grunddaten-Zähler nicht. Damit sie trotzdem
+        // ankommen, gilt das Gemerkte höchstens 5 Minuten (wie bei den Wochen), dann wird einmal frisch gelesen.
+        var sp = Speicher;
+        lock (sp.GdMerk)
+            if (DateTime.Now - sp.EinstellungUm > VollLadenNach) sp.GdMerk.Remove(EinstellungMerk);
+        return GrunddatenGemerkt(EinstellungMerk, () =>
+        {
+            sp.EinstellungUm = DateTime.Now;
+            return EinstellungswerteLesen();
+        }, d => new Dictionary<string, string?>(d, StringComparer.OrdinalIgnoreCase));   // 1.251
+    }
 
     private Dictionary<string, string?> EinstellungswerteLesen()
     {

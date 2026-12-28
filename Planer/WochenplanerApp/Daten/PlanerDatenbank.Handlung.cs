@@ -317,23 +317,18 @@ public partial class PlanerDatenbank
             if (!SpeichernGebuendelt) { _s.Ausfuehren(aendern, parameter); return; }
             // 1.476: im selben Befehl gleich den neuen Stand und "ist jetzt leer?" lesen
             // (sonst lesen LeerEntfernen und der Rückgängig-Schritt beides noch einmal einzeln)
-            var r = _s.ZeilenMehrfach(aendern + ";\n" + SichernSql + ";\n" + LeerSql, parameter);
-            if (r.Count == 4)
+            // 1.758: Kam eine Auftragsnummer dazu, sucht derselbe Befehl auch gleich die alten Einträge für „Termin✓“.
+            bool mitNummer = NummerIn(werte) != null;
+            var r = _s.ZeilenMehrfach(aendern + ";\n" + SichernSql + ";\n" + LeerSql + (mitNummer ? ";\n" + TerminSuche : ""),
+                                      mitNummer ? parameter.Concat(TerminWerte).ToArray() : parameter);
+            if (r.Count == (mitNummer ? 5 : 4))
                 _nachher[id] = (r[0].Count == 0 ? null : new EinsatzSicherung(r[0][0], r[1], r[2]),
                                 Convert.ToInt32(r[3][0].Values.First()) > 0);
-            if (NummerIn(werte) is { } nr) TerminUmstellenFuer(id, nr);   // 1.680
+            if (mitNummer) TerminUmstellen(r[^1]);   // 1.680
         }
 
         private static string? NummerIn((string Spalte, object? Wert)[] werte) =>
             werte.Where(w => w.Spalte == "auftrag_nr").Select(w => w.Wert as string).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n));
-
-        /// <summary>1.680: wie TerminUmstellen, der Tag kommt aus dem Eintrag selbst.</summary>
-        private void TerminUmstellenFuer(int id, string nr)
-        {
-            if (_stelltUm) return;
-            if (_s.Wert("SELECT datum FROM einsatz WHERE id = @id", ("@id", id)) is { } d and not DBNull)
-                TerminUmstellen(nr, Datumshilfe.AusDatenbank(d), id);
-        }
 
         /// <summary>Neuen Eintrag anlegen (Person ODER Standort-Infozeile). Ergebnis: die neue Id.</summary>
         public int Neu(DateOnly datum, int? mitarbeiterId, int? standortId, params (string Spalte, object? Wert)[] werte)
@@ -345,7 +340,7 @@ public partial class PlanerDatenbank
             _vorher[id] = null;   // vorher gab es ihn nicht: Rückgängig löscht ihn
             _reihenfolge.Add(id);
             NeueId = id;
-            if (NummerIn(werte) is { } nr) TerminUmstellen(nr, datum, id);   // 1.680
+            if (NummerIn(werte) != null) TerminUmstellenFuer(id);   // 1.680
             return id;
         }
 
@@ -394,7 +389,7 @@ public partial class PlanerDatenbank
             _nachher.Clear();
             if (_db.VerschiebenIn(_s, id, null, datum, mitarbeiterId, standortId, _ich) == null)
                 throw new VeraltetException(Speicherergebnis.Fehlt, id);
-            TerminUmstellen(_s.Wert("SELECT auftrag_nr FROM einsatz WHERE id = @id", ("@id", id)) as string, datum, id);
+            TerminUmstellenFuer(id);
         }
 
         // ---- 1.680: Termin✓ automatisch -------------------------------------------------------
@@ -403,34 +398,46 @@ public partial class PlanerDatenbank
         // oder ✕ auf „Termin✓“ (= wurde neu eingeplant). Nur ab dem Stichtag der Rückmeldung.
         // Läuft in DIESER Handlung: ein Strg + Z holt auch den alten Status zurück.
         // VBA-Vergleich: nach dem Eintragen per Find die alten Zeilen derselben Nummer suchen und umstellen.
-        private bool _abGelesen;
-        private DateOnly? _ab;
-        private int? _terminId;
-        private bool _stelltUm;
+        //
+        // 1.758: Bis dahin waren es vier einzelne Abfragen (Tag bzw. Nummer des Eintrags, Stichtag, Id von „Termin✓“,
+        // alte Einträge). Jetzt eine: Sie geht vom Eintrag @id aus und liefert nur Zeilen, wenn es etwas umzustellen
+        // geben könnte, Stichtag und Termin✓-Id stehen in jeder Zeile dabei. Die Regel ist dieselbe geblieben.
 
-        /// <summary>Stellt frühere Einträge derselben Nummer auf Termin✓. Rückgabe: wie viele.</summary>
-        public int TerminUmstellen(string? auftragNr, DateOnly neuerTag, int? ohneId = null)
+        /// <summary>
+        /// Frühere Einträge mit derselben Auftragsnummer wie Eintrag @id, die „neu planen“ oder ✕ sind.
+        /// n = der neue Eintrag, a = die alten. Eine leere Nummer findet nichts.
+        /// </summary>
+        private const string TerminSuche = """
+            SELECT a.id, a.datum,
+                   (SELECT wert FROM einstellung WHERE schluessel = @terminab) AS ab,
+                   (SELECT MIN(id) FROM erledigt_status WHERE symbol = @terminda AND aktiv = 1) AS termin
+            FROM einsatz n
+            JOIN einsatz a ON a.auftrag_nr = LTRIM(RTRIM(n.auftrag_nr)) AND a.datum < n.datum AND a.id <> n.id
+            WHERE n.id = @id AND LTRIM(RTRIM(n.auftrag_nr)) <> ''
+              AND a.status_id IN (SELECT id FROM erledigt_status WHERE ist_neu_planen = 1 OR symbol = @terminweg)
+            """;
+        private static readonly (string, object?)[] TerminWerte =
+            { ("@terminab", Rueckmeldung.StichtagSchluessel), ("@terminda", "Termin✓"), ("@terminweg", "✕") };
+
+        /// <summary>Alte Einträge zur Nummer des Eintrags suchen und umstellen (eigener Weg zum Server).</summary>
+        private void TerminUmstellenFuer(int id)
         {
-            if (_stelltUm || string.IsNullOrWhiteSpace(auftragNr)) return 0;
             Sperre();
-            if (!_abGelesen)
-            {
-                _abGelesen = true;
-                _ab = Rueckmeldung.Ab(_s.Wert("SELECT wert FROM einstellung WHERE schluessel = @k", ("@k", Rueckmeldung.StichtagSchluessel)) as string);
-                if (_ab != null && _s.Wert("SELECT MIN(id) FROM erledigt_status WHERE symbol = @t AND aktiv = 1", ("@t", "Termin✓")) is { } t and not DBNull)
-                    _terminId = Convert.ToInt32(t);
-            }
-            if (_ab is not { } ab || _terminId is not int termin || neuerTag <= ab) return 0;
-            var alte = _s.Zeilen("SELECT id FROM einsatz WHERE auftrag_nr = @n AND datum < @neu AND datum >= @ab AND id <> @ohne " +
-                                 "AND status_id IN (SELECT id FROM erledigt_status WHERE ist_neu_planen = 1 OR symbol = @x)",
-                                 ("@n", auftragNr.Trim()), ("@neu", Datumshilfe.FuerDatenbank(neuerTag)), ("@ab", Datumshilfe.FuerDatenbank(ab)),
-                                 ("@ohne", ohneId ?? -1), ("@x", "✕"));
-            _stelltUm = true;
+            TerminUmstellen(_s.Zeilen(TerminSuche, TerminWerte.Append(("@id", id)).ToArray()));
+        }
+
+        /// <summary>Stellt die gefundenen Einträge ab dem Stichtag auf Termin✓.</summary>
+        private void TerminUmstellen(List<Dictionary<string, object?>> gefunden)
+        {
+            if (gefunden.Count == 0) return;
+            if (Rueckmeldung.Ab(gefunden[0]["ab"] as string) is not { } ab || gefunden[0]["termin"] is not { } t) return;
+            int termin = Convert.ToInt32(t);
             // der Grund (neu_planen_grund) bleibt stehen, der Report braucht ihn
-            try { foreach (var r in alte) Aendern(Convert.ToInt32(r["id"]), null, ("status_id", termin)); }
-            finally { _stelltUm = false; }
-            UmgestellteTermine += alte.Count;
-            return alte.Count;
+            foreach (var r in gefunden.Where(r => Datumshilfe.AusDatenbank(r["datum"]!) >= ab))
+            {
+                Aendern(Convert.ToInt32(r["id"]), null, ("status_id", termin));
+                UmgestellteTermine++;
+            }
         }
 
         /// <summary>Wie viele Einträge diese Handlung auf Termin✓ gestellt hat (für die Statuszeile).</summary>

@@ -146,12 +146,14 @@ public partial class StammdatenFenster
         || schluessel.StartsWith("verteilung_", StringComparison.OrdinalIgnoreCase)
         // 1.527: Reihenfolge der Designs/Rahmen hat ein eigenes Fenster (Einstellungen › Aussehen und Erweiterungen › „Reihenfolge …“)
         || schluessel.Contains("reihenfolge", StringComparison.OrdinalIgnoreCase)
-        // 1.527: Plugin-Fenster mit eigenem Menü (Excel-Übergang: nur Strg+Ü, eigener Report: Zuordnung im Report)
+        // 1.527: Plugin-Fenster mit eigenem Menü
         || schluessel.StartsWith("excel_uebergang_", StringComparison.OrdinalIgnoreCase)
         || schluessel.Equals("report_sta_zuordnung", StringComparison.OrdinalIgnoreCase)
         || schluessel.Equals("schema_geprueft", StringComparison.OrdinalIgnoreCase)
         // 1.617: Liste der Merkwert-Anfänge pflegen die Plugins selbst (Daten/PlanerDatenbank.Merkwerte.cs)
         || schluessel.Equals(PlanerDatenbank.MerkwerteSchluessel, StringComparison.OrdinalIgnoreCase)
+        || schluessel.Equals(PlanerDatenbank.MerkwerteStillSchluessel, StringComparison.OrdinalIgnoreCase)   // 1.757
+        || schluessel.Equals(PlanerDatenbank.PluginTabellenSchluessel, StringComparison.OrdinalIgnoreCase)   // 1.757
         // 1.531: alter Wert aus dem ersten Datenbankentwurf, wird nirgends gelesen; die Wochen voraus
         // stehen je Art (Spezialteam, Sonderdienst, Bereitschaft) unter Planen und Anzeigen › Automatik
         || schluessel.Equals("automatik_wochen_voraus", StringComparison.OrdinalIgnoreCase)
