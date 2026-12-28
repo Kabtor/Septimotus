@@ -534,20 +534,20 @@ public partial class HauptFenster
     /// gleichen Rechten nur einmal; das erste Fenster zählt, die anderen warten auf dasselbe Ergebnis.
     /// VBA-Vergleich: einmal rechnen und das Ergebnis in alle offenen UserForms schreiben.
     /// </summary>
-    internal async void OffeneAuftraegeZaehlen(bool sofort = false, Dictionary<string, Task<(int Zahl, string? Tipp)>>? gemeinsam = null)
+    internal async void OffeneAuftraegeZaehlen(bool sofort = false, Dictionary<string, Task<(int Zahl, int Fertig, string? Tipp)>>? gemeinsam = null)
     {
         if (_offeneTimer == null)
         {
             _offeneTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
             _offeneTimer.Tick += (_, _) =>
             {
-                var zusammen = new Dictionary<string, Task<(int Zahl, string? Tipp)>>();
+                var zusammen = new Dictionary<string, Task<(int Zahl, int Fertig, string? Tipp)>>();
                 foreach (var f in AlleFenster.ToList()) if (f.IsVisible) f.OffeneAuftraegeZaehlen(sofort: true, zusammen);
             };
             _offeneTimer.Start();
         }
         var db = _db;
-        if (db == null) { OffeneKnopfSetzen(0, null, false); return; }
+        if (db == null) { OffeneKnopfSetzen(0, 0, null, false); return; }
         // 1.738 (Anwender 27.12.2026: Knopf fehlte, kam erst nach Benutzerwechsel): läuft schon eine Zählung,
         // danach noch einmal zählen statt den Wunsch zu verlieren (die laufende kannte evtl. noch alte Rechte)
         if (_offeneLaeuft) { if (sofort) _offeneNochmal = true; return; }
@@ -564,11 +564,11 @@ public partial class HauptFenster
                 zaehlen = Task.Run(() => OffeneRechnen(db, ich, alle));
                 if (gemeinsam != null) gemeinsam[schluessel] = zaehlen;
             }
-            var (zahl, tipp) = await zaehlen;
+            var (zahl, fertig, tipp) = await zaehlen;
             // 1.739 (Anwender 27.12.2026: nach Benutzerwechsel stand die Zahl des Monteurs da): Ergebnis nur zeigen,
             // wenn Person und Rechte noch dieselben sind wie beim Zählen, sonst zählt der Nachlauf neu
             if (_db == db && (_benutzer?.Id != ich || Plan.IsReadOnly == alle)) { _offeneNochmal = true; return; }
-            if (_db == db) OffeneKnopfSetzen(zahl, tipp ?? (alle ? "Fehlende Rückmeldungen und Aufmaße: zurzeit keine. Klick zeigt die Liste." : null), alle);
+            if (_db == db) OffeneKnopfSetzen(zahl, fertig, tipp ?? (alle ? "Fehlende Rückmeldungen und Aufmaße: zurzeit keine. Klick zeigt die Liste." : null), alle);
         }
         catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
         finally
@@ -579,7 +579,7 @@ public partial class HauptFenster
     }
 
     /// <summary>Zahl und Text für den Knopf „Fehlende Rückmeldung“ (läuft im Hintergrund).</summary>
-    private static (int Zahl, string? Tipp) OffeneRechnen(PlanerDatenbank db, int? ich, bool alle)
+    private static (int Zahl, int Fertig, string? Tipp) OffeneRechnen(PlanerDatenbank db, int? ich, bool alle)
     {
         var f = OffeneLesen(db, ich, alle);
         int plugin = Erweiterungen.Rueckmeldungen.Offene().Count;
@@ -587,13 +587,17 @@ public partial class HauptFenster
         if (f.Rueckmeldung.Count > 0) teile.Add($"{f.Rueckmeldung.Count} Rückmeldung{(f.Rueckmeldung.Count == 1 ? "" : "en")} fehlen");
         if (f.Aufmass.Count > 0) teile.Add($"{f.Aufmass.Count} Aufmaß{(f.Aufmass.Count == 1 ? "" : "e")} fehlen");
         if (plugin > 0) teile.Add($"{plugin} weitere Punkte (z. B. noch nicht übertragen)");
-        return (f.Rueckmeldung.Count + f.Aufmass.Count + plugin,
-                teile.Count > 0 ? string.Join(", ", teile) + (alle ? " (alle Mitarbeiter)" : "") + ". Klick zeigt die Liste." : null);
+        string? tipp = teile.Count > 0 ? string.Join(", ", teile) + (alle ? " (alle Mitarbeiter)" : "") + "." : null;
+        // 1.767: grüner Punkt = fertige Aufträge, die noch abgeschlossen werden müssen (nur Steuerer)
+        if (f.Fertig.Count > 0)
+            tipp = (tipp == null ? "" : tipp + "\n") + $"Grün: {f.Fertig.Count} Auftr{(f.Fertig.Count == 1 ? "ag" : "äge")} fertig, noch abzuschließen.";
+        return (f.Rueckmeldung.Count + f.Aufmass.Count + plugin, f.Fertig.Count, tipp == null ? null : tipp + " Klick zeigt die Liste.");
     }
 
     /// <summary>Offene Rückmeldungen, bei denen ich dran bin (nach den Regeln aus Daten/Rueckmeldung.cs).</summary>
     /// <summary>1.712: was hinter dem Knopf steht: fehlende Rückmeldungen und „Tag erledigt“ ohne Aufmaß.</summary>
-    private sealed record FehlendeListe(List<PlanerDatenbank.FehlenderEintrag> Rueckmeldung, List<PlanerDatenbank.FehlenderEintrag> Aufmass);
+    private sealed record FehlendeListe(List<PlanerDatenbank.FehlenderEintrag> Rueckmeldung, List<PlanerDatenbank.FehlenderEintrag> Aufmass,
+                                        List<PlanerDatenbank.FehlenderEintrag> Fertig);
 
     /// <summary>
     /// 1.712 (Anwender 26.12.2026): fehlende Rückmeldungen UND fehlende Aufmaße (Tag erledigt, aber das Plugin meldet,
@@ -603,8 +607,10 @@ public partial class HauptFenster
     /// </summary>
     private static FehlendeListe OffeneLesen(PlanerDatenbank db, int? ich, bool alle)
     {
-        var f = new FehlendeListe(new(), new());
+        var f = new FehlendeListe(new(), new(), new());
         if ((!alle && ich == null) || db.RueckmeldungAb() is not { } ab) return f;
+        // 1.767: Steuerer sehen zusätzlich die fertigen Aufträge, die noch abgeschlossen werden müssen
+        if (alle) f.Fertig.AddRange(db.FertigeOhneAbschluss(ab));
         var heute = Datumshilfe.Heute;
         foreach (var o in db.FehlendeEintraege(alle ? null : ich, ab, heute))
         {
@@ -622,12 +628,15 @@ public partial class HauptFenster
         return f;
     }
 
-    private void OffeneKnopfSetzen(int anzahl, string? tipp, bool immer)
+    private void OffeneKnopfSetzen(int anzahl, int fertig, string? tipp, bool immer)
     {
         // 1.738 (Anwender 27.12.2026): Wer planen darf (Steuerer), sieht den Knopf immer, auch bei 0 (Zahl dann ohne roten Kreis)
-        KnopfOffene.Visibility = anzahl > 0 || immer ? Visibility.Visible : Visibility.Collapsed;
+        KnopfOffene.Visibility = anzahl > 0 || fertig > 0 || immer ? Visibility.Visible : Visibility.Collapsed;
         if (OffeneZahl.Parent is Border kreis) kreis.Visibility = anzahl > 0 ? Visibility.Visible : Visibility.Collapsed;
-        OffeneZahl.Text = anzahl > 99 ? "99+" : anzahl.ToString();
+        OffeneZahl.Text = anzahl > 999 ? "999+" : anzahl.ToString();
+        // 1.767 (Anwender 28.12.2026): grüner Punkt daneben = fertig, Aufmaß noch abschließen; der Knopf wird von selbst breiter
+        if (OffeneFertigZahl.Parent is Border gruen) gruen.Visibility = fertig > 0 ? Visibility.Visible : Visibility.Collapsed;
+        OffeneFertigZahl.Text = fertig > 999 ? "999+" : fertig.ToString();
         KnopfOffene.ToolTip = tipp;
     }
 
@@ -772,6 +781,25 @@ public partial class HauptFenster
         Eintraege(liste.Rueckmeldung, aufmass: false);
         Ueberschrift("Fehlende Aufmaße", liste.Aufmass.Count);
         Eintraege(liste.Aufmass, aufmass: true);
+        // 1.767: fertige Aufträge zum Abschließen (nur Steuerer), grün wie der Punkt am Knopf
+        Ueberschrift("Fertig, noch abzuschließen", liste.Fertig.Count);
+        if (liste.Fertig.Count > 0 && !kopfDa)
+        {
+            kopfDa = true;
+            box.Items.Insert(0, new ListBoxItem
+            {
+                Content = Spalten("Datum", "Name", "Auftrag", "Tätigkeit", "Ort", fett: true), Focusable = false, IsHitTestVisible = false, Foreground = schrift,
+                Padding = new Thickness(6, 0, 6, 2),
+            });
+        }
+        foreach (var o in liste.Fertig)
+            box.Items.Add(new ListBoxItem
+            {
+                Content = Spalten(Datumshilfe.AnzeigeMitWochentag(o.Datum), o.Name, o.Symbol + " " + o.Auftrag, o.Taetigkeit, o.Ort, fett: false),
+                Tag = o, MinHeight = 32, Padding = new Thickness(6, 4, 6, 4),
+                ToolTip = "Fertig gemeldet, noch nicht abgerechnet. Doppelklick: zum Eintrag springen, dort per Rechtsklick in Erledigt abschließen.",
+                Background = new SolidColorBrush(Color.FromRgb(0xD8, 0xEF, 0xD8)), Foreground = new SolidColorBrush(Color.FromRgb(0x14, 0x5A, 0x14)),
+            });
         Ueberschrift("Noch nicht übertragen und Weiteres", plugin.Count);
         foreach (var p in plugin)
             box.Items.Add(new ListBoxItem

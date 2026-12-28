@@ -203,6 +203,40 @@ public partial class PlanerDatenbank
     }
 
     /// <summary>
+    /// 1.767 (Anwender 28.12.2026: „grüner Punkt mit der Zahl der Aufmaße, die in Fertig sind“): Aufträge, die seit „ab“
+    /// auf „fertig“ oder „➽ Fertige“ stehen und noch keinen Eintrag „abgerechnet“ haben, also beim Steuerer zum Abschließen
+    /// liegen. Je Auftrag eine Zeile (der letzte fertige Eintrag), nur die gezeigte Abteilung.
+    /// VBA-Vergleich: ein Dictionary je Auftragsnummer, in das der jeweils neueste fertige Eintrag geschrieben wird;
+    /// am Ende alle Schlüssel wieder entfernen, zu denen ein „abgerechnet“ gefunden wurde.
+    /// </summary>
+    public List<FehlenderEintrag> FertigeOhneAbschluss(DateOnly ab)
+    {
+        var fertig = new Dictionary<string, FehlenderEintrag>(StringComparer.OrdinalIgnoreCase);
+        var abgerechnet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        string sql = """
+            SELECT e.id, e.datum, e.mitarbeiter_id, e.av_mitarbeiter_id, m.anzeigename AS name, e.auftrag_nr, e.taetigkeit,
+                   e.ort, e.hinweis, o.kuerzel AS org, s.symbol
+            FROM einsatz e
+            JOIN mitarbeiter m ON m.id = e.mitarbeiter_id
+            JOIN erledigt_status s ON s.id = e.status_id
+            LEFT JOIN org o ON o.id = e.org_id
+            WHERE e.datum >= @ab AND e.abteilung_id = @abteilung
+              AND e.auftrag_nr IS NOT NULL AND e.auftrag_nr <> ''
+              AND s.symbol IN (@f1, @f2, @f3)
+            ORDER BY e.datum, e.id
+            """;
+        Abfrage(sql, r =>
+        {
+            string nr = (Text(r, "auftrag_nr") ?? "").Trim();
+            string symbol = Text(r, "symbol") ?? "";
+            if (symbol == "abgerechnet") { abgerechnet.Add(nr); return; }
+            fertig[nr] = new FehlenderEintrag(Zahl(r, "id")!.Value, Datumshilfe.AusDatenbank(r["datum"]), Zahl(r, "mitarbeiter_id")!.Value, Zahl(r, "av_mitarbeiter_id"),
+                                              Text(r, "name") ?? "", nr, Text(r, "taetigkeit"), Text(r, "ort"), Text(r, "hinweis"), Text(r, "org"), symbol);
+        }, ("@ab", Datumshilfe.FuerDatenbank(ab)), ("@abteilung", _einstellungen.AbteilungId), ("@f1", "fertig"), ("@f2", "➽ Fertige"), ("@f3", "abgerechnet"));
+        return fertig.Where(p => !abgerechnet.Contains(p.Key)).Select(p => p.Value).OrderBy(e => e.Datum).ToList();
+    }
+
+    /// <summary>
     /// 1.710 (Anwender 26.12.2026): alle Einträge von „ab“ bis „bis“ mit leerer Spalte Erledigt (ohne Abwesend),
     /// für das rote Ausrufezeichen hinter dem Namen. Die Feinprüfung macht <see cref="Rueckmeldung.Pflicht"/>.
     /// 1.757 (E8): nur die gezeigte Abteilung, damit die Zahl zu den hellroten Feldern im Plan passt.
