@@ -37,6 +37,10 @@ public static class TabellenKopieren
             if (text.Length == 0) return;
             Clipboard.SetText(text);
             e.Handled = true;
+            // 1.766: Kurzinfo ins Protokoll, damit ein weiterer Excel-Fehler nachvollziehbar ist (nur Größen, keine Inhalte)
+            var zeilen = text.Split("\r\n");
+            int laengste = zeilen.SelectMany(z => z.Split('\t')).Max(z => z.Length);
+            Fehlerprotokoll.Hinweis("Tabelle kopieren", $"{zeilen.Length - 1} Zeilen, {text.Length} Zeichen, längste Zelle {laengste} Zeichen, Kern {typeof(TabellenKopieren).Assembly.GetName().Version}");
         }
         catch (Exception f)
         {
@@ -53,19 +57,33 @@ public static class TabellenKopieren
         var zellen = tabelle.SelectedCells.Where(z => z.Column != null && z.Item != null).ToList();
         if (zellen.Count == 0 || spalten.Count == 0) return "";
         var genutzt = spalten.Where(s => zellen.Any(z => z.Column == s)).ToList();
-        var zeilen = zellen.Select(z => z.Item).Distinct().OrderBy(i => tabelle.Items.IndexOf(i)).ToList();
+        // 1.766: bei Tausenden Zeilen schnell nachschlagen statt jede Zelle einzeln zu suchen
+        var markiert = new HashSet<(object, DataGridColumn)>(zellen.Select(z => (z.Item, z.Column)));
+        var reihenfolge = new Dictionary<object, int>();
+        for (int i = 0; i < tabelle.Items.Count; i++) reihenfolge.TryAdd(tabelle.Items[i], i);
+        var zeilen = zellen.Select(z => z.Item).Distinct().OrderBy(i => reihenfolge.TryGetValue(i, out int n) ? n : int.MaxValue).ToList();
         var sb = new StringBuilder();
         if (tabelle.ClipboardCopyMode == DataGridClipboardCopyMode.IncludeHeader)
             sb.Append(string.Join("\t", genutzt.Select(s => Sauber(s.Header)))).Append("\r\n");
         foreach (var item in zeilen)
         {
-            var werte = genutzt.Select(s => zellen.Any(z => z.Item == item && z.Column == s) ? Sauber(s.OnCopyingCellClipboardContent(item)) : "");
+            var werte = genutzt.Select(s => markiert.Contains((item, s)) ? Sauber(s.OnCopyingCellClipboardContent(item)) : "");
             sb.Append(string.Join("\t", werte)).Append("\r\n");
         }
         return sb.ToString();
     }
 
-    /// <summary>Tabs und Zeilenumbrüche im Wert würden Excel-Zellen verschieben: durch Leerzeichen ersetzen.</summary>
-    private static string Sauber(object? wert) =>
-        (Convert.ToString(wert) ?? "").Replace("\r\n", " ").Replace('\n', ' ').Replace('\r', ' ').Replace('\t', ' ').Trim();
+    /// <summary>
+    /// Tabs und Zeilenumbrüche im Wert würden Excel-Zellen verschieben: durch Leerzeichen ersetzen.
+    /// 1.766 (Anwender 28.12.2026: Excel meldete weiter „kann die Daten nicht einfügen“): Beginnt ein Wert mit
+    /// einem Anführungszeichen, liest Excel alles bis zum nächsten Anführungszeichen als EINE Zelle, notfalls über
+    /// Tausende Zeilen hinweg. Wird diese Zelle länger als 32.767 Zeichen, bricht Excel das Einfügen ab.
+    /// Darum Werte mit Anführungszeichen so einpacken, wie Excel es selbst beim Kopieren macht (Anführungszeichen im Text verdoppelt).
+    /// VBA-Vergleich: wie beim Schreiben einer CSV-Datei.
+    /// </summary>
+    internal static string Sauber(object? wert)
+    {
+        string t = (Convert.ToString(wert) ?? "").Replace("\r\n", " ").Replace('\n', ' ').Replace('\r', ' ').Replace('\t', ' ').Trim();
+        return t.Contains('"') ? "\"" + t.Replace("\"", "\"\"") + "\"" : t;
+    }
 }
