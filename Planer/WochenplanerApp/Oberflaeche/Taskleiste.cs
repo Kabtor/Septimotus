@@ -42,11 +42,11 @@ public static class Taskleiste
             {
                 // Startbefehl und Anzeigename gehören laut Microsoft immer zusammen, die Kennung zuletzt
                 Setzen(speicher, 2, Startbefehl());
-                Setzen(speicher, 4, _markenDatei != null ? "Wochenplaner" : "Septimotus");
+                Setzen(speicher, 4, _mitMarke ? "Wochenplaner" : "Septimotus");
                 if (symbol != null) Setzen(speicher, 3, symbol + ",0");
                 // 1.769: mit Plugin-Logo eine eigene Kennung. Windows merkt sich das Symbol je Kennung sehr hartnäckig
                 // (Symbol-Zwischenspeicher); unter der alten Kennung blieb deshalb das Programmsymbol stehen.
-                Setzen(speicher, 5, _markenDatei != null ? MarkenKennung : kennung);
+                Setzen(speicher, 5, _mitMarke ? MarkenKennung : kennung);
                 speicher.Commit();
             }
             finally { Marshal.ReleaseComObject(speicher); }
@@ -56,6 +56,14 @@ public static class Taskleiste
 
     private static string? _symbolDatei;
     private static string? _markenDatei;
+    private static bool _mitMarke;
+
+    /// <summary>
+    /// 1.770 (Anwender 28.12.2026: „lieber wieder das alte Wochenplaner-Symbol“): Ein Plugin-Logo macht nur dann ein eigenes
+    /// Fenster- und Taskleistensymbol, wenn das Plugin das will (true). Sonst bleibt das Programmsymbol; die eigene
+    /// Taskleisten-Kennung (MarkenKennung) gilt trotzdem, damit kein zwischengespeichertes fremdes Symbol mehr kommt.
+    /// </summary>
+    public static bool SymbolAusLogo { get; set; }
 
     /// <summary>1.769: Taskleisten-Kennung, wenn ein Plugin ein Logo mitbringt (eigene Gruppe mit eigenem Symbol).</summary>
     public const string MarkenKennung = "Wochenplaner.Marke";
@@ -79,7 +87,8 @@ public static class Taskleiste
         try
         {
             string datei = Path.Combine(Wochenplaner.Daten.Fehlerprotokoll.Ordner, "marke.ico");
-            if (string.IsNullOrWhiteSpace(logo)) { _markenDatei = null; MarkenSymbol = null; }
+            _mitMarke = !string.IsNullOrWhiteSpace(logo);
+            if (!_mitMarke || !SymbolAusLogo) { _markenDatei = null; MarkenSymbol = null; }
             else
             {
                 var form = Geometry.Parse(logo);
