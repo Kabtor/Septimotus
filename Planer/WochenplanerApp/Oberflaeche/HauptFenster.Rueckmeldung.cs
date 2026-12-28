@@ -122,7 +122,7 @@ public partial class HauptFenster
         try
         {
             if (Verbindungslage.Weg && !OfflineKopie.Modus) return _ueberfaellig;   // nicht auf die tote Verbindung warten
-            // 1.712 (Anwender 26.12.2026: „beim Mayr sehe ich mindestens 3, es steht aber 1“): Das „!“ kommt weiter erst,
+            // 1.712 (Anwender 26.12.2026: „bei einem Kollegen sehe ich mindestens 3, es steht aber 1“): Das „!“ kommt weiter erst,
             // wenn eine Rückmeldung über 3 Arbeitstage offen ist. Die Zahl dahinter zählt aber ALLE fehlenden
             // (fällig ab dem nächsten Arbeitstag, also alles, was in der Spalte hellrot ist).
             // VBA-Vergleich: pro Person ein Zähler (Dictionary) und ein Merker „ist eine alte dabei?“.
