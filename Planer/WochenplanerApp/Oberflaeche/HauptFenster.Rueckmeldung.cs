@@ -66,7 +66,10 @@ public partial class HauptFenster
                 bool ichDran = ich != null && Rueckmeldung.Verantwortlich(z.MitarbeiterId, z.AvMitarbeiterId) == ich;
                 zeilen[i] = z with
                 {
-                    ErledigtSchrift = Rueckmeldung.FarbeFehlt, RueckmeldungRand = true,
+                    // Anwender 28.12.2026 (Nachttest Punkt 46): „Rot auf hellerer Fläche“. Hellrot auf Grün/Gelb war kaum lesbar.
+                    // Jetzt Haken dunkelrot, die Statusfläche aufgehellt. Designs ohne Füllung (dunkle Zeilen): helleres Rot.
+                    ErledigtFarbe = z.ErledigtFarbe == null ? null : AufmassFehltFlaeche(z.ErledigtFarbe),
+                    ErledigtSchrift = z.ErledigtFarbe == null ? "#FF6B6B" : "#C00000", RueckmeldungRand = true,
                     ErledigtTipp = "Tag erledigt, aber das Aufmaß fehlt noch." + (ichDran ? "\nDoppelklick hier: Aufmaß eintragen." : ""),
                     RueckmeldungStufe = st, RueckmeldungIch = ichDran
                 };
@@ -83,6 +86,27 @@ public partial class HauptFenster
             };
         }
         return zeilen;
+    }
+
+    /// <summary>
+    /// Statusfläche heller machen, damit der dunkelrote Haken darauf lesbar ist (mindestens 5 : 1).
+    /// Die beiden Werks-Farben bekommen feste Töne, eigene Farben aus den Grunddaten werden zu 75 % mit Weiß gemischt.
+    /// VBA-Vergleich: RGB(r + (255 - r) * 0.75, …) – also „Farbe blasser“.
+    /// </summary>
+    private static string AufmassFehltFlaeche(string farbe)
+    {
+        switch (farbe.Trim().ToUpperInvariant())
+        {
+            case "#00AB4E": return "#C6EFCE";
+            case "#FFFF00": return "#FFFFB0";
+        }
+        try
+        {
+            var c = (Color)ColorConverter.ConvertFromString(farbe);
+            byte M(byte x) => (byte)Math.Round(x + (255 - x) * 0.75);
+            return $"#{c.A:X2}{M(c.R):X2}{M(c.G):X2}{M(c.B):X2}";
+        }
+        catch { return farbe; }
     }
 
     // 1.710: wer hat eine Rückmeldung seit über 3 Arbeitstagen offen? (1 Minute gemerkt, NeuLaden kommt oft)
