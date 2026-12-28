@@ -42,6 +42,8 @@ public partial class HauptFenster
             var t = new System.Windows.Controls.TextBlock { Text = name, Foreground = leise, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 4, 8, 4) };
             System.Windows.Controls.Grid.SetRow(t, z); raster.Children.Add(t);
             System.Windows.Controls.Grid.SetRow(feld, z); System.Windows.Controls.Grid.SetColumn(feld, 1); raster.Children.Add(feld);
+            // Nachttest 28.12.2026 (Punkt 58): Feld für Bildschirmleser nach seiner Beschriftung benennen
+            if (feld is System.Windows.Controls.Control) System.Windows.Automation.AutomationProperties.SetName(feld, name);
             z++;
         }
         System.Windows.Controls.TextBox Feld(string? wert, bool mehrzeilig = false) => new()

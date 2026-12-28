@@ -67,7 +67,10 @@ public class RueckmeldungTests
         var stufen = t.Db.LadeErledigtAuswahl().Select(w => w.Text).ToList();
         foreach (var s in PlanerDatenbank.RueckmeldeStufen) CollectionAssert.Contains(stufen, s.Symbol);
         Assert.IsTrue(t.Db.HatRechtHier(Testdatenbank.Monteur, Rueckmeldung.RechtEigenerStatus), "eigenen_status für alle Rollen");
-        Assert.IsNull(t.Db.RueckmeldungAb(), "ab Werk aus");
+        // Die interne Testdatenbank hat schon einen Stichtag (Kopie der echten Einstellungen), die Beispiel-DB keinen:
+        // daher nicht „ab Werk leer“ prüfen, sondern dass Setzen und Lesen zusammenpassen.
+        t.Db.EinstellungenSpeichern(new (string, string?)[] { (Rueckmeldung.StichtagSchluessel, "03.03.2031") });
+        Assert.AreEqual(new DateOnly(2031, 3, 3), t.Db.RueckmeldungAb());
     }
 
     [TestMethod]
@@ -184,8 +187,10 @@ public class RueckmeldungTests
         using var t = new Testdatenbank();
         var ab = new DateOnly(2031, 3, 3);
         t.Db.EinstellungenSpeichern(new (string, string?)[] { (Rueckmeldung.StichtagSchluessel, "03.03.2031") });
+        // nur anlegen, wenn die Testdatenbank „Termin✓“ noch nicht hat (die interne hat es schon, Spalte symbol ist UNIQUE)
         t.Sql("INSERT INTO erledigt_status (symbol, beschreibung, farbe_hintergrund, farbe_schrift, fett, ist_neu_planen, sortierung, aktiv) " +
-              "VALUES ('Termin✓', 'Termin vereinbart', '#FFFFFF', '#000000', 0, 0, 50, 1)");
+              "SELECT 'Termin✓', 'Termin vereinbart', '#FFFFFF', '#000000', 0, 0, 50, 1 " +
+              "WHERE NOT EXISTS (SELECT 1 FROM erledigt_status WHERE symbol = 'Termin✓')");
         int Status(string sym) => t.Db.LadeErledigtAuswahl().First(w => w.Text == sym || w.Text.StartsWith(sym + " (")).Id;
         var alt = t.Db.Handeln(Testdatenbank.Steuerer, h => h.Neu(ab.AddDays(1), Testdatenbank.Monteur, null,
                                                                   ("auftrag_nr", "900000000002"), ("status_id", Status("neu planen")))).NeueId!.Value;

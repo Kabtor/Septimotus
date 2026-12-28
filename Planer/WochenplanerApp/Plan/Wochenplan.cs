@@ -496,7 +496,7 @@ public static class Wochenplan
                 FahrzeugFarbe = doppelt ? farben.Doppelbelegung : e?.FahrzeugFarbe,
                 FahrzeugDoppelt = doppelt,
                 // rote Schrift bei Doppelbelegung oder fehlender Berechtigung, Erklärung im Tooltip
-                FahrzeugSchrift = doppelt ? "#8E0000" : fehlt.Count > 0 ? "#C00000" : null,
+                FahrzeugSchrift = doppelt ? "#660000" : fehlt.Count > 0 ? "#C00000" : null,   // Nachttest 28.12.2026: #660000 = 5,9 : 1 auf #FF8A8A
                 FahrzeugHinweis = hinweise.Count > 0 ? string.Join(Environment.NewLine, hinweise) : null,
                 FahrzeugWarnung = fehlt.Count > 0,
                 PersonStandortId = personStandortId,

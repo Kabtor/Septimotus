@@ -168,7 +168,8 @@ public partial class HauptFenster
 
         // ---- oben: Suche und Filter ------------------------------------
         var suche = new TextBox { Width = 260, FontSize = 13, Padding = new Thickness(3), ToolTip = "Sucht in allem: Ort, Nummern, Tätigkeit, Notizen, Text der PDFs …" };
-        var status = new ComboBox { Width = 90, ItemsSource = new[] { "Offen", "Neu", "Fertig", "Weg", "Ausgeblendet", "Alle" }, SelectedIndex = 0,
+        var status = new ComboBox { Width = 112,   // Nachttest 28.12.2026: „Ausgeblendet“ passte nicht ganz hinein
+                                    ItemsSource = new[] { "Offen", "Neu", "Fertig", "Weg", "Ausgeblendet", "Alle" }, SelectedIndex = 0,
                                     ToolTip = "Offen = alles noch nicht Fertige, Neu = offen und noch nie im Plan" };
         var nurFrei = new CheckBox { Content = "nur noch nicht eingeplant", Foreground = schrift, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
         var filter = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
@@ -224,16 +225,11 @@ public partial class HauptFenster
         bool poolBearbeitet = false;
         liste.BeginningEdit += (_, _) => poolBearbeitet = true;
         liste.CellEditEnding += (_, _) => poolBearbeitet = false;
-        liste.PreviewKeyDown += (_, e) =>
-        {
-            if (e.Key != Key.Tab || poolBearbeitet || Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) return;
-            var richtung = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? FocusNavigationDirection.Previous : FocusNavigationDirection.Next;
-            // vom Rand der Liste aus weiter, damit der Fokus nicht in der nächsten Zelle landet
-            KeyboardNavigation.SetTabNavigation(liste, KeyboardNavigationMode.Once);
-            (Keyboard.FocusedElement as UIElement ?? liste).MoveFocus(new TraversalRequest(richtung));
-            KeyboardNavigation.SetTabNavigation(liste, KeyboardNavigationMode.Continue);
-            e.Handled = true;
-        };
+        // Nachttest 28.12.2026 (Punkt 57): Tab ging trotzdem Zelle für Zelle und übersprang die Tabelle beim Hineingehen.
+        // Jetzt: Tab aus der Tabelle zum nächsten Bedienelement (TabelleTastatur), Pfeil runter in der Suche = erste Zeile.
+        // Beim Bearbeiten einer Zelle bleibt Tab wie gewohnt (nächste Zelle).
+        TabelleTastatur.Einrichten(liste, suche);
+        System.Windows.Automation.AutomationProperties.SetName(liste, "Aufträge im Pool");   // Nachttest 28.12.2026 (Punkt 58): Name für Bildschirmleser
         var spaltenName = new Dictionary<DataGridColumn, string>();   // 1.625: Name je Spalte für die gemerkte Reihenfolge
         void Spalte(string kopf, string feld, double breite, bool umbruch = false, bool aenderbar = false, string? sortieren = null)
         {

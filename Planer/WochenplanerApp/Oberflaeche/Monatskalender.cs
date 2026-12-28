@@ -102,6 +102,9 @@ public class Monatskalender : Border
     }
 
     /// <summary>Kalender auf den Monat von "tag" stellen; "markiert" = Woche im Plan.</summary>
+    /// <summary>Nachttest 28.12.2026: gewählter Tag (z. B. „Einplanen am“) in der Akzentfarbe, null = keiner.</summary>
+    public DateOnly? GewaehlterTag { get; set; }
+
     public void Zeigen(DateOnly tag, DateOnly markiert)
     {
         _markiert = markiert;
@@ -164,6 +167,7 @@ public class Monatskalender : Border
                 Foreground = KwSchrift, Tag = montag, ToolTip = "Diese Woche zeigen"
             };
             kwKnopf.Click += TagKnopf_Click;
+            System.Windows.Automation.AutomationProperties.SetName(kwKnopf, "Kalenderwoche " + kwKnopf.Content);
             Platziere(kwKnopf, woche + 1, 0);
 
             for (int t = 0; t < 7; t++)
@@ -184,6 +188,10 @@ public class Monatskalender : Border
                 };
                 if (montag == markiertMontag) knopf.Background = WocheHinterlegt;
                 if (datum == heute) { knopf.BorderBrush = HeuteRahmen; knopf.BorderThickness = new Thickness(2); }
+                if (datum == GewaehlterTag) { knopf.SetResourceReference(BackgroundProperty, "Akzent"); knopf.Foreground = Brushes.White; }
+                // Name für Bildschirmleser: ganzes Datum statt nur „29“ (Nachttest 28.12.2026, Punkt 58)
+                System.Windows.Automation.AutomationProperties.SetName(knopf, Datumshilfe.AnzeigeMitWochentag(datum)
+                    + (feiertag != null ? ", " + feiertag.Name : "") + (datum == heute ? ", heute" : "") + (datum == GewaehlterTag ? ", gewählt" : ""));
                 knopf.Click += TagKnopf_Click;
                 Platziere(knopf, woche + 1, t + 1);
             }

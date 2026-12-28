@@ -141,6 +141,9 @@ public sealed class PoolAuftrag
     /// <summary>Nummer für die Plan-Spalte "Auftrag": Auftragsnummer, sonst Bestellnummer, sonst Listen-Nummer.</summary>
     public string? PlanNummer => AuftragNr ?? BestellNr ?? ListenNr;
 
+    /// <summary>Nachttest 28.12.2026 (Punkt 58): Bildschirmleser lasen bei leeren Zellen „Wochenplaner.Daten.PoolAuftrag“.</summary>
+    public override string ToString() => string.Join(", ", new[] { PlanNummer, OrtText }.Where(t => !string.IsNullOrWhiteSpace(t)));
+
     // ---- Texte für die Liste im Pool-Fenster ----
     public string AusfuehrungText => (AusfuehrungVon, AusfuehrungBis) switch
     {

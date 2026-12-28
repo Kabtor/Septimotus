@@ -263,7 +263,10 @@ public partial class HauptFenster
                     IsChecked = gewaehlt && neuerTermin == null,
                 };
                 // Der Kopf ist ein Kästchen plus Text: dem Bildschirmleser den Text als Namen geben
-                System.Windows.Automation.AutomationProperties.SetName(punkt, $"{symbol} {erklaerung}".Trim());
+                // Nachttest 28.12.2026: „neu planen (ausgefallen) ausgefallen“ – steht die Erklärung schon im Zeichen, nur einmal
+                System.Windows.Automation.AutomationProperties.SetName(punkt,
+                    string.IsNullOrWhiteSpace(erklaerung) || symbol.Contains(erklaerung.Trim(), StringComparison.OrdinalIgnoreCase)
+                        ? symbol : $"{symbol} {erklaerung}".Trim());
                 var z = zeile;
                 if (neuerTermin is { } ziel)
                     punkt.Click += (_, _) => EintragZeigen(ziel.EinsatzId, ziel.Datum, ausPool: false);
@@ -645,6 +648,27 @@ public partial class HauptFenster
         var fehlt = new SolidColorBrush((Color)ColorConverter.ConvertFromString(Rueckmeldung.FarbeFehlt));
         var fehltSchrift = new SolidColorBrush((Color)ColorConverter.ConvertFromString(Rueckmeldung.SchriftFehlt));
         box.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        // Nachttest 28.12.2026 (Punkt 59): Markieren füllte die Zeile mit der Systemfarbe, die dunkelrote Schrift blieb
+        // (etwa 1,3 : 1). Jetzt bleiben Hintergrund und Schrift beim Markieren, es kommt nur ein Rahmen dazu
+        // in der Schriftfarbe der Zeile (rot bei roten Zeilen, sonst die Design-Schrift). Rot auf Rosa: 5,9 : 1.
+        var rand = new FrameworkElementFactory(typeof(Border));
+        rand.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+        rand.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
+        rand.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Control.BorderThicknessProperty));
+        rand.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
+        var inhalt = new FrameworkElementFactory(typeof(ContentPresenter));
+        inhalt.SetValue(ContentPresenter.HorizontalAlignmentProperty, new TemplateBindingExtension(Control.HorizontalContentAlignmentProperty));
+        rand.AppendChild(inhalt);
+        var vorlage = new ControlTemplate(typeof(ListBoxItem)) { VisualTree = rand };
+        var markiert = new Trigger { Property = ListBoxItem.IsSelectedProperty, Value = true };
+        markiert.Setters.Add(new Setter(Control.BorderBrushProperty, new System.Windows.Data.Binding(nameof(Control.Foreground))
+                                                                    { RelativeSource = System.Windows.Data.RelativeSource.Self }));
+        vorlage.Triggers.Add(markiert);
+        var stil = new Style(typeof(ListBoxItem));
+        stil.Setters.Add(new Setter(Control.TemplateProperty, vorlage));
+        stil.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(2)));
+        stil.Setters.Add(new Setter(Control.BorderBrushProperty, Brushes.Transparent));
+        box.ItemContainerStyle = stil;
         // 1.723 (Bericht Bedienbarkeit, Punkt 24): Spalten Datum, Name, Auftrag, Tätigkeit, Ort; lange Texte umbrechen.
         // Rot nur, was mehr als 3 Arbeitstage offen ist (wie das „!“ hinter dem Namen).
         // VBA-Vergleich: eine ListBox mit ColumnCount und ColumnWidths statt eines zusammengeklebten Texts.
@@ -688,7 +712,7 @@ public partial class HauptFenster
                     Content = Spalten(Datumshilfe.AnzeigeMitWochentag(o.Datum), o.Name, (aufmass ? o.Symbol + " " : "") + o.Auftrag, o.Taetigkeit, o.Ort, fett: false),
                     Tag = o, MinHeight = 32, Padding = new Thickness(6, 4, 6, 4),
                     ToolTip = aufmass ? "Tag erledigt, aber das Aufmaß fehlt noch." : Rueckmeldung.Hinweis(stufe, true),
-                    Background = rot ? fehlt : null, Foreground = rot ? fehltSchrift : schrift,
+                    Background = rot ? fehlt : Brushes.Transparent, Foreground = rot ? fehltSchrift : schrift,
                 });
             }
         }

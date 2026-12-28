@@ -207,6 +207,7 @@ public partial class HauptFenster
             WocheImHintergrundAuffrischen(_angezeigterMontag);
         };
         Plan.ContextMenuOpening += Plan_MenueOeffnet;   // 1.77: Rechtsklick Name beim Steuerer = Grunddaten
+        Plan.PreviewKeyDown += Plan_MenueTaste;           // Nachttest 28.12.2026 (Punkt 56): Umschalt + F10 / Menütaste
         MenueTastaturEinrichten();
         Vorlesen.Ansagen(Statuszeile);
         TooltipsUnterLeiste(Menueband);          // 1.723 (Punkt 33): Tooltips der Leisten oben erscheinen darunter (HauptFenster.Hilfe.cs)

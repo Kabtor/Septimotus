@@ -774,7 +774,19 @@ public class PlanSpalte : DataGridTextColumn
                 if (t.Length == 0 || liste.ItemsSource is not IList<Auswahlwert> sichtbar) return;
                 if (sichtbar.Any(w => !w.Kopf && w.Text.Equals(t, StringComparison.OrdinalIgnoreCase))) return;
                 var versteckt = alle.FirstOrDefault(w => !w.Kopf && w.Text.Equals(t, StringComparison.OrdinalIgnoreCase));
-                if (versteckt == null) return;
+                if (versteckt == null)
+                {
+                    // Nachttest 28.12.2026 (Punkt 54): „team2“ getippt + Enter bei offener Liste speicherte still den
+                    // markierten Eintrag („AV“). Ohne genauen Treffer: zuklappen und den getippten Text behalten, dann
+                    // meldet Plan_CellEditEnding „steht nicht in der Liste“ wie sonst auch.
+                    if (liste.IsDropDownOpen || liste.SelectedItem is Auswahlwert { } w0 && !w0.Text.Equals(t, StringComparison.OrdinalIgnoreCase))
+                    {
+                        liste.IsDropDownOpen = false;
+                        liste.SelectedItem = null;
+                        liste.Text = t;
+                    }
+                    return;
+                }
                 // 1.740 (Anwender 27.12.2026: „Team“ gewählt + „2“ angehängt ging immer noch nicht): Bei offener Liste
                 // übernimmt die ComboBox bei Enter den markierten Eintrag („Team“) und überschreibt die Variante.
                 // Darum erst zuklappen, dann die Variante wählen (zugeklappt nimmt Enter nichts mehr aus der Liste).

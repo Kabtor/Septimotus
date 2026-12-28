@@ -1501,6 +1501,36 @@ public partial class HauptFenster
     /// <summary>true = das nächste Rechtsklickmenü nicht öffnen (es gingen schon die Grunddaten auf).</summary>
     private bool _menueUnterdruecken;
 
+    /// <summary>
+    /// Nachttest 28.12.2026 (Punkt 56): Umschalt + F10 und die Menütaste öffneten das Menü oft erst beim zweiten Mal
+    /// und in der Mitte der Tabelle (die Lage wurde in ContextMenuOpening zu spät umgestellt). Jetzt selbst öffnen:
+    /// Menü vorbereiten, an die markierte Zelle hängen, aufmachen. Beim Bearbeiten einer Zelle bleibt das Textmenü
+    /// (Ausschneiden/Kopieren/Einfügen für den Text), wie in Excel.
+    /// </summary>
+    private void Plan_MenueTaste(object sender, KeyEventArgs e)
+    {
+        bool taste = e.Key == Key.Apps || (e.Key == Key.System && e.SystemKey == Key.F10 && Keyboard.Modifiers == ModifierKeys.Shift)
+                     || (e.Key == Key.F10 && Keyboard.Modifiers == ModifierKeys.Shift);
+        if (!taste || Keyboard.FocusedElement is TextBox or ComboBox || SucheEltern<DataGridCell>(Keyboard.FocusedElement as DependencyObject) is { IsEditing: true }) return;
+        if (Plan.ContextMenu is not { } menue || Plan.CurrentCell is not { Column: { } spalte, Item: PlanZeile zeile }
+            || spalte.GetCellContent(zeile) is not FrameworkElement inhalt || SucheEltern<DataGridCell>(inhalt) is not { } zelle) return;
+        e.Handled = true;
+        MenueVorbereiten(inhalt);
+        menue.PlacementTarget = zelle;
+        menue.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        void Zurueck(object? s, RoutedEventArgs a)
+        {
+            menue.Closed -= Zurueck;
+            menue.ClearValue(ContextMenu.PlacementTargetProperty);
+            menue.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
+        }
+        menue.Closed += Zurueck;
+        menue.IsOpen = true;
+        // erster Eintrag gleich markiert, damit Pfeiltasten und Enter sofort gehen
+        menue.Dispatcher.BeginInvoke(() => menue.Items.OfType<MenuItem>().FirstOrDefault(m => m.IsVisible && m.IsEnabled)?.Focus(),
+                                     System.Windows.Threading.DispatcherPriority.Input);
+    }
+
     /// <summary>Plan.ContextMenuOpening (HauptFenster.Fenster.cs)</summary>
     private void Plan_MenueOeffnet(object sender, ContextMenuEventArgs e)
     {

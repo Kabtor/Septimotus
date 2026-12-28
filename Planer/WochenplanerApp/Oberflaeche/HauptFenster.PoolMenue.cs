@@ -299,6 +299,7 @@ public partial class HauptFenster
         kalender.TagGewaehlt += t =>
         {
             tag = t;
+            kalender.GewaehlterTag = t;                   // Nachttest 28.12.2026: der Tag selbst in der Akzentfarbe
             kalender.Zeigen(t, Datumshilfe.Montag(t));   // gewählte Woche hinterlegt
             // Plan in diese Woche, damit die Leute des Tages bekannt sind (und man gleich sieht, was dort los ist)
             ZeigeWoche(t, zumTag: true);
@@ -348,7 +349,7 @@ public partial class HauptFenster
                    .Where(g => !g.Any(z => z.Abwesend))
                    .Select(g => (Zeile: g.First(), Av: g.Any(z => z.IstAv)))
                    .OrderBy(p => p.Av ? 0 : 1).ThenBy(p => p.Zeile.Name, StringComparer.CurrentCultureIgnoreCase)
-                   .Select(p => new Auswahlwert(p.Zeile.MitarbeiterId!.Value, p.Zeile.Name, p.Av ? p.Zeile.Name + "  (heute AV)" : p.Zeile.Name))
+                   .Select(p => new Auswahlwert(p.Zeile.MitarbeiterId!.Value, p.Zeile.Name, p.Av ? p.Zeile.Name + "  (AV an dem Tag)" : p.Zeile.Name))   // Nachttest 28.12.: nicht „heute“, es ist der gewählte Tag
                    .ToList();
 
     /// <summary>

@@ -43,7 +43,7 @@ public partial class HauptFenster
         var fenster = new Window
         {
             // Anwender 27.12.2026: von Haus aus höher, damit man mehr sieht (höchstens so hoch wie der Bildschirm)
-            Title = "Report", Width = 640, Height = Math.Max(680, Math.Min(1000, SystemParameters.WorkArea.Height - 60)), MinWidth = 460, MinHeight = 360,
+            Title = "Report", Width = 640, Height = Math.Max(680, Math.Min(1000, SystemParameters.WorkArea.Height - 60)), MinWidth = 600, MinHeight = 360,
             ShowInTaskbar = false, Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Background = (Brush)Application.Current.FindResource("LeisteHintergrund")
         };
@@ -53,6 +53,8 @@ public partial class HauptFenster
         var heute = Heute();
         var von = new TextBox { FontSize = 13, Padding = new Thickness(3), Text = Datumshilfe.Anzeige(new DateOnly(heute.Year, 1, 1)) };
         var bis = new TextBox { FontSize = 13, Padding = new Thickness(3), Text = Datumshilfe.Anzeige(heute) };
+        System.Windows.Automation.AutomationProperties.SetName(von, "Zeitraum von");   // Nachttest 28.12.2026 (Punkt 58)
+        System.Windows.Automation.AutomationProperties.SetName(bis, "Zeitraum bis");
         foreach (var feld in new[] { von, bis }) FeldImDesign(feld);
         Func<DateOnly, DateOnly, Dictionary<DateOnly, Feiertag>> feiertage = (a, b) => db.LadeFeiertage(a, b);
 
