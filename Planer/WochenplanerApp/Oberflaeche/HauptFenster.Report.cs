@@ -48,6 +48,7 @@ public partial class HauptFenster
             Background = (Brush)Application.Current.FindResource("LeisteHintergrund")
         };
         ImDesign(fenster);
+        HilfeFenster.OrtSetzen(fenster, "report");   // 1.778: F1 springt zum Report-Kapitel
 
         // ---- Zeitraum ----------------------------------------------------
         var heute = Heute();
@@ -88,7 +89,7 @@ public partial class HauptFenster
         var pluginKarten = ReportErweiterung.Karten.ToList();
         foreach (var pk in pluginKarten) karten.Add((pk.Name, new StackPanel()));
         var pluginKartenTexte = new List<ReportAbschnitt>();   // 1.746: Abschnitt merken, Text erst beim Kopieren holen
-        var ergebnis = new Border { Margin = new Thickness(0, 12, 0, 0), Child = karten[0].Inhalt };
+        var ergebnis = new Border { Margin = new Thickness(0, 8, 0, 0), Child = karten[0].Inhalt };
         ReportErgebnis? letztes = null;
         // Kopiertext der Plugin-Abschnitte je Team-Org (für "Kopieren (für Excel)")
         var pluginTexte = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
@@ -347,25 +348,19 @@ public partial class HauptFenster
             foreach (var t in pluginKartenTexte.Select(x => x.KopierTextJetzt().TrimEnd()).Where(x => x != "")) { sb.AppendLine(); sb.AppendLine(t); }
             try { Clipboard.SetText(sb.ToString()); } catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
         };
-        var schliessen = new Button { Content = "Schließen", IsCancel = true, Style = knopfStil,
-                                      Margin = new Thickness(8, 0, 0, 0) };
-        Knoepfe.Normal(schliessen);
-        // 1.136: IsCancel schließt nur Dialoge (ShowDialog); das Report-Fenster ist nicht modal
-        schliessen.Click += (_, _) => fenster.Close();
+        // 1.778 (Anwender 29.12.2026: „Kopieren nach oben, Schließen brauchen wir nicht, es gibt das Kreuz und Esc“):
+        // Kopieren steht hinter den Schnellwahl-Knöpfen, unten keine Knopfzeile mehr (mehr Platz für den Inhalt)
+        kopieren.Margin = new Thickness(12, 0, 0, 0);
+        kopieren.VerticalAlignment = VerticalAlignment.Bottom;
+        schnell.Children.Add(kopieren);
         fenster.PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) fenster.Close(); };
-        var unten = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
-                                     Margin = new Thickness(0, 10, 0, 0) };
-        unten.Children.Add(kopieren);
-        unten.Children.Add(schliessen);
 
         var oben = new StackPanel();
         oben.Children.Add(zeitraum);
         oben.Children.Add(umschalter);
-        var alles = new DockPanel { Margin = new Thickness(14) };
+        var alles = new DockPanel { Margin = new Thickness(12, 10, 12, 8) };
         DockPanel.SetDock(oben, Dock.Top);
-        DockPanel.SetDock(unten, Dock.Bottom);
         alles.Children.Add(oben);
-        alles.Children.Add(unten);
         var rollen = new ScrollViewer { Content = ergebnis, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         alles.Children.Add(rollen);
         fenster.Content = alles;

@@ -843,7 +843,7 @@ public partial class HauptFenster
             EintragOeffnen(o.EinsatzId, o.Datum, "Erledigt");
         }
         box.MouseDoubleClick += (_, _) => Oeffnen();
-        // 1.777 (Anwender 29.12.2026: Liste per Rechtsklick abarbeiten): Rechtsklick auf einen Eintrag zeigt
+        // 1.777 (Anwender 29.12.2026: „die Liste per Rechtsklick abarbeiten“): Rechtsklick auf einen Eintrag zeigt
         // „Zum Eintrag springen“ und die Plugin-Punkte aus dem Rechtsklick in Erledigt, die für diesen Eintrag gelten.
         // VBA-Vergleich: ein Kontextmenü (CommandBar), das beim Öffnen je nach markierter Zeile gefüllt wird.
         box.ContextMenu = new ContextMenu();

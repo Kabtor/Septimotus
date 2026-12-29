@@ -40,6 +40,18 @@ public sealed class HilfeFenster : Window
     private string _ort;
     private bool _bereit;
 
+    // 1.778: Hilfe-Ort je Fenster (F1 in einem anderen Fenster als dem Planer)
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Window, string> Orte = new();
+
+    /// <summary>
+    /// 1.778 (Anwender 29.12.2026: „im Störung erfassen öffnet F1 keine Hilfe“): Wohin F1 in diesem Fenster springt,
+    /// z. B. "report". Das Handbuch ordnet den Ort einem Kapitel zu. Ohne Aufruf gilt „fenster:“ + Fenstertitel.
+    /// </summary>
+    public static void OrtSetzen(Window fenster, string ort) => Orte.AddOrUpdate(fenster, ort);
+
+    /// <summary>Hilfe-Ort dieses Fensters (null = keiner gesetzt).</summary>
+    public static string? OrtVon(Window fenster) => Orte.TryGetValue(fenster, out var o) ? o : null;
+
     /// <summary>Der Browser startet nicht: das Hauptfenster zeigt stattdessen die einfache Liste.</summary>
     public event Action<Exception>? Fehlgeschlagen;
 

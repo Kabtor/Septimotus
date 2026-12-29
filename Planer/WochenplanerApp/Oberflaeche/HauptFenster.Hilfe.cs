@@ -27,15 +27,24 @@ public partial class HauptFenster
     private HilfeFenster? _hilfe;
 
     /// <summary>F1 oder Zahnrad › „Hilfe (F1)“: die Hilfe an der Stelle öffnen, die zur markierten Spalte passt.</summary>
-    private void HilfeZeigen()
+    private void HilfeZeigen() => HilfeZeigen(null);
+
+    /// <summary>
+    /// 1.778: F1 in einem anderen Fenster (Report, Plugin-Fenster …): Hilfe am Ort dieses Fensters öffnen
+    /// (HilfeFenster.OrtSetzen, sonst „fenster:“ + Titel). Aufgerufen aus App.xaml.cs für alle Fenster.
+    /// </summary>
+    internal void HilfeAusFenster(Window fenster) => HilfeZeigen(HilfeFenster.OrtVon(fenster) ?? "fenster:" + fenster.Title);
+
+    private void HilfeZeigen(string? ortVorgabe)
     {
         // Wo steht der Benutzer? My-Planer, eine Spalte im Plan oder nichts markiert
         string? feld = _sicht == "MyPlaner" ? null : (Plan.CurrentCell.Column as PlanSpalte)?.Feld;
-        string ort = _sicht == "MyPlaner" ? "MyPlaner" : feld != null ? "spalte:" + feld : "plan";
+        string ort = ortVorgabe ?? (_sicht == "MyPlaner" ? "MyPlaner" : feld != null ? "spalte:" + feld : "plan");
 
         if (_hilfe is { IsLoaded: true })
         {
             _hilfe.ZeigeOrt(ort);
+            _hilfe.Activate();
             return;
         }
         if (_hilfeFenster is { IsLoaded: true })   // die einfache Liste ist schon offen (Browser ging nicht)

@@ -52,6 +52,19 @@ public partial class App : Application
         // 1.764: Kopieren aus Tabellen nur als Text (Excel verweigerte sonst das Einfügen, Oberflaeche/TabellenKopieren.cs)
         Wochenplaner.Oberflaeche.TabellenKopieren.Einrichten();
 
+        // 1.778 (Anwender 29.12.2026: „im Störung erfassen öffnet F1 keine Hilfe“): F1 in JEDEM Fenster öffnet die Hilfe
+        // (das Hauptfenster hat sein eigenes F1, die Hilfe selbst braucht keins).
+        EventManager.RegisterClassHandler(typeof(Window), UIElement.PreviewKeyDownEvent,
+            new System.Windows.Input.KeyEventHandler((fenster, e) =>
+            {
+                if (e.Key != System.Windows.Input.Key.F1 || System.Windows.Input.Keyboard.Modifiers != System.Windows.Input.ModifierKeys.None) return;
+                if (fenster is not Window w || w is HauptFenster || w is HilfeFenster) return;
+                if (Current?.Windows.OfType<HauptFenster>().FirstOrDefault() is not { } haupt) return;
+                e.Handled = true;
+                try { haupt.HilfeAusFenster(w); }
+                catch (Exception f) { Fehlerprotokoll.Schreiben("Hilfe (F1) aus einem Fenster", f); }
+            }));
+
         // Jedes Fenster (Hauptfenster, Serie, Link, Meldungen ...) bekommt beim Öffnen unser
         // Symbol. Sonst zeigt Windows das .NET-Logo, weil das Programm über "dotnet" läuft.
         // RegisterClassHandler = "bei JEDEM Fenster, das geladen wird, das hier ausführen".

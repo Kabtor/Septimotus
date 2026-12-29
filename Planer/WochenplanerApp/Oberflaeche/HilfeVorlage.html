@@ -303,7 +303,9 @@ mark.jetzt { background: #ff9f1c; }
     const h = decodeURIComponent(location.hash.slice(1));
     if (h.startsWith("ort=")) {
       const ort = h.slice(4);
-      const anker = orte[ort] || (programm[ort] && programm[ort].anker) || orte["plan"] || "";
+      // F1 aus einem anderen Fenster („fenster:Titel“): auch ein Eintrag, mit dem der Titel beginnt
+      const vorne = ort.startsWith("fenster:") ? Object.keys(orte).find(k => k.startsWith("fenster:") && ort.startsWith(k)) : null;
+      const anker = orte[ort] || (vorne && orte[vorne]) || (programm[ort] && programm[ort].anker) || orte["plan"] || "";
       // Springt F1 genau auf die Programmseite der Spalte, steht dort schon dasselbe wie im Kasten: dann ohne Kasten
       zeigen(anker, programm[ort] && programm[ort].anker === anker ? null : ort, null);
       return;
