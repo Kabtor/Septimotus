@@ -129,6 +129,7 @@ kontext.HilfeBuch("Mein Plugin", () => """
 | `PlanDoppelklick(spalte, aktion)` | 8 | Eigener Doppelklick auf eine Spalte des Plans |
 | `EintragAendern(einsatzId, spalte, wert, was)` | 8 | Eine Spalte eines Eintrags ändern, wie getippt (mit Strg + Z und Verlauf) |
 | `EintragMenuePunkt(text, tipp, aktiv, aktion)` | 10 | Eigener Punkt im Rechtsklick-Menü eines Eintrags |
+| `EintragMenuePunktOben(text, tipp, aktiv, aktion)` | 31 | Wie oben, aber ganz oben im Rechtsklick-Menü, mit Trennlinie darunter |
 | `EintragZeigen(einsatzId, datum)` | 11 | Zum Eintrag springen und ihn markieren |
 | `SpaltenMenuePunkt(spalte, text, tipp, fett, aktiv, aktion)` | 17 | Eigener Punkt im kurzen Menü einer Spalte (heute: Erledigt) |
 | `BeiStatusGesetzt(aktion)` | 17 | Läuft, nachdem jemand den Status in der Spalte Erledigt gesetzt hat |
@@ -475,6 +476,7 @@ Es gibt zwei Arten von Spaltennamen, je nach Funktion.
 | 28 | 1.748 | `PoolListeBedienen` |
 | 29 | 1.775 | `HilfeBuch` |
 | 30 | 1.780 | `HilfeZeile` mit Kapitel, `HilfeSpalte` |
+| 31 | 1.781 | `EintragMenuePunktOben` |
 
 Bisher kam bei jeder Version nur etwas dazu, nichts wurde geändert oder entfernt.
 So bleibt es auch: Ein fertig gebautes Plugin muss in jedem neueren Planer
