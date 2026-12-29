@@ -91,10 +91,17 @@ für diesen Text. Freiwillig dazu: `<meta name="hilfe-titel" content="…">` und
 Block `hilfe-orte`, der festlegt, wohin F1 je Spalte springt. Die Seiten
 „Bedienung im Programm“ mit allen Tasten hängt der Planer selbst an.
 
+**F1 im eigenen Fenster** (ab Planer 1.778). Drückt jemand F1 in einem Fenster
+des Plugins, sucht der Planer den Ort `fenster:` plus Fenstertitel in
+`hilfe-orte`. Ein Eintrag passt auch, wenn der Titel nur damit beginnt. Einen
+festen Ort legt `Wochenplaner.Oberflaeche.HilfeFenster.OrtSetzen(fenster, "meineliste")`
+fest. Das ist keine Funktion des Kontexts, die Schnittstellen-Version bleibt 29.
+Ein Plugin, das den Aufruf nutzt, braucht also mindestens Planer 1.778.
+
 ```csharp
 kontext.HilfeBuch("Mein Plugin", () => """
     <meta name="hilfe-titel" content="Handbuch Mein Plugin">
-    <script type="application/json" id="hilfe-orte">{"spalte:Erledigt":"liste"}</script>
+    <script type="application/json" id="hilfe-orte">{"spalte:Erledigt":"liste", "meineliste":"liste"}</script>
     <h1>Mein Plugin</h1>
     <h2 id="liste">Meine Liste</h2>
     <p>Doppelklick auf Erledigt öffnet die Liste zu diesem Eintrag.</p>
