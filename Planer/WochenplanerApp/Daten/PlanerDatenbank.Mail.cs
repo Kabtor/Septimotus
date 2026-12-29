@@ -103,8 +103,7 @@ public partial class PlanerDatenbank
         }
         catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); /* ältere Datenbank: Standard nehmen */ }
         if (string.IsNullOrWhiteSpace(wert)) wert = "Bilder";
-        wert = wert.Trim().Replace("{USERPROFILE}", Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                                   StringComparison.OrdinalIgnoreCase);
+        wert = BenutzerPfad.AusDatenbank(wert.Trim())!;   // 1.777: auch Benutzerordner anderer
         if (Path.IsPathRooted(wert)) return wert;
         string basis = IstSqlite ? Path.GetDirectoryName(_einstellungen.SqliteDateiVollstaendig()) ?? _einstellungen.Ordner
                                  : _einstellungen.Ordner;

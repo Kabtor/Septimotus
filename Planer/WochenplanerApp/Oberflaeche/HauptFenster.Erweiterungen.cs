@@ -311,11 +311,29 @@ public partial class HauptFenster
             if (!ReferenceEquals(liste, fenster.Content))
                 ListeZoomEinrichten(liste, zoom, (prozent, merken) => { if (merken) gemerkt?.Invoke(prozent); });
             // Rad-Klick-Rollen und seitlich kippen wie im Pool (HauptFenster.AutoRollen.cs)
-            ScrollViewer? Roller() => liste as ScrollViewer ?? SucheKind<ScrollViewer>(liste);
+            // 1.777 (Anwender 29.12.2026, Fenster mit mehreren Tabellen: „Autoscroll und seitliches Scrollen geht hier nicht“):
+            // die Tabelle unter der Maus nehmen, nicht die erste im Fenster
+            ScrollViewer? Roller() => RollerUnterMaus(liste) ?? liste as ScrollViewer ?? SucheKind<ScrollViewer>(liste);
             _fenster.AutoRollenAn(fenster, e => Drueber(liste, e) && Roller() is { } r ? (liste, r) : (null, null));
             SeitlichRollenAn(fenster, () => fenster.IsMouseOver && liste.IsMouseOver ? Roller() : null);
             // Blindfisch des Planerfensters gilt auch für dieses Fenster (wie beim Auftragspool)
             Aktiv(_fenster).BlindfischListenfensterAnmelden(fenster);
+        }
+
+        /// <summary>
+        /// 1.777: innerster ScrollViewer unter der Maus (innerhalb von liste), der wirklich etwas zu rollen hat.
+        /// VBA-Vergleich: vom angeklickten Steuerelement über .Parent nach oben laufen, bis ein Rahmen mit Bildlaufleiste kommt.
+        /// </summary>
+        private static ScrollViewer? RollerUnterMaus(FrameworkElement liste)
+        {
+            DependencyObject? d = Mouse.DirectlyOver as DependencyObject;
+            while (d != null && !ReferenceEquals(d, liste))
+            {
+                if (d is ScrollViewer s && (s.ScrollableHeight > 0 || s.ScrollableWidth > 0)) return s;
+                d = d is System.Windows.Media.Visual or System.Windows.Media.Media3D.Visual3D
+                    ? System.Windows.Media.VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d);
+            }
+            return null;
         }
 
         public bool EintragZeigen(int einsatzId, DateOnly datum) =>

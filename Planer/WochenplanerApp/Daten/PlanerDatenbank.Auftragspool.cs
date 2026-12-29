@@ -1,4 +1,4 @@
-// =====================================================================
+﻿// =====================================================================
 //  PlanerDatenbank.Auftragspool.cs – Tabelle auftrag (1.199)
 // =====================================================================
 //  Speichert den Auftragspool (siehe Auftragspool.cs). Eine Zeile je
@@ -82,27 +82,13 @@ public partial class PlanerDatenbank
     /// Deshalb speichern wir den Anfang „C:\Users\&lt;ich&gt;“ als {USERPROFILE}, wie in den Einstellungen.
     /// VBA-Vergleich: wie Environ("USERPROFILE") statt eines festen Pfads in eine Tabelle schreiben.
     /// </summary>
-    internal static string? PfadFuerDatenbank(string? pfad)
-    {
-        if (string.IsNullOrEmpty(pfad)) return pfad;
-        string ich = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile).TrimEnd('\\');
-        return ich.Length > 3 && pfad.StartsWith(ich + "\\", StringComparison.OrdinalIgnoreCase)
-            ? "{USERPROFILE}" + pfad[ich.Length..]
-            : pfad;
-    }
+    internal static string? PfadFuerDatenbank(string? pfad) => BenutzerPfad.FuerDatenbank(pfad);
 
     /// <summary>
     /// 1.776: Gegenstück beim Lesen. {USERPROFILE} wird der eigene Benutzerordner. Ältere Zeilen tragen noch den
-    /// Benutzerordner dessen, der den Pool eingelesen hat („C:\Users\&lt;Kennung&gt;\…“); den tauschen wir gegen den eigenen.
+    /// Benutzerordner dessen, der den Pool eingelesen hat; den tauschen wir gegen den eigenen. Seit 1.777 in Daten/BenutzerPfad.cs.
     /// </summary>
-    internal static string? PfadAusDatenbank(string? pfad)
-    {
-        if (string.IsNullOrEmpty(pfad)) return pfad;
-        string ich = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile).TrimEnd('\\');
-        if (pfad.StartsWith("{USERPROFILE}", StringComparison.OrdinalIgnoreCase)) return ich + pfad["{USERPROFILE}".Length..];
-        var m = System.Text.RegularExpressions.Regex.Match(pfad, @"^[A-Za-z]:\\Users\\[^\\]+(\\.*)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-        return m.Success && ich.Length > 3 && !pfad.StartsWith(ich + "\\", StringComparison.OrdinalIgnoreCase) ? ich + m.Groups[1].Value : pfad;
-    }
+    internal static string? PfadAusDatenbank(string? pfad) => BenutzerPfad.AusDatenbank(pfad);
 
     private static string? T(object? v) => v == null || v is DBNull ? null : Convert.ToString(v, CultureInfo.InvariantCulture) is { Length: > 0 } s ? s : null;
     private static string? D(DateOnly? d) => d is { } x ? Datumshilfe.FuerDatenbank(x) : null;

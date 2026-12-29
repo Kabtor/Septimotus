@@ -628,6 +628,13 @@ public partial class HauptFenster
         return f;
     }
 
+    /// <summary>1.777: Plan-Zeile zu einem Eintrag der Liste (für Plugin-Punkte, die eine Zeile erwarten).</summary>
+    private static PlanZeile ZeileAus(PlanerDatenbank.FehlenderEintrag o) => new()
+    {
+        Art = Zeilenart.Person, EinsatzId = o.EinsatzId, MitarbeiterId = o.MitarbeiterId, AvMitarbeiterId = o.AvMitarbeiterId,
+        Datum = o.Datum, Auftrag = o.Auftrag, Taetigkeit = o.Taetigkeit, Hinweis = o.Hinweis, Org = o.Org, Erledigt = o.Symbol,
+    };
+
     private void OffeneKnopfSetzen(int anzahl, int fertig, string? tipp, bool immer)
     {
         // 1.738 (Anwender 27.12.2026): Wer planen darf (Steuerer), sieht den Knopf immer, auch bei 0 (Zahl dann ohne roten Kreis)
@@ -792,12 +799,16 @@ public partial class HauptFenster
                 Padding = new Thickness(6, 0, 6, 2),
             });
         }
+        var fertigDoppelklick = Erweiterungen.Rueckmeldungen.FertigDoppelklick;
+        var fertige = new HashSet<PlanerDatenbank.FehlenderEintrag>(liste.Fertig);
         foreach (var o in liste.Fertig)
             box.Items.Add(new ListBoxItem
             {
                 Content = Spalten(Datumshilfe.AnzeigeMitWochentag(o.Datum), o.Name, o.Symbol + " " + o.Auftrag, o.Taetigkeit, o.Ort, fett: false),
                 Tag = o, MinHeight = 32, Padding = new Thickness(6, 4, 6, 4),
-                ToolTip = "Fertig gemeldet, noch nicht abgerechnet. Doppelklick: zum Eintrag springen, dort per Rechtsklick in Erledigt abschließen.",
+                ToolTip = fertigDoppelklick is { } fd
+                    ? "Fertig gemeldet, noch nicht abgerechnet. " + fd.Tipp + " Rechtsklick: dieselben Punkte wie in Erledigt."
+                    : "Fertig gemeldet, noch nicht abgerechnet. Doppelklick: zum Eintrag springen, dort per Rechtsklick in Erledigt abschließen.",
                 Background = new SolidColorBrush(Color.FromRgb(0xD8, 0xEF, 0xD8)), Foreground = new SolidColorBrush(Color.FromRgb(0x14, 0x5A, 0x14)),
             });
         Ueberschrift("Noch nicht übertragen und Weiteres", plugin.Count);
@@ -821,10 +832,52 @@ public partial class HauptFenster
                 return;
             }
             if (tag is not PlanerDatenbank.FehlenderEintrag o) return;
+            // 1.777 (Anwender 29.12.2026): fertige Aufträge öffnet ein Plugin direkt (z. B. Gesamtansicht zum Abschließen)
+            if (fertige.Contains(o) && fertigDoppelklick is { } fd)
+            {
+                try { fd.Aktion(ZeileAus(o)); }
+                catch (Exception f) { Fehlerprotokoll.Schreiben("Fertig-Doppelklick (Plugin)", f); }
+                return;
+            }
             fenster.Close();
             EintragOeffnen(o.EinsatzId, o.Datum, "Erledigt");
         }
         box.MouseDoubleClick += (_, _) => Oeffnen();
+        // 1.777 (Anwender 29.12.2026: Liste per Rechtsklick abarbeiten): Rechtsklick auf einen Eintrag zeigt
+        // „Zum Eintrag springen“ und die Plugin-Punkte aus dem Rechtsklick in Erledigt, die für diesen Eintrag gelten.
+        // VBA-Vergleich: ein Kontextmenü (CommandBar), das beim Öffnen je nach markierter Zeile gefüllt wird.
+        box.ContextMenu = new ContextMenu();
+        box.ContextMenuOpening += (_, ev) =>
+        {
+            if (box.SelectedItem is not ListBoxItem { Tag: PlanerDatenbank.FehlenderEintrag o }) { ev.Handled = true; return; }
+            var menue = box.ContextMenu!;
+            menue.Items.Clear();
+            var springen = new MenuItem { Header = "Zum Eintrag springen", MinHeight = 30 };
+            springen.Click += (_, _) => { fenster.Close(); EintragOeffnen(o.EinsatzId, o.Datum, "Erledigt"); };
+            menue.Items.Add(springen);
+            var z = ZeileAus(o);
+            bool trenner = false;
+            foreach (var (text, tipp, fett, aktiv, aktion) in Erweiterungen.Rueckmeldungen.SpaltenMenue("Erledigt"))
+            {
+                bool an;
+                try { an = aktiv(z); }
+                catch (Exception f) { Fehlerprotokoll.Schreiben("Spalten-Menüpunkt " + text, f); an = false; }
+                if (!an) continue;
+                if (!trenner) { menue.Items.Add(new Separator()); trenner = true; }
+                var punkt = new MenuItem { Header = text, ToolTip = tipp, MinHeight = 30, FontWeight = fett ? FontWeights.Bold : FontWeights.Normal };
+                punkt.Click += (_, _) =>
+                {
+                    try { aktion(z); }
+                    catch (Exception f)
+                    {
+                        Fehlerprotokoll.Schreiben("Spalten-Menüpunkt " + text, f);
+                        Meldung.Show("Der Menüpunkt „" + text + "“ eines Plugins hat einen Fehler gemeldet:\n\n" + Fehlerprotokoll.Verstaendlich(f),
+                                     "Wochenplaner", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    }
+                };
+                menue.Items.Add(punkt);
+            }
+        };
         box.PreviewKeyDown += (_, ev) => { if (ev.Key == Key.Enter) { Oeffnen(); ev.Handled = true; } };
 
         var knoepfe = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };

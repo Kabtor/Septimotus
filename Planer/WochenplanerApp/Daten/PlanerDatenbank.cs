@@ -824,7 +824,8 @@ public partial class PlanerDatenbank
     {
         const string sql = "SELECT schluessel, wert FROM einstellung";
         var ergebnis = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-        Abfrage(sql, r => ergebnis[Text(r, "schluessel") ?? ""] = Text(r, "wert"));
+        // 1.777 (Anwender 29.12.2026): {USERPROFILE} und Benutzerordner anderer werden zum eigenen (Daten/BenutzerPfad.cs)
+        Abfrage(sql, r => ergebnis[Text(r, "schluessel") ?? ""] = BenutzerPfad.AusDatenbank(Text(r, "wert")));
         return ergebnis;
     }
 

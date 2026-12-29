@@ -75,6 +75,13 @@ public static class Rueckmeldungen
         _spaltenMenue.Where(p => string.Equals(p.Spalte, spalte, StringComparison.OrdinalIgnoreCase))
                      .Select(p => (p.Text, p.Tipp, p.Fett, p.Aktiv, p.Aktion));
 
+    /// <summary>
+    /// 1.777: Was ein Doppelklick auf eine Zeile „Fertig, noch abzuschließen“ in der Liste hinter dem Knopf
+    /// „Fehlende Rückmeldung“ tut (Tipp = Tooltip der Zeile). null = zum Eintrag im Plan springen wie bisher.
+    /// Ein Plugin setzt es direkt (keine neue Schnittstellen-Version; ältere Kerne kennen es nicht).
+    /// </summary>
+    public static (string Tipp, Action<PlanZeile> Aktion)? FertigDoppelklick { get; set; }
+
     /// <summary>Hat ein Plugin Punkte für diese Spalte? (dann gibt es dort das kurze Menü)</summary>
     public static bool HatSpaltenMenue(string spalte) =>
         _spaltenMenue.Any(p => string.Equals(p.Spalte, spalte, StringComparison.OrdinalIgnoreCase));

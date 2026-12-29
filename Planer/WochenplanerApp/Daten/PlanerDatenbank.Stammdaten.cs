@@ -771,7 +771,7 @@ public partial class PlanerDatenbank
     {
         var liste = new List<EinstellungZeile>();
         Abfrage("SELECT schluessel, wert, beschreibung FROM einstellung ORDER BY schluessel",
-                r => liste.Add(new EinstellungZeile(Text(r, "schluessel") ?? "", Text(r, "wert"), Text(r, "beschreibung"))));
+                r => liste.Add(new EinstellungZeile(Text(r, "schluessel") ?? "", BenutzerPfad.FremdeAnpassen(Text(r, "wert")), Text(r, "beschreibung"))));   // 1.777
         return liste;
     }
 
@@ -782,8 +782,10 @@ public partial class PlanerDatenbank
         {
             foreach (var (schluessel, wert) in werte)
             {
-                int n = s.Ausfuehren("UPDATE einstellung SET wert = @w WHERE schluessel = @s", ("@w", Leer(wert)), ("@s", schluessel));
-                if (n == 0) s.Ausfuehren("INSERT INTO einstellung (schluessel, wert) VALUES (@s, @w)", ("@s", schluessel), ("@w", Leer(wert)));
+                // 1.777 (Anwender 29.12.2026): eigener Benutzerordner als {USERPROFILE}, damit der Pfad bei allen passt
+                string? w = BenutzerPfad.FuerDatenbank(wert);
+                int n = s.Ausfuehren("UPDATE einstellung SET wert = @w WHERE schluessel = @s", ("@w", Leer(w)), ("@s", schluessel));
+                if (n == 0) s.Ausfuehren("INSERT INTO einstellung (schluessel, wert) VALUES (@s, @w)", ("@s", schluessel), ("@w", Leer(w)));
             }
             return 0;
         });
