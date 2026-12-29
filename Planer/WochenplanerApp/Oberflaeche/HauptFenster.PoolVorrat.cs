@@ -88,10 +88,21 @@ public partial class HauptFenster
     }
     private static bool _poolLaeuftMitAbgleich;
 
+    /// <summary>1.784: Wie viele Pool-Einlesen gerade laufen (die Offline-Kopie wartet, bis es 0 ist).</summary>
+    private static int _poolArbeitLaeuft;
+    internal static bool PoolArbeitLaeuft => Volatile.Read(ref _poolArbeitLaeuft) > 0;
+
     /// <summary>Die eigentliche Arbeit (Hintergrund-Thread, keine Fenster).</summary>
     private static string? PoolEinlesenArbeit(PlanerDatenbank db, bool ordner, List<(string Schluessel, string Anzeige, Func<string?> Einlesen)> quellen)
     {
         if (!db.HatAuftragspool) return null;
+        Interlocked.Increment(ref _poolArbeitLaeuft);
+        try { return PoolEinlesenArbeitInnen(db, ordner, quellen); }
+        finally { Interlocked.Decrement(ref _poolArbeitLaeuft); }
+    }
+
+    private static string? PoolEinlesenArbeitInnen(PlanerDatenbank db, bool ordner, List<(string Schluessel, string Anzeige, Func<string?> Einlesen)> quellen)
+    {
         using var messung = Leistungsprotokoll.Messen(ordner ? "Auftragspool einlesen (Hintergrund)" : "Auftragspool laden (Hintergrund)");
         var meldungen = new List<string>();
         if (ordner)

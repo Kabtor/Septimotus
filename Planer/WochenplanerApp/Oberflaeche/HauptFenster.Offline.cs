@@ -71,6 +71,14 @@ public partial class HauptFenster
         // Liegt noch eine Kopie MIT Urlaub/Krank da (z. B. von einem Steuerer an diesem Rechner), sofort abgedeckt neu schreiben
         if (!_darfUrlaub && OfflineKopie.Vorhanden && !OfflineKopie.Abgedeckt) sofort = true;
         if (!sofort && OfflineKopie.Stand() is var (stand, _) && DateTime.Now - stand < OfflineAbstand) return;
+        // 1.784 (Anwender 29.12.2026: „2 min passt schon, wenn man das nie gleichzeitig mit dem Pool-Einlesen macht“):
+        // Liest der Auftragspool gerade ein, in 30 Sekunden noch einmal schauen. VBA-Vergleich: Application.OnTime Now + 30 s.
+        if (PoolArbeitLaeuft)
+        {
+            Leistungsprotokoll.Notiz("Offline-Kopie wartet: Auftragspool liest gerade ein");
+            _ = Task.Delay(TimeSpan.FromSeconds(30)).ContinueWith(_ => Dispatcher.BeginInvoke(() => OfflineKopieAuffrischen(sofort)));
+            return;
+        }
 
         bool mitUrlaub = _darfUrlaub;
         int? ich = _benutzer?.Id;
