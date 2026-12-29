@@ -38,6 +38,20 @@ public class AdresseTests
     }
 
     [TestMethod]
+    public void Ohne_Hausnummer_nur_wenn_es_nach_Strasse_klingt()
+    {
+        Assert.AreEqual(("Musterdorf", "Hauptstraße", ""), Adresse.Erkennen("Musterdorf, Hauptstraße"));
+        Assert.AreEqual(("Neustadt", "Poststr.", ""), Adresse.Erkennen("Neustadt, Poststr."));
+        Assert.AreEqual(("Oberdorf", "Am Feldrain", ""), Adresse.Erkennen("Oberdorf, Am Feldrain"));
+        Assert.AreEqual(("Unterau", "Birkenweg", ""), Adresse.Erkennen("Unterau, Birkenweg"));
+        Assert.IsNull(Adresse.Erkennen("Musterdorf, Umspannwerk"));
+        Assert.IsNull(Adresse.Erkennen("Musterdorf, Trafo Nord"));
+        Assert.IsNull(Adresse.Erkennen("Musterdorf, Oberdorf"));
+        Assert.AreEqual("https://www.google.com/maps/search/?api=1&query=Birkenweg%2C%20Unterau",
+                        Adresse.KartenLink("Unterau, Birkenweg"));
+    }
+
+    [TestMethod]
     public void Link_sucht_Strasse_Ort_und_Zusatz()
     {
         Assert.AreEqual("https://www.google.com/maps/search/?api=1&query=Poststr.%202A%2C%20Neustadt%2C%20Bayern",

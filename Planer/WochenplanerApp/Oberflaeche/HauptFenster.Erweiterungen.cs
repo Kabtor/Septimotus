@@ -114,9 +114,18 @@ public partial class HauptFenster
             _pluginMenue = new List<MenuItem>();
             int nach = menue.Items.IndexOf(MenueSerieEntfernen);
             int stelle = nach >= 0 ? nach + 1 : menue.Items.Count;
-            menue.Items.Insert(stelle++, new System.Windows.Controls.Separator());
-            foreach (var (text, tipp, _, aktion) in punkte)
+            bool unten = Enumerable.Range(0, punkte.Count).Any(i => !Erweiterungen.Auftraege.EintragMenueOben(i));
+            if (unten) menue.Items.Insert(stelle++, new System.Windows.Controls.Separator());
+            // 1.781: Punkte „ganz oben“ kommen vor alles andere, darunter eine Trennlinie
+            int oben = 0;
+            if (Enumerable.Range(0, punkte.Count).Any(Erweiterungen.Auftraege.EintragMenueOben))
             {
+                menue.Items.Insert(0, new System.Windows.Controls.Separator());
+                stelle++;
+            }
+            for (int nr = 0; nr < punkte.Count; nr++)
+            {
+                var (text, tipp, _, aktion) = punkte[nr];
                 var punkt = new MenuItem { Header = text, ToolTip = tipp };
                 punkt.Click += (_, _) =>
                 {
@@ -130,7 +139,8 @@ public partial class HauptFenster
                                      "Wochenplaner", MessageBoxButton.OK, MessageBoxImage.Warning);
                     }
                 };
-                menue.Items.Insert(stelle++, punkt);
+                if (Erweiterungen.Auftraege.EintragMenueOben(nr)) { menue.Items.Insert(oben++, punkt); stelle++; }
+                else menue.Items.Insert(stelle++, punkt);
                 _pluginMenue.Add(punkt);
             }
         }
@@ -383,6 +393,10 @@ public partial class HauptFenster
         public void HilfeZeile(string wo, string bedienung, string wirkung) => Erweiterungen.Hilfe.ZeileHinzufuegen(PluginLader.StartetGerade ?? "Plugin", wo, bedienung, wirkung);
         public void HilfeZeile(string wo, string bedienung, string wirkung, string kapitel) => Erweiterungen.Hilfe.ZeileHinzufuegen(PluginLader.StartetGerade ?? "Plugin", wo, bedienung, wirkung, kapitel);
         public void HilfeSpalte(string feld, string erklaerung) => Erweiterungen.Hilfe.SpalteErklaeren(feld, erklaerung);
+
+        // ---- Version 31 (1.781) ----
+        public void EintragMenuePunktOben(string text, string? tipp, Func<PlanZeile, bool> aktiv, Action<PlanZeile> aktion) =>
+            Auftraege.EintragMenueObenHinzufuegen(text, tipp, aktiv, aktion);
 
         public void HilfeHandbuch(string text, Action oeffnen) => Erweiterungen.Hilfe.HandbuchSetzen(text, oeffnen);
         public void HilfeBuch(string titel, Func<string> html) => Erweiterungen.Hilfe.BuchSetzen(titel, html);

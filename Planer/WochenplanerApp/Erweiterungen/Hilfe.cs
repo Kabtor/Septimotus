@@ -28,7 +28,10 @@ namespace Wochenplaner.Erweiterungen;
 /// Kapitel (1.780) = Anker eines Kapitels im Handbuch (id im HTML des Plugins); dann steht hinter der Wirkung
 /// ein Link „Ausführlich: …“ dorthin. Fehlt das Kapitel im Buch, bleibt der Link weg.
 /// </summary>
-public sealed record HilfeZeile(string Wo, string Bedienung, string Wirkung, string? Plugin = null, string? Kapitel = null);
+public sealed record HilfeZeile(string Wo, string Bedienung, string Wirkung, string? Plugin = null)
+{
+    public string? Kapitel { get; init; }
+}
 
 public static class Hilfe
 {
@@ -56,7 +59,7 @@ public static class Hilfe
         ["Produkt"] = "Das Produkt des Auftrags, kommt beim Nachschlagen aus der Auftragsliste.",
         ["EingetragenVon"] = "Wer die Zeile zuletzt geändert hat und wann.",
         ["Erledigt"] = "Die Rückmeldung zum Tag: ✔ erledigt, ✕ nicht möglich, neu planen oder ➽ Fertige. Fehlt sie, wird die Zelle rot.",
-        ["Gruende"] = "Warum etwas nicht erledigt werden konnte.",
+        ["Gruende"] = "Warum etwas nicht erledigt werden konnte (✕) oder welche Probleme es beim Erledigen gab (✔!).",
     };
 
     private static readonly Dictionary<string, string> _erklaerungPlugin = new();
@@ -109,7 +112,8 @@ public static class Hilfe
         new("Auftrag", "Nummer tippen + Enter", "Auftrag nachschlagen und die Zeile ausfüllen"),
         new("Auftrag", "Klick auf den blauen Text", "Link öffnen; Strg + K = Link einfügen, ändern oder entfernen (Steuerer)"),
         new("Produkt", "Doppelklick", "Auftragsordner öffnen"),
-        new("EingetragenVon", "Doppelklick", "dein Name und die Uhrzeit; Entf macht die Zelle leer"),
+        new("EingetragenVon", "Doppelklick", "in der leeren Zelle: dein Name und die Uhrzeit (Entf macht sie wieder leer); auf einem vorhandenen Namen: Fenster mit allen Änderungen der Zeile"),
+        new("EingetragenVon", "Maus darüber", "ganze Geschichte der Zeile"),
         new("Erledigt", "Rechtsklick oder Klick", "Stufen der Rückmeldung wählen, Grund eingeben"),
         new("Gruende", "Lostippen", "Grund als Text"),
     };
@@ -161,7 +165,7 @@ public static class Hilfe
         lock (_plugin)
         {
             _plugin.RemoveAll(z => z.Wo == wo && z.Bedienung == bedienung);
-            _plugin.Add(new HilfeZeile(wo, bedienung, wirkung, plugin, string.IsNullOrWhiteSpace(kapitel) ? null : kapitel.Trim().TrimStart('#')));
+            _plugin.Add(new HilfeZeile(wo, bedienung, wirkung, plugin) { Kapitel = string.IsNullOrWhiteSpace(kapitel) ? null : kapitel.Trim().TrimStart('#') });
         }
     }
 

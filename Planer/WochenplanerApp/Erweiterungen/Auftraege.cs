@@ -176,6 +176,19 @@ public static class Auftraege
     public static void EintragMenueHinzufuegen(string text, string? tipp, Func<Wochenplaner.Plan.PlanZeile, bool> aktiv, Action<Wochenplaner.Plan.PlanZeile> aktion) =>
         _eintragMenue.Add((text, tipp, aktiv, aktion));
 
+    // 1.781 (Schnittstelle 31): Punkte, die ganz oben im Rechtsklickmenü stehen sollen (Index in _eintragMenue)
+    private static readonly HashSet<int> _eintragMenueOben = new();
+
+    /// <summary>1.781: wie EintragMenueHinzufuegen, der Punkt steht aber ganz oben im Menü (mit Trennlinie darunter).</summary>
+    public static void EintragMenueObenHinzufuegen(string text, string? tipp, Func<Wochenplaner.Plan.PlanZeile, bool> aktiv, Action<Wochenplaner.Plan.PlanZeile> aktion)
+    {
+        _eintragMenueOben.Add(_eintragMenue.Count);
+        _eintragMenue.Add((text, tipp, aktiv, aktion));
+    }
+
+    /// <summary>Steht der Punkt Nummer i (in EintragMenue) ganz oben?</summary>
+    public static bool EintragMenueOben(int i) => _eintragMenueOben.Contains(i);
+
     /// <summary>Knöpfe der Plugins rechts neben „Ordner öffnen“ im Pool.</summary>
     public static IReadOnlyList<(string Text, string? Tipp, Action<object> Klick)> PoolKnoepfeRechts => _knoepfeRechts;
 
@@ -249,7 +262,7 @@ public static class Auftraege
         _ordnermuster = null; _bereichsname = null;
         _poolWerte.Clear(); _quellen.Clear(); _knoepfe.Clear();
         _einplanen.Clear(); _bearbeitenKnoepfe.Clear(); _doppelklicks.Clear();
-        _knoepfeRechts.Clear(); _eintragMenue.Clear();
+        _knoepfeRechts.Clear(); _eintragMenue.Clear(); _eintragMenueOben.Clear();
         PoolAuftrag.ExternQuelle = null; PoolAuftrag.ExternName = "Extern"; NummernMuster = null;
     }
 }
