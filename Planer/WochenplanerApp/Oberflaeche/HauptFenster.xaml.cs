@@ -876,10 +876,26 @@ public partial class HauptFenster : Window
             if (z.Datum != tag || z.MitarbeiterId != person || ReferenceEquals(z, ausser)) continue;
             if (ausser?.EinsatzId is int eigene && z.EinsatzId == eigene) continue;
             string text = Texte.ErsteZeile(z.Taetigkeit) ?? "";
+            // 1.782 (Anwender 29.12.2026: Outlook-Zeile mit „ganztägig“ und „13:00–14:00“ zeigte nur einen Block, beschriftet
+            // mit dem ersten Termin): Steht in Zeit mehr als eine Zeile, gehört jede Zeile zur gleichen Zeile in Tätigkeit
+            // (so schreibt der Planer mehrere Outlook-Termine in eine Planzeile). VBA-Vergleich: Split(Zeit, vbLf)(i) mit Split(Tätigkeit, vbLf)(i).
+            var zeitZeilen = (z.Zeit ?? "").Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            if (zeitZeilen.Length > 1)
+            {
+                var texte = (z.Taetigkeit ?? "").Split('\n', StringSplitOptions.TrimEntries);
+                for (int i = 0; i < zeitZeilen.Length; i++)
+                {
+                    string t = i < texte.Length && texte[i].Length > 0 ? texte[i] : text;
+                    if (Zeittext.Erkennen(zeitZeilen[i]) is { } zz) liste.Add((zz.Von, zz.Bis, t));
+                    else liste.Add((TimeSpan.FromHours(6), TimeSpan.FromHours(17), GanztaegigVorsatz + t));
+                }
+                continue;
+            }
             if (Zeittext.Erkennen(z.Zeit) is { } zeit) { liste.Add((zeit.Von, zeit.Bis, text)); continue; }
-            bool hatWas = z.Abwesend || new[] { z.Taetigkeit, z.Ort, z.Auftrag }.Any(t => !string.IsNullOrWhiteSpace(t));
+            // 1.782: auch eine Zeile nur mit Org (z. B. ein Sonderdienst den ganzen Tag) belegt den Tag
+            bool hatWas = z.Abwesend || new[] { z.Taetigkeit, z.Ort, z.Auftrag, z.Org }.Any(t => !string.IsNullOrWhiteSpace(t));
             if (!hatWas) continue;
-            if (text.Length == 0) text = z.Abwesend ? "abwesend" : Texte.ErsteZeile(z.Ort) ?? Texte.ErsteZeile(z.Auftrag) ?? "";
+            if (text.Length == 0) text = z.Abwesend ? "abwesend" : Texte.ErsteZeile(z.Ort) ?? Texte.ErsteZeile(z.Auftrag) ?? Texte.ErsteZeile(z.Org) ?? "";
             liste.Add((TimeSpan.FromHours(6), TimeSpan.FromHours(17), GanztaegigVorsatz + text));
         }
         return liste;
