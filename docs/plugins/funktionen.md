@@ -71,6 +71,7 @@ if (kontext.Frage($"„{art}“ wirklich übernehmen?", "Mein Plugin"))
 | `BeiF5(aktion)` | 9 | Läuft, wenn jemand F5 drückt (Plan neu laden) |
 | `HilfeZeile(wo, bedienung, wirkung)` | 23 | Zeile im Hilfe-Fenster (F1), z. B. für eine Spalte |
 | `HilfeHandbuch(text, oeffnen)` | 23 | Knopf unten im Hilfe-Fenster, z. B. „Handbuch öffnen“ |
+| `HilfeBuch(titel, html)` | 29 | Eigenes Handbuch im Hilfe-Fenster (F1), mit Inhalt, Suche und Sprung zur Spalte |
 
 Bei Tastenkürzeln gehen die des Planers immer vor. Eine Taste allein ist nur bei
 F1 bis F24 erlaubt. Mit `recht` (z. B. `"erweiterungen"`) löst nur aus, wer
@@ -81,6 +82,25 @@ kontext.TastenkuerzelAnmelden("Strg+Umschalt+F7", "Meine Liste öffnen", ListeOe
 
 // Im Hilfe-Fenster erklären, was das Plugin an der Spalte Erledigt tut
 kontext.HilfeZeile("Erledigt", "Doppelklick", "Meine Liste zu diesem Eintrag öffnen");
+```
+
+**Eigenes Handbuch.** `HilfeBuch` bringt ein ganzes Handbuch ins Hilfe-Fenster.
+Der Text kommt als HTML und wird erst beim ersten F1 geholt. Aufbau: `h1` ist ein
+Teil, `h2` mit `id` ein Kapitel, `h3` ein Abschnitt. `<style>`-Blöcke gelten nur
+für diesen Text. Freiwillig dazu: `<meta name="hilfe-titel" content="…">` und ein
+Block `hilfe-orte`, der festlegt, wohin F1 je Spalte springt. Die Seiten
+„Bedienung im Programm“ mit allen Tasten hängt der Planer selbst an.
+
+```csharp
+kontext.HilfeBuch("Mein Plugin", () => """
+    <meta name="hilfe-titel" content="Handbuch Mein Plugin">
+    <script type="application/json" id="hilfe-orte">{"spalte:Erledigt":"liste"}</script>
+    <h1>Mein Plugin</h1>
+    <h2 id="liste">Meine Liste</h2>
+    <p>Doppelklick auf Erledigt öffnet die Liste zu diesem Eintrag.</p>
+    <h3>Filtern</h3>
+    <p>Oben ins Suchfeld tippen.</p>
+    """);
 ```
 
 ---
@@ -438,6 +458,7 @@ Es gibt zwei Arten von Spaltennamen, je nach Funktion.
 | 26 | 1.735 | `EintragOeffnen` |
 | 27 | 1.745 | `ReportKarte` |
 | 28 | 1.748 | `PoolListeBedienen` |
+| 29 | 1.775 | `HilfeBuch` |
 
 Bisher kam bei jeder Version nur etwas dazu, nichts wurde geändert oder entfernt.
 So bleibt es auch: Ein fertig gebautes Plugin muss in jedem neueren Planer
