@@ -404,6 +404,7 @@ public partial class HauptFenster
             Background = (Brush)Application.Current.FindResource("LeisteHintergrund")
         };
         ImDesign(w);
+        HilfeFenster.OrtSetzen(w, "report-tage");   // 1.779: F1 in der Tagesliste („Name: N Tage“), Titel beginnt nicht fest
         tabelle.Background = tabelle.RowBackground = (Brush)w.FindResource("FeldHintergrund");
         tabelle.Foreground = (Brush)w.FindResource("LeisteSchrift");
         tabelle.BorderBrush = tabelle.HorizontalGridLinesBrush = (Brush)w.FindResource("LeisteRand");
