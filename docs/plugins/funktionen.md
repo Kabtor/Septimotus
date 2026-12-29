@@ -72,6 +72,8 @@ if (kontext.Frage($"„{art}“ wirklich übernehmen?", "Mein Plugin"))
 | `HilfeZeile(wo, bedienung, wirkung)` | 23 | Zeile im Hilfe-Fenster (F1), z. B. für eine Spalte |
 | `HilfeHandbuch(text, oeffnen)` | 23 | Knopf unten im Hilfe-Fenster, z. B. „Handbuch öffnen“ |
 | `HilfeBuch(titel, html)` | 29 | Eigenes Handbuch im Hilfe-Fenster (F1), mit Inhalt, Suche und Sprung zur Spalte |
+| `HilfeZeile(wo, bedienung, wirkung, kapitel)` | 30 | Wie `HilfeZeile`, dazu ein Link „Ausführlich: …“ zum Kapitel mit dieser `id` im Handbuch (fehlt der Anker, fehlt der Link) |
+| `HilfeSpalte(feld, erklaerung)` | 30 | Erklärsatz einer Spalte (z. B. `"Org"`) im Hilfe-Fenster und im F1-Kasten ersetzen; leerer Text blendet ihn aus |
 
 Bei Tastenkürzeln gehen die des Planers immer vor. Eine Taste allein ist nur bei
 F1 bis F24 erlaubt. Mit `recht` (z. B. `"erweiterungen"`) löst nur aus, wer
@@ -82,6 +84,12 @@ kontext.TastenkuerzelAnmelden("Strg+Umschalt+F7", "Meine Liste öffnen", ListeOe
 
 // Im Hilfe-Fenster erklären, was das Plugin an der Spalte Erledigt tut
 kontext.HilfeZeile("Erledigt", "Doppelklick", "Meine Liste zu diesem Eintrag öffnen");
+
+// Ab Version 30: mit Link ins eigene Handbuch (Kapitel mit id="liste", siehe HilfeBuch unten)
+kontext.HilfeZeile("Erledigt", "Doppelklick", "Meine Liste zu diesem Eintrag öffnen", "liste");
+
+// Ab Version 30: eigener Erklärsatz für eine Spalte
+kontext.HilfeSpalte("Produkt", "Art der Arbeit laut Auftragsliste, z. B. Wartung oder Neubau.");
 ```
 
 **Eigenes Handbuch.** `HilfeBuch` bringt ein ganzes Handbuch ins Hilfe-Fenster.
@@ -95,7 +103,7 @@ Block `hilfe-orte`, der festlegt, wohin F1 je Spalte springt. Die Seiten
 des Plugins, sucht der Planer den Ort `fenster:` plus Fenstertitel in
 `hilfe-orte`. Ein Eintrag passt auch, wenn der Titel nur damit beginnt. Einen
 festen Ort legt `Wochenplaner.Oberflaeche.HilfeFenster.OrtSetzen(fenster, "meineliste")`
-fest. Das ist keine Funktion des Kontexts, die Schnittstellen-Version bleibt 29.
+fest. Das ist keine Funktion des Kontexts, die Schnittstellen-Version blieb dabei 29.
 Ein Plugin, das den Aufruf nutzt, braucht also mindestens Planer 1.778.
 
 ```csharp
@@ -405,8 +413,8 @@ Mehrnutzer-Prüfung greifen. Das Schema steht in
 Es gibt zwei Arten von Spaltennamen, je nach Funktion.
 
 **Spalten im Plan** (Feldnamen von `PlanZeile`), für `PlanDoppelklick`,
-`SpaltenMenuePunkt`, `ZellZusatz`, `ZellZusatzText`, `EintragOeffnen` und
-`HilfeZeile`:
+`SpaltenMenuePunkt`, `ZellZusatz`, `ZellZusatzText`, `EintragOeffnen`,
+`HilfeZeile` und `HilfeSpalte`:
 
 | Spalte im Plan | Feldname |
 |---|---|
@@ -466,6 +474,7 @@ Es gibt zwei Arten von Spaltennamen, je nach Funktion.
 | 27 | 1.745 | `ReportKarte` |
 | 28 | 1.748 | `PoolListeBedienen` |
 | 29 | 1.775 | `HilfeBuch` |
+| 30 | 1.780 | `HilfeZeile` mit Kapitel, `HilfeSpalte` |
 
 Bisher kam bei jeder Version nur etwas dazu, nichts wurde geändert oder entfernt.
 So bleibt es auch: Ein fertig gebautes Plugin muss in jedem neueren Planer
