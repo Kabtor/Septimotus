@@ -23,11 +23,58 @@ using System.Text.Json;
 
 namespace Wochenplaner.Erweiterungen;
 
-/// <summary>Eine Zeile der Hilfe: wo (Spalte oder Bereich), welche Bedienung, was passiert.</summary>
-public sealed record HilfeZeile(string Wo, string Bedienung, string Wirkung, string? Plugin = null);
+/// <summary>
+/// Eine Zeile der Hilfe: wo (Spalte oder Bereich), welche Bedienung, was passiert.
+/// Kapitel (1.780) = Anker eines Kapitels im Handbuch (id im HTML des Plugins); dann steht hinter der Wirkung
+/// ein Link „Ausführlich: …“ dorthin. Fehlt das Kapitel im Buch, bleibt der Link weg.
+/// </summary>
+public sealed record HilfeZeile(string Wo, string Bedienung, string Wirkung, string? Plugin = null, string? Kapitel = null);
 
 public static class Hilfe
 {
+    private const string LinkBedienung = "Zelle bearbeiten, Text markieren, Strg + K oder Rechtsklick › Link einfügen …";
+    private const string LinkWirkung = "Link auf den markierten Text: Webseite, Telefon oder E-Mail (Telefonnummer und Mail erkennt der Planer selbst). Zum Ändern oder Entfernen den Link genauso wieder öffnen. Klick auf den blauen Text öffnet ihn, Maus darüber zeigt einen QR-Code fürs Handy (Steuerer)";
+
+    /// <summary>
+    /// 1.780: kurzer Erklärsatz je Spalte, steht unter der Überschrift der Spalte (und im Kasten bei F1).
+    /// Ein Plugin kann ihn ersetzen (SpalteErklaeren), z. B. mit den Begriffen der eigenen Abteilung.
+    /// VBA-Vergleich: wie der Kommentar (Notiz) an einer Spaltenüberschrift.
+    /// </summary>
+    private static readonly Dictionary<string, string> ErklaerungEingebaut = new()
+    {
+        ["Bereitschaft"] = "Markiert, wer an diesem Tag Dienst hat.",
+        ["Name"] = "Die Person dieser Zeile. Eine Person kann an einem Tag mehrere Zeilen haben.",
+        ["IdNummer"] = "Die Nummer der Person.",
+        ["Org"] = "Die Art dieses geplanten Auftrags, z. B. AV, Mitarbeit, Abwesend oder Kurs. Sie bestimmt Farbe, Gruppe und was gezählt wird.",
+        ["Gruppe"] = "Zu welchem AV (Arbeitsverantwortlichen) die Person an diesem Tag gehört.",
+        ["Fahrzeug"] = "Das Fahrzeug, mit dem die Person fährt; angehängte Anhänger und Geräte stehen darunter.",
+        ["Taetigkeit"] = "Was gemacht wird. Eine Auftragsnummer hier füllt die Zeile aus.",
+        ["Ort"] = "Wo gearbeitet wird, gern als Link zur Karte.",
+        ["Hinweis"] = "Freier Text für alles Weitere, z. B. Ansprechpartner oder Material.",
+        ["Zeit"] = "Von wann bis wann, wenn es nicht der ganze Tag ist.",
+        ["Auftrag"] = "Auftrags- oder Bestellnummer, mit Link zum Auftragsordner.",
+        ["Produkt"] = "Das Produkt des Auftrags, kommt beim Nachschlagen aus der Auftragsliste.",
+        ["EingetragenVon"] = "Wer die Zeile zuletzt geändert hat und wann.",
+        ["Erledigt"] = "Die Rückmeldung zum Tag: ✔ erledigt, ✕ nicht möglich, neu planen oder ➽ Fertige. Fehlt sie, wird die Zelle rot.",
+        ["Gruende"] = "Warum etwas nicht erledigt werden konnte.",
+    };
+
+    private static readonly Dictionary<string, string> _erklaerungPlugin = new();
+
+    /// <summary>1.780: Plugin ersetzt den Erklärsatz einer Spalte (Feldname). Leerer Text = Satz ausblenden.</summary>
+    public static void SpalteErklaeren(string feld, string text)
+    {
+        lock (_plugin) _erklaerungPlugin[feld] = text ?? "";
+    }
+
+    /// <summary>Erklärsatz der Spalte: erst der des Plugins, sonst der eingebaute. null = keiner.</summary>
+    public static string? Erklaerung(string feld)
+    {
+        lock (_plugin)
+            if (_erklaerungPlugin.TryGetValue(feld, out var p)) return p.Length > 0 ? p : null;
+        return ErklaerungEingebaut.TryGetValue(feld, out var e) ? e : null;
+    }
+
     /// <summary>Was in jeder Spalte des Plans geht (Feldname wie in PlanSpalte.Feld).</summary>
     private static readonly HilfeZeile[] SpaltenEingebaut =
     {
@@ -36,23 +83,31 @@ public static class Hilfe
         new("*", "Entf", "Zelle leeren"),
         new("*", "Rechtsklick, Kontextmenü-Taste oder Umschalt + F10", "Menü zur Zelle"),
         new("*", "Strg + Z / Strg + Y", "rückgängig / wiederholen"),
+        new("*", "Rechtsklick › Format-Leiste oben im Menü", "ganze Zelle fett, kursiv, unterstrichen, Schrift größer oder kleiner, Farben; ✕ nimmt das Format wieder weg (Steuerer)"),
+        new("*", "Zelle bearbeiten, Wort markieren, dann Rechtsklick oder Strg + Umschalt + F / K / U", "nur dieses Wort formatieren (Steuerer)"),
         new("Bereitschaft", "Doppelklick", "Dienst an diesem Tag an- oder ausschalten"),
         new("Name", "Doppelklick", "weitere Zeile für diese Person (auf einer Infozeile: weitere Infozeile) (Steuerer)"),
         new("Name", "Ziehen", "Eintrag in eine andere Zeile, an einen anderen Tag oder in ein anderes Fenster ziehen; mit Umschalt oder Strg = kopieren (Steuerer)"),
-        new("IdNummer", "Doppelklick", "Skill Tree der Person (Führerschein, Fahrzeuge, Qualifikationen)"),
+        new("Name", "Rechtsklick", "Grunddaten der Person öffnen und bearbeiten (Steuerer)"),
+        new("IdNummer", "Doppelklick", "Skill Tree der Person (Führerschein, Fahrzeuge, Qualifikationen); Qualifikationen, primäres Fahrzeug und Führerschein dort auch ändern (Steuerer)"),
         new("Org", "Lostippen oder Klick", "Auswahlliste der Org-Werte"),
         new("Org", "Doppelklick auf „U-beantragt“", "Urlaubsantrag genehmigen oder ablehnen (Steuerer), eigenen Antrag ändern"),
         new("Gruppe", "Lostippen oder Klick", "Auswahlliste der Gruppen"),
         new("Fahrzeug", "Lostippen oder Klick", "Auswahlliste der Fahrzeuge"),
         new("Fahrzeug", "Rechtsklick", "Anhänger oder Gerät dazu"),
+        new("Fahrzeug", "Rechtsklick auf ein Fahrzeug in der aufgeklappten Auswahl", "Grunddaten des Fahrzeugs öffnen und bearbeiten (Steuerer, Datenerfasser); bei einem Fahrzeug einer anderen Abteilung nur ansehen: Bild, Daten und wo es diese Woche steht"),
+        new("Fahrzeug", "Maus über die Auswahl", "Kennzeichen, Führerschein, primärer Fahrer, Merkmale; schon verplante haben einen dicken Strich (Tooltip: bei wem), nicht verfügbare sind dunkelrot"),
+        new("Fahrzeug", "Rote Zelle, ⚠ hinter dem Fahrzeug", "Warnung, sie sperrt nichts: Fahrzeug am Tag doppelt belegt, Führerschein, Kran-/Bühnenschein oder Fähigkeit fehlt, Anhänger passt nicht oder Fahrzeug ist nicht verfügbar. Maus darüber zeigt den Grund"),
         new("Taetigkeit", "Nummer tippen + Enter", "Auftrag nachschlagen und die Zeile ausfüllen"),
         new("Taetigkeit", "Doppelklick auf eine Nummer", "Auftrag nachschlagen"),
+        new("Taetigkeit", LinkBedienung, LinkWirkung),
         new("Ort", "Klick auf den blauen Text", "Link öffnen"),
-        new("Ort", "Strg + K", "Link bearbeiten; Doppelklick auf ein leeres Feld ebenso"),
+        new("Ort", "Strg + K", "Link einfügen, ändern oder entfernen (Webseite, Telefon, E-Mail oder Koordinaten für die Karte); Doppelklick auf ein leeres Feld ebenso (Steuerer)"),
         new("Hinweis", "Strg + Umschalt + F / K / U", "fett, kursiv, unterstrichen"),
+        new("Hinweis", LinkBedienung, LinkWirkung),
         new("Zeit", "Doppelklick", "Zeit-Balken: Ränder ziehen, Enter übernimmt, Esc bricht ab"),
         new("Auftrag", "Nummer tippen + Enter", "Auftrag nachschlagen und die Zeile ausfüllen"),
-        new("Auftrag", "Klick auf den blauen Text", "Link öffnen; Strg + K = Link bearbeiten"),
+        new("Auftrag", "Klick auf den blauen Text", "Link öffnen; Strg + K = Link einfügen, ändern oder entfernen (Steuerer)"),
         new("Produkt", "Doppelklick", "Auftragsordner öffnen"),
         new("EingetragenVon", "Doppelklick", "dein Name und die Uhrzeit; Entf macht die Zelle leer"),
         new("Erledigt", "Rechtsklick oder Klick", "Stufen der Rückmeldung wählen, Grund eingeben"),
@@ -98,11 +153,15 @@ public static class Hilfe
 
     /// <summary>Plugin gibt eine Zeile dazu. wo = Feldname der Spalte (z. B. "Erledigt") oder ein Bereich (z. B. "Auftragspool").</summary>
     public static void ZeileHinzufuegen(string plugin, string wo, string bedienung, string wirkung)
+        => ZeileHinzufuegen(plugin, wo, bedienung, wirkung, null);
+
+    /// <summary>1.780: wie oben, kapitel = Anker eines Kapitels im Handbuch (Link „Ausführlich: …“ hinter der Wirkung).</summary>
+    public static void ZeileHinzufuegen(string plugin, string wo, string bedienung, string wirkung, string? kapitel)
     {
         lock (_plugin)
         {
             _plugin.RemoveAll(z => z.Wo == wo && z.Bedienung == bedienung);
-            _plugin.Add(new HilfeZeile(wo, bedienung, wirkung, plugin));
+            _plugin.Add(new HilfeZeile(wo, bedienung, wirkung, plugin, string.IsNullOrWhiteSpace(kapitel) ? null : kapitel.Trim().TrimStart('#')));
         }
     }
 
@@ -136,7 +195,10 @@ public static class Hilfe
             sb.Append("<table><tbody>");
             foreach (var z in zeilen)
                 sb.Append("<tr><td>").Append(H(z.Bedienung)).Append("</td><td>").Append(H(z.Wirkung))
-                  .Append(z.Plugin != null ? $" <span class=\"plugin\">({H(z.Plugin)})</span>" : "").Append("</td></tr>");
+                  .Append(z.Plugin != null ? $" <span class=\"plugin\">({H(z.Plugin)})</span>" : "")
+                  // Link ins Handbuch: den Text („Ausführlich: Kapitel …“) setzt die Seite selbst, fehlt das Kapitel, fällt er weg
+                  .Append(z.Kapitel != null ? $" <a class=\"kapitel-link\" href=\"#{H(z.Kapitel)}\">Ausführlich im Handbuch</a>" : "")
+                  .Append("</td></tr>");
             sb.Append("</tbody></table>\n");
         }
 
@@ -157,11 +219,15 @@ public static class Hilfe
             if (zeilen.Count == 0) continue;
             string anker = "prog-spalte-" + Anker(f);
             sb.Append($"<h3 id=\"{anker}\">{H(spaltenName(f))}</h3>\n");
+            string? erkl = Erklaerung(f);
+            if (erkl != null) sb.Append($"<p class=\"spalte-erkl\"><i>{H(erkl)}</i></p>\n");
             Tabelle(zeilen);
             kasten["spalte:" + f] = new
             {
                 titel = $"In der Spalte „{spaltenName(f)}“",
-                zeilen = zeilen.Select(z => new[] { z.Bedienung, z.Wirkung + (z.Plugin != null ? $" ({z.Plugin})" : "") }),
+                erklaerung = erkl,
+                // je Zeile: Bedienung, Wirkung, Kapitel-Anker (leer = keiner)
+                zeilen = zeilen.Select(z => new[] { z.Bedienung, z.Wirkung + (z.Plugin != null ? $" ({z.Plugin})" : ""), z.Kapitel ?? "" }),
                 anker,
             };
         }
@@ -253,7 +319,7 @@ public static class Hilfe
     /// <summary>Für Tests: Plugin-Zeilen und Handbuch vergessen.</summary>
     public static void Leeren()
     {
-        lock (_plugin) _plugin.Clear();
+        lock (_plugin) { _plugin.Clear(); _erklaerungPlugin.Clear(); }
         Handbuch = null;
         Buch = null;
     }

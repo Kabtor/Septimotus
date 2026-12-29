@@ -65,6 +65,9 @@ mark.jetzt { background: #ff9f1c; }
 .buch td { border-bottom: 1px solid #e3e8ee; padding: 5px 9px; vertical-align: top; }
 .buch td:first-child { font-weight: 600; width: 34%; }
 .buch .plugin { font-size: 12px; color: #5b6573; }
+.buch .spalte-erkl { margin: -2px 0 6px; color: #3d4652; }
+.kapitel-link { white-space: nowrap; }
+.kontext .erkl { margin: 0 0 6px; font-style: italic; color: #3d4652; }
 .buch a { color: var(--akzent); }
 /*BUCH_STIL*/
 </style>
@@ -174,6 +177,15 @@ mark.jetzt { background: #ff9f1c; }
   // ---------- 4. Anzeigen ----------
   let gezeigt = null;
   function kapitelVon(el) { return kapitel.find(k => k.el.contains(el)); }
+
+  // Link einer Programm-Zeile ins Handbuch: Text „Ausführlich: Kapitel › Abschnitt“, fehlt das Ziel, fällt der Link weg
+  function kapitelLink(a) {
+    const ziel = document.getElementById(a.getAttribute("href").slice(1));
+    if (!ziel || a.contains(ziel)) { a.remove(); return; }
+    const k = kapitelVon(ziel), titel = k ? (k.einleitung ? k.gruppe.titel : k.titel) : "";
+    const ab = /^H[3-6]$/.test(ziel.tagName) ? klar(ziel) : "";
+    a.textContent = "› Ausführlich: " + [titel, ab].filter(t => t).join(" › ");
+  }
   function zeigen(anker, ort, woerter) {
     let ziel = anker ? document.getElementById(anker) : null;
     let k = ziel ? kapitelVon(ziel) : null;
@@ -203,9 +215,15 @@ mark.jetzt { background: #ff9f1c; }
     const box = document.createElement("div"); box.className = "kontext"; box.setAttribute("role", "note");
     const zu = document.createElement("button"); zu.className = "zu"; zu.textContent = "×"; zu.title = "Kasten ausblenden"; zu.onclick = () => box.remove();
     const t = document.createElement("b"); t.className = "t"; t.textContent = p.titel;
+    box.append(zu, t);
+    if (p.erklaerung) { const e = document.createElement("div"); e.className = "erkl"; e.textContent = p.erklaerung; box.appendChild(e); }
     const tab = document.createElement("table");
-    for (const z of p.zeilen) { const tr = tab.insertRow(); tr.insertCell().textContent = z[0]; tr.insertCell().textContent = z[1]; }
-    box.append(zu, t, tab);
+    for (const z of p.zeilen) {
+      const tr = tab.insertRow(); tr.insertCell().textContent = z[0];
+      const w = tr.insertCell(); w.textContent = z[1];
+      if (z[2]) { const a = document.createElement("a"); a.className = "kapitel-link"; a.href = "#" + z[2]; w.append(" ", a); kapitelLink(a); }
+    }
+    box.appendChild(tab);
     if (p.anker && document.getElementById(p.anker) && kapitelVon(document.getElementById(p.anker)) !== k) {
       const m = document.createElement("div"); m.className = "mehr"; m.innerHTML = '<a href="#' + p.anker + '">Alle Tasten und Mausgriffe dieser Spalte</a>'; box.appendChild(m);
     }
@@ -342,6 +360,7 @@ mark.jetzt { background: #ff9f1c; }
     if (/^(https?:|mailto:)/i.test(h)) { e.preventDefault(); senden("extern:" + h); }
   });
 
+  document.querySelectorAll("a.kapitel-link").forEach(kapitelLink);
   navigieren();
   senden("bereit");
 })();

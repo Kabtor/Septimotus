@@ -381,6 +381,8 @@ public partial class HauptFenster
             Auftraege.PoolUntermenueHinzufuegen(text, punkte);
 
         public void HilfeZeile(string wo, string bedienung, string wirkung) => Erweiterungen.Hilfe.ZeileHinzufuegen(PluginLader.StartetGerade ?? "Plugin", wo, bedienung, wirkung);
+        public void HilfeZeile(string wo, string bedienung, string wirkung, string kapitel) => Erweiterungen.Hilfe.ZeileHinzufuegen(PluginLader.StartetGerade ?? "Plugin", wo, bedienung, wirkung, kapitel);
+        public void HilfeSpalte(string feld, string erklaerung) => Erweiterungen.Hilfe.SpalteErklaeren(feld, erklaerung);
 
         public void HilfeHandbuch(string text, Action oeffnen) => Erweiterungen.Hilfe.HandbuchSetzen(text, oeffnen);
         public void HilfeBuch(string titel, Func<string> html) => Erweiterungen.Hilfe.BuchSetzen(titel, html);

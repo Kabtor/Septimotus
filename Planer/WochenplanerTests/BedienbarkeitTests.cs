@@ -55,6 +55,26 @@ public class BedienbarkeitTests
     }
 
     [TestMethod]
+    public void Hilfe_Zeile_mit_Kapitel_und_Erklaersatz_der_Spalte()
+    {
+        try
+        {
+            Hilfe.ZeileHinzufuegen("Test", "Org", "Doppelklick auf „X“", "etwas anmelden", "#kap-x");
+            string html = Hilfe.ProgrammHtml(new[] { "Org", "Zeit" }, f => f);
+            StringAssert.Contains(html, "class=\"kapitel-link\" href=\"#kap-x\"");   // Link ins Handbuch, ohne doppeltes #
+            StringAssert.Contains(html, "\"kap-x\"");                                 // auch im Kasten für F1
+            StringAssert.Contains(html, "<p class=\"spalte-erkl\"><i>Von wann bis wann");  // eingebauter Erklärsatz
+
+            Hilfe.SpalteErklaeren("Zeit", "Eigener Satz <b>");
+            Hilfe.SpalteErklaeren("Org", "");
+            html = Hilfe.ProgrammHtml(new[] { "Org", "Zeit" }, f => f);
+            StringAssert.Contains(html, "<i>Eigener Satz &lt;b&gt;</i>");              // Satz des Plugins, maskiert
+            Assert.IsNull(Hilfe.Erklaerung("Org"));                                   // leer = ausgeblendet
+        }
+        finally { Hilfe.Leeren(); }
+    }
+
+    [TestMethod]
     public void Hilfe_Seite_nimmt_Stil_und_Titel_aus_dem_Buch()
     {
         string vorlage = "<style>/*FARBEN*/ /*BUCH_STIL*/</style><title>__TITEL__</title><b __PDF__>pdf</b><div><!--BUCH--><!--PROGRAMM--></div>";
