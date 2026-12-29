@@ -20,7 +20,7 @@ namespace Wochenplaner.Erweiterungen;
 /// <summary>Versionsnummer des Vertrags. Steigt, wenn IPlanerKontext neue Möglichkeiten bekommt.</summary>
 public static class PlanerSchnittstelle
 {
-    public const int Version = 28;   // 2 (1.260): Datenbank, Frage, Tagesmarkierung "Dienst"; 3 (1.262): Auswahl, ZumTag, Nachschlagen, Report-Abschnitt; 4 (1.263): Aufträge und Pool; 5 (1.439): WortWahl; 6 (1.475): Tastenkürzel; 7 (1.488): externe Pool-Quelle, Pool neu zeigen; 8 (1.489): Einplanen, Auftrag bearbeiten, Doppelklick, Eintrag ändern; 9 (1.495): F5; 10 (1.551): Rechtsklick am Eintrag, Pool-Knopf neben „Ordner öffnen“, Einstellung, Pool-Bereiche; 11 (1.564): Liste bedienen wie im Pool, zum Eintrag im Plan springen; 12 (1.567): Zahnrad-Punkt beim Auftragspool; 13 (1.589): eigene Spalte im Pool; 14 (1.628): Pool-Spalte mit Tooltip; 15 (1.633): eigener Punkt im Pool-Rechtsklick; 16 (1.637): eigene Tabellen für Plugins (PlanerDatenbank.Plugins.cs); 17 (1.671): Spalten-Menü, Status gesetzt, Rückmeldung, offene Aufträge; 18 (1.672): DarfPlanen; 19 (1.680): Nachweis fehlt (Tag erledigt ohne Aufmaß); 20 (1.692): Knopf im Strg + X-Fenster; 21 (1.720): Zusatz in einer Zelle, Org-Variante anlegen; 22 (1.721): Zusatz als normaler Text, Untermenü im Pool-Rechtsklick; 23 (1.723): Zeilen und Handbuch-Knopf im Hilfe-Fenster (F1); 24 (1.733): Org nur in eine Zeile ohne Org (EintragsWerte.OrgNurWennLeer, NachschlagErgebnis.OrgWennLeer); 25 (1.734): rote Ablage mit Hinweis im Pool; 26 (1.735): Eintrag öffnen wie per Doppelklick; 27 (1.745): eigene Report-Karte; 28 (1.748): Pool-Rechtsklick und Ziehen für eigene Auftragslisten
+    public const int Version = 29;   // 2 (1.260): Datenbank, Frage, Tagesmarkierung "Dienst"; 3 (1.262): Auswahl, ZumTag, Nachschlagen, Report-Abschnitt; 4 (1.263): Aufträge und Pool; 5 (1.439): WortWahl; 6 (1.475): Tastenkürzel; 7 (1.488): externe Pool-Quelle, Pool neu zeigen; 8 (1.489): Einplanen, Auftrag bearbeiten, Doppelklick, Eintrag ändern; 9 (1.495): F5; 10 (1.551): Rechtsklick am Eintrag, Pool-Knopf neben „Ordner öffnen“, Einstellung, Pool-Bereiche; 11 (1.564): Liste bedienen wie im Pool, zum Eintrag im Plan springen; 12 (1.567): Zahnrad-Punkt beim Auftragspool; 13 (1.589): eigene Spalte im Pool; 14 (1.628): Pool-Spalte mit Tooltip; 15 (1.633): eigener Punkt im Pool-Rechtsklick; 16 (1.637): eigene Tabellen für Plugins (PlanerDatenbank.Plugins.cs); 17 (1.671): Spalten-Menü, Status gesetzt, Rückmeldung, offene Aufträge; 18 (1.672): DarfPlanen; 19 (1.680): Nachweis fehlt (Tag erledigt ohne Aufmaß); 20 (1.692): Knopf im Strg + X-Fenster; 21 (1.720): Zusatz in einer Zelle, Org-Variante anlegen; 22 (1.721): Zusatz als normaler Text, Untermenü im Pool-Rechtsklick; 23 (1.723): Zeilen und Handbuch-Knopf im Hilfe-Fenster (F1); 24 (1.733): Org nur in eine Zeile ohne Org (EintragsWerte.OrgNurWennLeer, NachschlagErgebnis.OrgWennLeer); 25 (1.734): rote Ablage mit Hinweis im Pool; 26 (1.735): Eintrag öffnen wie per Doppelklick; 27 (1.745): eigene Report-Karte; 28 (1.748): Pool-Rechtsklick und Ziehen für eigene Auftragslisten; 29 (1.775): Handbuch als Hilfe im Hilfe-Fenster (F1)
 }
 
 /// <summary>
@@ -387,4 +387,17 @@ public interface IPlanerKontext
     /// Im Fenster-Thread aufrufen.
     /// </summary>
     void PoolListeBedienen(object fenster, object liste, Func<object, Daten.PoolAuftrag?> auftragAus, object? statusZeile);
+
+    // ---- ab Version 29 -------------------------------------------------
+
+    /// <summary>
+    /// 1.775: Ein Handbuch, das das Hilfe-Fenster (F1) zeigt: Inhaltsbaum, Suche, Querverweise. html liefert den Text als
+    /// HTML (wird erst beim ersten F1 abgefragt): h1 = Teil, h2 (mit id) = Kapitel, h3 = Abschnitt; &lt;style&gt;-Blöcke
+    /// gelten nur für den Text. Optional &lt;meta name="hilfe-titel" content="…"&gt; und
+    /// &lt;script type="application/json" id="hilfe-orte"&gt;{"spalte:Zeit":"anker", "MyPlaner":"anker", "plan":"anker"}&lt;/script&gt;:
+    /// wohin F1 je Spalte springt. Die Seiten „Bedienung im Programm“ (alle Tasten, auch die der Plugins) hängt der
+    /// Planer selbst an. Ohne Aufruf zeigt das Hilfe-Fenster nur diese Seiten.
+    /// VBA-Vergleich: eine .chm-Hilfedatei, die man mit Application.Help öffnet, nur im Plugin mitgeliefert.
+    /// </summary>
+    void HilfeBuch(string titel, Func<string> html);
 }

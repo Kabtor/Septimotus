@@ -28,7 +28,7 @@ public partial class PlanerDatenbank
         ("ablage", "NVARCHAR(400)", a => a.Ablage, (a, v) => a.Ablage = T(v)),
         ("status", "NVARCHAR(20)", a => a.Status, (a, v) => a.Status = T(v) ?? "offen"),
         ("ordner_name", "NVARCHAR(400)", a => a.OrdnerName, (a, v) => a.OrdnerName = T(v)),
-        ("ordner_pfad", "NVARCHAR(1000)", a => a.OrdnerPfad, (a, v) => a.OrdnerPfad = T(v)),
+        ("ordner_pfad", "NVARCHAR(1000)", a => PfadFuerDatenbank(a.OrdnerPfad), (a, v) => a.OrdnerPfad = PfadAusDatenbank(T(v))),
         ("auftrag_nr", "NVARCHAR(50)", a => a.AuftragNr, (a, v) => a.AuftragNr = T(v)),
         ("bestell_nr", "NVARCHAR(50)", a => a.BestellNr, (a, v) => a.BestellNr = T(v)),
         ("aus_nr", "NVARCHAR(50)", a => a.ListenNr, (a, v) => a.ListenNr = T(v)),
@@ -75,6 +75,34 @@ public partial class PlanerDatenbank
         ("eingelesen_am", "DATETIME", a => a.EingelesenAm?.ToString("yyyy-MM-dd HH:mm:ss"),
             (a, v) => a.EingelesenAm = DateTime.TryParse(T(v), CultureInfo.InvariantCulture, DateTimeStyles.None, out var z) ? z : null),
     };
+
+    /// <summary>
+    /// 1.776 (Anwender 29.12.2026: Pfad mit dem Benutzerordner eines Kollegen im Pool, Ordner ließ sich nicht öffnen):
+    /// Der Pool liegt in der gemeinsamen Datenbank, die Ordner aber im eigenen Benutzerordner (OneDrive-Abgleich).
+    /// Deshalb speichern wir den Anfang „C:\Users\&lt;ich&gt;“ als {USERPROFILE}, wie in den Einstellungen.
+    /// VBA-Vergleich: wie Environ("USERPROFILE") statt eines festen Pfads in eine Tabelle schreiben.
+    /// </summary>
+    internal static string? PfadFuerDatenbank(string? pfad)
+    {
+        if (string.IsNullOrEmpty(pfad)) return pfad;
+        string ich = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile).TrimEnd('\\');
+        return ich.Length > 3 && pfad.StartsWith(ich + "\\", StringComparison.OrdinalIgnoreCase)
+            ? "{USERPROFILE}" + pfad[ich.Length..]
+            : pfad;
+    }
+
+    /// <summary>
+    /// 1.776: Gegenstück beim Lesen. {USERPROFILE} wird der eigene Benutzerordner. Ältere Zeilen tragen noch den
+    /// Benutzerordner dessen, der den Pool eingelesen hat („C:\Users\&lt;Kennung&gt;\…“); den tauschen wir gegen den eigenen.
+    /// </summary>
+    internal static string? PfadAusDatenbank(string? pfad)
+    {
+        if (string.IsNullOrEmpty(pfad)) return pfad;
+        string ich = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile).TrimEnd('\\');
+        if (pfad.StartsWith("{USERPROFILE}", StringComparison.OrdinalIgnoreCase)) return ich + pfad["{USERPROFILE}".Length..];
+        var m = System.Text.RegularExpressions.Regex.Match(pfad, @"^[A-Za-z]:\\Users\\[^\\]+(\\.*)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        return m.Success && ich.Length > 3 && !pfad.StartsWith(ich + "\\", StringComparison.OrdinalIgnoreCase) ? ich + m.Groups[1].Value : pfad;
+    }
 
     private static string? T(object? v) => v == null || v is DBNull ? null : Convert.ToString(v, CultureInfo.InvariantCulture) is { Length: > 0 } s ? s : null;
     private static string? D(DateOnly? d) => d is { } x ? Datumshilfe.FuerDatenbank(x) : null;

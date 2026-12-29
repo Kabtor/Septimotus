@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: https://hilfe.planer; style-src 'unsafe-inline'; font-src data:; script-src 'unsafe-inline'">
+<title>__TITEL__</title>
+<style>
+/* Rahmen des Hilfe-Fensters (Leiste, Inhaltsbaum, Suche). Der Inhalt selbst steht in .buch;
+   ein Handbuch aus einem Plugin bringt dafür seinen eigenen Stil mit. */
+:root { /*FARBEN*/ }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { font-family: "Segoe UI", system-ui, sans-serif; font-size: 15px; color: #1d2430; background: #fff;
+       display: grid; grid-template-rows: auto 1fr; grid-template-columns: minmax(230px, 300px) 1fr; }
+header { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+         background: var(--leiste); color: var(--leiste-schrift); }
+header button { font: inherit; font-size: 14px; color: var(--leiste-schrift); background: transparent; border: 1px solid var(--leiste-rand);
+                border-radius: 5px; padding: 5px 11px; cursor: pointer; white-space: nowrap; }
+header button:hover:not(:disabled) { background: var(--leiste-hover); }
+header button:disabled { opacity: .45; cursor: default; }
+header button:focus-visible, nav a:focus-visible, .treffer a:focus-visible, .weiter a:focus-visible, .buch a:focus-visible { outline: 3px solid var(--fokus); outline-offset: 1px; }
+#suche { flex: 1; max-width: 460px; font: inherit; font-size: 15px; padding: 6px 10px; border-radius: 5px; border: 1px solid var(--leiste-rand); }
+#suche:focus { outline: 3px solid var(--fokus); }
+#titel { margin-left: auto; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+nav { overflow-y: auto; border-right: 1px solid #dde3ea; background: #f6f8fa; padding: 10px 0 30px; }
+nav .gruppe { margin-bottom: 6px; }
+nav .gtitel { display: block; padding: 7px 14px 3px; font-size: 12.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; color: #5b6573; text-decoration: none; }
+nav a.kap { display: block; padding: 5px 14px 5px 18px; color: #1d2430; text-decoration: none; border-left: 4px solid transparent; line-height: 1.3; }
+nav a.kap:hover { background: #e9eef4; }
+nav a.kap.aktiv { background: #e3ebf7; border-left-color: var(--akzent); font-weight: 600; }
+nav a.ab { display: block; padding: 3px 14px 3px 34px; font-size: 13.5px; color: #3a4452; text-decoration: none; }
+nav a.ab:hover { background: #e9eef4; }
+nav a.ab.aktiv { color: var(--akzent); font-weight: 600; }
+nav .kap .r, nav .kap .beta, nav .kap .pikto { display: none; }
+main { overflow-y: auto; padding: 22px 34px 60px; position: relative; }
+main:focus { outline: none; }
+.buch { max-width: 980px; }
+.buch section[hidden] { display: none; }
+.kontext { border: 2px solid var(--akzent); border-radius: 8px; padding: 10px 14px 6px; margin: 0 0 20px; background: #f7f9fc; max-width: 980px; }
+.kontext b.t { display: block; margin-bottom: 4px; font-size: 15px; }
+.kontext table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.kontext td { padding: 3px 10px 3px 0; vertical-align: top; }
+.kontext td:first-child { font-weight: 600; white-space: nowrap; width: 34%; }
+.kontext .zu { float: right; border: none; background: none; font-size: 18px; cursor: pointer; color: #5b6573; }
+.kontext .mehr { font-size: 13.5px; margin: 4px 0; }
+.weiter { display: flex; justify-content: space-between; gap: 20px; border-top: 1px solid #dde3ea; margin-top: 34px; padding-top: 12px; max-width: 980px; font-size: 14px; }
+.weiter a { color: var(--akzent); text-decoration: none; }
+.weiter a:hover { text-decoration: underline; }
+#treffer h2 { font-size: 20px; margin: 0 0 12px; }
+.treffer { list-style: none; padding: 0; margin: 0; max-width: 980px; }
+.treffer li { padding: 9px 0; border-bottom: 1px solid #eef1f4; }
+.treffer a { font-weight: 600; color: var(--akzent); text-decoration: none; font-size: 15.5px; }
+.treffer a:hover { text-decoration: underline; }
+.treffer .wo { font-size: 12.5px; color: #5b6573; }
+.treffer .aus { font-size: 14px; color: #3a4452; margin-top: 2px; }
+mark { background: #ffe066; color: inherit; padding: 0 1px; border-radius: 2px; }
+mark.jetzt { background: #ff9f1c; }
+.leer { color: #5b6573; }
+/* Grundstil für Hilfen ohne eigenen Stil (z. B. nur die Seiten aus dem Programm) */
+.buch h1 { font-size: 26px; margin: 0 0 10px; }
+.buch h2 { font-size: 21px; margin: 0 0 10px; padding-bottom: 5px; border-bottom: 2px solid #dde3ea; }
+.buch h3 { font-size: 17px; margin: 22px 0 6px; }
+.buch table { border-collapse: collapse; width: 100%; margin: 6px 0 14px; font-size: 14px; }
+.buch th { text-align: left; background: var(--akzent); color: #fff; padding: 6px 9px; }
+.buch td { border-bottom: 1px solid #e3e8ee; padding: 5px 9px; vertical-align: top; }
+.buch td:first-child { font-weight: 600; width: 34%; }
+.buch .plugin { font-size: 12px; color: #5b6573; }
+.buch a { color: var(--akzent); }
+/*BUCH_STIL*/
+</style>
+</head>
+<body>
+<header>
+  <button id="zurueck" title="Zurück (Alt + Pfeil links)" aria-label="Zurück">◀ Zurück</button>
+  <button id="vor" title="Vor (Alt + Pfeil rechts)" aria-label="Vor">▶</button>
+  <input id="suche" type="search" placeholder="Hilfe durchsuchen (Strg + F)" aria-label="Hilfe durchsuchen" autocomplete="off">
+  <span id="titel">__TITEL__</span>
+  <button id="pdf" title="Das ganze Handbuch als PDF öffnen (zum Drucken)" __PDF__>Handbuch als PDF</button>
+  <button id="schliessen" title="Schließen (Esc)">Schließen</button>
+</header>
+<nav id="inhalt" aria-label="Inhalt"></nav>
+<main id="haupt" tabindex="-1">
+  <div id="treffer" hidden></div>
+  <div class="buch" id="buch">
+<!--BUCH-->
+<!--PROGRAMM-->
+  </div>
+</main>
+<script>
+(function () {
+  "use strict";
+  const buch = document.getElementById("buch"), nav = document.getElementById("inhalt"), haupt = document.getElementById("haupt");
+  const suche = document.getElementById("suche"), trefferBox = document.getElementById("treffer");
+  const senden = (was) => { try { window.chrome.webview.postMessage(was); } catch (e) { } };
+  const json = (id) => { const e = document.getElementById(id); try { return e ? JSON.parse(e.textContent) : {}; } catch (x) { return {}; } };
+  const orte = json("hilfe-orte"), programm = json("hilfe-programm");
+  const klar = (el) => { const k = el.cloneNode(true); k.querySelectorAll(".r,.beta,.pikto,.plugin").forEach(x => x.remove()); return k.textContent.replace(/\s+/g, " ").trim(); };
+  // Text mit Leerzeichen zwischen Zellen, Absätzen und Listenpunkten (sonst kleben „lesen“ und „Steuerer“ aneinander)
+  const textVon = (el) => { if (el.nodeType !== 1) return el.textContent || ""; const k = el.cloneNode(true); k.querySelectorAll("td,th,li,p,div,br,h3,tr").forEach(e => e.append(" ")); return k.textContent; };
+  const norm = (t) => t.toLocaleLowerCase("de").replace(/ß/g, "ss");
+
+  // Hüllen (z. B. <div class="kompakt">) um ganze Kapitel auflösen, damit jedes h2 direkt im Buch steht
+  for (const d of Array.from(buch.children)) if (d.tagName === "DIV" && d.querySelector(":scope > h2, :scope > h1")) d.replaceWith(...d.childNodes);
+  // ---------- 1. Inhalt in Kapitel teilen: je h2 ein Abschnitt, je h1 eine Gruppe ----------
+  let n = 0;
+  const kapitel = [], gruppen = [];
+  let gruppe = null, akt = null;
+  const neueGruppe = (h1) => { gruppe = { titel: h1 ? klar(h1) : "", id: h1 ? h1.id : "", kapitel: [] }; gruppen.push(gruppe); };
+  const neuesKapitel = (kopf) => {
+    akt = document.createElement("section");
+    akt.id = "k-" + (kopf.id || ("x" + (++n)));
+    akt.dataset.anker = kopf.id || "";
+    akt.hidden = true;
+    const k = { el: akt, kopf: kopf, titel: klar(kopf), gruppe: gruppe, ab: [] };
+    kapitel.push(k); gruppe.kapitel.push(k);
+    return akt;
+  };
+  for (const knoten of Array.from(buch.childNodes)) {
+    if (knoten.nodeType === 1 && (knoten.tagName === "STYLE" || knoten.tagName === "SCRIPT" || knoten.tagName === "META")) continue;
+    if (knoten.nodeType === 1 && knoten.tagName === "H1") {
+      neueGruppe(knoten);
+      buch.insertBefore(neuesKapitel(knoten), knoten);   // Einleitung der Gruppe (h1 + Text bis zum ersten h2)
+      akt.appendChild(knoten);
+      kapitel[kapitel.length - 1].einleitung = true;
+      continue;
+    }
+    if (knoten.nodeType === 1 && knoten.tagName === "H2") {
+      if (!gruppe) neueGruppe(null);
+      buch.insertBefore(neuesKapitel(knoten), knoten);
+      akt.appendChild(knoten);
+      continue;
+    }
+    if (!akt) { if (knoten.nodeType === 1 && knoten.textContent.trim()) { neueGruppe(null); const d = document.createElement("h2"); d.textContent = "Allgemein"; buch.insertBefore(neuesKapitel(d), knoten); akt.appendChild(d); } else continue; }
+    akt.appendChild(knoten);
+  }
+  // Einleitungen ohne eigenen Text überspringen (Klick auf die Gruppe öffnet dann das erste Kapitel)
+  for (const k of kapitel) if (k.einleitung) k.leer = k.el.textContent.trim() === k.kopf.textContent.trim();
+
+  // Abschnitte (h3) mit Anker
+  for (const k of kapitel) {
+    k.el.querySelectorAll("h3").forEach((h, i) => { if (!h.id) h.id = (k.kopf.id || k.el.id) + "-" + (i + 1); k.ab.push({ el: h, titel: klar(h) }); });
+  }
+  const sichtbar = kapitel.filter(k => !k.leer);
+
+  // ---------- 2. Inhaltsbaum ----------
+  for (const g of gruppen) {
+    const div = document.createElement("div"); div.className = "gruppe";
+    if (g.titel) {
+      const t = document.createElement("a"); t.className = "gtitel"; t.textContent = g.titel;
+      const erstes = g.kapitel.find(k => !k.leer); if (erstes) t.href = "#" + (erstes.kopf.id || erstes.el.id);
+      div.appendChild(t);
+    }
+    for (const k of g.kapitel) {
+      if (k.leer) continue;
+      const a = document.createElement("a"); a.className = "kap"; a.href = "#" + (k.kopf.id || k.el.id);
+      a.textContent = k.einleitung ? "Übersicht" : k.titel; k.navEl = a; div.appendChild(a);
+      const unter = document.createElement("div"); unter.hidden = true; k.navUnter = unter;
+      for (const ab of k.ab) { const b = document.createElement("a"); b.className = "ab"; b.href = "#" + ab.el.id; b.textContent = ab.titel; ab.navEl = b; unter.appendChild(b); }
+      div.appendChild(unter);
+    }
+    nav.appendChild(div);
+  }
+
+  // ---------- 3. Vor / zurück unter jedem Kapitel ----------
+  sichtbar.forEach((k, i) => {
+    const w = document.createElement("div"); w.className = "weiter";
+    const v = sichtbar[i - 1], d = sichtbar[i + 1];
+    w.innerHTML = "<span></span><span></span>";
+    if (v) { const a = document.createElement("a"); a.href = "#" + (v.kopf.id || v.el.id); a.textContent = "◀ " + (v.einleitung ? v.gruppe.titel : v.titel); w.firstChild.appendChild(a); }
+    if (d) { const a = document.createElement("a"); a.href = "#" + (d.kopf.id || d.el.id); a.textContent = (d.einleitung ? d.gruppe.titel : d.titel) + " ▶"; w.lastChild.appendChild(a); }
+    k.el.appendChild(w);
+  });
+
+  // ---------- 4. Anzeigen ----------
+  let gezeigt = null;
+  function kapitelVon(el) { return kapitel.find(k => k.el.contains(el)); }
+  function zeigen(anker, ort, woerter) {
+    let ziel = anker ? document.getElementById(anker) : null;
+    let k = ziel ? kapitelVon(ziel) : null;
+    if (k && k.leer) { const i = kapitel.indexOf(k); k = kapitel.slice(i + 1).find(x => !x.leer); ziel = null; }
+    if (!k) { k = sichtbar[0]; ziel = null; }
+    if (!k) return;
+    trefferBox.hidden = true; buch.hidden = false;
+    for (const x of kapitel) x.el.hidden = x !== k;
+    for (const x of sichtbar) { x.navEl.classList.toggle("aktiv", x === k); x.navUnter.hidden = x !== k; }
+    for (const ab of k.ab) ab.navEl.classList.toggle("aktiv", ziel === ab.el);
+    gezeigt = k;
+    document.title = (k.einleitung ? k.gruppe.titel : k.titel) + " – Hilfe";
+    kontextZeigen(k, ort, ziel && ziel.tagName === "H3" ? ziel : null);
+    markieren(k.el, woerter);
+    const erste = k.el.querySelector("mark");
+    if (erste) { erste.classList.add("jetzt"); erste.scrollIntoView({ block: "center" }); }
+    else if (ziel && ziel !== k.kopf) (document.querySelector(".kontext") || ziel).scrollIntoView({ block: "start" });
+    else haupt.scrollTop = 0;
+    if (k.navEl) k.navEl.scrollIntoView({ block: "nearest" });
+  }
+
+  // Kasten „Hier im Programm“: was in der markierten Spalte geht (vom Programm geliefert, mit Plugins)
+  function kontextZeigen(k, ort, vor) {
+    document.querySelectorAll(".kontext").forEach(e => e.remove());
+    const p = ort && programm[ort];
+    if (!p || !p.zeilen || !p.zeilen.length) return;
+    const box = document.createElement("div"); box.className = "kontext"; box.setAttribute("role", "note");
+    const zu = document.createElement("button"); zu.className = "zu"; zu.textContent = "×"; zu.title = "Kasten ausblenden"; zu.onclick = () => box.remove();
+    const t = document.createElement("b"); t.className = "t"; t.textContent = p.titel;
+    const tab = document.createElement("table");
+    for (const z of p.zeilen) { const tr = tab.insertRow(); tr.insertCell().textContent = z[0]; tr.insertCell().textContent = z[1]; }
+    box.append(zu, t, tab);
+    if (p.anker && document.getElementById(p.anker) && kapitelVon(document.getElementById(p.anker)) !== k) {
+      const m = document.createElement("div"); m.className = "mehr"; m.innerHTML = '<a href="#' + p.anker + '">Alle Tasten und Mausgriffe dieser Spalte</a>'; box.appendChild(m);
+    }
+    if (vor) vor.parentNode.insertBefore(box, vor); else k.el.insertBefore(box, k.el.firstChild);
+  }
+
+  // ---------- 5. Suche ----------
+  // Je Abschnitt (Kapitelanfang bzw. h3) ein Eintrag: Titel und Text
+  const index = [];
+  for (const k of sichtbar) {
+    let teil = { k: k, anker: k.kopf.id || k.el.id, titel: k.einleitung ? k.gruppe.titel : k.titel, text: "" };
+    index.push(teil);
+    for (const knoten of k.el.childNodes) {
+      if (knoten.nodeType === 1 && knoten.classList && (knoten.classList.contains("weiter") || knoten.classList.contains("kontext"))) continue;
+      if (knoten.nodeType === 1 && knoten.tagName === "H3") { teil = { k: k, anker: knoten.id, titel: klar(knoten), unter: true, text: "" }; index.push(teil); continue; }
+      if (knoten.nodeType === 1 && knoten.tagName === "H2") continue;
+      teil.text += " " + textVon(knoten);
+    }
+    for (const t of index) if (t.k === k) { t.text = t.text.replace(/\s+/g, " ").trim(); t.n = norm(t.titel + " " + t.text); t.nt = norm(t.titel); }
+  }
+  let woerter = [];
+  function suchen(text) {
+    woerter = norm(text).split(/\s+/).filter(w => w.length > 0);
+    if (!woerter.length || (woerter.length === 1 && woerter[0].length < 2)) { trefferBox.hidden = true; buch.hidden = false; if (gezeigt) zeigen(gezeigt.kopf.id || gezeigt.el.id); return; }
+    const liste = [];
+    for (const t of index) {
+      if (!woerter.every(w => t.n.includes(w))) continue;
+      let punkte = 0;
+      for (const w of woerter) { if (t.nt.includes(w)) punkte += 50; punkte += Math.min(10, t.n.split(w).length - 1); }
+      if (t.k.kopf.tagName === "H1") punkte -= 5;
+      liste.push({ t: t, punkte: punkte });
+    }
+    liste.sort((a, b) => b.punkte - a.punkte);
+    trefferBox.innerHTML = "";
+    const h = document.createElement("h2"); h.textContent = liste.length ? liste.length + (liste.length === 1 ? " Treffer" : " Treffer") + " für „" + text.trim() + "“" : "Nichts gefunden für „" + text.trim() + "“"; trefferBox.appendChild(h);
+    if (!liste.length) { const p = document.createElement("p"); p.className = "leer"; p.textContent = "Tipp: weniger oder kürzere Wörter versuchen, z. B. „Urlaub“ statt „Urlaubsantrag stellen“."; trefferBox.appendChild(p); }
+    const ul = document.createElement("ul"); ul.className = "treffer";
+    for (const { t } of liste.slice(0, 60)) {
+      const li = document.createElement("li");
+      const a = document.createElement("a"); a.href = "#" + t.anker; a.textContent = t.titel; a.dataset.suche = "1";
+      const wo = document.createElement("div"); wo.className = "wo"; wo.textContent = t.unter ? (t.k.einleitung ? t.k.gruppe.titel : t.k.titel) : (t.k.gruppe.titel || "");
+      const aus = document.createElement("div"); aus.className = "aus"; aus.appendChild(ausschnitt(t.text, woerter));
+      li.append(a, wo, aus); ul.appendChild(li);
+    }
+    trefferBox.appendChild(ul);
+    buch.hidden = true; trefferBox.hidden = false; haupt.scrollTop = 0;
+  }
+  function ausschnitt(text, ws) {
+    const n = norm(text); let pos = -1;
+    for (const w of ws) { const p = n.indexOf(w); if (p >= 0 && (pos < 0 || p < pos)) pos = p; }
+    const von = Math.max(0, pos - 70), bis = Math.min(text.length, (pos < 0 ? 0 : pos) + 150);
+    const s = (von > 0 ? "… " : "") + text.slice(von, bis) + (bis < text.length ? " …" : "");
+    const frag = document.createDocumentFragment();
+    const re = new RegExp("(" + ws.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")", "gi");
+    let letzt = 0;
+    s.replace(re, (m, _g, i) => { frag.append(s.slice(letzt, i)); const mk = document.createElement("mark"); mk.textContent = m; frag.append(mk); letzt = i + m.length; return m; });
+    frag.append(s.slice(letzt));
+    return frag;
+  }
+  function markieren(wurzel, ws) {
+    buch.querySelectorAll("mark").forEach(m => m.replaceWith(document.createTextNode(m.textContent)));
+    buch.normalize();
+    if (!ws || !ws.length) return;
+    const re = new RegExp("(" + ws.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")", "gi");
+    const gang = document.createTreeWalker(wurzel, NodeFilter.SHOW_TEXT, { acceptNode: (t) => t.parentElement.closest(".weiter,.kontext,style,script") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+    const texte = []; while (gang.nextNode()) texte.push(gang.currentNode);
+    for (const t of texte) {
+      if (!re.test(t.nodeValue)) continue; re.lastIndex = 0;
+      const frag = document.createDocumentFragment(); let letzt = 0;
+      t.nodeValue.replace(re, (m, _g, i) => { frag.append(t.nodeValue.slice(letzt, i)); const mk = document.createElement("mark"); mk.textContent = m; frag.append(mk); letzt = i + m.length; return m; });
+      frag.append(t.nodeValue.slice(letzt)); t.replaceWith(frag);
+    }
+  }
+  let warte = 0;
+  suche.addEventListener("input", () => { clearTimeout(warte); warte = setTimeout(() => suchen(suche.value), 120); });
+  suche.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { const a = trefferBox.querySelector(".treffer a"); if (a && !trefferBox.hidden) { e.preventDefault(); a.click(); } }
+    else if (e.key === "ArrowDown") { const a = trefferBox.querySelector(".treffer a"); if (a && !trefferBox.hidden) { e.preventDefault(); a.focus(); } }
+  });
+  trefferBox.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const alle = Array.from(trefferBox.querySelectorAll(".treffer a")), i = alle.indexOf(document.activeElement);
+    if (i < 0) return; e.preventDefault();
+    if (e.key === "ArrowDown" && alle[i + 1]) alle[i + 1].focus();
+    else if (e.key === "ArrowUp") (alle[i - 1] || suche).focus();
+  });
+
+  // ---------- 6. Adresse (#anker, #ort=spalte:Zeit) ----------
+  let markNaechste = null;
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest("a[href^='#']");
+    if (a && a.dataset.suche) markNaechste = woerter.slice();
+  });
+  function navigieren() {
+    const h = decodeURIComponent(location.hash.slice(1));
+    if (h.startsWith("ort=")) {
+      const ort = h.slice(4);
+      const anker = orte[ort] || (programm[ort] && programm[ort].anker) || orte["plan"] || "";
+      // Springt F1 genau auf die Programmseite der Spalte, steht dort schon dasselbe wie im Kasten: dann ohne Kasten
+      zeigen(anker, programm[ort] && programm[ort].anker === anker ? null : ort, null);
+      return;
+    }
+    if (h.startsWith("suche=")) { suche.value = h.slice(6); suchen(suche.value); return; }
+    const w = markNaechste; markNaechste = null;
+    zeigen(h, null, w);
+    if (w) haupt.focus();
+  }
+  window.addEventListener("hashchange", navigieren);
+  window.hilfeOrt = (ort) => { suche.value = ""; if (location.hash === "#ort=" + encodeURIComponent(ort)) navigieren(); else location.hash = "ort=" + encodeURIComponent(ort); };
+
+  // ---------- 7. Knöpfe und Tasten ----------
+  document.getElementById("zurueck").onclick = () => history.back();
+  document.getElementById("vor").onclick = () => history.forward();
+  document.getElementById("pdf").onclick = () => senden("pdf");
+  document.getElementById("schliessen").onclick = () => senden("schliessen");
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey && (e.key === "f" || e.key === "F")) || e.key === "F3") { e.preventDefault(); suche.focus(); suche.select(); }
+    else if (e.key === "Escape") {
+      e.preventDefault();
+      if (suche.value) { suche.value = ""; suchen(""); suche.focus(); }
+      else senden("schliessen");
+    }
+    else if (e.key === "F1") e.preventDefault();
+  });
+  // Externe Links (http, mailto) öffnet das Programm im normalen Browser
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest("a[href]");
+    if (!a) return;
+    const h = a.getAttribute("href");
+    if (/^(https?:|mailto:)/i.test(h)) { e.preventDefault(); senden("extern:" + h); }
+  });
+
+  navigieren();
+  senden("bereit");
+})();
+</script>
+</body>
+</html>

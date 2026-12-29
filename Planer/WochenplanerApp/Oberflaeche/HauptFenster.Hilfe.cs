@@ -1,13 +1,15 @@
 // =====================================================================
-//  HauptFenster.Hilfe.cs – F1: Hilfe-Fenster mit Suche
+//  HauptFenster.Hilfe.cs – F1: die Hilfe öffnen
 //
-//  Oben steht, was in der markierten Spalte geht (Doppelklick,
-//  Rechtsklick, Tasten), darunter alle Tasten. Das Suchfeld filtert
-//  beide Listen. Den Knopf fürs Handbuch gibt es nur, wenn ein Plugin
-//  eines anmeldet (Erweiterungen/Hilfe.cs).
+//  Seit 1.775 öffnet F1 die Hilfe wie ein Handbuch (HilfeFenster.cs):
+//  Inhaltsbaum, Suche, anklickbare Querverweise. F1 in einer Zelle
+//  springt zum Kapitel, das zur Spalte passt, und zeigt oben, was in
+//  dieser Spalte geht. Startet der eingebaute Browser nicht, kommt die
+//  einfache Liste von früher (HilfeListeZeigen): oben die markierte
+//  Spalte, darunter alle Tasten, mit Suchfeld.
 //
-//  VBA-Vergleich: ein UserForm mit Suchfeld und zwei ListBoxen, das
-//  über Application.OnKey "{F1}" aufgeht.
+//  VBA-Vergleich: Application.OnKey "{F1}" ruft Application.Help mit der
+//  Themennummer der aktiven Spalte auf.
 // =====================================================================
 
 using System.Windows;
@@ -22,9 +24,63 @@ namespace Wochenplaner.Oberflaeche;
 public partial class HauptFenster
 {
     private Window? _hilfeFenster;
+    private HilfeFenster? _hilfe;
 
-    /// <summary>F1 oder Zahnrad › „Hilfe (F1)“.</summary>
+    /// <summary>F1 oder Zahnrad › „Hilfe (F1)“: die Hilfe an der Stelle öffnen, die zur markierten Spalte passt.</summary>
     private void HilfeZeigen()
+    {
+        // Wo steht der Benutzer? My-Planer, eine Spalte im Plan oder nichts markiert
+        string? feld = _sicht == "MyPlaner" ? null : (Plan.CurrentCell.Column as PlanSpalte)?.Feld;
+        string ort = _sicht == "MyPlaner" ? "MyPlaner" : feld != null ? "spalte:" + feld : "plan";
+
+        if (_hilfe is { IsLoaded: true })
+        {
+            _hilfe.ZeigeOrt(ort);
+            return;
+        }
+        if (_hilfeFenster is { IsLoaded: true })   // die einfache Liste ist schon offen (Browser ging nicht)
+        {
+            _hilfeFenster.Activate();
+            return;
+        }
+        try
+        {
+            string SpaltenName(string f) => Plan.Columns.OfType<PlanSpalte>().FirstOrDefault(s => s.Feld == f)?.Header as string ?? f;
+            var spalten = Plan.Columns.OfType<PlanSpalte>().OrderBy(s => s.DisplayIndex).Select(s => s.Feld).ToList();
+            string? buch = null;
+            if (Hilfe.Buch is { } b)
+            {
+                try { buch = b.Html(); }
+                catch (Exception f) { Fehlerprotokoll.Schreiben("Hilfe: Handbuch-Text laden", f); }
+            }
+            string seite = Hilfe.SeiteBauen(HilfeVorlage(), buch, Hilfe.ProgrammHtml(spalten, SpaltenName), HilfeFenster.Farben(),
+                                            mitPdf: Hilfe.Handbuch != null, titelVorgabe: Hilfe.Buch?.Titel ?? Title + " – Hilfe");
+            var fenster = new HilfeFenster(this, seite, ort, BlindFaktor);
+            fenster.Fehlgeschlagen += _ => { _hilfe = null; Dispatcher.BeginInvoke(new Action(HilfeListeZeigen)); };
+            fenster.Closed += (_, _) => { if (_hilfe == fenster) _hilfe = null; Activate(); };
+            _hilfe = fenster;
+            fenster.Show();
+        }
+        catch (Exception fehler)
+        {
+            // z. B. Hilfe-Ordner nicht beschreibbar: dann wenigstens die einfache Liste
+            Fehlerprotokoll.Schreiben("Hilfe öffnen", fehler);
+            _hilfe = null;
+            HilfeListeZeigen();
+        }
+    }
+
+    /// <summary>Vorlage der Hilfe-Seite (steckt in der Wochenplaner.dll).</summary>
+    private static string HilfeVorlage()
+    {
+        using var strom = typeof(HauptFenster).Assembly.GetManifestResourceStream("HilfeVorlage.html")
+                          ?? throw new System.IO.FileNotFoundException("Die Vorlage der Hilfe fehlt im Programm.");
+        using var leser = new System.IO.StreamReader(strom);
+        return leser.ReadToEnd();
+    }
+
+    /// <summary>Die einfache Hilfe von früher (bis 1.774): Spalte oben, alle Tasten darunter, Suchfeld. Nur noch, wenn der Browser nicht startet.</summary>
+    private void HilfeListeZeigen()
     {
         // Schon offen? Dann nach vorn holen statt ein zweites Fenster.
         if (_hilfeFenster is { IsLoaded: true })

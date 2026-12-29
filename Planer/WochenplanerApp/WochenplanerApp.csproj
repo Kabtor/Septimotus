@@ -26,7 +26,7 @@
       Stand (jeder Update-Zip) die zweite Zahl um 1 erhöhen (das Datum
       unten bei "Stand" setzt sich seit 1.524 selbst). 1.18 = Runde 18 der Entwicklung.
     -->
-    <Version>1.770</Version>
+    <Version>1.776</Version>
     <!--
       Keine Wochenplaner.exe erzeugen. Auf den Firmenrechnern sind .exe-Dateien
       gesperrt; "dotnet run" startet das Programm dann über dotnet selbst
@@ -98,6 +98,8 @@
     <EmbeddedResource Include="Daten\Schema\*.sql" />
     <!-- Anleitung für eigene Designs: der Knopf "Anleitung für KI kopieren" (EigeneErweiterungen.cs) liest sie -->
     <EmbeddedResource Include="DESIGNS_SELBST_ERSTELLEN.md" LogicalName="DESIGNS_SELBST_ERSTELLEN.md" />
+    <!-- 1.775: Rahmen der Hilfe (F1): Inhaltsbaum, Suche, Querverweise. Den Handbuch-Text bringt ein Plugin mit. -->
+    <EmbeddedResource Include="Oberflaeche\HilfeVorlage.html" LogicalName="HilfeVorlage.html" />
     <!-- Sicherheit P4: Skript für den eingeschränkten SQL-Benutzer der Kollegen (Knopf in Grunddaten › Einstellungen) -->
     <EmbeddedResource Include="SQL\planer_benutzer.sql" LogicalName="planer_benutzer.sql" />
   </ItemGroup>

@@ -1,14 +1,25 @@
 // =====================================================================
 //  Hilfe.cs – Inhalt des Hilfe-Fensters (F1)
 //
-//  Was steht im Hilfe-Fenster? Oben, was in der markierten Spalte geht
-//  (Doppelklick, Rechtsklick, Tasten), darunter alle Tasten. Plugins
-//  können eigene Zeilen dazugeben (z. B. was ihr Doppelklick in einer
-//  Spalte macht) und einen Knopf fürs Handbuch.
+//  Was steht im Hilfe-Fenster? Seit 1.775 eine richtige Hilfe wie ein
+//  Handbuch: links der Inhaltsbaum, rechts das Kapitel, oben die Suche.
+//  Den Handbuch-Text bringt ein Plugin mit (HilfeBuch, z. B. ein
+//  Benutzerhandbuch der Abteilung). Der Planer hängt selbst die Seiten
+//  „Bedienung im Programm“ an: was in jeder Spalte geht und alle Tasten,
+//  auch die Zeilen und Tastenkürzel der Plugins. F1 springt zum Kapitel,
+//  das zur markierten Spalte passt, und zeigt oben einen Kasten mit dem,
+//  was in dieser Spalte geht.
 //
-//  VBA-Vergleich: wie eine Tabelle "Hilfe" in der Mappe, die ein
-//  UserForm beim Öffnen nach der aktiven Spalte filtert.
+//  Ohne eingebauten Browser (WebView2) gibt es weiter die einfache Liste
+//  von vorher (HauptFenster.Hilfe.cs, HilfeListeZeigen).
+//
+//  VBA-Vergleich: wie eine .chm-Hilfe mit Inhalt und Suche, die
+//  Application.Help mit einer Themennummer an der richtigen Stelle öffnet.
 // =====================================================================
+
+using System.Net;
+using System.Text;
+using System.Text.Json;
 
 namespace Wochenplaner.Erweiterungen;
 
@@ -97,6 +108,112 @@ public static class Hilfe
 
     public static void HandbuchSetzen(string text, Action oeffnen) => Handbuch = (text, oeffnen);
 
+    /// <summary>Handbuch-Text fürs Hilfe-Fenster (nur wenn ein Plugin eines anmeldet). Html wird erst beim ersten F1 geholt.</summary>
+    public static (string Titel, Func<string> Html)? Buch { get; private set; }
+
+    public static void BuchSetzen(string titel, Func<string> html) => Buch = (titel, html);
+
+    // ---------------------------------------------------------------
+    //  Seite fürs Hilfe-Fenster zusammenbauen
+    // ---------------------------------------------------------------
+
+    /// <summary>
+    /// Die Seiten „Bedienung im Programm“ als HTML: was in jeder Spalte geht und alle Tasten (mit Plugins).
+    /// Dazu als JSON (id "hilfe-programm") je Stelle die Zeilen für den Kasten oben, wenn F1 dorthin springt.
+    /// spalten = Feldnamen der Plan-Spalten in der Reihenfolge im Plan.
+    /// </summary>
+    public static string ProgrammHtml(IReadOnlyList<string> spalten, Func<string, string> spaltenName)
+    {
+        // Nur die HTML-Zeichen maskieren (WebUtility.HtmlEncode machte aus „ö“ ein &#246;)
+        static string H(string t) => t.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;");
+        static string Anker(string t) => new(t.Select(c => char.IsLetterOrDigit(c) ? c : '-').ToArray());
+        List<HilfeZeile> plugin;
+        lock (_plugin) plugin = _plugin.ToList();
+
+        var sb = new StringBuilder();
+        void Tabelle(IEnumerable<HilfeZeile> zeilen)
+        {
+            sb.Append("<table><tbody>");
+            foreach (var z in zeilen)
+                sb.Append("<tr><td>").Append(H(z.Bedienung)).Append("</td><td>").Append(H(z.Wirkung))
+                  .Append(z.Plugin != null ? $" <span class=\"plugin\">({H(z.Plugin)})</span>" : "").Append("</td></tr>");
+            sb.Append("</tbody></table>\n");
+        }
+
+        sb.Append("<h1 id=\"prog\">Bedienung im Programm</h1>\n")
+          .Append("<p>Diese Seiten stellt das Programm selbst zusammen. Sie zeigen alle Tasten und Mausgriffe, auch die der gerade eingeschalteten Erweiterungen.</p>\n");
+
+        // Was geht in welcher Spalte
+        sb.Append("<h2 id=\"prog-spalten\">Was geht in welcher Spalte</h2>\n<p>Erst was in jeder Zelle geht, darunter je Spalte. F1 in einer Zelle springt direkt zur passenden Stelle.</p>\n");
+        sb.Append("<h3 id=\"prog-spalte-alle\">In jeder Zelle</h3>\n");
+        Tabelle(SpaltenEingebaut.Where(z => z.Wo == "*"));
+        var felder = spalten.Where(f => SpaltenEingebaut.Any(z => z.Wo == f) || plugin.Any(z => z.Wo == f)).ToList();
+        felder.AddRange(SpaltenEingebaut.Select(z => z.Wo).Concat(plugin.Select(z => z.Wo))
+                        .Where(f => f != "*" && !felder.Contains(f) && SpaltenEingebaut.Any(z => z.Wo == f)).Distinct());
+        var kasten = new Dictionary<string, object>();
+        foreach (var f in felder)
+        {
+            var zeilen = SpaltenEingebaut.Where(z => z.Wo == f).Concat(plugin.Where(z => z.Wo == f)).ToList();
+            if (zeilen.Count == 0) continue;
+            string anker = "prog-spalte-" + Anker(f);
+            sb.Append($"<h3 id=\"{anker}\">{H(spaltenName(f))}</h3>\n");
+            Tabelle(zeilen);
+            kasten["spalte:" + f] = new
+            {
+                titel = $"In der Spalte „{spaltenName(f)}“",
+                zeilen = zeilen.Select(z => new[] { z.Bedienung, z.Wirkung + (z.Plugin != null ? $" ({z.Plugin})" : "") }),
+                anker,
+            };
+        }
+
+        // Alle Tasten, nach Bereich (eingebaute, Bereiche der Plugins, Tastenkürzel der Plugins)
+        sb.Append("<h2 id=\"prog-tasten\">Alle Tasten</h2>\n");
+        var bereiche = TastenEingebaut.ToList();
+        bereiche.AddRange(plugin.Where(z => !SpaltenEingebaut.Any(s => s.Wo == z.Wo)));
+        foreach (var k in Tastenkuerzel.Alle)
+            bereiche.Add(new HilfeZeile("Plugin " + k.Plugin, k.Kuerzel.ToString(), k.Beschreibung, k.Plugin));
+        foreach (var gruppe in bereiche.GroupBy(z => z.Wo))
+        {
+            string anker = "prog-tasten-" + Anker(gruppe.Key.ToLowerInvariant());
+            sb.Append($"<h3 id=\"{anker}\">{H(gruppe.Key)}</h3>\n");
+            Tabelle(gruppe);
+        }
+        var my = bereiche.Where(z => z.Wo is "My-Planer" or "Terminfenster").ToList();
+        kasten["MyPlaner"] = new { titel = "Im My-Planer", zeilen = my.Select(z => new[] { z.Bedienung, z.Wirkung }), anker = "prog-tasten-my-planer" };
+        kasten["plan"] = new { titel = "In jeder Zelle", zeilen = SpaltenEingebaut.Where(z => z.Wo == "*").Select(z => new[] { z.Bedienung, z.Wirkung }), anker = "prog-spalte-alle" };
+
+        // JSON in einem <script>: "</" darf darin nicht vorkommen (würde das Skript beenden)
+        string json = JsonSerializer.Serialize(kasten).Replace("</", "<\\/");
+        sb.Append("<script type=\"application/json\" id=\"hilfe-programm\">").Append(json).Append("</script>\n");
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Die ganze Seite: Vorlage (Leiste, Inhaltsbaum, Suche) + Handbuch-Text (darf fehlen) + Seiten aus dem Programm.
+    /// farben = CSS-Variablen aus dem aktuellen Design. Die &lt;style&gt;-Blöcke des Buchs wandern in den Kopf.
+    /// </summary>
+    public static string SeiteBauen(string vorlage, string? buch, string programm, string farben, bool mitPdf, string titelVorgabe)
+    {
+        string stil = "", titel = titelVorgabe;
+        if (!string.IsNullOrEmpty(buch))
+        {
+            var sb = new StringBuilder();
+            buch = System.Text.RegularExpressions.Regex.Replace(buch, @"<style[^>]*>(.*?)</style>", m => { sb.Append(m.Groups[1].Value).Append('\n'); return ""; },
+                System.Text.RegularExpressions.RegexOptions.Singleline | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            stil = sb.ToString();
+            var t = System.Text.RegularExpressions.Regex.Match(buch, "<meta name=\"hilfe-titel\" content=\"([^\"]*)\"");
+            if (t.Success) titel = WebUtility.HtmlDecode(t.Groups[1].Value);
+        }
+        // Reihenfolge wichtig: erst die Platzhalter der Vorlage, das Buch zuletzt (sein Text könnte zufällig "__TITEL__" enthalten)
+        return vorlage
+            .Replace("/*FARBEN*/", farben)
+            .Replace("__TITEL__", WebUtility.HtmlEncode(titel))
+            .Replace("__PDF__", mitPdf ? "" : "hidden")
+            .Replace("/*BUCH_STIL*/", stil.Replace("</style", "<\\/style", StringComparison.OrdinalIgnoreCase))
+            .Replace("<!--PROGRAMM-->", programm)
+            .Replace("<!--BUCH-->", buch ?? "");
+    }
+
     /// <summary>Zeilen zur Spalte (Feldname): erst die eigenen der Spalte, dann die der Plugins, zuletzt die für alle Spalten.</summary>
     public static IReadOnlyList<HilfeZeile> ZurSpalte(string? feld)
     {
@@ -138,5 +255,6 @@ public static class Hilfe
     {
         lock (_plugin) _plugin.Clear();
         Handbuch = null;
+        Buch = null;
     }
 }

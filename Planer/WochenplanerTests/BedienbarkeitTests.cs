@@ -41,6 +41,55 @@ public class BedienbarkeitTests
     }
 
     [TestMethod]
+    public void Hilfe_Programmseiten_haben_Spalten_Tasten_und_Kasten_fuer_F1()
+    {
+        Hilfe.ZeileHinzufuegen("Test", "Erledigt", "Doppelklick", "Aufmaß <öffnen>");
+        string html = Hilfe.ProgrammHtml(new[] { "Name", "Zeit", "Erledigt" }, f => f == "Zeit" ? "Uhrzeit" : f);
+        StringAssert.Contains(html, "<h2 id=\"prog-spalten\">");
+        StringAssert.Contains(html, "<h3 id=\"prog-spalte-Zeit\">Uhrzeit</h3>");
+        StringAssert.Contains(html, "<h2 id=\"prog-tasten\">");
+        StringAssert.Contains(html, "Aufmaß &lt;öffnen&gt;");                 // Text der Plugins wird maskiert
+        StringAssert.Contains(html, "id=\"hilfe-programm\"");
+        StringAssert.Contains(html, "spalte:Zeit");                            // Kasten für F1 in der Spalte Zeit
+        Assert.IsTrue(html.IndexOf("prog-spalte-Name") < html.IndexOf("prog-spalte-Zeit"));   // Reihenfolge wie im Plan
+    }
+
+    [TestMethod]
+    public void Hilfe_Seite_nimmt_Stil_und_Titel_aus_dem_Buch()
+    {
+        string vorlage = "<style>/*FARBEN*/ /*BUCH_STIL*/</style><title>__TITEL__</title><b __PDF__>pdf</b><div><!--BUCH--><!--PROGRAMM--></div>";
+        string buch = "<meta name=\"hilfe-titel\" content=\"Mein Handbuch\"><style>.buch h2{color:red}</style><h2 id=\"k1\">Kapitel __TITEL__</h2>";
+        string seite = Hilfe.SeiteBauen(vorlage, buch, "<h1 id=\"prog\">P</h1>", "--a:1;", mitPdf: false, titelVorgabe: "X");
+        StringAssert.Contains(seite, "<title>Mein Handbuch</title>");
+        StringAssert.Contains(seite, ".buch h2{color:red}");
+        StringAssert.Contains(seite, "Kapitel __TITEL__");                     // Text im Buch bleibt, wie er ist
+        StringAssert.Contains(seite, "<b hidden>");
+        Assert.AreEqual(1, System.Text.RegularExpressions.Regex.Matches(seite, "<style>").Count);
+        // Ohne Buch: Titel aus der Vorgabe, nur die Programmseiten
+        seite = Hilfe.SeiteBauen(vorlage, null, "<h1 id=\"prog\">P</h1>", "", mitPdf: true, titelVorgabe: "Septimotus – Hilfe");
+        StringAssert.Contains(seite, "<title>Septimotus – Hilfe</title>");
+        StringAssert.Contains(seite, "<b >pdf</b>");
+    }
+
+    [TestMethod]
+    public void Hilfe_Vorlage_steckt_im_Programm()
+    {
+        using var strom = typeof(Hilfe).Assembly.GetManifestResourceStream("HilfeVorlage.html");
+        Assert.IsNotNull(strom);
+        string text = new StreamReader(strom).ReadToEnd();
+        foreach (var platzhalter in new[] { "/*FARBEN*/", "/*BUCH_STIL*/", "__TITEL__", "__PDF__", "<!--BUCH-->", "<!--PROGRAMM-->" })
+            StringAssert.Contains(text, platzhalter);
+        // Vorschau der ganzen Seite für den Browser-Test (nur wenn gewünscht)
+        if (Environment.GetEnvironmentVariable("HILFE_VORSCHAU") is { Length: > 0 } ziel)
+        {
+            Hilfe.ZeileHinzufuegen("Firma", "Erledigt", "Doppelklick", "Aufmaß zum Auftrag und Tag");
+            string buch = Environment.GetEnvironmentVariable("HILFE_BUCH") is { Length: > 0 } b ? File.ReadAllText(b) : "";
+            var felder = new[] { "Bereitschaft", "Name", "IdNummer", "Org", "Gruppe", "Fahrzeug", "Taetigkeit", "Ort", "Hinweis", "Zeit", "Auftrag", "Produkt", "EingetragenVon", "Erledigt", "Gruende" };
+            File.WriteAllText(ziel, Hilfe.SeiteBauen(text, buch, Hilfe.ProgrammHtml(felder, f => f), "--leiste:#2b3440; --leiste-schrift:#FFFFFF; --leiste-rand:color-mix(in srgb, #FFFFFF 40%, transparent); --leiste-hover:color-mix(in srgb, #FFFFFF 14%, transparent); --akzent:#2B5DFF; --fokus:#FFBF47;", true, "Septimotus – Hilfe"));
+        }
+    }
+
+    [TestMethod]
     public void F1_gehoert_dem_Planer() =>
         Assert.IsTrue(Tastenkuerzel.IstEingebaut(Tastenkuerzel.Lesen("F1")!));
 
