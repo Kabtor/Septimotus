@@ -39,7 +39,10 @@ public partial class HauptFenster
     {
         // Wo steht der Benutzer? My-Planer, eine Spalte im Plan oder nichts markiert
         string? feld = _sicht == "MyPlaner" ? null : (Plan.CurrentCell.Column as PlanSpalte)?.Feld;
-        string ort = ortVorgabe ?? (_sicht == "MyPlaner" ? "MyPlaner" : feld != null ? "spalte:" + feld : "plan");
+        // 1.786: im My-Planer mit der Ansicht („MyPlaner:Tag“, „…:Woche“, „…:DreiWochen“, „…:Monat“, „…:Planung“);
+        // kennt das Handbuch die Ansicht nicht, springt die Hilfe wie bisher zu „MyPlaner“
+        string ort = ortVorgabe ?? (_sicht == "MyPlaner" ? "MyPlaner" + (_myPlaner?.AnsichtName is { } a ? ":" + a : "")
+                                                         : feld != null ? "spalte:" + feld : "plan");
 
         if (_hilfe is { IsLoaded: true })
         {

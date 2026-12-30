@@ -326,9 +326,12 @@ mark.jetzt { background: #ff9f1c; }
       // der längste passende Anfang gewinnt („fenster:“ allein = alle übrigen Fenster)
       const vorne = ort.startsWith("fenster:") ? Object.keys(orte).filter(k => k.startsWith("fenster:") && ort.startsWith(k))
                                                    .sort((a, b) => b.length - a.length)[0] : null;
-      const anker = orte[ort] || (vorne && orte[vorne]) || (programm[ort] && programm[ort].anker) || orte["plan"] || "";
+      // „MyPlaner:Planung“ usw. (je Ansicht): fehlt der genaue Eintrag, gilt der für „MyPlaner“
+      const basis = ort.startsWith("MyPlaner:") ? "MyPlaner" : ort;
+      const kOrt = programm[ort] ? ort : basis;
+      const anker = orte[ort] || (vorne && orte[vorne]) || orte[basis] || (programm[kOrt] && programm[kOrt].anker) || orte["plan"] || "";
       // Springt F1 genau auf die Programmseite der Spalte, steht dort schon dasselbe wie im Kasten: dann ohne Kasten
-      zeigen(anker, programm[ort] && programm[ort].anker === anker ? null : ort, null);
+      zeigen(anker, programm[kOrt] && programm[kOrt].anker === anker ? null : kOrt, null);
       return;
     }
     if (h.startsWith("suche=")) { suche.value = h.slice(6); suchen(suche.value); return; }

@@ -79,6 +79,9 @@ public partial class MyPlaner : DockPanel
     private int _personId;
     private string _personName;
     private Art _art;
+
+    /// <summary>1.786: gerade gezeigte Ansicht für die F1-Hilfe (Tag, Woche, DreiWochen, Monat, Planung).</summary>
+    internal string AnsichtName => _art.ToString();
     private DateOnly _anker;
     private DateOnly _planMontag;
     private double _streckung;
