@@ -42,7 +42,7 @@ public partial class HauptFenster
     {
         if (_menueQr == null && Plan.ContextMenu is { } menue)
         {
-            _menueQr = new MenuItem { Header = "QR-Code zeigen …", ToolTip = "Großer QR-Code zum Abfotografieren mit dem Handy" };
+            _menueQr = new MenuItem { Header = "QR-Code zeigen …", ToolTip = "Großer QR-Code zum Scannen mit dem Handy" };
             _menueQr.Click += (_, _) => { if (_qrLink != null) QrFensterZeigen(_qrTitel, _qrLink); };
             int stelle = menue.Items.IndexOf(MenueLink);
             menue.Items.Insert(stelle >= 0 ? stelle + 1 : menue.Items.Count, _menueQr);
