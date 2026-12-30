@@ -99,6 +99,12 @@ für diesen Text. Freiwillig dazu: `<meta name="hilfe-titel" content="…">` und
 Block `hilfe-orte`, der festlegt, wohin F1 je Spalte springt. Die Seiten
 „Bedienung im Programm“ mit allen Tasten hängt der Planer selbst an.
 
+Mögliche Orte in `hilfe-orte`: `spalte:` plus Feldname (z. B. `spalte:Zeit`, siehe
+[Spaltennamen](#spaltennamen)), `plan` für den Plan allgemein und `MyPlaner`. Ab
+Planer 1.786 gibt es im My-Planer zusätzlich Orte je Ansicht: `MyPlaner:Tag`,
+`MyPlaner:Woche`, `MyPlaner:DreiWochen`, `MyPlaner:Monat` und `MyPlaner:Planung`.
+Fehlt einer davon im Handbuch, gilt `MyPlaner`.
+
 **F1 im eigenen Fenster** (ab Planer 1.778). Drückt jemand F1 in einem Fenster
 des Plugins, sucht der Planer den Ort `fenster:` plus Fenstertitel in
 `hilfe-orte`. Ein Eintrag passt auch, wenn der Titel nur damit beginnt. Einen
