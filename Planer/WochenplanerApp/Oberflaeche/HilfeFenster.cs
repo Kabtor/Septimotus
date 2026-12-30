@@ -116,7 +116,11 @@ public sealed class HilfeFenster : Window
         }
     }
 
-    private static string Adresse(string ort) => $"https://{Host}/hilfe.html#ort={Uri.EscapeDataString(ort)}";
+    // Die Seite wird bei jedem Öffnen neu geschrieben. Der Zeitstempel „?v=…“ macht die Adresse jedes Mal neu,
+    // damit der Browser nach einem Update nie die alte Seite aus seinem Zwischenspeicher zeigt
+    // (wie in VBA ein frisches Workbooks.Open statt einer noch offenen alten Kopie).
+    private static readonly long Stand = DateTime.Now.Ticks;
+    private static string Adresse(string ort) => $"https://{Host}/hilfe.html?v={Stand}#ort={Uri.EscapeDataString(ort)}";
 
     /// <summary>F1 bei schon offener Hilfe: zur neuen Stelle springen und nach vorn holen.</summary>
     public void ZeigeOrt(string ort)
