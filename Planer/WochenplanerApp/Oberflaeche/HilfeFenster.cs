@@ -163,10 +163,16 @@ public sealed class HilfeFenster : Window
             Application.Current.TryFindResource(schluessel) is SolidColorBrush b ? $"#{b.Color.R:X2}{b.Color.G:X2}{b.Color.B:X2}" : vorgabe;
         string leiste = Hex("LeisteHintergrund", "#2B3440"), schrift = Hex("LeisteSchrift", "#FFFFFF");
         // Akzent fürs Hervorheben im weißen Inhaltsbereich: zu helle Akzente (z. B. Neon) wären auf Weiß kaum lesbar
-        string akzent = Hex("Akzent", "#2B5DFF");
-        if (Application.Current.TryFindResource("Akzent") is SolidColorBrush a && (a.Color.R * 299 + a.Color.G * 587 + a.Color.B * 114) / 1000 > 150)
-            akzent = "#2B5DFF";
+        // Der Akzent wird so wenig wie nötig dunkler gemacht, bis er auf den hellen Gründen des Inhalts
+        // (Weiß, Hellblau von Kasten und Baum) mindestens 4,5 : 1 Kontrast hat (Schrift, Links).
+        // Vorher wurde nur die Helligkeit geprüft, dadurch blieben z. B. mittlere Blautöne zu blass.
+        string[] hell = { "#FFFFFF", "#F6F8FA", "#F7F9FC", "#EEF3FB", "#E3EBF7" };
+        string akzent = Rahmenfarben.Mindestens(Hex("Akzent", "#2B5DFF"), 4.5, hell);
+        // Fokusrahmen: Die Leiste behält die Design-Fokusfarbe. Inhalt und Inhaltsbaum bekommen eine eigene,
+        // die auf Weiß mindestens 3 : 1 hat, damit man den Rahmen sieht (VBA-Vergleich: zwei Farbkonstanten statt einer).
+        string fokus = Hex("FokusFarbe", "#FFBF47");
+        string fokusInhalt = Rahmenfarben.Mindestens(fokus, 3.0, hell);
         return $"--leiste:{leiste}; --leiste-schrift:{schrift}; --leiste-rand:color-mix(in srgb, {schrift} 40%, transparent); " +
-               $"--leiste-hover:color-mix(in srgb, {schrift} 14%, transparent); --akzent:{akzent}; --fokus:{Hex("FokusFarbe", "#FFBF47")};";
+               $"--leiste-hover:color-mix(in srgb, {schrift} 14%, transparent); --akzent:{akzent}; --fokus:{fokus}; --fokus-inhalt:{fokusInhalt};";
     }
 }

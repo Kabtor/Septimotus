@@ -18,7 +18,8 @@ header button { font: inherit; font-size: 14px; color: var(--leiste-schrift); ba
                 border-radius: 5px; padding: 5px 11px; cursor: pointer; white-space: nowrap; }
 header button:hover:not(:disabled) { background: var(--leiste-hover); }
 header button:disabled { opacity: .45; cursor: default; }
-header button:focus-visible, nav a:focus-visible, .treffer a:focus-visible, .weiter a:focus-visible, .buch a:focus-visible { outline: 3px solid var(--fokus); outline-offset: 1px; }
+header button:focus-visible { outline: 3px solid var(--fokus); outline-offset: 1px; }
+nav a:focus-visible, .treffer a:focus-visible, .weiter a:focus-visible, .buch a:focus-visible, .kontext button:focus-visible { outline: 3px solid var(--fokus-inhalt, var(--fokus)); outline-offset: 1px; }
 #suche { flex: 1; max-width: 460px; font: inherit; font-size: 15px; padding: 6px 10px; border-radius: 5px; border: 1px solid var(--leiste-rand); }
 #suche:focus { outline: 3px solid var(--fokus); }
 #titel { margin-left: auto; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -101,7 +102,10 @@ mark.jetzt { background: #ff9f1c; }
   const klar = (el) => { const k = el.cloneNode(true); k.querySelectorAll(".r,.beta,.pikto,.plugin").forEach(x => x.remove()); return k.textContent.replace(/\s+/g, " ").trim(); };
   // Text mit Leerzeichen zwischen Zellen, Absätzen und Listenpunkten (sonst kleben „lesen“ und „Steuerer“ aneinander)
   const textVon = (el) => { if (el.nodeType !== 1) return el.textContent || ""; const k = el.cloneNode(true); k.querySelectorAll("td,th,li,p,div,br,h3,tr").forEach(e => e.append(" ")); return k.textContent; };
-  const norm = (t) => t.toLocaleLowerCase("de").replace(/ß/g, "ss");
+  // Vergleichsform: klein, ß = ss, Leerzeichen um „+“ weg (so findet „strg+z“ auch „Strg + Z“)
+  const norm = (t) => t.toLocaleLowerCase("de").replace(/ß/g, "ss").replace(/\s*\+\s*/g, "+");
+  // Suchmuster für das Markieren im Originaltext: „ss“ passt auch auf „ß“, „+“ auch mit Leerzeichen drumherum
+  const muster = (ws) => new RegExp("(" + ws.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ss/g, "(?:ss|ß)").replace(/\\\+/g, "\\s*\\+\\s*")).join("|") + ")", "gi");
 
   // Hüllen (z. B. <div class="kompakt">) um ganze Kapitel auflösen, damit jedes h2 direkt im Buch steht
   for (const d of Array.from(buch.children)) if (d.tagName === "DIV" && d.querySelector(":scope > h2, :scope > h1")) d.replaceWith(...d.childNodes);
@@ -278,7 +282,7 @@ mark.jetzt { background: #ff9f1c; }
     const von = Math.max(0, pos - 70), bis = Math.min(text.length, (pos < 0 ? 0 : pos) + 150);
     const s = (von > 0 ? "… " : "") + text.slice(von, bis) + (bis < text.length ? " …" : "");
     const frag = document.createDocumentFragment();
-    const re = new RegExp("(" + ws.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")", "gi");
+    const re = muster(ws);
     let letzt = 0;
     s.replace(re, (m, _g, i) => { frag.append(s.slice(letzt, i)); const mk = document.createElement("mark"); mk.textContent = m; frag.append(mk); letzt = i + m.length; return m; });
     frag.append(s.slice(letzt));
@@ -288,7 +292,7 @@ mark.jetzt { background: #ff9f1c; }
     buch.querySelectorAll("mark").forEach(m => m.replaceWith(document.createTextNode(m.textContent)));
     buch.normalize();
     if (!ws || !ws.length) return;
-    const re = new RegExp("(" + ws.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")", "gi");
+    const re = muster(ws);
     const gang = document.createTreeWalker(wurzel, NodeFilter.SHOW_TEXT, { acceptNode: (t) => t.parentElement.closest(".weiter,.kontext,style,script") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
     const texte = []; while (gang.nextNode()) texte.push(gang.currentNode);
     for (const t of texte) {
@@ -337,7 +341,8 @@ mark.jetzt { background: #ff9f1c; }
     if (h.startsWith("suche=")) { suche.value = h.slice(6); suchen(suche.value); return; }
     const w = markNaechste; markNaechste = null;
     zeigen(h, null, w);
-    if (w) haupt.focus();
+    // Fokus in den Inhalt, damit Bild ab / Pfeil runter gleich das Kapitel rollen (auch nach Klick im Inhaltsbaum)
+    if (document.activeElement !== suche) haupt.focus({ preventScroll: true });
   }
   window.addEventListener("hashchange", navigieren);
   window.hilfeOrt = (ort) => { suche.value = ""; if (location.hash === "#ort=" + encodeURIComponent(ort)) navigieren(); else location.hash = "ort=" + encodeURIComponent(ort); };

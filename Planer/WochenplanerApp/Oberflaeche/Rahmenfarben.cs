@@ -507,7 +507,10 @@ public static class Rahmenfarben
         Setze("MenueSchrift", s.MenueSchrift ?? (s.Menue == null ? s.Schrift : Lesbar(s.Menue)));
         Setze("MenueSchriftLeise", Mindestens(s.MenueSchriftLeise ?? (s.Menue == null ? s.SchriftLeise : Lesbar(s.Menue, leise: true)), 4.5, menue));
         Setze("MenueAkzent", s.MenueAkzent ?? s.Akzent);
-        Setze("MenueHoverSchrift", s.MenueHoverSchrift ?? s.MenueSchrift ?? (s.Menue == null ? s.Schrift : Lesbar(s.Menue)));
+        // Ohne eigenen Wert: die normale Menüschrift, wenn sie auf der Hover-Farbe lesbar ist (4,5), sonst Schwarz/Weiß
+        string menueSchrift = s.MenueSchrift ?? (s.Menue == null ? s.Schrift : Lesbar(s.Menue));
+        Setze("MenueHoverSchrift", s.MenueHoverSchrift
+            ?? (Kontrast(menueSchrift, s.MenueHover) >= 4.5 ? menueSchrift : Lesbar(s.MenueHover)));
         r["MenueSchriftart"] = new FontFamily((s.MenueSchriftart ?? "Segoe UI") + ", Segoe UI");
         r["MenueSchriftGroesse"] = s.MenueSchriftGroesse ?? 12.0;
         r["MenueRundung"] = new CornerRadius(s.MenueRundung ?? 3);
