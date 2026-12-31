@@ -333,16 +333,16 @@ Eigenschaften im Namensraum `Wochenplaner.Oberflaeche`, die das Plugin in
 | Eigenschaft | Planer | Was sie tut |
 |---|---|---|
 | `DesignPakete.LogoVonPlugin` | 1.275 | Logo als WPF-Pfadangabe (Geometrie wie bei `Path.Data`). Hat Vorrang vor Designpaket und eigenem Bild, niemand kann es in den Einstellungen ändern |
-| `Taskleiste.SymbolAusLogo` | 1.770 | `true` = aus dem Logo wird auch das Fenster- und Taskleistensymbol. Vorgabe `false`: das Programmsymbol bleibt |
+| `Taskleiste.SymbolAusLogo` | 1.770 | ~~`true` = aus dem Logo wird auch das Fenster- und Taskleistensymbol~~. **Ohne Wirkung seit 1.796:** Fenster und Taskleiste zeigen immer das Programmsymbol. Die Eigenschaft bleibt (als `[Obsolete]` markiert), damit fertige Plugins nicht abbrechen |
 
 ```csharp
 // Ein einfaches Logo: Quadrat mit Diagonale
 Wochenplaner.Oberflaeche.DesignPakete.LogoVonPlugin = "M0,0 L20,0 L20,20 L0,20 Z M0,0 L20,20";
-Wochenplaner.Oberflaeche.Taskleiste.SymbolAusLogo = true;   // nur wenn auch das Symbol wechseln soll
 ```
 
-`SymbolAusLogo` gibt es erst ab Planer 1.770, die Schnittstellen-Version bleibt
-dabei 28. Ein Plugin, das die Eigenschaft setzt, läuft in älteren Planern nicht.
+`SymbolAusLogo` bitte in neuen Plugins nicht mehr setzen. Seit 1.796 tut die
+Eigenschaft nichts mehr, und vor 1.770 gab es sie noch nicht (ein Plugin, das sie
+setzt, läuft dort nicht).
 
 ---
 
