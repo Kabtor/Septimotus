@@ -289,7 +289,7 @@ mark.jetzt { background: #ff9f1c; }
     return frag;
   }
   function markieren(wurzel, ws) {
-    buch.querySelectorAll("mark").forEach(m => m.replaceWith(document.createTextNode(m.textContent)));
+    buch.querySelectorAll("mark").forEach(m => m.replaceWith(...m.childNodes));   // Kinder behalten (z. B. <kbd> in Tastenfolgen)
     buch.normalize();
     if (!ws || !ws.length) return;
     const re = muster(ws);
@@ -300,6 +300,21 @@ mark.jetzt { background: #ff9f1c; }
       const frag = document.createDocumentFragment(); let letzt = 0;
       t.nodeValue.replace(re, (m, _g, i) => { frag.append(t.nodeValue.slice(letzt, i)); const mk = document.createElement("mark"); mk.textContent = m; frag.append(mk); letzt = i + m.length; return m; });
       frag.append(t.nodeValue.slice(letzt)); t.replaceWith(frag);
+    }
+    // Tastenfolgen wie <kbd>Strg</kbd> + <kbd>Z</kbd> stehen in mehreren Knoten: als Ganzes vergleichen und markieren
+    const tasten = ws.filter(w => w.includes("+"));
+    if (!tasten.length) return;
+    for (const k of wurzel.querySelectorAll("kbd")) {
+      const vor = k.previousSibling;
+      if (vor && vor.nodeType === 3 && /^\s*\+\s*$/.test(vor.nodeValue) && vor.previousSibling && vor.previousSibling.nodeName === "KBD") continue;   // nicht Anfang einer Folge
+      if (k.closest(".weiter,.kontext,mark")) continue;
+      const folge = [k]; let n = k.nextSibling;
+      while (n && n.nodeType === 3 && /^\s*\+\s*$/.test(n.nodeValue) && n.nextSibling && n.nextSibling.nodeName === "KBD") { folge.push(n.nextSibling); n = n.nextSibling.nextSibling; }
+      if (folge.length < 2) continue;
+      const text = norm(folge.map(x => x.textContent).join("+"));
+      if (!tasten.some(w => text.includes(w))) continue;
+      const r = document.createRange(); r.setStartBefore(folge[0]); r.setEndAfter(folge[folge.length - 1]);
+      const mk = document.createElement("mark"); r.surroundContents(mk);
     }
   }
   let warte = 0;
@@ -336,6 +351,7 @@ mark.jetzt { background: #ff9f1c; }
       const anker = orte[ort] || (vorne && orte[vorne]) || orte[basis] || (programm[kOrt] && programm[kOrt].anker) || orte["plan"] || "";
       // Springt F1 genau auf die Programmseite der Spalte, steht dort schon dasselbe wie im Kasten: dann ohne Kasten
       zeigen(anker, programm[kOrt] && programm[kOrt].anker === anker ? null : kOrt, null);
+      if (document.activeElement !== suche) haupt.focus({ preventScroll: true });   // F1: Bild ab rollt gleich das Kapitel
       return;
     }
     if (h.startsWith("suche=")) { suche.value = h.slice(6); suchen(suche.value); return; }
