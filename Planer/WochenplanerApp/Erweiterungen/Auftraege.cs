@@ -186,6 +186,11 @@ public static class Auftraege
         _eintragMenue.Add((text, tipp, aktiv, aktion));
     }
 
+    // 1.798 (Schnittstelle 32): Punkte im Rechtsklick eines My-Planer-Tags
+    private static readonly List<(string Text, string? Tipp, Action<DateOnly> Aktion)> _tagMenue = new();
+    public static IReadOnlyList<(string Text, string? Tipp, Action<DateOnly> Aktion)> TagMenue => _tagMenue;
+    public static void TagMenueHinzufuegen(string text, string? tipp, Action<DateOnly> aktion) => _tagMenue.Add((text, tipp, aktion));
+
     /// <summary>Steht der Punkt Nummer i (in EintragMenue) ganz oben?</summary>
     public static bool EintragMenueOben(int i) => _eintragMenueOben.Contains(i);
 

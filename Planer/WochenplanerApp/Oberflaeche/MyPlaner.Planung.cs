@@ -317,6 +317,7 @@ public partial class MyPlaner
             var abWerk = new MenuItem { Header = "Standardbreite der Tage wiederherstellen", InputGestureText = "Strg+0" };
             abWerk.Click += (_, _) => PlanTagBreiteAbWerk();
             menue.Items.Add(abWerk);
+            _plan.TagMenueAnhaengen(menue, tag);   // 1.798: Punkte der Plugins für diesen Tag
             zelle.ContextMenu = menue;
             Canvas.SetLeft(zelle, i * _tagBreite + 1);
             kopf.Children.Add(zelle);

@@ -71,6 +71,21 @@ public partial class HauptFenster
         PluginPunkteAnhaengen(menue, _pluginPunkte, true);
     }
 
+    /// <summary>
+    /// 1.798 (Schnittstelle 32): die Tag-Punkte der Plugins für diesen Tag ans Menü hängen (My-Planer).
+    /// Gibt false zurück, wenn kein Plugin welche hat. Fehler im Plugin werden gemeldet, wie bei den anderen Punkten.
+    /// </summary>
+    internal bool TagMenueAnhaengen(System.Windows.Controls.ContextMenu menue, DateOnly tag)
+    {
+        var punkte = Erweiterungen.Auftraege.TagMenue;
+        if (punkte.Count == 0) return false;
+        if (menue.Items.Count > 0) menue.Items.Add(new System.Windows.Controls.Separator());
+        PluginPunkteAnhaengen(menue, punkte.Select(p => (p.Text, (Action)(() => p.Aktion(tag)))).ToList(), true);
+        for (int i = 0; i < punkte.Count; i++)
+            if (menue.Items[menue.Items.Count - punkte.Count + i] is MenuItem m) m.ToolTip = punkte[i].Tipp;
+        return true;
+    }
+
     /// <summary>Plugin-Punkte ins Menü hängen; ein Fehler im Plugin wird gemeldet, stört den Planer aber nicht.</summary>
     private void PluginPunkteAnhaengen(System.Windows.Controls.ContextMenu menue, List<(string Text, Action Aktion)> punkte, bool aktiv)
     {
@@ -397,6 +412,10 @@ public partial class HauptFenster
         // ---- Version 31 (1.781) ----
         public void EintragMenuePunktOben(string text, string? tipp, Func<PlanZeile, bool> aktiv, Action<PlanZeile> aktion) =>
             Auftraege.EintragMenueObenHinzufuegen(text, tipp, aktiv, aktion);
+
+        // ---- Version 32 (1.798) ----
+        public void MyPlanerTagMenuePunkt(string text, string? tipp, Action<DateOnly> aktion) =>
+            Auftraege.TagMenueHinzufuegen(text, tipp, aktion);
 
         public void HilfeHandbuch(string text, Action oeffnen) => Erweiterungen.Hilfe.HandbuchSetzen(text, oeffnen);
         public void HilfeBuch(string titel, Func<string> html) => Erweiterungen.Hilfe.BuchSetzen(titel, html);

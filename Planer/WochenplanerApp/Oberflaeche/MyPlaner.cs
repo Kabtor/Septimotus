@@ -2397,6 +2397,18 @@ public partial class MyPlaner : DockPanel
         reihe.Children.Add(kwZelle);
     }
 
+    /// <summary>
+    /// 1.798 (Schnittstelle 32): Rechtsklick auf einen Tageskopf zeigt die Tag-Punkte der Plugins
+    /// (z. B. „Meinen Tag in die Arbeitszeiterfassung …“). Ohne solche Punkte bleibt alles wie bisher.
+    /// VBA-Vergleich: ein Kontextmenü, das nur angelegt wird, wenn es auch Einträge hat.
+    /// </summary>
+    private void TagMenueSetzen(FrameworkElement ziel, DateOnly tag)
+    {
+        if (Erweiterungen.Auftraege.TagMenue.Count == 0) return;
+        var menue = new ContextMenu();
+        if (_plan.TagMenueAnhaengen(menue, tag)) ziel.ContextMenu = menue;
+    }
+
     private Border MonatTag(DateOnly tag)
     {
         var kopf = TagKopf(tag);
@@ -2419,6 +2431,7 @@ public partial class MyPlaner : DockPanel
         };
         SetDock(zahl, Dock.Left);
         titel.Children.Add(zahl);
+        TagMenueSetzen(zahl, tag);
         if (kopf?.Feiertag is { Length: > 0 } feiertag)
         {
             var f = new TextBlock { Text = feiertag, FontSize = 11, FontWeight = FontWeights.SemiBold, Margin = new Thickness(6, 1, 3, 0),
@@ -2611,6 +2624,7 @@ public partial class MyPlaner : DockPanel
                 }
             };
             kopfZelle.MouseLeftButtonDown += (_, e) => { TagWaehlen(tag); if (e.ClickCount == 2) Bearbeiten(tag, null, null, null); };
+            TagMenueSetzen(kopfZelle, tag);
             Grid.SetColumn(kopfZelle, i + 1);
             kopf.Children.Add(kopfZelle);
 
