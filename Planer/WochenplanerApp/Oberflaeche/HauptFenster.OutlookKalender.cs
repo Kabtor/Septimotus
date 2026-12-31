@@ -67,8 +67,8 @@ public partial class HauptFenster
         var uhr = System.Diagnostics.Stopwatch.StartNew();
         try
         {
-            // 1.596/1.604: Outlook erst 3 Minuten nach dem Windows-Start selbst starten; nächster Takt
-            if (!OutlookOrdnerMerker.OutlookDarfStarten()) { _kalenderStand = $"{DateTime.Now:HH:mm}: Outlook kurz nach dem Windows-Start noch nicht angefragt, später wieder."; return; }
+            // 1.596/1.800: nur wenn Outlook schon offen ist (sonst Profilfrage); nächster Takt
+            if (!OutlookOrdnerMerker.OutlookDarfStarten()) { _kalenderStand = $"{DateTime.Now:HH:mm}: Outlook ist nicht offen, Abgleich beim nächsten Takt."; return; }
             var db = _db;
             int? ich = _benutzer?.Id;
             bool darfAndere = !Plan.IsReadOnly;

@@ -45,7 +45,11 @@ internal static class OutlookOrdnerMerker
     /// Direkt nach dem Hochfahren kam sonst die Outlook-Sicherheitsfrage. Wer Outlook-Termine im Plan
     /// oder den Kalender-Abgleich eingeschaltet hat, will Outlook ohnehin offen haben.
     /// </summary>
-    public static bool OutlookDarfStarten() => OutlookLaeuft() || Environment.TickCount64 > 3L * 60 * 1000;
+    /// <remarks>1.800 (Anwender 31.12.2026: "Profil auswählen" nach dem Aufwachen aus dem Ruhezustand):
+    /// Die Windows-Uhr seit dem Start läuft im Ruhezustand weiter, die 3 Minuten waren deshalb nach dem
+    /// Aufwachen sofort um. Hintergrund-Abfragen starten Outlook jetzt NIE selbst, nur noch "von Hand"
+    /// (Outlook-Termine neu lesen, Mail senden). VBA-Vergleich: nur GetObject, kein CreateObject.</remarks>
+    public static bool OutlookDarfStarten() => OutlookLaeuft();
 
     public static bool OutlookLaeuft()
     {

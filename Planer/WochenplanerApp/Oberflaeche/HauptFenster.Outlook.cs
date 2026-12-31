@@ -206,8 +206,10 @@ public partial class HauptFenster
             bool planGesperrt = Plan.IsReadOnly;
             var geraete = await Task.Run(() => GeraeteVorbereiten(planGesperrt));
             var von = montag.ToDateTime(TimeOnly.MinValue);
+            bool vonHand = _outlookMelden;   // 1.800: "Outlook-Termine neu lesen"/Einschalten
             var ergebnis = await ImStaThread(() =>
             {
+                _outlookSelbstStarten = vonHand;
                 // eigener Kalender
                 List<OutlookTermin>? eigene = null; string? fehler = null;
                 try { eigene = OutlookLesen(von, von.AddDays(7)); }
@@ -279,6 +281,9 @@ public partial class HauptFenster
     /// <summary>Liest den Standardkalender (olFolderCalendar = 9) mit Serienterminen.
     /// 1.165: mit "freigegeben" (E-Mail-Adresse) stattdessen den freigegebenen Kalender dieses Postfachs
     /// (VBA: Session.GetSharedDefaultFolder(Session.CreateRecipient(adresse), olFolderCalendar)).</summary>
+    /// <summary>1.800: true nur auf dem Outlook-Faden, wenn jemand von Hand liest (darf Outlook starten).</summary>
+    [ThreadStatic] private static bool _outlookSelbstStarten;
+
     private static List<OutlookTermin> OutlookLesen(DateTime von, DateTime bis, string? freigegeben = null)
         => OutlookLesen(von, bis, freigegeben, new List<string>());
 
@@ -288,7 +293,8 @@ public partial class HauptFenster
         using var messung = Leistungsprotokoll.Messen("Outlook lesen" + (freigegeben == null ? "" : " (Gerät)"));   // 1.210
         var typ = Type.GetTypeFromProgID("Outlook.Application") ?? throw new InvalidOperationException("Outlook ist nicht installiert.");
         // 1.596/1.604: Outlook erst 3 Minuten nach dem Windows-Start selbst starten
-        if (!OutlookOrdnerMerker.OutlookDarfStarten()) throw new InvalidOperationException("Outlook ist noch nicht bereit (kurz nach dem Windows-Start).");
+        // 1.800: im Hintergrund nur, wenn Outlook schon offen ist; "neu lesen" darf es starten
+        if (!_outlookSelbstStarten && !OutlookOrdnerMerker.OutlookDarfStarten()) throw new InvalidOperationException("Outlook ist nicht offen. Die Termine kommen, sobald Outlook läuft.");
         dynamic app = Activator.CreateInstance(typ)!;
         dynamic ns = app.GetNamespace("MAPI");
         if (freigegeben == null) return TermineAus(ns.GetDefaultFolder(9), von, bis);
