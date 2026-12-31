@@ -98,6 +98,8 @@ public partial class StammdatenFenster
         "aufbewahrung_jahre" => (BPlanen, "Aufbewahren"),
         var s when s.StartsWith("farbe_") => (BFarben, "Farben im Plan"),
         var s when s.StartsWith("outlook_") || s.StartsWith("geraetekalender") => (BOutlook, "Kalender"),
+        // 1.799 (Anwender 31.12.2026): Ordner für die Daten einer Power App (bringt ein Plugin mit)
+        var s when s.StartsWith("power_app_") => (BOutlook, "Power App"),
         var s when s.StartsWith("auftragspool_") => (BAuftraege, "Auftragspool"),
         var s when s.StartsWith("onedrive_") => (BAuftraege, "OneDrive und SharePoint"),
         var s when s.StartsWith("auftrag") || s.StartsWith("sta_") => (BAuftraege, "Aufträge"),
@@ -112,7 +114,7 @@ public partial class StammdatenFenster
     };
 
     private const string BAbteilung = "Abteilung", BPlanen = "Planen und Anzeigen", BFarben = "Aussehen",
-                         BOutlook = "Outlook-Anbindung", BAuftraege = "Aufträge und OneDrive", BSonstiges = "Sonstiges",
+                         BOutlook = "Power App und Outlook", BAuftraege = "Aufträge und OneDrive", BSonstiges = "Sonstiges",
                          BRechner = "Weitergeben und dieser Rechner", GAutomatik = "Automatik", GTeam = "Spezialteam";
 
     /// <summary>Reihenfolge links im Menü, mit kurzer Zeile darunter (was drin ist).</summary>
@@ -121,7 +123,7 @@ public partial class StammdatenFenster
         (BAbteilung, "Name, Logo, Rechte"),
         (BPlanen, "Spezialteam, Automatik, Urlaub, Infozeilen, Qualifikationen"),
         (BFarben, "Reihenfolge der Designs, Farben im Plan"),
-        (BOutlook, "Kalender"),
+        (BOutlook, "Outlook-Kalender, Daten für die Power App"),
         (BAuftraege, "Auftragsliste, Ordner, Auftragspool"),
         (BSonstiges, "Weitere Werte"),
         (BRechner, "Exportieren, Datenbank, dieser PC"),
@@ -131,7 +133,7 @@ public partial class StammdatenFenster
     private static readonly string[] Gruppen =
     {
         "Name und Logo", "Rechte", GTeam, GAutomatik, "Mehrere Steuerer gleichzeitig", "Urlaub", "Rückmeldung", "Aufbewahren",
-        "Farben im Plan", "Kalender", "Aufträge", "OneDrive und SharePoint", "Auftragspool", "Störung erfassen", "Material", "Sonstiges",
+        "Farben im Plan", "Kalender", "Power App", "Aufträge", "OneDrive und SharePoint", "Auftragspool", "Störung erfassen", "Material", "Sonstiges",
     };
 
     /// <summary>Ausgeblendet: wird an anderer Stelle gepflegt oder ist nur für die Testdatenbank.</summary>
