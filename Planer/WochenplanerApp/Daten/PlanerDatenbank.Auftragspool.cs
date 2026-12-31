@@ -345,7 +345,8 @@ public partial class PlanerDatenbank
     /// </summary>
     public (int Neu, int Geaendert, int Weg) PoolOrdnerAbgleichen(List<PoolAuftrag> gefunden, IReadOnlyList<string> wurzeln)
     {
-        var vorhanden = PoolLaden(mitPlan: false).Where(a => a.OrdnerPfad != null).ToList();
+        var pool = PoolLaden(mitPlan: false);   // 1.796 (F4): einmal laden, reicht für Ordner- und externe Zeilen
+        var vorhanden = pool.Where(a => a.OrdnerPfad != null).ToList();
         var nachPfad = vorhanden.GroupBy(a => a.OrdnerPfad!, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         var nachName = vorhanden.Where(a => a.OrdnerName != null)
                                 .GroupBy(a => (a.Bereich ?? "") + "|" + a.OrdnerName, StringComparer.OrdinalIgnoreCase)
@@ -354,7 +355,7 @@ public partial class PlanerDatenbank
         int neu = 0, geaendert = 0, weg = 0;
         // 1.488: reine Zeilen der externen Quelle nach Nummer (für "liegt jetzt auch im OneDrive")
         var extZeilen = PoolAuftrag.ExternQuelle == null ? new List<PoolAuftrag>()
-                       : PoolLaden(mitPlan: false).Where(a => IstExtern(a) && a.Status != "weg" && a.OrdnerPfad == null).ToList();
+                       : pool.Where(a => IstExtern(a) && a.Status != "weg" && a.OrdnerPfad == null).ToList();
         var extBenutzt = new HashSet<int>();
         PoolAuftrag? ExternZeileFuer(PoolAuftrag f) =>
             extZeilen.FirstOrDefault(z => !extBenutzt.Contains(z.Id)

@@ -61,7 +61,6 @@ public partial class StammdatenFenster
         ["stoerung_dispatcher"] = "Störung: Dispatcher („Benachrichtigt von“)",
         ["stoerung_an"] = "Störung: Mail „neue Störung“ an",
         ["stoerung_team"] = "Störung: Team im Betreff",
-        ["stoerung_ad_abteilung"] = "Störung: Netzführung aus Abteilung (Adressbuch)",
         ["stoerung_orte"] = "Störung: Orte und Kürzel je Betriebsstelle",
         ["andere_feiertage"] = "Automatik: Feiertage anderer Dienste mitzählen", ["regionen_bevorzugen"] = "Automatik: Regionen bevorzugen",
     };

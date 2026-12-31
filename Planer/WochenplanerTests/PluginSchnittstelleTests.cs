@@ -28,4 +28,19 @@ public class PluginSchnittstelleTests
             "Fehlerprotokoll.Schreiben(string, Exception) fehlt: gebaute Plugins starten dann nicht mehr.");
         Assert.IsTrue(Gibt(typeof(Fehlerprotokoll), "Schreiben", typeof(string), typeof(Exception), typeof(bool)));
     }
+
+    /// <summary>
+    /// Oberflächen-Klassen sind hier nicht dabei (dieses Testprojekt läuft ohne WPF), deshalb ein Blick in den Quelltext:
+    /// Die in der Plugin-Anleitung beschriebenen Eigenschaften müssen bleiben, auch wenn sie nichts mehr bewirken.
+    /// </summary>
+    [TestMethod]
+    public void Taskleiste_behaelt_die_oeffentlichen_Eigenschaften()
+    {
+        string quelle = System.IO.File.ReadAllText(System.IO.Path.Combine(Ordner(), "..", "WochenplanerApp", "Oberflaeche", "Taskleiste.cs"));
+        StringAssert.Contains(quelle, "public static bool SymbolAusLogo { get; set; }");
+        StringAssert.Contains(quelle, "public static ImageSource? MarkenSymbol");
+    }
+
+    private static string Ordner([System.Runtime.CompilerServices.CallerFilePath] string datei = "") =>
+        System.IO.Path.GetDirectoryName(datei)!;
 }

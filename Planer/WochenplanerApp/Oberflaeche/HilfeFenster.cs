@@ -82,7 +82,17 @@ public sealed class HilfeFenster : Window
         _browser.ZoomFactor = faktor;
         Content = _browser;
         Loaded += async (_, _) => await Starten();
+        // 1.796 (F5): Beim Schließen den eingebauten Browser gleich beenden. Sonst liefen seine Hilfsprozesse weiter,
+        // bis Windows irgendwann aufräumt. VBA-Vergleich: Set ie = Nothing reicht nicht, man braucht ie.Quit.
+        Closed += (_, _) =>
+        {
+            _zu = true;
+            try { _browser.Dispose(); }
+            catch (Exception f) { Fehlerprotokoll.Schreiben("Hilfe-Fenster schließen", f); }
+        };
     }
+
+    private bool _zu;
 
     private async Task Starten()
     {
@@ -108,6 +118,7 @@ public sealed class HilfeFenster : Window
             kern.Navigate(Adresse(_ort));
             _bereit = true;
         }
+        catch (Exception) when (_zu) { /* zugemacht, bevor der Browser fertig war */ }
         catch (Exception fehler)
         {
             Fehlerprotokoll.Schreiben("Hilfe-Fenster starten", fehler);

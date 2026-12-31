@@ -23,6 +23,7 @@ public partial class HauptFenster
         VerbindungsHinweisFeld.Background = new SolidColorBrush(Color.FromRgb(0xC0, 0x00, 0x00));
         VerbindungsHinweisFeld.ToolTip = "Kopie der Datenbank in " + Testmodus.Datei +
                                          "\nMails, Outlook und Plugin-Zugriffe nach außen (Bestellportal, SAP …) sind gesperrt." +
+                                         "\nAusnahmen zeigt das jeweilige Fenster mit einem orangen Balken." +
                                          "\nDie Einstellungen des Planers bleiben unverändert.";
         VerbindungsHinweisFeld.Visibility = Visibility.Visible;
     }
@@ -56,7 +57,8 @@ public partial class HauptFenster
                          "1. Der Planer zieht eine Kopie der Datenbank (bei SQL Server bis etwa eine Minute).\n" +
                          "2. Er startet neu und arbeitet nur in der Kopie" +
                          (fenster.TestHeute is { } h ? $", „heute“ ist der {Datumshilfe.AnzeigeMitWochentag(h)}" : "") + ".\n" +
-                         "3. Mails, Outlook, Bestellportal und SAP sind gesperrt.\n\n" +
+                         "3. Mails, Outlook, Bestellportal und SAP sind gesperrt.\n" +
+                         "   Ausnahmen zeigt das jeweilige Fenster mit einem orangen Balken.\n\n" +
                          "Andere Fenster des Planers schließen sich mit.",
                          "Testmodus", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
         var db = _db;

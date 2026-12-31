@@ -661,7 +661,7 @@ CREATE TABLE verteilung_konto (                  -- Nachjustieren
 -- ---------------------------------------------------------------------
 -- aus_rotation / aus_team / aus_team_mitglied: der von Hand abgestimmte
 -- Rotationsplan (Dreierteams, jeder gleich oft und mit jedem). Excel:
--- "ReiheAUSMS" mit dem wandernden "X" = naechste_position.
+-- "Reihe" mit dem wandernden "X" = naechste_position.
 -- ---------------------------------------------------------------------
 CREATE TABLE aus_rotation (
     id                INTEGER PRIMARY KEY,           -- SQL Server: INT IDENTITY(1,1) PRIMARY KEY

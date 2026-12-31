@@ -84,7 +84,7 @@ public partial class HauptFenster
         var leiste = new System.Windows.Controls.StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
         leiste.Children.Add(speichern); leiste.Children.Add(oeffnen); leiste.Children.Add(abbrechen);
 
-        // Knöpfe der Plugins (Firma: Ordner in A-N/A-S anlegen, "Neu bei der PF" wegmachen):
+        // Knöpfe der Plugins (z. B. "Ordner anlegen"):
         // ein Klick speichert, schließt und führt danach die Aktion aus
         Action? danach = null;
         var pluginLeiste = new System.Windows.Controls.WrapPanel { Margin = new Thickness(0, 10, 0, 0) };

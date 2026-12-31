@@ -55,121 +55,43 @@ public static class Taskleiste
     }
 
     private static string? _symbolDatei;
-    private static string? _markenDatei;
     private static bool _mitMarke;
 
-    /// <summary>
-    /// 1.770 (Anwender 28.12.2026: „lieber wieder das alte Wochenplaner-Symbol“): Ein Plugin-Logo macht nur dann ein eigenes
-    /// Fenster- und Taskleistensymbol, wenn das Plugin das will (true). Sonst bleibt das Programmsymbol; die eigene
-    /// Taskleisten-Kennung (MarkenKennung) gilt trotzdem, damit kein zwischengespeichertes fremdes Symbol mehr kommt.
-    /// </summary>
+    // Beide Eigenschaften haben keine Wirkung mehr, bleiben aber stehen: Sie stehen als Plugin-Funktion in der öffentlichen
+    // Anleitung. Fehlten sie, bräche ein fertiges fremdes Plugin mit MissingMethodException ab (so passiert in 1.618).
+    /// <summary>Ohne Wirkung seit 1.796: Fenster und Taskleiste zeigen immer das Programmsymbol.</summary>
+    [Obsolete("Ohne Wirkung seit 1.796: Fenster und Taskleiste zeigen immer das Programmsymbol.")]
     public static bool SymbolAusLogo { get; set; }
+
+    /// <summary>Seit 1.796 immer null, siehe SymbolAusLogo.</summary>
+    [Obsolete("Seit 1.796 immer null: Fenster und Taskleiste zeigen immer das Programmsymbol.")]
+    public static ImageSource? MarkenSymbol => null;
 
     /// <summary>1.769: Taskleisten-Kennung, wenn ein Plugin ein Logo mitbringt (eigene Gruppe mit eigenem Symbol).</summary>
     public const string MarkenKennung = "Wochenplaner.Marke";
 
     /// <summary>
-    /// 1.768: Fenstersymbol aus dem Logo eines Plugins (null = keins, dann das Programmsymbol).
-    /// Eingefroren, damit es auch das Startbild (eigener Faden) benutzen kann.
-    /// </summary>
-    public static ImageSource? MarkenSymbol { get; private set; }
-
-    /// <summary>
-    /// 1.768 (Anwender 28.12.2026: „in der Taskleiste taucht öfter mal das Septimotus-Symbol auf“): Bringt ein Plugin ein
-    /// Logo mit (Firmen-Branding, DesignPakete.LogoVonPlugin), bekommen Taskleiste und Fenster ein Symbol aus diesem
-    /// Logo: weißes Logo auf blauem, abgerundetem Quadrat. Ohne Plugin-Logo bleibt alles wie bisher.
+    /// Bringt ein Plugin ein Logo mit (Firmen-Branding, DesignPakete.LogoVonPlugin)? Dann gilt die eigene Taskleisten-Kennung,
+    /// damit Windows kein zwischengespeichertes fremdes Symbol zeigt. Das Symbol selbst bleibt das Programmsymbol
+    /// (1.770, Anwender 28.12.2026: „lieber wieder das alte Wochenplaner-Symbol“).
     /// Wird beim Start mit dem gemerkten Logo gerufen (vor dem ersten Fenster) und noch einmal, wenn die Plugins geladen
-    /// sind; dann bekommen auch die schon offenen Fenster das neue Symbol.
-    /// VBA-Vergleich: wie ein Add-In, das beim Laden Application.Caption und das Symbol der Arbeitsmappe umstellt.
+    /// sind; dann bekommen auch die schon offenen Fenster die Kennung.
+    /// VBA-Vergleich: wie ein Add-In, das beim Laden Application.Caption umstellt.
     /// </summary>
     public static void MarkeSetzen(string? logo)
     {
         try
         {
-            string datei = Path.Combine(Wochenplaner.Daten.Fehlerprotokoll.Ordner, "marke.ico");
             _mitMarke = !string.IsNullOrWhiteSpace(logo);
-            if (!_mitMarke || !SymbolAusLogo) { _markenDatei = null; MarkenSymbol = null; }
-            else
-            {
-                var form = Geometry.Parse(logo);
-                form.Freeze();
-                byte[] png = MarkeZeichnen(form, 256);
-                byte[] ico = AlsIco(png, 256);
-                if (!File.Exists(datei) || !File.ReadAllBytes(datei).AsSpan().SequenceEqual(ico))
-                {
-                    Directory.CreateDirectory(Path.GetDirectoryName(datei)!);
-                    File.WriteAllBytes(datei, ico);
-                }
-                var bild = new BitmapImage();
-                bild.BeginInit();
-                bild.CacheOption = BitmapCacheOption.OnLoad;
-                bild.StreamSource = new MemoryStream(png);
-                bild.EndInit();
-                bild.Freeze();
-                _markenDatei = datei;
-                MarkenSymbol = bild;
-            }
-            // schon offene Fenster (dieses Fadens) gleich umstellen
             if (Application.Current is { } app && app.Dispatcher.CheckAccess())
-                foreach (Window w in app.Windows)
-                {
-                    if (MarkenSymbol != null) w.Icon = MarkenSymbol;
-                    Festlegen(w, App.TaskleistenKennung);
-                }
+                foreach (Window w in app.Windows) Festlegen(w, App.TaskleistenKennung);
         }
-        catch (Exception f) { Wochenplaner.Daten.Fehlerprotokoll.Schreiben("Taskleisten-Symbol aus dem Logo", f); }
-    }
-
-    /// <summary>Logo weiß, mittig, auf einem blauen Quadrat mit runden Ecken; als PNG.</summary>
-    private static byte[] MarkeZeichnen(Geometry form, int groesse)
-    {
-        var sicht = new DrawingVisual();
-        using (var dc = sicht.RenderOpen())
-        {
-            var blau = new SolidColorBrush(Color.FromRgb(0x2B, 0x5D, 0xFF));
-            blau.Freeze();
-            dc.DrawRoundedRectangle(blau, null, new Rect(0, 0, groesse, groesse), groesse * 0.18, groesse * 0.18);
-            Rect r = form.Bounds;
-            if (r.Width > 0 && r.Height > 0)
-            {
-                double platz = groesse * 0.78;
-                double faktor = Math.Min(platz / r.Width, platz / r.Height);
-                var umformen = new TransformGroup();
-                umformen.Children.Add(new TranslateTransform(-r.X - r.Width / 2, -r.Y - r.Height / 2));
-                umformen.Children.Add(new ScaleTransform(faktor, faktor));
-                umformen.Children.Add(new TranslateTransform(groesse / 2.0, groesse / 2.0));
-                dc.PushTransform(umformen);
-                dc.DrawGeometry(Brushes.White, null, form);
-                dc.Pop();
-            }
-        }
-        var bitmap = new RenderTargetBitmap(groesse, groesse, 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(sicht);
-        var png = new PngBitmapEncoder();
-        png.Frames.Add(BitmapFrame.Create(bitmap));
-        using var ziel = new MemoryStream();
-        png.Save(ziel);
-        return ziel.ToArray();
-    }
-
-    /// <summary>Eine .ico-Datei mit genau einem PNG-Bild (so speichert auch Windows große Symbole).</summary>
-    private static byte[] AlsIco(byte[] png, int groesse)
-    {
-        using var ziel = new MemoryStream();
-        using var w = new BinaryWriter(ziel);
-        w.Write((ushort)0); w.Write((ushort)1); w.Write((ushort)1);          // Kopf: reserviert, Typ Symbol, 1 Bild
-        w.Write((byte)(groesse >= 256 ? 0 : groesse)); w.Write((byte)(groesse >= 256 ? 0 : groesse));   // 0 = 256
-        w.Write((byte)0); w.Write((byte)0); w.Write((ushort)1); w.Write((ushort)32);
-        w.Write((uint)png.Length); w.Write((uint)(6 + 16));                 // Länge und Beginn der Bilddaten
-        w.Write(png);
-        w.Flush();
-        return ziel.ToArray();
+        catch (Exception f) { Wochenplaner.Daten.Fehlerprotokoll.Schreiben("Taskleisten-Kennung", f); }
     }
 
     /// <summary>Unser Symbol einmal als Datei ablegen (Windows will einen Pfad). null = ging nicht.</summary>
     private static string? SymbolDatei()
     {
-        if (_markenDatei != null) return _markenDatei;   // 1.768: Logo vom Plugin hat Vorrang
         if (_symbolDatei != null) return _symbolDatei;
         try
         {

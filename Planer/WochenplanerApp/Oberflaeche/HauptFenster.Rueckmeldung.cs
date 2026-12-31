@@ -511,15 +511,6 @@ public partial class HauptFenster
         return true;
     }
 
-    /// <summary>Grund als kurzen Freitext (Spalte Gründe) eingeben. Leer = Grund entfernen.</summary>
-    private void GrundEingeben(PlanZeile z)
-    {
-        string? text = Eingabe.Frage(this, $"Grund für {z.Name} am {Datumshilfe.Anzeige(z.Datum)} (kurzer Freitext):", "Grund",
-                                     z.Gruende ?? "", 1000, "Grund speichern");
-        if (text == null) return;
-        Speichern(z, new (string, object?)[] { ("gruende", string.IsNullOrWhiteSpace(text) ? null : text.Trim()) }, $"Grund bei {z.Name}");
-    }
-
     // -----------------------------------------------------------------
     //  Knopf „Offene Aufträge“
     // -----------------------------------------------------------------

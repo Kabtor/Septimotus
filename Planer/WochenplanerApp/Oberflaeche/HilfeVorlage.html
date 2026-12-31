@@ -205,7 +205,8 @@ mark.jetzt { background: #ff9f1c; }
     document.title = (k.einleitung ? k.gruppe.titel : k.titel) + " – Hilfe";
     kontextZeigen(k, ort, ziel && ziel.tagName === "H3" ? ziel : null);
     markieren(k.el, woerter);
-    const erste = k.el.querySelector("mark");
+    // erste SICHTBARE Fundstelle (Bild-Erklärungen erscheinen nur bei Maus und haben keine Fläche)
+    const erste = Array.from(k.el.querySelectorAll("mark")).find(m => m.getClientRects().length);
     if (erste) { erste.classList.add("jetzt"); erste.scrollIntoView({ block: "center" }); }
     else if (ziel && ziel !== k.kopf) (document.querySelector(".kontext") || ziel).scrollIntoView({ block: "start" });
     else haupt.scrollTop = 0;

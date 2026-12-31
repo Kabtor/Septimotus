@@ -72,8 +72,7 @@ public partial class App : Application
             new RoutedEventHandler((fenster, _) =>
             {
                 if (fenster is not Window w) return;
-                // 1.768: Logo vom Plugin (Taskleiste.MarkenSymbol) hat Vorrang vor dem Programmsymbol
-                if (w.Icon == null && (Taskleiste.MarkenSymbol ?? Symbol.Value) is { } symbol) w.Icon = symbol;
+                if (w.Icon == null && Symbol.Value is { } symbol) w.Icon = symbol;
                 // 1.403: Symbol, Name und Kennung auch fest am Fenster für die Taskleisten-Gruppe
                 // (Oberflaeche/Taskleiste.cs). Die Kennung allein reichte nicht: dann zeigte Windows
                 // ein leeres Fenster-Symbol, weil es keine passende Verknüpfung fand.

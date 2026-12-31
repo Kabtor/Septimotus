@@ -17,6 +17,25 @@ namespace Wochenplaner.Oberflaeche;
 
 public static class KalenderFeld
 {
+    // Esc bei offenem Kalender soll nur den Kalender schließen, nicht das ganze Fenster.
+    // Viele Fenster fangen Esc selbst in PreviewKeyDown ab (= Schließen). Ein Klassen-Handler für alle
+    // Fenster läuft VOR diesen Fenster-Handlern und kann die Taste vorher abfangen.
+    // VBA-Vergleich: wie ein KeyPreview-Ereignis, das vor allen anderen Tastenprüfungen drankommt.
+    private static Popup? _offen;
+
+    static KalenderFeld()
+    {
+        EventManager.RegisterClassHandler(typeof(Window), UIElement.PreviewKeyDownEvent,
+            new System.Windows.Input.KeyEventHandler((_, e) =>
+            {
+                if (e.Key == System.Windows.Input.Key.Escape && _offen is { IsOpen: true } p)
+                {
+                    p.IsOpen = false;
+                    e.Handled = true;
+                }
+            }));
+    }
+
     /// <param name="feld">das Datumsfeld</param>
     /// <param name="feiertage">lädt die Feiertage für den Kalender (darf null sein)</param>
     /// <param name="ersatz">mit diesem Tag öffnen, wenn im Feld noch kein Datum steht</param>
@@ -39,6 +58,16 @@ public static class KalenderFeld
         {
             PlacementTarget = feld, Placement = PlacementMode.Bottom,
             StaysOpen = false, AllowsTransparency = true, Child = kalender
+        };
+        popup.Opened += (_, _) => _offen = popup;
+        popup.Closed += (_, _) => { if (_offen == popup) _offen = null; };
+        // Hat der Kalender selbst den Fokus (nach einem Klick hinein), kommt Esc dort an
+        kalender.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != System.Windows.Input.Key.Escape) return;
+            popup.IsOpen = false;
+            feld.Focus();
+            e.Handled = true;
         };
         kalender.TagGewaehlt += tag =>
         {
