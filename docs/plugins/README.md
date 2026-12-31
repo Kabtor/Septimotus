@@ -46,7 +46,7 @@ Nur Plugins aus bekannter Quelle einspielen.
 
 ## Versionen der Schnittstelle
 
-Die Schnittstelle hat eine Versionsnummer (`PlanerSchnittstelle.Version`, zurzeit **31**).
+Die Schnittstelle hat eine Versionsnummer (`PlanerSchnittstelle.Version`, zurzeit **32**).
 Sie steigt, sobald ein Plugin etwas Neues tun kann. Bestehendes bleibt dabei
 gleich, es kommt nur etwas dazu. Ein Plugin, das für eine ältere Version gebaut
 wurde, läuft deshalb auch in neueren Planern weiter.
@@ -55,7 +55,7 @@ Umgekehrt geht es nicht: Braucht ein Plugin eine höhere Version, als der Planer
 hat, lädt der Planer es nicht und zeigt in Grunddaten › Erweiterungen
 „braucht einen neueren Planer“. Welche Funktion mit welcher Version dazukam,
 steht in [Funktionen nach Thema](funktionen.md) und als Liste in der
-Zeile `Version = 31` von `PluginSchnittstelle.cs`.
+Zeile `Version = 32` von `PluginSchnittstelle.cs`.
 
 ## Fragen und Fehler
 

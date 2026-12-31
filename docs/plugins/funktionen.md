@@ -136,6 +136,7 @@ kontext.HilfeBuch("Mein Plugin", () => """
 | `EintragAendern(einsatzId, spalte, wert, was)` | 8 | Eine Spalte eines Eintrags ändern, wie getippt (mit Strg + Z und Verlauf) |
 | `EintragMenuePunkt(text, tipp, aktiv, aktion)` | 10 | Eigener Punkt im Rechtsklick-Menü eines Eintrags |
 | `EintragMenuePunktOben(text, tipp, aktiv, aktion)` | 31 | Wie oben, aber ganz oben im Rechtsklick-Menü, mit Trennlinie darunter |
+| `MyPlanerTagMenuePunkt(text, tipp, aktion)` | 32 | Eigener Punkt im Rechtsklick auf einen Tag im My-Planer (Tageskopf in Tag, Woche und 3 Wochen, Tageszahl im Monat, Tagesschild in der Planungsansicht). Die Aktion bekommt das Datum |
 | `EintragZeigen(einsatzId, datum)` | 11 | Zum Eintrag springen und ihn markieren |
 | `SpaltenMenuePunkt(spalte, text, tipp, fett, aktiv, aktion)` | 17 | Eigener Punkt im kurzen Menü einer Spalte (heute: Erledigt) |
 | `BeiStatusGesetzt(aktion)` | 17 | Läuft, nachdem jemand den Status in der Spalte Erledigt gesetzt hat |
@@ -169,6 +170,18 @@ kontext.PlanDoppelklick("Auftrag", zeile =>
 kontext.EintragMenuePunkt("Nummer in Zwischenablage", "Kopiert die Auftragsnummer",
     zeile => !string.IsNullOrEmpty(zeile.Auftrag),
     zeile => System.Windows.Clipboard.SetText(zeile.Auftrag!));
+```
+
+**Rechtsklick auf einen Tag.** Im My-Planer gibt es dafür `MyPlanerTagMenuePunkt`.
+Für das Tagesschild im Plan selbst nimmt man `EintragMenuePunkt` und prüft in
+`aktiv`, ob die Zeile ein Tageskopf ist:
+
+```csharp
+kontext.MyPlanerTagMenuePunkt("Tag merken", null, tag => kontext.Hinweis($"Gemerkt: {tag:dd.MM.yyyy}"));
+
+kontext.EintragMenuePunkt("Tag merken", null,
+    zeile => zeile.Art == Wochenplaner.Plan.Zeilenart.Tageskopf,
+    zeile => kontext.Hinweis($"Gemerkt: {zeile.Datum:dd.MM.yyyy}"));
 ```
 
 **Nachschlagen.** Tippt jemand eine Nummer in Auftrag oder Tätigkeit, fragt der
@@ -483,6 +496,7 @@ Es gibt zwei Arten von Spaltennamen, je nach Funktion.
 | 29 | 1.775 | `HilfeBuch` |
 | 30 | 1.780 | `HilfeZeile` mit Kapitel, `HilfeSpalte` |
 | 31 | 1.781 | `EintragMenuePunktOben` |
+| 32 | 1.798 | `MyPlanerTagMenuePunkt` |
 
 Bisher kam bei jeder Version nur etwas dazu, nichts wurde geändert oder entfernt.
 So bleibt es auch: Ein fertig gebautes Plugin muss in jedem neueren Planer
