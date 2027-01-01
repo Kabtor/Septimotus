@@ -59,4 +59,24 @@ public class AdresseTests
         Assert.AreEqual("https://www.google.com/maps/search/?api=1&query=Poststr.%202A%2C%20Neustadt",
                         Adresse.KartenLink("Neustadt, Poststr. 2A"));
     }
+
+    [TestMethod]
+    public void Ohne_Adresse_sucht_der_Link_nach_Ort_und_Strasse()
+    {
+        // 1.802: ohne Hausnummer nur zur Straße, ohne Straße nur zum Ort; Stationen und Ähnliches fallen weg
+        Assert.AreEqual("Musterdorf", Adresse.Suchtext("Musterdorf"));
+        Assert.AreEqual("Musterdorf", Adresse.Suchtext("Musterdorf, Stat. 149A"));
+        Assert.AreEqual("Musterdorf, Umspannwerk", Adresse.Suchtext("Musterdorf, Umspannwerk"));
+        Assert.AreEqual("Unterau, Birkenweg 12", Adresse.Suchtext("Unterau, Birkenweg 12, Stat. 474M"));
+        Assert.AreEqual("Oberdorf, Weiler 18", Adresse.Suchtext("Oberdorf, Weiler 18, LP 5"));
+        Assert.AreEqual("Birkenweg 49, Neustadt", Adresse.Suchtext("Birkenweg 49, Neustadt"));
+        Assert.AreEqual("Musterdorf", Adresse.Suchtext("Musterdorf, 20kV Ltg. O8P Stp. 16"));
+        Assert.AreEqual("Ober-Au (Mühle)", Adresse.Suchtext("Ober-Au (Mühle)"));
+        Assert.AreEqual("St. Mustern", Adresse.Suchtext("St. Mustern"));
+        Assert.IsNull(Adresse.Suchtext("#"));
+        Assert.IsNull(Adresse.Suchtext("Trafo 12"));
+        Assert.IsNull(Adresse.Suchtext("48.10000, 11.50000"));
+        Assert.IsNull(Adresse.Suchtext(null));
+        Assert.AreEqual("https://www.google.com/maps/search/?api=1&query=Musterdorf%2C%20Bayern", Adresse.KartenLink("Musterdorf, Stat. 149A", "Bayern"));
+    }
 }
