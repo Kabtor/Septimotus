@@ -104,7 +104,11 @@ public partial class App : Application
         }
         Microsoft.Win32.SystemEvents.PowerModeChanged += (_, e) =>
         {
-            if (e.Mode == Microsoft.Win32.PowerModes.Resume) Verwerfen("aufgewacht");
+            if (e.Mode == Microsoft.Win32.PowerModes.Resume)
+            {
+                Verwerfen("aufgewacht");
+                Wochenplaner.Oberflaeche.OutlookOrdnerMerker.AufgewachtMerken();   // 1.801: Outlook erst 3 Minuten später selbst starten
+            }
         };
         System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += (_, _) => Verwerfen("Netz geändert");
     }

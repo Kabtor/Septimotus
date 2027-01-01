@@ -293,8 +293,8 @@ public partial class HauptFenster
         using var messung = Leistungsprotokoll.Messen("Outlook lesen" + (freigegeben == null ? "" : " (Gerät)"));   // 1.210
         var typ = Type.GetTypeFromProgID("Outlook.Application") ?? throw new InvalidOperationException("Outlook ist nicht installiert.");
         // 1.596/1.604: Outlook erst 3 Minuten nach dem Windows-Start selbst starten
-        // 1.800: im Hintergrund nur, wenn Outlook schon offen ist; "neu lesen" darf es starten
-        if (!_outlookSelbstStarten && !OutlookOrdnerMerker.OutlookDarfStarten()) throw new InvalidOperationException("Outlook ist nicht offen. Die Termine kommen, sobald Outlook läuft.");
+        // 1.596/1.801: im Hintergrund erst 3 Minuten nach dem Windows-Start und nach dem Aufwachen; "neu lesen" darf sofort
+        if (!_outlookSelbstStarten && !OutlookOrdnerMerker.OutlookDarfStarten()) throw new InvalidOperationException("Outlook ist noch nicht bereit (kurz nach dem Start oder Aufwachen).");
         dynamic app = Activator.CreateInstance(typ)!;
         dynamic ns = app.GetNamespace("MAPI");
         if (freigegeben == null) return TermineAus(ns.GetDefaultFolder(9), von, bis);
