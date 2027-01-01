@@ -120,7 +120,7 @@ public partial class HauptFenster
     /// Graue Punkte blendet NichtNutzbareAusblenden danach aus.
     /// VBA-Vergleich: CommandBars("Cell").Controls.Add mit .Enabled je nach markierter Zelle.
     /// </summary>
-    private void PluginMenueVorbereiten(PlanZeile zeile)
+    private void PluginMenueVorbereiten(PlanZeile zeile, string? feld = null)
     {
         var punkte = Erweiterungen.Auftraege.EintragMenue;
         if (punkte.Count == 0 || Plan.ContextMenu is not { } menue) return;
@@ -163,7 +163,9 @@ public partial class HauptFenster
         for (int i = 0; i < _pluginMenue.Count && i < punkte.Count; i++)
         {
             bool an;
-            try { an = punkte[i].Aktiv(zeile); }
+            // 1.803: Punkte für eine Spalte nur, wenn in diese Spalte geklickt wurde (sonst grau = ausgeblendet)
+            if (Erweiterungen.Auftraege.EintragMenueSpalte(i) is { } nurSpalte && !string.Equals(nurSpalte, feld, StringComparison.Ordinal)) an = false;
+            else try { an = punkte[i].Aktiv(zeile); }
             catch (Exception f) { Fehlerprotokoll.Schreiben("Plugin-Menüpunkt " + punkte[i].Text, f); an = false; }
             _pluginMenue[i].IsEnabled = an;
         }
@@ -416,6 +418,11 @@ public partial class HauptFenster
         // ---- Version 32 (1.798) ----
         public void MyPlanerTagMenuePunkt(string text, string? tipp, Action<DateOnly> aktion) =>
             Auftraege.TagMenueHinzufuegen(text, tipp, aktion);
+
+        // ---- Version 33 (1.803) ----
+        public void EintragMenuePunktSpalte(string spalte, string text, string? tipp, Func<PlanZeile, bool> aktiv, Action<PlanZeile> aktion) =>
+            Auftraege.EintragMenueSpalteHinzufuegen(spalte, text, tipp, aktiv, aktion);
+        public void OrtLinkVorschlag(Func<PlanZeile, string?> link) => Auftraege.OrtLinkHinzufuegen(link);
 
         public void HilfeHandbuch(string text, Action oeffnen) => Erweiterungen.Hilfe.HandbuchSetzen(text, oeffnen);
         public void HilfeBuch(string titel, Func<string> html) => Erweiterungen.Hilfe.BuchSetzen(titel, html);

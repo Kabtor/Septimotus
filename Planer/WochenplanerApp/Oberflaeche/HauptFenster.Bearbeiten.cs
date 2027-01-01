@@ -1590,7 +1590,7 @@ public partial class HauptFenster
             MenueSerieEntfernen.IsEnabled = bearbeitbar && _darfSerien && zeile.SerienterminId != null;
             MenueSerieAendern.IsEnabled = bearbeitbar && _darfSerien && zeile.SerienterminId != null;
             QrMenueVorbereiten(element, zelle, zeile);   // 1.636: „QR-Code zeigen“ (HauptFenster.QrCode.cs)
-            PluginMenueVorbereiten(zeile);   // 1.551: Punkte der Plugins (HauptFenster.Erweiterungen.cs)
+            PluginMenueVorbereiten(zeile, (zelle.Column as PlanSpalte)?.Feld);   // 1.551, 1.803 mit Spalte: Punkte der Plugins (HauptFenster.Erweiterungen.cs)
             ErledigtMenueVorbereiten(zelle, zeile);   // 1.671: kurzes Menü in der Spalte Erledigt (HauptFenster.Rueckmeldung.cs)
             MenueRueckgaengig.IsEnabled = _rueckgaengig.Count > 0;
             MenueWiederholen.IsEnabled = _wiederholen.Count > 0;

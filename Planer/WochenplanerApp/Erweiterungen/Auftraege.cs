@@ -191,6 +191,30 @@ public static class Auftraege
     public static IReadOnlyList<(string Text, string? Tipp, Action<DateOnly> Aktion)> TagMenue => _tagMenue;
     public static void TagMenueHinzufuegen(string text, string? tipp, Action<DateOnly> aktion) => _tagMenue.Add((text, tipp, aktion));
 
+    // 1.803 (Schnittstelle 33): Punkte nur für eine Spalte (Index in _eintragMenue -> Feldname); stehen ganz oben
+    private static readonly Dictionary<int, string> _eintragMenueSpalte = new();
+    public static void EintragMenueSpalteHinzufuegen(string spalte, string text, string? tipp, Func<Wochenplaner.Plan.PlanZeile, bool> aktiv, Action<Wochenplaner.Plan.PlanZeile> aktion)
+    {
+        _eintragMenueSpalte[_eintragMenue.Count] = spalte;
+        EintragMenueObenHinzufuegen(text, tipp, aktiv, aktion);
+    }
+    /// <summary>Gilt der Punkt Nummer i nur für eine Spalte? Dann ihr Feldname, sonst null.</summary>
+    public static string? EintragMenueSpalte(int i) => _eintragMenueSpalte.GetValueOrDefault(i);
+
+    // 1.803 (Schnittstelle 33): Ort-Link-Vorschläge der Plugins (vor dem Karten-Link zur Adresse)
+    private static readonly List<Func<Wochenplaner.Plan.PlanZeile, string?>> _ortLinks = new();
+    public static void OrtLinkHinzufuegen(Func<Wochenplaner.Plan.PlanZeile, string?> link) => _ortLinks.Add(link);
+    /// <summary>Erster Vorschlag eines Plugins für den Ort-Link dieser Zeile, null = keiner. Fehler im Plugin zählen als „keiner“.</summary>
+    public static string? OrtLinkVorschlag(Wochenplaner.Plan.PlanZeile zeile)
+    {
+        foreach (var f in _ortLinks)
+        {
+            try { if (f(zeile) is { Length: > 0 } link) return link; }
+            catch (Exception fehler) { Wochenplaner.Daten.Fehlerprotokoll.Schreiben("Plugin Ort-Link", fehler); }
+        }
+        return null;
+    }
+
     /// <summary>Steht der Punkt Nummer i (in EintragMenue) ganz oben?</summary>
     public static bool EintragMenueOben(int i) => _eintragMenueOben.Contains(i);
 
@@ -267,7 +291,7 @@ public static class Auftraege
         _ordnermuster = null; _bereichsname = null;
         _poolWerte.Clear(); _quellen.Clear(); _knoepfe.Clear();
         _einplanen.Clear(); _bearbeitenKnoepfe.Clear(); _doppelklicks.Clear();
-        _knoepfeRechts.Clear(); _eintragMenue.Clear(); _eintragMenueOben.Clear();
+        _knoepfeRechts.Clear(); _eintragMenue.Clear(); _eintragMenueOben.Clear(); _eintragMenueSpalte.Clear(); _ortLinks.Clear();
         PoolAuftrag.ExternQuelle = null; PoolAuftrag.ExternName = "Extern"; NummernMuster = null;
     }
 }

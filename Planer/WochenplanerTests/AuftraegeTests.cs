@@ -1,4 +1,4 @@
-// Aufträge ohne und mit Plugin (Erweiterungen/Auftraege.cs, 1.263)
+﻿// Aufträge ohne und mit Plugin (Erweiterungen/Auftraege.cs, 1.263)
 using Wochenplaner.Daten;
 using Wochenplaner.Erweiterungen;
 
@@ -276,5 +276,21 @@ public class AuftraegeTests
         var zuordnung = new List<(string, string)> { ("https://firma.sharepoint.com/sites/team/Shared Documents", @"C:\Users\x\Firma\Team - Dokumente") };
         var ordner = OneDrivePfad.MoeglicheOrdner("../../../sites/team/Shared%20Documents/Ablage/123?web=1", zuordnung);
         Assert.AreEqual(@"C:\Users\x\Firma\Team - Dokumente\Ablage\123", ordner[0]);
+    }
+
+    [TestMethod]
+    public void Ort_Link_Vorschlag_und_Menuepunkt_nur_fuer_eine_Spalte()
+    {
+        // 1.803 (Schnittstelle 33)
+        var z = new Wochenplaner.Plan.PlanZeile { Ort = "Musterdorf, Stat. 1" };
+        Assert.IsNull(Auftraege.OrtLinkVorschlag(z));
+        Auftraege.OrtLinkHinzufuegen(_ => throw new InvalidOperationException("Fehler im Plugin"));
+        Auftraege.OrtLinkHinzufuegen(x => x.Ort!.Contains("Stat.") ? "https://karte/1" : null);
+        Assert.AreEqual("https://karte/1", Auftraege.OrtLinkVorschlag(z), "Fehler eines Plugins zählt als kein Vorschlag");
+        Auftraege.EintragMenueHinzufuegen("überall", null, _ => true, _ => { });
+        Auftraege.EintragMenueSpalteHinzufuegen("Ort", "nur Ort", null, _ => true, _ => { });
+        Assert.IsNull(Auftraege.EintragMenueSpalte(0));
+        Assert.AreEqual("Ort", Auftraege.EintragMenueSpalte(1));
+        Assert.IsTrue(Auftraege.EintragMenueOben(1));
     }
 }

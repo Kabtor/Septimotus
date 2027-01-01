@@ -221,7 +221,9 @@ public static class Wochenplan
         // Karten-Link (nur beim Anzeigen, gespeichert wird nichts). Damit gibt es auch QR-Code und Outlook-Link.
         werte.TryGetValue("adresse_link_zusatz", out var adressZusatz);
         for (int i = 0; i < zeilen.Count; i++)
-            if (zeilen[i].OrtLink == null && zeilen[i].Ort != null && Daten.Adresse.KartenLink(zeilen[i].Ort, adressZusatz) is { } karte)
+            // 1.803: zuerst der Vorschlag eines Plugins (z. B. genauer Punkt aus einer Punktliste), dann die Adresse
+            if (zeilen[i].OrtLink == null && zeilen[i].Ort != null
+                && (Erweiterungen.Auftraege.OrtLinkVorschlag(zeilen[i]) ?? Daten.Adresse.KartenLink(zeilen[i].Ort, adressZusatz)) is { } karte)
                 zeilen[i] = zeilen[i] with { OrtLink = karte, OrtLinkAutomatisch = true };
 
         uhr.Stop();
