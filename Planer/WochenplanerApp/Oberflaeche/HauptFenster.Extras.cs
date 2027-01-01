@@ -53,7 +53,7 @@ public partial class HauptFenster
             ZelleAuswaehlen(textZeile, textZelle.Column);
             Plan.Focus();
             textZelle.Focus();
-            PlanSpalte.LinkOeffnen(textLink);
+            LinkBeimLoslassen(textLink, textZelle);   // 1.805: erst beim Loslassen, wie in Excel
             return;
         }
 
@@ -69,7 +69,7 @@ public partial class HauptFenster
             // oben abgefangen wurde und der Browser beim Öffnen den Fokus holt)
             Plan.Focus();
             linkZelle.Focus();
-            PlanSpalte.LinkOeffnen(link);
+            LinkBeimLoslassen(link, linkZelle);   // 1.805: erst beim Loslassen, wie in Excel
             return;
         }
 
@@ -90,6 +90,44 @@ public partial class HauptFenster
         if (SucheEltern<DataGridRow>(element)?.Item is PlanZeile { Art: not Zeilenart.Tageskopf } zeile)
             _klickZelle = (zeile, zelle.Column);
     }
+
+    // =================================================================
+    //  1.805 (Anwender 01.01.2027): Links wie in Excel
+    // =================================================================
+    //  * kurz klicken           -> Link öffnen (beim Loslassen)
+    //  * Maustaste gedrückt halten -> nur markieren, Link bleibt zu
+    //  * Doppelklick            -> bearbeiten (vorher ging schon beim ersten Klick der Link auf)
+    //  Darum geht der Link erst auf, wenn die Doppelklick-Zeit vorbei ist und kein zweiter Klick kam.
+    //  VBA-Vergleich: Excel selbst macht das so; in VBA gäbe es dafür nur Worksheet_FollowHyperlink.
+    /// <summary>So lange (ms) gedrückt halten = nur markieren. Excel nimmt etwa eine Sekunde, hier etwas kürzer.</summary>
+    internal const int LinkHalteZeit = 600;
+    private (string Link, DataGridCell Zelle, long Gedrueckt)? _linkDruck;
+
+    private void LinkBeimLoslassen(string link, DataGridCell zelle) => _linkDruck = (link, zelle, Environment.TickCount64);
+
+    /// <summary>Aus Plan_MausLosgelassen: kurzer Klick auf denselben Link = öffnen (nach der Doppelklick-Zeit), gehalten = nur markiert.</summary>
+    private void LinkNachKlickOeffnen(DataGridCell? zelle)
+    {
+        if (_linkDruck is not { } d) return;
+        _linkDruck = null;
+        if (zelle != d.Zelle) return;   // Maus woanders losgelassen: nichts öffnen
+        if (!LinkKurzGeklickt(d.Gedrueckt, Environment.TickCount64))
+        {
+            Statuszeile.Text = "Zelle markiert, Link nicht geöffnet (Maus gehalten). Bearbeiten: F2, Lostippen oder Doppelklick.";
+            return;
+        }
+        var takt = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(GetDoubleClickTime() + 30) };
+        takt.Tick += (_, _) =>
+        {
+            takt.Stop();
+            if (_letzterDoppelklick >= d.Gedrueckt) return;   // es war ein Doppelklick: bearbeiten statt öffnen
+            PlanSpalte.LinkOeffnen(d.Link);
+        };
+        takt.Start();
+    }
+
+    /// <summary>Kurz geklickt (Link öffnen) oder gehalten (nur markieren)? Eigene Methode für den Test.</summary>
+    internal static bool LinkKurzGeklickt(long gedrueckt, long losgelassen) => losgelassen - gedrueckt < LinkHalteZeit;
 
     /// <summary>Wird beim Loslassen der Maus aufgerufen (Plan_MausLosgelassen).</summary>
     private void ListeNachKlickOeffnen(DataGridCell? zelle)

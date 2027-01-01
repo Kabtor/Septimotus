@@ -750,6 +750,7 @@ public partial class HauptFenster : Window
             KwUebersichtZeigen();
             return;
         }
+        LinkNachKlickOeffnen(zelle);    // 1.805: Link erst beim Loslassen (HauptFenster.Extras.cs)
         ListeNachKlickOeffnen(zelle);   // HauptFenster.Extras.cs
     }
 
@@ -839,9 +840,14 @@ public partial class HauptFenster : Window
                 ZelleAuswaehlen(planZeile, spalte);
                 LinkBearbeiten();
                 break;
-            // Mit Link: der erste Klick hat ihn schon geöffnet, der zweite macht nichts weiter
+            // 1.805 (Anwender 01.01.2027): Mit Link = bearbeiten wie jede andere Zelle (der Link vom ersten Klick
+            // wartet auf die Doppelklick-Zeit und bleibt dann zu). Vorher ging der Link auf und Bearbeiten nur mit F2.
             case "Ort" or "Auftrag" when !string.IsNullOrWhiteSpace(spalte.Feld == "Ort" ? planZeile.OrtLink : planZeile.AuftragLink):
                 erledigt = true;
+                _linkDruck = null;
+                if (Plan.IsReadOnly || !Aenderbar(planZeile, spalte)) break;
+                ZelleAuswaehlen(planZeile, spalte);
+                Dispatcher.BeginInvoke(() => Plan.BeginEdit());
                 break;
             // Nummer in Auftrag/Tätigkeit: nachschlagen (wie DoppelklickAuSTätigkeit); sonst normal bearbeiten
             case "Auftrag" or "Taetigkeit":
