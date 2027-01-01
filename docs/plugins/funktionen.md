@@ -140,6 +140,7 @@ kontext.HilfeBuch("Mein Plugin", () => """
 | `MyPlanerTagMenuePunkt(text, tipp, aktion)` | 32 | Eigener Punkt im Rechtsklick auf einen Tag im My-Planer (Tageskopf in Tag, Woche und 3 Wochen, Tageszahl im Monat, Tagesschild in der Planungsansicht). Die Aktion bekommt das Datum |
 | `EintragMenuePunktSpalte(spalte, text, tipp, aktiv, aktion)` | 33 | Punkt ganz oben im Rechtsklick-Menü, aber nur, wenn in diese Spalte geklickt wurde (Feldname, z. B. `"Ort"`) |
 | `OrtLinkVorschlag(vorschlag)` | 33 | Link für die Spalte Ort vorschlagen, wenn der Eintrag keinen eigenen hat. Gilt vor dem Karten-Link zur Adresse. Wird beim Laden je Zeile gefragt (schnell halten), `null` = kein Vorschlag |
+| `OrtErgaenzen(ergaenzen)` | 35 | Nach dem Tippen in der Spalte Ort (Enter) den Text ergänzen, z. B. „Stat 1“ zu „Musterdorf, Stat 1“. Rückgabe = neuer Text, `null` oder gleicher Text = so lassen. Strg + Z macht es in einem Schritt rückgängig |
 | `EintragZeigen(einsatzId, datum)` | 11 | Zum Eintrag springen und ihn markieren |
 | `SpaltenMenuePunkt(spalte, text, tipp, fett, aktiv, aktion)` | 17 | Eigener Punkt im kurzen Menü einer Spalte (heute: Erledigt) |
 | `BeiStatusGesetzt(aktion)` | 17 | Läuft, nachdem jemand den Status in der Spalte Erledigt gesetzt hat |
@@ -502,6 +503,7 @@ Es gibt zwei Arten von Spaltennamen, je nach Funktion.
 | 32 | 1.798 | `MyPlanerTagMenuePunkt` |
 | 33 | 1.803 | `EintragMenuePunktSpalte`, `OrtLinkVorschlag` |
 | 34 | 1.804 | `EinstellungKnopf` |
+| 35 | 1.807 | `OrtErgaenzen` |
 
 Bisher kam bei jeder Version nur etwas dazu, nichts wurde geändert oder entfernt.
 So bleibt es auch: Ein fertig gebautes Plugin muss in jedem neueren Planer
