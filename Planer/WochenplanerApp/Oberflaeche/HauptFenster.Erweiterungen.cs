@@ -423,6 +423,7 @@ public partial class HauptFenster
         public void EintragMenuePunktSpalte(string spalte, string text, string? tipp, Func<PlanZeile, bool> aktiv, Action<PlanZeile> aktion) =>
             Auftraege.EintragMenueSpalteHinzufuegen(spalte, text, tipp, aktiv, aktion);
         public void OrtLinkVorschlag(Func<PlanZeile, string?> link) => Auftraege.OrtLinkHinzufuegen(link);
+        public void EinstellungKnopf(string gruppe, string text, string? tipp, Action aktion) => EinstellungKnoepfe.Hinzufuegen(gruppe, text, tipp, aktion);
 
         public void HilfeHandbuch(string text, Action oeffnen) => Erweiterungen.Hilfe.HandbuchSetzen(text, oeffnen);
         public void HilfeBuch(string titel, Func<string> html) => Erweiterungen.Hilfe.BuchSetzen(titel, html);

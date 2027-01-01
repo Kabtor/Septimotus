@@ -293,6 +293,25 @@ public partial class StammdatenFenster
                 }
             }
 
+        // 1.804: Knöpfe der Plugins unter „Sonstiges“ (Erweiterungen/EinstellungKnoepfe.cs), je Gruppe eine Überschrift
+        foreach (var g in Erweiterungen.EinstellungKnoepfe.Alle.GroupBy(k => k.Gruppe))
+        {
+            Bereich(BSonstiges).Children.Add(Ueberschrift(g.Key));
+            var reihe = new WrapPanel { Margin = new Thickness(0, 2, 0, 6) };
+            foreach (var (_, text, tipp, aktion) in g)
+            {
+                var k = Knopf(text, () =>
+                {
+                    try { aktion(); }
+                    catch (Exception f) { Fehler(f); }
+                }, tipp);
+                k.Margin = new Thickness(0, 0, 8, 4);
+                k.IsEnabled = !_db.NurLesen;
+                reihe.Children.Add(k);
+            }
+            Bereich(BSonstiges).Children.Add(reihe);
+        }
+
         // Haken bei den Qualifikationen (weiter unten) speichern sofort beim Anklicken, nicht mit "Speichern"
         bool qualiSchonGespeichert = false;
         knoepfe.Children.Add(HauptKnopf("Speichern", () =>
