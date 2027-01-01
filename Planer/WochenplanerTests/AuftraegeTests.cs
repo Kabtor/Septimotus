@@ -293,4 +293,16 @@ public class AuftraegeTests
         Assert.AreEqual("Ort", Auftraege.EintragMenueSpalte(1));
         Assert.IsTrue(Auftraege.EintragMenueOben(1));
     }
+
+    [TestMethod]
+    public void Ort_ergaenzen_nimmt_den_ersten_Vorschlag()
+    {
+        // 1.807 (Schnittstelle 35)
+        var z = new Wochenplaner.Plan.PlanZeile();
+        Assert.IsNull(Auftraege.OrtErgaenzen(z, "Stat 1"));
+        Auftraege.OrtErgaenzenHinzufuegen((_, t) => throw new InvalidOperationException("Fehler im Plugin"));
+        Auftraege.OrtErgaenzenHinzufuegen((_, t) => t == "Stat 1" ? "Musterdorf, Stat 1" : t);
+        Assert.AreEqual("Musterdorf, Stat 1", Auftraege.OrtErgaenzen(z, "Stat 1"));
+        Assert.IsNull(Auftraege.OrtErgaenzen(z, "Unterau"), "gleicher Text = so lassen");
+    }
 }

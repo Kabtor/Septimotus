@@ -215,6 +215,20 @@ public static class Auftraege
         return null;
     }
 
+    // 1.807 (Schnittstelle 35): Ort nach dem Tippen ergänzen (z. B. Ortsname vor eine Stationsnummer)
+    private static readonly List<Func<Wochenplaner.Plan.PlanZeile, string, string?>> _ortErgaenzen = new();
+    public static void OrtErgaenzenHinzufuegen(Func<Wochenplaner.Plan.PlanZeile, string, string?> f) => _ortErgaenzen.Add(f);
+    /// <summary>Erster Vorschlag eines Plugins für den getippten Ort, null = so lassen. Fehler im Plugin zählen als „so lassen“.</summary>
+    public static string? OrtErgaenzen(Wochenplaner.Plan.PlanZeile zeile, string text)
+    {
+        foreach (var f in _ortErgaenzen)
+        {
+            try { if (f(zeile, text) is { Length: > 0 } neu && neu != text) return neu; }
+            catch (Exception fehler) { Wochenplaner.Daten.Fehlerprotokoll.Schreiben("Plugin Ort ergänzen", fehler); }
+        }
+        return null;
+    }
+
     /// <summary>Steht der Punkt Nummer i (in EintragMenue) ganz oben?</summary>
     public static bool EintragMenueOben(int i) => _eintragMenueOben.Contains(i);
 
@@ -291,7 +305,7 @@ public static class Auftraege
         _ordnermuster = null; _bereichsname = null;
         _poolWerte.Clear(); _quellen.Clear(); _knoepfe.Clear();
         _einplanen.Clear(); _bearbeitenKnoepfe.Clear(); _doppelklicks.Clear();
-        _knoepfeRechts.Clear(); _eintragMenue.Clear(); _eintragMenueOben.Clear(); _eintragMenueSpalte.Clear(); _ortLinks.Clear();
+        _knoepfeRechts.Clear(); _eintragMenue.Clear(); _eintragMenueOben.Clear(); _eintragMenueSpalte.Clear(); _ortLinks.Clear(); _ortErgaenzen.Clear();
         PoolAuftrag.ExternQuelle = null; PoolAuftrag.ExternName = "Extern"; NummernMuster = null;
     }
 }

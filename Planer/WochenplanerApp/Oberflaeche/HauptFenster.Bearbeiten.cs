@@ -524,6 +524,17 @@ public partial class HauptFenster
             return;
         }
 
+        // 1.807 (Anwender 01.01.2027: „Stationsnummer, KV oder Schalter im Ort … den Ort im Text ergänzen“):
+        // ein Plugin darf den getippten Ort ergänzen (z. B. „Stat 610“ -> „Musterdorf, Stat 610“). Einzelne
+        // Wortformatierung fällt dann weg, weil der Text ein anderer ist.
+        if (spalte.Feld == "Ort" && neuerText is { Length: > 0 } && Erweiterungen.Auftraege.OrtErgaenzen(zeile, neuerText) is { } ergaenzt)
+        {
+            neuerText = ergaenzt;
+            neuerWert = ergaenzt;
+            mitHtml = false;
+            neuesHtml = null;
+        }
+
         // Speichern erst, wenn die Tabelle mit dem Bearbeiten fertig ist
         // (sonst würden wir ihr die Zeile unter den Händen austauschen)
         var werte = new List<(string, object?)> { (PlanerDatenbank.Spalten[spalte.Feld], neuerWert) };
