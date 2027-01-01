@@ -137,6 +137,8 @@ kontext.HilfeBuch("Mein Plugin", () => """
 | `EintragMenuePunkt(text, tipp, aktiv, aktion)` | 10 | Eigener Punkt im Rechtsklick-Menü eines Eintrags |
 | `EintragMenuePunktOben(text, tipp, aktiv, aktion)` | 31 | Wie oben, aber ganz oben im Rechtsklick-Menü, mit Trennlinie darunter |
 | `MyPlanerTagMenuePunkt(text, tipp, aktion)` | 32 | Eigener Punkt im Rechtsklick auf einen Tag im My-Planer (Tageskopf in Tag, Woche und 3 Wochen, Tageszahl im Monat, Tagesschild in der Planungsansicht). Die Aktion bekommt das Datum |
+| `EintragMenuePunktSpalte(spalte, text, tipp, aktiv, aktion)` | 33 | Punkt ganz oben im Rechtsklick-Menü, aber nur, wenn in diese Spalte geklickt wurde (Feldname, z. B. `"Ort"`) |
+| `OrtLinkVorschlag(vorschlag)` | 33 | Link für die Spalte Ort vorschlagen, wenn der Eintrag keinen eigenen hat. Gilt vor dem Karten-Link zur Adresse. Wird beim Laden je Zeile gefragt (schnell halten), `null` = kein Vorschlag |
 | `EintragZeigen(einsatzId, datum)` | 11 | Zum Eintrag springen und ihn markieren |
 | `SpaltenMenuePunkt(spalte, text, tipp, fett, aktiv, aktion)` | 17 | Eigener Punkt im kurzen Menü einer Spalte (heute: Erledigt) |
 | `BeiStatusGesetzt(aktion)` | 17 | Läuft, nachdem jemand den Status in der Spalte Erledigt gesetzt hat |
@@ -433,7 +435,7 @@ Mehrnutzer-Prüfung greifen. Das Schema steht in
 Es gibt zwei Arten von Spaltennamen, je nach Funktion.
 
 **Spalten im Plan** (Feldnamen von `PlanZeile`), für `PlanDoppelklick`,
-`SpaltenMenuePunkt`, `ZellZusatz`, `ZellZusatzText`, `EintragOeffnen`,
+`SpaltenMenuePunkt`, `EintragMenuePunktSpalte`, `ZellZusatz`, `ZellZusatzText`, `EintragOeffnen`,
 `HilfeZeile` und `HilfeSpalte`:
 
 | Spalte im Plan | Feldname |
@@ -497,6 +499,7 @@ Es gibt zwei Arten von Spaltennamen, je nach Funktion.
 | 30 | 1.780 | `HilfeZeile` mit Kapitel, `HilfeSpalte` |
 | 31 | 1.781 | `EintragMenuePunktOben` |
 | 32 | 1.798 | `MyPlanerTagMenuePunkt` |
+| 33 | 1.803 | `EintragMenuePunktSpalte`, `OrtLinkVorschlag` |
 
 Bisher kam bei jeder Version nur etwas dazu, nichts wurde geändert oder entfernt.
 So bleibt es auch: Ein fertig gebautes Plugin muss in jedem neueren Planer
