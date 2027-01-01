@@ -68,6 +68,7 @@ if (kontext.Frage($"„{art}“ wirklich übernehmen?", "Mein Plugin"))
 | `ZahnradPunktBeimPool(text, aktion)` | 12 | Punkt im Zahnrad-Menü direkt unter „Auftragspool …“ |
 | `TastenkuerzelAnmelden(tasten, beschreibung, aktion, recht)` | 6 | Eigenes Tastenkürzel, z. B. `"Strg+Umschalt+F7"`. `false` = schon vergeben |
 | `TestPunkt(text, tipp, aktion)` | 20 | Knopf für Tests und Diagnose im Administrator-Fenster, statt in den normalen Menüs |
+| `EinstellungKnopf(gruppe, text, tipp, aktion)` | 34 | Knopf unter Grunddaten › Einstellungen › Sonstiges, Überschrift `gruppe`. Für Seltenes, das nicht ins Zahnrad gehört (z. B. einmal eine Liste einlesen). Wer ihn sieht, entscheidet das Plugin beim Anmelden; gleicher Text ersetzt den alten Knopf |
 | `BeiF5(aktion)` | 9 | Läuft, wenn jemand F5 drückt (Plan neu laden) |
 | `HilfeZeile(wo, bedienung, wirkung)` | 23 | Zeile im Hilfe-Fenster (F1), z. B. für eine Spalte |
 | `HilfeHandbuch(text, oeffnen)` | 23 | Knopf unten im Hilfe-Fenster, z. B. „Handbuch öffnen“ |
@@ -500,6 +501,7 @@ Es gibt zwei Arten von Spaltennamen, je nach Funktion.
 | 31 | 1.781 | `EintragMenuePunktOben` |
 | 32 | 1.798 | `MyPlanerTagMenuePunkt` |
 | 33 | 1.803 | `EintragMenuePunktSpalte`, `OrtLinkVorschlag` |
+| 34 | 1.804 | `EinstellungKnopf` |
 
 Bisher kam bei jeder Version nur etwas dazu, nichts wurde geändert oder entfernt.
 So bleibt es auch: Ein fertig gebautes Plugin muss in jedem neueren Planer
