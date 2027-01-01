@@ -36,7 +36,7 @@ public sealed record HilfeZeile(string Wo, string Bedienung, string Wirkung, str
 public static class Hilfe
 {
     private const string LinkBedienung = "Zelle bearbeiten, Text markieren, Strg + K oder Rechtsklick › Link einfügen …";
-    private const string LinkWirkung = "Link auf den markierten Text: Webseite, Telefon oder E-Mail (Telefonnummer und Mail erkennt der Planer selbst). Zum Ändern oder Entfernen den Link genauso wieder öffnen. Klick auf den blauen Text öffnet ihn, Maus darüber zeigt einen QR-Code fürs Handy (Steuerer)";
+    private const string LinkWirkung = "Link auf den markierten Text: Webseite, Telefon oder E-Mail (Telefonnummer und Mail erkennt der Planer selbst). Zum Ändern oder Entfernen den Link genauso wieder öffnen. Kurzer Klick auf den blauen Text öffnet ihn, gedrückt halten markiert nur, Doppelklick bearbeitet; Maus darüber zeigt einen QR-Code fürs Handy (Steuerer)";
 
     /// <summary>
     /// 1.780: kurzer Erklärsatz je Spalte, steht unter der Überschrift der Spalte (und im Kasten bei F1).
@@ -104,13 +104,13 @@ public static class Hilfe
         new("Taetigkeit", "Nummer tippen + Enter", "Auftrag nachschlagen und die Zeile ausfüllen"),
         new("Taetigkeit", "Doppelklick auf eine Nummer", "Auftrag nachschlagen"),
         new("Taetigkeit", LinkBedienung, LinkWirkung),
-        new("Ort", "Klick auf den blauen Text", "Link öffnen"),
+        new("Ort", "Klick auf den blauen Text", "Link öffnen (gedrückt halten = nur markieren, Doppelklick = bearbeiten)"),
         new("Ort", "Strg + K", "Link einfügen, ändern oder entfernen (Webseite, Telefon, E-Mail oder Koordinaten für die Karte); Doppelklick auf ein leeres Feld ebenso (Steuerer)"),
         new("Hinweis", "Strg + Umschalt + F / K / U", "fett, kursiv, unterstrichen"),
         new("Hinweis", LinkBedienung, LinkWirkung),
         new("Zeit", "Doppelklick", "Zeit-Balken: Ränder ziehen, Enter übernimmt, Esc bricht ab"),
         new("Auftrag", "Nummer tippen + Enter", "Auftrag nachschlagen und die Zeile ausfüllen"),
-        new("Auftrag", "Klick auf den blauen Text", "Link öffnen; Strg + K = Link einfügen, ändern oder entfernen (Steuerer)"),
+        new("Auftrag", "Klick auf den blauen Text", "Link öffnen (gedrückt halten = nur markieren, Doppelklick = bearbeiten); Strg + K = Link einfügen, ändern oder entfernen (Steuerer)"),
         new("Produkt", "Doppelklick", "Auftragsordner öffnen"),
         new("EingetragenVon", "Doppelklick", "in der leeren Zelle: dein Name und die Uhrzeit (Entf macht sie wieder leer); auf einem vorhandenen Namen: Fenster mit allen Änderungen der Zeile"),
         new("EingetragenVon", "Maus darüber", "ganze Geschichte der Zeile"),
