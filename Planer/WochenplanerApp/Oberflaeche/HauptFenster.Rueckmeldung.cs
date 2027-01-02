@@ -382,7 +382,8 @@ public partial class HauptFenster
             if (!fett) continue;
             bool an;
             try { an = aktiv(zeile); } catch (Exception f) { Fehlerprotokoll.Schreiben("Spalten-Menüpunkt " + text, f); an = false; }
-            if (an) liste.Add(new Auswahlwert(-n, text, tipp));
+            // 1.811 (Anwender 02.01.2027): im Dropdown nur der Text, ohne die lange Erklärung dahinter (die bleibt im Rechtsklick-Menü)
+            if (an) liste.Add(new Auswahlwert(-n, text));
         }
         return liste;
     }
