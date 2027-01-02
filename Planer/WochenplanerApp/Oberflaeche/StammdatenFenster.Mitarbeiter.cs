@@ -198,7 +198,13 @@ public partial class StammdatenFenster
                             ende = DatumVon(bis, "Letzter Tag");
                             return ende is { } e && z.Von is { } v && e < v ? "Der letzte Tag liegt vor dem Beginn." : null;
                         })) return;
-            if (Sicher(() => _db.ZeitraumBeenden(standort, z.Id, ende))) { Gespeichert(); ZeitraeumeFuellen(); Fuellen(aktuell?.Id); }
+            if (Sicher(() => _db.ZeitraumBeenden(standort, z.Id, ende)))
+            {
+                Gespeichert();
+                // 1.808: Plugins dürfen daran erinnern, was außerhalb des Planers an der Rolle hängt
+                if (!standort && aktuell is { } p) RollenHinweiseZeigen(new(p.Id, p.Anzeigename, z.ZielId, z.Name, "beendet", z.Von, ende));
+                ZeitraeumeFuellen(); Fuellen(aktuell?.Id);
+            }
         }
 
         void Zeigen(MitarbeiterDaten? d) => waechter.Laden(() => ZeigenInnen(d));
@@ -335,6 +341,10 @@ public partial class StammdatenFenster
                         () => { ende = DatumVon(tag, "Letzter Tag"); return null; })) return;
             if (!Sicher(() => _db.MitarbeiterAendern(d with { Austritt = ende }))) return;
             Gespeichert();
+            // 1.808: je Rolle, die die Person bis dahin hat, dürfen Plugins erinnern (z. B. aus einer Gruppe austragen)
+            if (ende is { } letzter)
+                foreach (var r in Sicher(() => _db.LadeRollenZeitraeume(d.Id)) ?? new())
+                    if (r.Bis is not { } rb || rb >= letzter) RollenHinweiseZeigen(new(d.Id, d.Anzeigename, r.ZielId, r.Name, "austritt", r.Von, letzter));
             if (ende is { } x && x < _heute()) seite.AuchAlte.IsChecked = true;
             Fuellen(d.Id);
         }, "Ausgeschieden: letzten Arbeitstag eintragen");
@@ -528,6 +538,26 @@ public partial class StammdatenFenster
         int abteilungId = ((Stammwahl)abteilung.SelectedItem).Id;
         if (!Sicher(() => _db.RolleHinzufuegen(d.Id, ((Stammwahl)rolle.SelectedItem).Id, a, b, Wert(bemerkung), abteilungId))) return false;
         Gespeichert();
+        var gw = (Stammwahl)rolle.SelectedItem;
+        RollenHinweiseZeigen(new(d.Id, d.Anzeigename, gw.Id, gw.Text, "neu", a, b));   // 1.808
         return true;
+    }
+
+    /// <summary>
+    /// 1.808: Hinweise der Plugins zu einer Rollenänderung zeigen (Erweiterungen/RollenHinweise.cs). Mit Adresse gibt es
+    /// einen Knopf, der sie im Browser öffnet. VBA-Vergleich: MsgBox mit „Jetzt öffnen“ und FollowHyperlink.
+    /// </summary>
+    private void RollenHinweiseZeigen(Erweiterungen.RollenAenderung aenderung)
+    {
+        foreach (var h in Erweiterungen.RollenHinweise.Fuer(aenderung))
+        {
+            if (h.Adresse is { Length: > 0 } adresse && h.KnopfText is { Length: > 0 } knopf)
+            {
+                if (Meldung.Show(this, h.Text, "Rolle", MessageBoxButton.YesNo, MessageBoxImage.Information, new[] { knopf, "OK" }) == MessageBoxResult.Yes)
+                    try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(adresse) { UseShellExecute = true })?.Dispose(); }
+                    catch (Exception f) { Fehlerprotokoll.Schreiben("Rollen-Hinweis: Adresse öffnen", f); }
+            }
+            else Meldung.Show(this, h.Text, "Rolle", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
     }
 }

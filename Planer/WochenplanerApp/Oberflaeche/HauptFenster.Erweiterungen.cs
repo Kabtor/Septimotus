@@ -425,6 +425,8 @@ public partial class HauptFenster
         public void OrtLinkVorschlag(Func<PlanZeile, string?> link) => Auftraege.OrtLinkHinzufuegen(link);
         public void EinstellungKnopf(string gruppe, string text, string? tipp, Action aktion) => EinstellungKnoepfe.Hinzufuegen(gruppe, text, tipp, aktion);
         public void OrtErgaenzen(Func<PlanZeile, string, string?> ergaenzen) => Auftraege.OrtErgaenzenHinzufuegen(ergaenzen);
+        // ---- Version 36 (1.808) ----
+        public void RollenHinweis(Func<RollenAenderung, RollenHinweis?> hinweis) => RollenHinweise.Hinzufuegen(hinweis);
 
         public void HilfeHandbuch(string text, Action oeffnen) => Erweiterungen.Hilfe.HandbuchSetzen(text, oeffnen);
         public void HilfeBuch(string titel, Func<string> html) => Erweiterungen.Hilfe.BuchSetzen(titel, html);

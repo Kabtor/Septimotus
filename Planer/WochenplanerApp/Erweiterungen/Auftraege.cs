@@ -305,7 +305,7 @@ public static class Auftraege
         _ordnermuster = null; _bereichsname = null;
         _poolWerte.Clear(); _quellen.Clear(); _knoepfe.Clear();
         _einplanen.Clear(); _bearbeitenKnoepfe.Clear(); _doppelklicks.Clear();
-        _knoepfeRechts.Clear(); _eintragMenue.Clear(); _eintragMenueOben.Clear(); _eintragMenueSpalte.Clear(); _ortLinks.Clear(); _ortErgaenzen.Clear();
+        _knoepfeRechts.Clear(); _eintragMenue.Clear(); _eintragMenueOben.Clear(); _eintragMenueSpalte.Clear(); _ortLinks.Clear(); _ortErgaenzen.Clear(); RollenHinweise.Zuruecksetzen();
         PoolAuftrag.ExternQuelle = null; PoolAuftrag.ExternName = "Extern"; NummernMuster = null;
     }
 }
