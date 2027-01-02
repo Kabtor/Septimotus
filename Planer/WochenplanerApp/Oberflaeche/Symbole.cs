@@ -434,6 +434,44 @@ public static class Symbole
     /// <summary>Icon auf einen Knopf setzen oder wieder wegnehmen.</summary>
     public static void Pruefen(Button k)
     {
+        PruefenOhneSignal(k);
+        AusrufezeichenHervorheben(k);
+    }
+
+    /// <summary>Knopf mit Signal (z. B. "Urlaub !"): das Ausrufezeichen fett und rot in einem weißen Kreis mit rotem Rand,
+    /// damit es auf jeder Signalfarbe des Designs sichtbar bleibt (auch wenn der Knopf selbst rot oder hell ist). Der Knopftext selbst bleibt "… !" (Symbole.Text).</summary>
+    private static void AusrufezeichenHervorheben(Button k)
+    {
+        if (!Signale.TryGetValue(k, out _)) return;
+        TextBlock? t = k.Content switch
+        {
+            string s when s.EndsWith('!') => new TextBlock { Text = s, Tag = "Symbol", VerticalAlignment = VerticalAlignment.Center },
+            TextBlock { Tag: "Symbol" } tb => tb,
+            StackPanel { Tag: "Symbol" } sp => sp.Children.OfType<TextBlock>().LastOrDefault(),
+            _ => null
+        };
+        if (t == null || !t.Text.EndsWith('!')) return;
+        string vorne = t.Text[..^1].TrimEnd();
+        var zeichen = new TextBlock
+        {
+            Text = "!", FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromRgb(0xD0, 0x00, 0x00)),
+            FontFamily = new FontFamily("Segoe UI"), FontSize = Math.Max(12, k.FontSize),
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, -2, 0, -1)
+        };
+        var kreis = new Border
+        {
+            Child = zeichen, Background = Brushes.White, BorderBrush = zeichen.Foreground, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8),
+            MinWidth = 16, Padding = new Thickness(4, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center
+        };
+        t.Inlines.Clear();
+        if (vorne.Length > 0) t.Inlines.Add(new System.Windows.Documents.Run(vorne + " "));
+        t.Inlines.Add(new System.Windows.Documents.InlineUIContainer(kreis) { BaselineAlignment = BaselineAlignment.Center });
+        if (k.Content is string) k.Content = t;
+    }
+
+    private static void PruefenOhneSignal(Button k)
+    {
         // Knopf mit eigenem Inhalt (z. B. Symbol + rote Zahl): nur den Platzhalter darin füllen.
         // Tag "Symbolplatz:<Icon>|<Ersatztext>": Icon aus Designpaket/Piktogrammen, wenn der Stil Icons zeigt, sonst der Ersatztext.
         // Anwender 28.12.2026: das Symbol, das wir selbst eingesetzt haben (Tag "Symbol"), ist auch ein Panel.
