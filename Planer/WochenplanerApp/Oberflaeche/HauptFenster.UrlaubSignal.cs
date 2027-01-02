@@ -25,8 +25,10 @@ public partial class HauptFenster
     private bool _urlaubSignalLaeuft;
     private int _urlaubOffen;
 
-    /// <summary>Offene Anträge zählen (im Hintergrund) und den Knopf setzen. sofort = auch wenn gerade erst gezählt.</summary>
-    private async void UrlaubSignalPruefen(bool sofort = false)
+    /// <summary>Offene Anträge zählen (im Hintergrund) und den Knopf setzen. sofort = auch wenn gerade erst gezählt.
+    /// frisch (1.810) = nicht das von einem anderen Fenster Gezählte nehmen, sondern jetzt in der Datenbank zählen
+    /// (nach Genehmigen/Ablehnen; vorher blieb das „!“ bis zu zwei Minuten stehen).</summary>
+    private async void UrlaubSignalPruefen(bool sofort = false, bool frisch = false)
     {
         if (_urlaubSignalTimer == null)
         {
@@ -38,12 +40,12 @@ public partial class HauptFenster
         var db = _db;
         if (db == null || !_darfUrlaub) { UrlaubKnopfSetzen(0); return; }
         if (Verbindungslage.Weg) return;   // 1.592
-        if (_urlaubSignalLaeuft || (!sofort && DateTime.Now - _urlaubSignalGeprueft < TimeSpan.FromSeconds(10))) return;
+        if ((_urlaubSignalLaeuft && !frisch) || (!sofort && DateTime.Now - _urlaubSignalGeprueft < TimeSpan.FromSeconds(10))) return;
         _urlaubSignalGeprueft = DateTime.Now;
         _urlaubSignalLaeuft = true;
         try
         {
-            int anzahl = await Task.Run(() => db.OffeneUrlaubsantraege(TimeSpan.FromSeconds(sofort ? 50 : 10)));
+            int anzahl = await Task.Run(() => db.OffeneUrlaubsantraege(frisch ? null : TimeSpan.FromSeconds(sofort ? 50 : 10)));
             if (_db == db) UrlaubKnopfSetzen(_darfUrlaub ? anzahl : 0);
         }
         catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
@@ -58,7 +60,8 @@ public partial class HauptFenster
         KnopfUrlaub.Content = anzahl > 0 ? "Urlaub !" : "Urlaub";
         KnopfUrlaub.ToolTip = anzahl > 0
             ? $"{anzahl} Urlaubsantr{(anzahl == 1 ? "ag wartet" : "äge warten")} auf Entscheidung. " +
-              "Doppelklick auf „beantragt“ im Plan oder im Abwesenheitsplaner: Genehmigen oder Ablehnen."
+              "Klick öffnet den Abwesenheitsplaner beim ersten Antrag (Doppelklick auf „beantragt“: Genehmigen oder Ablehnen). " +
+              "Eigenen Urlaub beantragen: Rechtsklick auf den Knopf."
             : "Eigenen Urlaub beantragen, mit Überblick, wie viele schon fehlen";
         Symbole.Signal(KnopfUrlaub, anzahl > 0);
     }

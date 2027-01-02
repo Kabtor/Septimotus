@@ -55,7 +55,42 @@ public partial class HauptFenster
     // -----------------------------------------------------------------
     //  Beantragen
     // -----------------------------------------------------------------
-    private void Urlaub_Click(object sender, RoutedEventArgs e) => UrlaubFensterOeffnen();
+    /// <summary>
+    /// 1.810 (Wunsch Anwender 02.01.2027): Liegen Anträge vor („Urlaub !“), landet der Steuerer mit dem Klick gleich im
+    /// Abwesenheitsplaner beim ersten offenen Antrag. Den eigenen Urlaub beantragt er dann per Rechtsklick auf den Knopf.
+    /// VBA-Vergleich: If offeneAntraege > 0 Then frmAbwesenheit.Show Else frmUrlaub.Show.
+    /// </summary>
+    private void Urlaub_Click(object sender, RoutedEventArgs e)
+    {
+        if (_darfUrlaub && _urlaubOffen > 0 && _db != null)
+        {
+            Plan.CommitEdit();
+            DateOnly start = _angezeigterMontag;
+            try
+            {
+                if (_db.LadeOffeneAntraegeKurz().FirstOrDefault() is { } erster)
+                    start = erster.Von.AddDays(-((int)erster.Von.DayOfWeek + 6) % 7);   // Montag der Woche
+            }
+            catch (Exception stillerFehler) { Fehlerprotokoll.Schreiben(stillerFehler); }
+            if (start < Heute().AddDays(-((int)Heute().DayOfWeek + 6) % 7)) start = Heute().AddDays(-((int)Heute().DayOfWeek + 6) % 7);
+            AbwesenheitsPlanerOeffnen(start)?.ErstenAntragZeigen();
+            return;
+        }
+        UrlaubFensterOeffnen();
+    }
+
+    /// <summary>1.810: Rechtsklick auf „Urlaub“ = immer das Urlaubsfenster (eigenen Urlaub beantragen), auch wenn Anträge vorliegen.</summary>
+    private void UrlaubKnopfMenue()
+    {
+        var menue = new ContextMenu();
+        var eigen = new MenuItem { Header = "Eigenen Urlaub beantragen …" };
+        eigen.Click += (_, _) => UrlaubFensterOeffnen();
+        var planer = new MenuItem { Header = "Abwesenheitsplaner …" };
+        planer.Click += (_, _) => AbwesenheitsPlanerOeffnen(_angezeigterMontag);
+        menue.Items.Add(eigen);
+        menue.Items.Add(planer);
+        KnopfUrlaub.ContextMenu = menue;
+    }
 
     /// <summary>Urlaubsfenster öffnen. aendern (1.499) = gleich diesen offenen Antrag zum Ändern vorbelegen.</summary>
     private void UrlaubFensterOeffnen(OffenerUrlaubsantrag? aendern = null)
@@ -235,6 +270,12 @@ public partial class HauptFenster
     /// </summary>
     private bool UrlaubEntscheiden(int antragId, DateOnly? tag = null)
     {
+        try { return UrlaubEntscheidenInnen(antragId, tag); }
+        finally { UrlaubSignalPruefen(sofort: true, frisch: true); }   // 1.810: „!“ gleich neu zählen, nicht erst nach bis zu 2 Minuten
+    }
+
+    private bool UrlaubEntscheidenInnen(int antragId, DateOnly? tag)
+    {
         if (_db == null || Plan.IsReadOnly) return false;
         Plan.CommitEdit();
         _urlaubSignalGeprueft = DateTime.MinValue;   // 1.499: danach gleich neu zählen (Knopf "Urlaub !")
@@ -374,14 +415,14 @@ public partial class HauptFenster
     // -----------------------------------------------------------------
     //  Abwesenheitsplaner
     // -----------------------------------------------------------------
-    private void AbwesenheitsPlanerOeffnen(DateOnly start)
+    private AbwesenheitsPlaner? AbwesenheitsPlanerOeffnen(DateOnly start)
     {
-        if (_db == null) return;
+        if (_db == null) return null;
         if (!_db.HatUrlaub)
         {
             Meldung.Show("Die Datenbank kennt den Urlaub noch nicht (Datenbankmodell Version 6).", "Abwesenheitsplaner",
                          MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
+            return null;
         }
         // Eigenes Fenster (nicht modal): man kann nebenher weiterplanen
         var planer = new AbwesenheitsPlaner(_db, UrlaubSichtJetzt, UrlaubRegelnLaden(), start)
@@ -396,6 +437,7 @@ public partial class HauptFenster
         // Beim Schließen: wartende Mails (Person hat noch offene Anträge) jetzt verschicken
         planer.Closed += (_, _) => UrlaubMail.AlleSenden(_db, this);
         planer.Show();
+        return planer;
     }
 
     // -----------------------------------------------------------------

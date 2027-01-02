@@ -480,6 +480,14 @@ public class AbwesenheitsPlaner : Window
         _antragNummer.Text = _antragIndex >= 0 ? $"{_antragIndex + 1} / {_offen.Count}" : "";
     }
 
+    /// <summary>1.810 (Wunsch Anwender 02.01.2027): gleich beim Öffnen zum ersten offenen Antrag springen
+    /// (Steuerer klickt „Urlaub !“). VBA-Vergleich: Application.Goto auf die erste markierte Zelle.</summary>
+    public void ErstenAntragZeigen()
+    {
+        if (IsLoaded) { AntragSpringen(+1); return; }
+        Loaded += (_, _) => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => AntragSpringen(+1));
+    }
+
     /// <summary>Zum nächsten (+1) oder vorigen (-1) offenen Antrag springen.</summary>
     private void AntragSpringen(int richtung)
     {
