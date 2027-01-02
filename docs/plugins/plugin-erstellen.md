@@ -172,7 +172,7 @@ ausschalten, ohne es zu löschen.
 ## Tipps
 
 **Für ältere Planer bauen.** Ein Plugin merkt sich beim Bauen die Version der
-Schnittstelle. Wer nur Funktionen bis Version 6 nutzt, aber gegen Version 35
+Schnittstelle. Wer nur Funktionen bis Version 6 nutzt, aber gegen Version 36
 baut, sperrt ältere Planer unnötig aus. Abhilfe: die Version im Plugin selbst
 angeben.
 

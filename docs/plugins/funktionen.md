@@ -14,6 +14,7 @@ Zurück zur [Übersicht](README.md) · Einstieg: [Plugin selbst erstellen](plugi
 [Wochenplan](#wochenplan) ·
 [Tagesmarkierung „Dienst“](#tagesmarkierung-dienst) ·
 [Auftragspool](#auftragspool) ·
+[Mitarbeiter und Rollen](#mitarbeiter-und-rollen) ·
 [Rückmeldung und offene Aufträge](#rückmeldung-und-offene-aufträge) ·
 [Report](#report) ·
 [Logo und Branding](#logo-und-branding) ·
@@ -299,6 +300,28 @@ kontext.PoolWerte(auftrag => new EintragsWerte(new (string, string?)[] { ("produ
 
 ---
 
+## Mitarbeiter und Rollen
+
+| Funktion | ab | Was sie tut |
+|---|---|---|
+| `RollenHinweis(hinweis)` | 36 | Hinweis nach einer Rollenänderung in Grunddaten › Mitarbeiter, auf Wunsch mit Knopf, der eine Adresse im Browser öffnet |
+
+Aufgerufen wird die Funktion nach „Rolle hinzufügen“ (`Art` = `"neu"`), „Rolle
+beenden“ (`"beendet"`, `Bis` = `null`, wenn die Rolle wieder unbefristet ist) und
+„Austritt“ (`"austritt"`, einmal je aktuelle Rolle). Sie bekommt eine
+`RollenAenderung` (`MitarbeiterId`, `Name`, `RolleId`, `Rolle`, `Art`, `Von`, `Bis`)
+und liefert einen `RollenHinweis(Text, KnopfText, Adresse)` oder `null` (nichts zu
+sagen). Ein Fehler im Plugin lässt nur dessen Hinweis weg.
+
+```csharp
+kontext.RollenHinweis(aenderung => aenderung.Art == "austritt"
+    ? new RollenHinweis($"{aenderung.Name} tritt aus: Zugänge und Schlüssel zurückgeben lassen.",
+                        "Formular öffnen", "https://example.org/austritt")
+    : null);
+```
+
+---
+
 ## Rückmeldung und offene Aufträge
 
 | Funktion | ab | Was sie tut |
@@ -504,6 +527,7 @@ Es gibt zwei Arten von Spaltennamen, je nach Funktion.
 | 33 | 1.803 | `EintragMenuePunktSpalte`, `OrtLinkVorschlag` |
 | 34 | 1.804 | `EinstellungKnopf` |
 | 35 | 1.807 | `OrtErgaenzen` |
+| 36 | 1.808 | `RollenHinweis` |
 
 Bisher kam bei jeder Version nur etwas dazu, nichts wurde geändert oder entfernt.
 So bleibt es auch: Ein fertig gebautes Plugin muss in jedem neueren Planer
